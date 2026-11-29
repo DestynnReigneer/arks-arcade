@@ -30,13 +30,12 @@ test('Rambler follows who is signed in, and shows a visitor nobody\'s profile', 
   await expect(alex.locator('#pcName')).toHaveText('Alex');
   await expect(alex.locator('#profileBtn')).toHaveClass(/signed/);
 
-  // The chip opens Alex's own Rambler card. Edit and Switch profile aren't offered:
+  // The chip opens Alex's own Rambler card. Edit and Switch profile are gone:
   // the name is the account's, and switching is signing out.
   await alex.locator('#profileBtn').click();
   await expect(alex.locator('#profileDetailOverlay')).toBeVisible();
   await expect(alex.locator('#pdTitle')).toHaveText('Alex');
-  await expect(alex.locator('#pdEditBtn')).toBeHidden();
-  await expect(alex.locator('#pdSwitchBtn')).toBeHidden();
+  await expect(alex.locator('#pdEditBtn, #pdSwitchBtn, #newProfileOverlay')).toHaveCount(0);
   await alex.locator('#closeProfileDetailBtn').click();
   expect(problems, problems.join('\n')).toEqual([]);
 
@@ -55,7 +54,7 @@ test('Rambler follows who is signed in, and shows a visitor nobody\'s profile', 
   // The arcade's own Who's playing? card is what asks a visitor, not a list of Rambler's.
   await expect(chooser(visitor)).toBeVisible();
   await expect(visitor.locator('#pcName')).toHaveText('Guest');
-  await expect(visitor.locator('#whoGrid .who-tile')).toHaveCount(0);
+  await expect(visitor.locator('#profileScreen, #whoGrid')).toHaveCount(0);
 
   // And a visitor can't change Alex's profile behind the page's back.
   const alexId = mine.players[0].id;
@@ -63,7 +62,8 @@ test('Rambler follows who is signed in, and shows a visitor nobody\'s profile', 
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Not Alex' })
   })).status, alexId);
   const deleted = await visitor.evaluate(async id => (await fetch(`/api/rambler/players/${id}`, { method: 'DELETE' })).status, alexId);
-  expect([renamed, deleted]).toEqual([403, 403]);
+  const read = await visitor.evaluate(async id => (await fetch(`/api/rambler/players/${id}`)).status, alexId);
+  expect([renamed, deleted, read]).toEqual([403, 403, 404]);
   await alex.reload();
   await alex.waitForLoadState('networkidle');
   await expect(alex.locator('#pcName')).toHaveText('Alex');

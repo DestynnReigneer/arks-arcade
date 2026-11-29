@@ -55,8 +55,8 @@ admin password.
 | `PUBLIC_URL` | The address phones should use, for QR codes. Set it to your arcade's real address, e.g. `https://arcade.example.com`. Pages opened on a real address already use that address, so this mainly matters for QR codes made from the server itself. |
 | `TRUST_PROXY` | Set to `1` when the arcade sits behind **one** reverse proxy (like Nginx Proxy Manager) so rate limits see each visitor's real address. Leave blank if people connect to the container directly. |
 | `TRIVIA_ONLINE` | Know-It-All downloads free questions from Open Trivia DB in the background and saves them. Set to `off` to never go online. |
-| `DISCORD_WEBHOOK_URL` | Optional. Posts to a Discord channel when someone requests a theme, a pack or a profile. |
-| `ARKS_ID_URL`, `ARKS_ID_SECRET` | Optional, and only if you also run an ARKS ID server, a family sign-in service the arcade can share with other apps. Both blank (the usual case) keeps the arcade's own profiles. See "Signing in through ARKS ID" below. |
+| `DISCORD_WEBHOOK_URL` | Optional. Posts to a Discord channel when someone requests a theme or a pack. |
+| `ARKS_ID_URL`, `ARKS_ID_SECRET` | Optional, and only if you also run an ARKS ID server, a family sign-in service the arcade can share with other apps. Both blank (the usual case) means no profiles: everyone plays as a guest. See "Profiles" and "Signing in through ARKS ID" below. |
 | `ARKS_ID_API_URL` | Optional. Where the arcade's server reaches ARKS ID, if that's a different address from `ARKS_ID_URL` (for example a home-network address). Blank uses `ARKS_ID_URL`. |
 | `HOST_PORT` | The port on the server, if something else already uses 3000 (e.g. `3070`). |
 | `PUID` / `PGID` | Who owns `./data` and runs the arcade. Blank means 1000, the first user on most Linux machines; run `id -u` and `id -g` to check yours. The container fixes the folder's owner on start, so you never need `sudo chown`. |
@@ -128,11 +128,23 @@ WireGuard):
 
 ## 7. Profiles
 
-- **Who's playing?** on the home page: pick your profile, or play as a guest
-  (type a name, or get "Guest 1", "Guest 2"…).
-- **New profile** lets anyone ask for one with a name and an avatar. Approve it
-  in **Admin → Arcade → Profiles**.
-- Scores are credited to the profile (the server checks a signed token). Without ARKS ID, anyone using the arcade can pick any approved profile, so treat profiles as name tags, not accounts.
+A profile is how the arcade knows who you are, so your scores, Rambler coins and
+streaks, and unfinished games follow you. Nobody can pick someone else's profile:
+a profile only ever comes from signing in yourself, and that needs ARKS ID (next
+section).
+
+- **Without ARKS ID there are no profiles** (decided 2026-11-28). The arcade has
+  no way to tell people apart, so everyone plays as a guest. **Who's playing?**
+  on the home page goes straight to the guest card: type a name (or leave it
+  blank to get "Guest 1", "Guest 2"…) and pick an avatar. A guest's scores still
+  go on the boards under that name. There's no New profile, no list of profiles
+  to pick from, and Rambler has no profiles of its own either.
+- **A device that had picked a profile before this change** keeps playing as a
+  guest with the same name and avatar. Profiles and their scores stay in the
+  database; nothing is deleted.
+- **With ARKS ID** your profile is whoever you signed in as, and scores are
+  credited to it (the server checks a signed token tied to that sign-in, which
+  stops working when you sign out).
 
 ### Signing in through ARKS ID (optional)
 
@@ -147,7 +159,7 @@ set, ARKS ID takes over everything about a person:
   their scores come along; with no match, a new profile is made. You can move a
   wrong link in **Admin → Arcade → Profiles**.
 - Names, avatars and "name or initials on the boards" are set in ARKS ID.
-  The arcade's own profile requests switch off. ARKS ID keeps a
+  ARKS ID keeps a
   copy of the arcade's avatar collection, so someone can pick a Shiba or a toon
   there, and it shows here. Someone using one of ARKS ID's plain icons gets that
   icon here in their color.

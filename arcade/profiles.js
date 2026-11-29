@@ -1,13 +1,18 @@
 'use strict';
 
-// Arcade profiles: Netflix-style "who's playing?" for the whole family.
-// Anyone can ask for a profile (name + avatar); the admin approves it.
-// Picking a profile gives the device a signed token, which is how scores get
-// credited to that profile. Profiles used to be able to have a PIN; that was
-// taken out on 2026-11-24 (the pin_* columns and the lock columns are left in
-// the table, unused, so no data is dropped).
+// Arcade profiles: who scores get credited to. A profile comes only from the
+// person's own ARKS ID sign-in (arcade/arksid.js), which gives the device a
+// signed token tied to that sign-in. Nobody can pick someone else's profile.
 //
-// Guests don't need a profile: they type a name or get "Guest 1", "Guest 2"...
+// Without ARKS ID there's no way to tell who's who, so there are no profiles
+// at all (the maintainer, 2026-11-28): everyone plays as a guest. Asking for a
+// profile and picking one are refused, and tokens handed out by the old picker
+// (the two-part kind, not tied to a sign-in) no longer work. The table and
+// its rows stay, so no data is dropped. Profiles used to be able to have a
+// PIN; that was taken out on 2026-11-24 (the pin_* and lock columns are left
+// in the table, unused).
+//
+// Guests type a name or get "Guest 1", "Guest 2"...
 
 const crypto = require('node:crypto');
 const express = require('express');
@@ -51,18 +56,22 @@ function secret() {
   return s;
 }
 const sign = (id, version) => crypto.createHmac('sha256', secret()).update(`${id}:${version}`).digest('base64url');
-// A profile token. pin_version is only a token version now (from the PIN
-// days); it's kept so tokens already handed out keep working. One handed out
-// at an ARKS ID sign-in also names that sign-in
+// A profile token, handed out at an ARKS ID sign-in. It names that sign-in
 // (signin: a short key for it, never the sign-in's id), and works only while the
 // sign-in does (the maintainer, 2026-11-15): signing out ends it everywhere it was
-// copied to, the way the adult pass ends.
-const tokenFor = (r, signin) => (signin
-  ? `${r.id}.${signin}.${sign(r.id, `${r.pin_version}:${signin}`)}`
-  : `${r.id}.${sign(r.id, r.pin_version)}`);
+// copied to, the way the adult pass ends. pin_version is only a token version
+// now (from the PIN days).
+const tokenFor = (r, signin) => `${r.id}.${signin}.${sign(r.id, `${r.pin_version}:${signin}`)}`;
 // arcade/arksid.js says whether a sign-in key is still going for that profile's account.
 let signinAlive = null;
 function useSignins(fn) { signinAlive = typeof fn === 'function' ? fn : null; }
+
+// Only for the test suite: most of its servers run without ARKS ID, but many
+// games need a signed-in player to test. With NODE_ENV=test (never in the
+// Docker image, which sets production) and ARKS ID off, POST /test/signin makes
+// an approved profile and hands out a token tied to this pretend sign-in key.
+const TEST_SIGNIN = 'feedc0de0000000000000000';
+const testSignins = () => process.env.NODE_ENV === 'test' && !arksMode;
 
 const row = id => db.db.prepare('SELECT * FROM arcade_profiles WHERE id = ?').get(String(id || ''));
 const INITIALS_RE = /^[A-Z0-9]{1,3}$/;
@@ -82,25 +91,19 @@ function boardName(id) {
   return { label: r.board_show === 'initials' ? initialsOf(r) : r.name, avatar: r.avatar, initials: initialsOf(r) };
 }
 
-// The profile a token belongs to, if it's still valid (a deleted profile
-// makes old tokens stop working).
+// The profile a token belongs to, if it's still valid (a deleted profile, or
+// a sign-in that ended, makes old tokens stop working). Only tokens tied to a
+// sign-in count: the two-part ones the old picker handed out are refused.
 function verify(token) {
   const parts = String(token || '').split('.');
-  if (parts.length !== 2 && parts.length !== 3) return null;
-  const [id, key] = parts;
-  const sig = parts[parts.length - 1];
-  if (!id || !sig) return null;
+  if (parts.length !== 3) return null;
+  const [id, key, sig] = parts;
+  if (!id || !sig || !/^[0-9a-f]{24}$/.test(key)) return null;
   const r = row(id);
   if (!r || r.status !== 'approved') return null;
-  let expected;
-  if (parts.length === 3) {
-    if (!/^[0-9a-f]{24}$/.test(key) || !signinAlive || !signinAlive(r, key)) return null;
-    expected = sign(r.id, `${r.pin_version}:${key}`);
-  } else {
-    // A profile that belongs to an ARKS ID account only takes tokens tied to a sign-in.
-    if (arksMode && r.arksid_user) return null;
-    expected = sign(r.id, r.pin_version);
-  }
+  const alive = testSignins() ? key === TEST_SIGNIN : !!signinAlive && signinAlive(r, key);
+  if (!alive) return null;
+  const expected = sign(r.id, `${r.pin_version}:${key}`);
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   return a.length === b.length && crypto.timingSafeEqual(a, b) ? pub(r) : null;
@@ -120,49 +123,54 @@ function syncRambler(r) {
 // changed in ARKS ID. Avatars are still the arcade's own.
 let arksMode = false;
 const OFF = 'Profiles come from ARKS ID on this arcade. Sign in with your ARKS ID instead.';
+// Without ARKS ID there are no profiles: everyone plays as a guest.
+const NONE = 'This arcade has no profiles. Everyone plays as a guest.';
 function setArksMode(on) { arksMode = !!on; }
 
 function nameTaken(name, exceptId = null) {
   return !!db.db.prepare("SELECT 1 FROM arcade_profiles WHERE lower(name) = lower(?) AND status != 'rejected' AND id != ?").get(name, exceptId || '');
 }
 
-module.exports = function profileRoutes({ requireAdmin, notify }) {
+module.exports = function profileRoutes({ requireAdmin }) {
   const router = express.Router();
-  // Six new profiles an hour from one address. The test suites make more than
-  // that, so only under NODE_ENV=test (never in production) the limit is higher.
-  const askLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 60 : 6, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many profile requests. Try again later.' } });
+  // The test suite's pretend sign-ins (below) are limited too, generously.
+  const askLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 200, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many profile requests. Try again later.' } });
 
   // Approved profiles, for the picker.
   router.get('/', (req, res) => {
     res.json(db.db.prepare("SELECT * FROM arcade_profiles WHERE status = 'approved' ORDER BY name COLLATE NOCASE").all().map(pub));
   });
 
-  // Ask for a new profile. An adult approves it in admin.
-  router.post('/', askLimiter, (req, res, next) => {
-    try {
-      if (arksMode) throw fail(OFF, 403);
-      const body = req.body || {};
-      const name = cleanName(body.name);
-      if (!name) throw fail('Give your profile a name.');
-      if (/^guest\b/i.test(name)) throw fail('"Guest" names are for guests. Pick another name.');
-      if (nameTaken(name)) throw fail('Someone already has that name.', 409);
-      const avatar = Avatars.valid(body.avatar) ? body.avatar : Avatars.DEFAULT;
-      const id = crypto.randomBytes(8).toString('hex');
-      db.db.prepare('INSERT INTO arcade_profiles (id, name, avatar) VALUES (?, ?, ?)').run(id, name, avatar);
-      notify({ topic: `New profile: ${name}`, note: 'Approve it in Admin → Arcade → Profiles.', requestedBy: name }, 'arcade profile');
-      res.status(201).json({ id, name, avatar, status: 'pending' });
-    } catch (e) { next(e); }
-  });
+  // Asking for a profile and picking one on a device are gone on every arcade
+  // (the maintainer, 2026-11-28): nobody may pick someone else's profile. With
+  // ARKS ID a profile comes from your own sign-in; without it, everyone plays
+  // as a guest. Pages loaded before this change still call these.
+  const refuse = (req, res, next) => next(fail(arksMode ? OFF : NONE, 403));
+  router.post('/', refuse);
+  router.post('/:id/use', refuse);
 
-  // Pick a profile on this device.
-  router.post('/:id/use', (req, res, next) => {
-    try {
-      if (arksMode) throw fail(OFF, 403);
-      const r = row(req.params.id);
-      if (!r || r.status !== 'approved') throw fail('That profile isn\'t available.', 404);
-      res.json({ profile: pub(r), token: tokenFor(r) });
-    } catch (e) { next(e); }
-  });
+  // Only for the test suite (see TEST_SIGNIN): an approved profile and a token,
+  // as if that person had signed in. Not there at all outside NODE_ENV=test.
+  if (process.env.NODE_ENV === 'test') {
+    router.post('/test/signin', askLimiter, (req, res, next) => {
+      try {
+        if (!testSignins()) throw fail('Not on this arcade.', 404);
+        const body = req.body || {};
+        const name = cleanName(body.name);
+        if (!name) throw fail('Give your profile a name.');
+        let r = db.db.prepare("SELECT * FROM arcade_profiles WHERE lower(name) = lower(?) AND status = 'approved'").get(name);
+        if (!r) {
+          if (nameTaken(name)) throw fail('Someone already has that name.', 409);
+          const avatar = Avatars.valid(body.avatar) ? body.avatar : Avatars.DEFAULT;
+          const id = crypto.randomBytes(8).toString('hex');
+          db.db.prepare("INSERT INTO arcade_profiles (id, name, avatar, status) VALUES (?, ?, ?, 'approved')").run(id, name, avatar);
+          r = row(id);
+          syncRambler(r);
+        }
+        res.status(201).json({ ...pub(r), profile: pub(r), token: tokenFor(r, TEST_SIGNIN) });
+      } catch (e) { next(e); }
+    });
+  }
 
   // Change your own avatar.
   router.patch('/:id', (req, res, next) => {

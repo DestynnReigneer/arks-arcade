@@ -36,7 +36,7 @@ function profileNamed(name) {
     if (db.db.prepare("SELECT name FROM arcade_profiles WHERE status != 'rejected'").all()
       .some(r => String(r.name || '').toLowerCase().replace(/\s+/g, '') === want)) return true;
   } catch { /* no profiles table */ }
-  // Rambler keeps its own profiles on an arcade without sign-in.
+  // Rambler's own profiles from before 2026-11-28 (unused now, but still someone's name).
   try {
     return db.db.prepare('SELECT name FROM rambler_players').all()
       .some(r => String(r.name || '').toLowerCase().replace(/\s+/g, '') === want);

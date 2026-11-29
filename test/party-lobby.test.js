@@ -24,9 +24,8 @@ async function run({ base }) {
   const ADMIN = { 'X-Admin-Token': 'test-admin-token' };
   const people = {};
   for (const name of ['Ann', 'Bob', 'Cal']) {
-    const asked = await api('/profiles', 'POST', { name: `Party ${name}`, avatar: 'shiba:1' });
-    await api(`/profiles/admin/${asked.data.id}/approve`, 'POST', {}, ADMIN);
-    const used = await api(`/profiles/${asked.data.id}/use`, 'POST', {});
+    const asked = await api('/profiles/test/signin', 'POST', { name: `Party ${name}`, avatar: 'shiba:1' });
+    const used = asked;
     people[name] = { id: asked.data.id, h: { 'X-Profile-Token': used.data.token } };
   }
   const { Ann, Bob, Cal } = people;

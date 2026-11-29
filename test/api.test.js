@@ -20,7 +20,22 @@ async function run({ base, root }) {
   // ADULT: the test-only adult pass (TEST_ADULT_PASS in test/run.js), standing in
   // for an adult's ARKS ID adult pass on this arcade without ARKS ID.
   const ADULT = { 'X-Adult-Pin': '246810' };
+  // Profiles come only from a sign-in now (2026-11-28). This server has no ARKS
+  // ID, so the suite stands in for one with the test-only pretend sign-in
+  // (arcade/profiles.js), and api() sends a profile's token whenever a request
+  // names that profile, the way the profile's own page would.
+  const tokens = {};
+  const profileNamed = (p, body) => (body && (body.profileId || body.playerId)) ||
+    (String(p).match(/\/players\/([0-9a-f]{16})/) || [])[1] || (String(p).match(/[?&]playerId=([0-9a-f]{16})/) || [])[1];
+  async function signIn(name, avatar = 'shiba:1') {
+    const res = await fetch(base + '/api/profiles/test/signin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, avatar }) });
+    const me = await res.json();
+    tokens[me.id] = me.token;
+    return { status: res.status, data: me };
+  }
   async function api(p, method = 'GET', body, extra = {}) {
+    const who = profileNamed(p, body);
+    if (who && tokens[who] && !extra['X-Profile-Token']) extra = { ...extra, 'X-Profile-Token': tokens[who] };
     const res = await fetch(API + p, {
       method,
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...extra },
@@ -198,11 +213,20 @@ async function run({ base, root }) {
   ok('hard demands four', hard.data.minLength === 4);
 
   console.log('\n-- profiles, coins and hints --');
-  const player = await api('/players', 'POST', { name: 'Tester' });
-  ok('a profile is created', player.status === 201);
+  // Without ARKS ID there are no profiles (2026-11-28): Rambler's own list is gone.
+  const madeHere = await api('/players', 'POST', { name: 'Tester' });
+  ok('Rambler won\'t make a profile without a sign-in', madeHere.status === 403 &&
+    madeHere.data.error === 'This arcade has no profiles. Everyone plays as a guest.', JSON.stringify(madeHere.data));
+  ok('…and lists nobody\'s profile to a guest', (await api('/players')).data.players.length === 0);
+  const player = await signIn('Tester');
+  ok('a signed-in profile is a Rambler player', player.status === 201);
   const pid = player.data.id;
-  ok('it starts with nothing banked', player.data.coins === 0 && player.data.streak === 0);
-  ok('a blank name is refused', (await api('/players', 'POST', { name: '  ' })).status === 400);
+  const fresh = (await api('/players/' + pid)).data;
+  ok('it starts with nothing banked', fresh.coins === 0 && fresh.streak === 0, JSON.stringify(fresh));
+  ok('the list holds only the asker\'s own profile', JSON.stringify((await api('/players', 'GET', undefined, { 'X-Profile-Token': tokens[pid] })).data.players.map(p => p.id)) === JSON.stringify([pid]));
+  ok('nobody else can read its coins and streak', (await fetch(`${API}/players/${pid}`)).status === 404);
+  ok('…or rename or delete it', (await api('/players/' + pid, 'PATCH', { name: 'Not me' })).status === 403 &&
+    (await api('/players/' + pid, 'DELETE')).status === 403);
 
   const daily = await api('/daily?playerId=' + pid);
   ok('the daily board loads', daily.status === 200 && daily.data.board.length === 16);
@@ -289,7 +313,7 @@ async function run({ base, root }) {
   ok('coins are deducted for it', hint.data.coins === coinsBefore - hint.data.cost);
   ok('the hinted word is really on the board',
     (await api('/check', 'POST', { boardId: hintBoard.data.boardId, word: hint.data.word })).data.valid === true);
-  const skint = await api('/players', 'POST', { name: 'Skint' });
+  const skint = await signIn('Skint');
   ok('no coins means no hint',
     (await api('/hint', 'POST', { boardId: hintBoard.data.boardId, playerId: skint.data.id, found: [] })).status === 402);
   ok('a guest cannot buy one',
@@ -365,7 +389,7 @@ async function run({ base, root }) {
   // badge checks below hang on it). Clearing the board first means any score
   // above zero gets on, whatever the dice did.
   await admin('/arcade/4/clear', 'POST', { confirm: true });
-  const seasonPlayer = await api('/players', 'POST', { name: 'Seasonal' });
+  const seasonPlayer = await signIn('Seasonal');
   const sBoard = await api('/board', 'POST', { size: 4, profile: 'kids' });
   const sWords = solver.solveWords(sBoard.data.board, square(4), 'kids').slice(0, 30);
   await api('/score', 'POST', {
@@ -696,9 +720,9 @@ async function run({ base, root }) {
   await api(`/rooms/${host.code}/leave`, 'POST', host);
   ok('an empty room is cleaned up', (await api(`/rooms/${host.code}/start`, 'POST', host)).status === 404);
 
-  await api('/players/' + pid, 'DELETE');
-  await api('/players/' + skint.data.id, 'DELETE');
-  ok('profiles can be deleted', (await api('/players/' + pid)).status === 404);
+  await admin('/players/' + pid, 'DELETE', { confirm: true });
+  await admin('/players/' + skint.data.id, 'DELETE', { confirm: true });
+  ok('the admin can delete Rambler players', (await api('/players/' + pid)).status === 404);
 
   // ---- Wordless difficulty --------------------------------------------------
   const wl = async (p, method = 'GET', body) => {
@@ -1144,13 +1168,12 @@ async function run({ base, root }) {
   for (let i = 0; i < 11; i++) spinMany.push((await spinPost('/run/start', { level: 'kids', names: ['Kim'] })).data.id);
   ok('one address keeps at most 10 games going', (await wl(`/spinsolve/run/${spinMany[0]}`)).status === 404 && (await wl(`/spinsolve/run/${spinMany[10]}`)).status === 200);
   // A guest's game can't be handed to a profile afterwards.
-  const prof = await wl('/profiles', 'POST', { name: 'Spin Pat', avatar: 'shiba:1' });
-  await asAdmin(`/profiles/admin/${prof.data.id}/approve`, 'POST', {});
+  const prof = await signIn('Spin Pat');
   // A guest can't post scores that look like a family member's: their row says (guest).
   const lookalike = await wl('/scores/dino', 'POST', { name: 'spin  PAT', score: 1114, board: 'run' });
   ok('a guest using a profile\'s name goes on the board as "(guest)"',
     lookalike.status === 201 && (await wl('/scores/dino?board=run&limit=100')).data.find(r => r.id === lookalike.data.id).profileName === 'spin PAT (guest)');
-  const patToken = (await wl(`/profiles/${prof.data.id}/use`, 'POST', {})).data.token;
+  const patToken = prof.data.token;
   const asPat = async (p, body) => {
     const res = await fetch(base + '/api/spinsolve' + p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': patToken }, body: JSON.stringify(body || {}) });
     return { status: res.status, data: await res.json().catch(() => null) };
@@ -1164,9 +1187,7 @@ async function run({ base, root }) {
   const patGame = (await asPat('/run/start', { level: 'kids', names: ['Pat'], rounds: 1 })).data;
   await playOut(patGame.id, asPat);
   ok('a profile\'s game can\'t be saved by someone else', (await spinPost(`/run/${patGame.id}/save`, { initials: 'ZZ' })).status === 403);
-  const other = await wl('/profiles', 'POST', { name: 'Spin Lee', avatar: 'shiba:2' });
-  await asAdmin(`/profiles/admin/${other.data.id}/approve`, 'POST', {});
-  const leeToken = (await wl(`/profiles/${other.data.id}/use`, 'POST', {})).data.token;
+  const leeToken = (await signIn('Spin Lee', 'shiba:2')).data.token;
   const asLee = await fetch(`${base}/api/spinsolve/run/${patGame.id}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': leeToken }, body: '{}' });
   ok('…and not by another profile either', asLee.status === 403);
   ok('…only by that profile', (await asPat(`/run/${patGame.id}/save`, {})).status === 201);
@@ -1324,16 +1345,30 @@ async function run({ base, root }) {
   ok('Dare Devil: a guest joins an adult room with nothing to type', (await party('daredevil', `/rooms/${ddRoom.code}/join`, 'POST', { name: 'X' })).status === 201);
 
   // ---- arcade profiles ---------------------------------------------------------------
-  const asked = await wl('/profiles', 'POST', { name: 'Maya', avatar: 'shiba:2' });
-  ok('anyone can ask for a profile', asked.status === 201 && asked.data.status === 'pending');
-  ok('…but it waits for approval', !(await wl('/profiles')).data.some(p => p.name === 'Maya'));
-  ok('guest names are reserved for guests', (await wl('/profiles', 'POST', { name: 'Guest 4' })).status === 400);
-  ok('profile requests are listed for the admin', (await asAdmin('/profiles/admin')).data.some(p => p.name === 'Maya' && p.status === 'pending'));
-  ok('approving needs the admin password', (await wl(`/profiles/admin/${asked.data.id}/approve`, 'POST', {})).status === 401);
-  await asAdmin(`/profiles/admin/${asked.data.id}/approve`, 'POST', {});
-  ok('approved profiles show in the picker', (await wl('/profiles')).data.some(p => p.name === 'Maya' && p.avatar === 'shiba:2'));
-  const maya = (await wl(`/profiles/${asked.data.id}/use`, 'POST', {})).data;
-  ok('a profile can be picked straight away', !!maya.token);
+  // Without ARKS ID there are no profiles (the maintainer, 2026-11-28): nobody can
+  // ask for one or pick one, so nobody can play as someone else.
+  const NONE = 'This arcade has no profiles. Everyone plays as a guest.';
+  const askedOld = await wl('/profiles', 'POST', { name: 'Maya', avatar: 'shiba:2' });
+  ok('nobody can ask for a profile without ARKS ID', askedOld.status === 403 && askedOld.data.error === NONE, JSON.stringify(askedOld.data));
+  ok('…and nothing waits for approval', !(await asAdmin('/profiles/admin')).data.some(p => p.name === 'Maya'));
+  const asked = await signIn('Maya', 'shiba:2');
+  const maya = asked.data;
+  const picked = await wl(`/profiles/${asked.data.id}/use`, 'POST', {});
+  ok('nobody can pick a profile without ARKS ID', picked.status === 403 && picked.data.error === NONE && !picked.data.token, JSON.stringify(picked.data));
+  // A token the old picker handed out (two parts, not tied to a sign-in) stops working.
+  {
+    const crypto = require('node:crypto');
+    const { DatabaseSync } = require('node:sqlite');
+    const raw = new DatabaseSync(path.join(root, 'data', 'test.db'));
+    const secret = raw.prepare("SELECT value FROM settings WHERE key = 'profile_secret'").get();
+    const version = raw.prepare('SELECT pin_version FROM arcade_profiles WHERE id = ?').get(asked.data.id).pin_version;
+    raw.close();
+    const key = JSON.parse(secret.value);
+    const oldToken = `${asked.data.id}.${crypto.createHmac('sha256', key).update(`${asked.data.id}:${version}`).digest('base64url')}`;
+    const oldScore = await wl('/scores/dino', 'POST', { score: 77, board: 'run', profileToken: oldToken });
+    ok('an old two-part profile token gets no credit', oldScore.status === 400, JSON.stringify(oldScore.data));
+    ok('…and can\'t change the profile', (await wl(`/profiles/${asked.data.id}`, 'PATCH', { token: oldToken, boardShow: 'initials' })).status === 401);
+  }
   const mayaScore = await wl('/scores/dino', 'POST', { score: 321, board: 'run', profileToken: maya.token });
   ok('a score saved as a profile needs no initials', mayaScore.status === 201);
   const mayaRow = (await wl('/scores/dino?board=run&limit=100')).data.find(r => r.id === mayaScore.data.id);
@@ -1375,7 +1410,7 @@ async function run({ base, root }) {
     (await asAdmin(`/profiles/admin/${asked.data.id}/unlock`, 'POST', {})).status === 404);
   ok('…and Maya\'s token keeps working', (await wl('/scores/dino', 'POST', { score: 60, board: 'run', profileToken: maya.token })).status === 201);
   // A profile that had a PIN before it was taken out: its old PIN is left in the
-  // database, unused, and picking the profile doesn't ask for it.
+  // database, unused, and nothing of it is handed out.
   {
     const { DatabaseSync } = require('node:sqlite');
     const file = path.join(root, 'data', 'test.db');
@@ -1385,17 +1420,18 @@ async function run({ base, root }) {
     const pip = (await wl('/profiles')).data.find(p => p.id === '0ldp1nf00d000001');
     ok('a profile with an old PIN shows no PIN or lock', !!pip && !('hasPin' in pip) && !('locked' in pip), JSON.stringify(pip));
     const used = await wl('/profiles/0ldp1nf00d000001/use', 'POST', {});
-    ok('…and is picked straight away, with no PIN', !!used.data.token);
+    ok('…and can\'t be picked without ARKS ID either', used.status === 403 && !used.data.token);
     const adminPip = (await asAdmin('/profiles/admin')).data;
     const leaks = s => /pin_|hasPin|"locked"|"x"|"y"/.test(JSON.stringify(s));
     ok('…and neither the admin list nor the pick hands out anything of the old PIN', !leaks(adminPip) && !leaks(used.data));
     await asAdmin('/profiles/admin/0ldp1nf00d000001', 'DELETE');
   }
-  ok('an approved profile becomes a Rambler player with the same id', !!(await wl(`/rambler/players/${asked.data.id}`)).data);
+  ok('an approved profile becomes a Rambler player with the same id', (await api(`/players/${asked.data.id}`)).data.id === asked.data.id);
   const g1 = (await wl('/profiles/guest', 'POST', {})).data.name;
   const g2 = (await wl('/profiles/guest', 'POST', {})).data.name;
   ok('guests get numbered names', /^Guest \d+$/.test(g1) && g1 !== g2);
-  const mayaTok = (await wl(`/profiles/${asked.data.id}/use`, 'POST', {})).data.token;
+  const mayaTok = maya.token;
+  const mayaNow = async () => (await wl('/profiles')).data.find(p => p.id === asked.data.id);
   const mayaWordless = await wl('/leaderboard', 'POST', { themeId: 'classic', won: true, guesses: 2, hintsUsed: 0, word: 'apple', elapsedMs: 5000, difficulty: 'easy', profileToken: mayaTok });
   ok('Wordless credits a profile too', mayaWordless.status === 201 && (await wl('/leaderboard?difficulty=easy')).data.some(r => r.profileName === 'Maya'));
 
@@ -1407,7 +1443,7 @@ async function run({ base, root }) {
   const mayaOnBoards = async who => (await wl('/scores/dino?board=run')).data.some(r => r.profileName === who && r.score === 321) &&
     (await wl('/leaderboard?difficulty=easy')).data.some(r => r.profileName === who) &&
     (await api('/arcade?board=5')).data.entries.some(e => e.initials === who);
-  ok('a profile shows its name on the boards by default', (await wl(`/profiles/${asked.data.id}/use`, 'POST', {})).data.profile.boardShow === 'name' &&
+  ok('a profile shows its name on the boards by default', (await mayaNow()).boardShow === 'name' &&
     await mayaOnBoards('Maya'));
   const toInitials = await wl(`/profiles/${asked.data.id}`, 'PATCH', { token: mayaTok, boardShow: 'initials', initials: 'mya' });
   ok('a profile can choose initials instead', toInitials.data.profile.boardShow === 'initials' && toInitials.data.profile.initials === 'MYA');
@@ -1416,7 +1452,7 @@ async function run({ base, root }) {
   ok('changing the choice needs the profile', (await wl(`/profiles/${asked.data.id}`, 'PATCH', { token: 'x.y', boardShow: 'name' })).status === 401);
   await wl(`/profiles/${asked.data.id}`, 'PATCH', { token: mayaTok, boardShow: 'name' });
   ok('switching back shows the name again, and keeps the initials for later', await mayaOnBoards('Maya') &&
-    (await wl(`/profiles/${asked.data.id}/use`, 'POST', {})).data.profile.initials === 'MYA');
+    (await mayaNow()).initials === 'MYA');
 
   // ---- stats and the error log ----------------------------------------------------------
   const phoneUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
