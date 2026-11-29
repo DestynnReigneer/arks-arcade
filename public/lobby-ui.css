@@ -73,6 +73,12 @@ html:not(.tv) .fit-setup .seg:has(> .mode-label) > button { grid-row: 2; align-s
 @media (max-height: 900px) {
   html:not(.tv) .fit-setup .seg:has(> .mode-label) > button { padding: 4px 6px; }
 }
+/* .seg-stack (Uh-Oh: Part Deux): the shared-device button is the full width on top, then the
+   Multiple devices heading, then its two buttons side by side. */
+html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button:first-child { grid-row: 1; grid-column: 1 / -1; }
+html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > .mode-label { grid-row: 2; grid-column: 1 / -1; margin-top: 4px; }
+html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button:not(:first-child) { grid-row: 3; }
 .lb-section-label { margin: 14px 0 6px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 700; }
 .lb-rows { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
 .lb-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border);
