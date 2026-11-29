@@ -288,6 +288,28 @@ for (const [game, path] of [['Dare Devil', '/daredevil.html'], ['Uh-Oh: Part Deu
   }
 }
 
+// Uh-Oh: Part Deux at its fullest: the Drinking switch showing (an adult deck), four players, and back from
+// Create a game lobby. Deal 'em stays on the screen, and every mode button is big enough to tap.
+for (const [label, viewport, , covered = 0] of [...UPRIGHT_PHONES, ['small phone', { width: 360, height: 640 }, true]]) {
+  test(`Uh-Oh: Part Deux's Deal 'em and mode buttons with everything showing on a ${label}`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const { ctx, page } = await openAt(browser, '/partdeux.html', viewport, covered);
+    await page.evaluate(() => document.getElementById('drinkRow').classList.remove('hidden'));
+    await page.locator('#addPlayerBtn').click();
+    await page.locator('#addPlayerBtn').click();
+    await page.locator('[data-mode="host"]').click();
+    await page.locator('[data-mode="local"]').click();
+    await expect(page.locator('#nameList .name-row')).toHaveCount(4);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(200);
+    expect(await onScreen(page, '#goBtn', covered)).toBe('');
+    const short = await page.evaluate(() => [...document.querySelectorAll('#modeSeg > button')].filter(b => b.offsetParent)
+      .map(b => [b.textContent.trim(), Math.round(b.getBoundingClientRect().height)]).filter(([, h]) => h < 36));
+    expect(short, 'mode buttons under 36px').toEqual([]);
+    await ctx.close();
+  });
+}
+
 // Rambler's 5x5 board on a short screen: every die inside the board, and its last row above the word being traced.
 for (const [label, viewport, , covered = 0] of UPRIGHT_PHONES.filter(s => s[1].width === 412)) {
   test(`Rambler's 5x5 board fits a ${label}`, async ({ browser }, info) => {
