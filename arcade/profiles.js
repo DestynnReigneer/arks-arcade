@@ -136,10 +136,9 @@ module.exports = function profileRoutes({ requireAdmin }) {
   // The test suite's pretend sign-ins (below) are limited too, generously.
   const askLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 200, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many profile requests. Try again later.' } });
 
-  // Approved profiles, for the picker.
-  router.get('/', (req, res) => {
-    res.json(db.db.prepare("SELECT * FROM arcade_profiles WHERE status = 'approved' ORDER BY name COLLATE NOCASE").all().map(pub));
-  });
+  // Nobody picks a profile from a list anymore, so a visitor gets no list of names.
+  // The admin page reads the profiles through /admin below.
+  router.get('/', (req, res) => res.json([]));
 
   // Asking for a profile and picking one on a device are gone on every arcade
   // (the maintainer, 2026-11-28): nobody may pick someone else's profile. With

@@ -245,6 +245,14 @@ async function run({ base, root }) {
   ok('coins are paid', dScore.data.progress.coinsEarned > 0, String(dScore.data.progress.coinsEarned));
   ok('milestones fire', dScore.data.progress.milestones.length > 0);
   ok('the daily now reads as played', (await api('/daily?playerId=' + pid)).data.alreadyPlayed === true);
+  const nosy = await api('/daily?playerId=' + pid, 'GET', undefined, { 'X-Profile-Token': 'not-theirs' });
+  ok('someone else asking by that id gets no result of theirs', nosy.status === 200 && !nosy.data.alreadyPlayed && !nosy.data.yourResult && !nosy.data.youId);
+  const nosySeason = await api('/season?playerId=' + pid, 'GET', undefined, { 'X-Profile-Token': 'not-theirs' });
+  ok('or their season badges', nosySeason.status === 200 && Array.isArray(nosySeason.data.badges) && nosySeason.data.badges.length === 0);
+  const names = await fetch(base + '/api/profiles').then(r => r.json());
+  ok('a visitor gets no list of profile names', Array.isArray(names) && names.length === 0);
+  const adminNames = await fetch(base + '/api/profiles/admin', { headers: { 'X-Admin-Token': ADMIN } }).then(r => r.json());
+  ok('the admin page still gets the profiles', Array.isArray(adminNames) && adminNames.some(p => p.id === pid));
 
   console.log('\n-- the daily challenge screen --');
   ok('the daily carries its own fixed clock', daily.data.durationSec === 240, String(daily.data.durationSec));
@@ -1417,7 +1425,7 @@ async function run({ base, root }) {
     const raw = new DatabaseSync(file);
     raw.prepare("INSERT INTO arcade_profiles (id, name, avatar, status, pin_hash, pin_salt, pin_fails, locked_until) VALUES ('0ldp1nf00d000001', 'Pip', 'shiba:1', 'approved', 'x', 'y', 4, ?)").run(Date.now() + 600000);
     raw.close();
-    const pip = (await wl('/profiles')).data.find(p => p.id === '0ldp1nf00d000001');
+    const pip = (await asAdmin('/profiles/admin')).data.find(p => p.id === '0ldp1nf00d000001');
     ok('a profile with an old PIN shows no PIN or lock', !!pip && !('hasPin' in pip) && !('locked' in pip), JSON.stringify(pip));
     const used = await wl('/profiles/0ldp1nf00d000001/use', 'POST', {});
     ok('…and can\'t be picked without ARKS ID either', used.status === 403 && !used.data.token);
@@ -1431,7 +1439,7 @@ async function run({ base, root }) {
   const g2 = (await wl('/profiles/guest', 'POST', {})).data.name;
   ok('guests get numbered names', /^Guest \d+$/.test(g1) && g1 !== g2);
   const mayaTok = maya.token;
-  const mayaNow = async () => (await wl('/profiles')).data.find(p => p.id === asked.data.id);
+  const mayaNow = async () => (await asAdmin('/profiles/admin')).data.find(p => p.id === asked.data.id);
   const mayaWordless = await wl('/leaderboard', 'POST', { themeId: 'classic', won: true, guesses: 2, hintsUsed: 0, word: 'apple', elapsedMs: 5000, difficulty: 'easy', profileToken: mayaTok });
   ok('Wordless credits a profile too', mayaWordless.status === 201 && (await wl('/leaderboard?difficulty=easy')).data.some(r => r.profileName === 'Maya'));
 

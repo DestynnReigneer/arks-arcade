@@ -333,7 +333,8 @@ router.get('/season', (req, res) => {
   seasons.checkDue();
   packs.refresh();
   const status = seasons.status();
-  const playerId = String(req.query.playerId || '');
+  // Only the asker's own badges: an id that isn't theirs gets none.
+  const playerId = profileFor(req, req.query.playerId);
   res.json({
     ...status,
     badges: playerId ? db.badgesForPlayer(playerId) : [],
@@ -719,7 +720,8 @@ router.get('/daily', (req, res, next) => {
 
     // A profile asks by its id, a guest by the name they play under.
     const guest = !req.query.playerId && dailyGuest(req.query.guest);
-    const youId = req.query.playerId ? String(req.query.playerId) : guest ? guest.key : null;
+    // A profile's own result only goes to that profile (its token); someone else's id gets nothing.
+    const youId = req.query.playerId ? profileFor(req, req.query.playerId) : guest ? guest.key : null;
     const already = youId ? db.getDailyResult(day, youId) : null;
 
     res.json({

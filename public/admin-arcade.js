@@ -494,7 +494,7 @@
 
   async function loadClips() {
     try {
-      const [media, people] = await Promise.all([fetch('/api/custom').then(r => r.json()), fetch('/api/profiles').then(r => r.json())]);
+      const [media, people] = await Promise.all([fetch('/api/custom').then(r => r.json()), fetch('/api/profiles/admin').then(r => (r.ok ? r.json() : [])).then(list => list.filter(p => p.status === 'approved'))]);
       const pick = $('clipPick');
       const to = $('clipTo');
       pick.innerHTML = '';
