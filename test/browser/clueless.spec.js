@@ -1,6 +1,6 @@
 'use strict';
 
-// Clueless Crosswords in a real browser: start today's family mini, type every letter
+// Clueless Crosswords in a real browser: start today's Mini, type every letter
 // through the page (the on-screen keyboard on a phone, the real keyboard on a
 // laptop) and see it solved. The letters come from a hook the server only
 // has under the test suite (NODE_ENV=test).
@@ -8,7 +8,7 @@
 const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
 
-test('solving the family mini in Clueless', async ({ page, isMobile }) => {
+test('solving the Mini in Clueless', async ({ page, isMobile }) => {
   await quietFonts(page);
   const problems = watchProblems(page);
   await openPage(page, '/clueless.html');

@@ -117,6 +117,7 @@ async function run({ base, root }) {
   const lv = await api('/levels');
   ok('levels lists the mini and the adults\' crossword, and what help costs', lv.status === 200 &&
     lv.data.levels.map(l => `${l.id}:${l.size}`).join() === 'mini:5,big:7' && lv.data.penalties.reveal === 15000);
+  ok('the small level is called Mini, not Family mini', lv.data.levels[0].label === 'Mini');
   ok('an unknown level is refused', (await api('/start', 'POST', { level: 'huge' })).status === 400);
 
   const a = await api('/start', 'POST', { level: 'mini' });

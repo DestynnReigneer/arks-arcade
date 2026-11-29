@@ -5,10 +5,10 @@
 
 const grid = require('./grid');
 
-// The two puzzles of the day. The family mini only uses family clues; the
+// The two puzzles of the day. The Mini only uses family clues; the
 // adults' puzzle is bigger and also uses the trickier adult clues.
 const LEVELS = {
-  mini: { id: 'mini', label: 'Family mini', size: 5, kinds: ['kids'] },
+  mini: { id: 'mini', label: 'Mini', size: 5, kinds: ['kids'] },
   big: { id: 'big', label: 'Big', size: 7, kinds: ['kids', 'grownup'] }
 };
 const LEVEL_IDS = Object.keys(LEVELS);

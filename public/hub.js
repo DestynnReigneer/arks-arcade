@@ -541,7 +541,7 @@
   // ---- the quick menu: press and hold a game card (or right-click it) -------
   const TODAY = {
     sudoku: { row: "Jump to today's puzzle", levels: [['family', 'Family'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] },
-    clueless: { row: "Jump to today's crossword", levels: [['mini', 'Family mini'], ['big', 'Big']] }
+    clueless: { row: "Jump to today's crossword", levels: [['mini', 'Mini'], ['big', 'Big']] }
   };
   const LOBBIES = ['chess', 'rambler', 'crisscross', 'daredevil', 'partdeux', 'scuffle', 'trivia'];
   function cardMenu(card) {

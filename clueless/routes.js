@@ -89,7 +89,7 @@ db.db.exec(`
 const fail = (message, status = 400, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 const profiles = () => require('../arcade/profiles');
 const levelOf = level => {
-  if (typeof level !== 'string' || !Object.hasOwn(maker.LEVELS, level)) throw fail('Pick a puzzle: the family mini or the adults\' one.');
+  if (typeof level !== 'string' || !Object.hasOwn(maker.LEVELS, level)) throw fail('Pick a puzzle: the Mini or the Big one.');
   return level;
 };
 
@@ -284,7 +284,7 @@ function reveal(id, body, now = Date.now()) {
 
 // Which clues to cross off in the lists. The rule depends on the level, and
 // How to play explains both:
-//  - the family mini crosses a clue off as soon as its word is right;
+//  - the Mini crosses a clue off as soon as its word is right;
 //  - the adults' crossword waits until the whole line is right: an across
 //    clue once every square in its row is right, a down clue once every
 //    square in its column is. So a crossed-off clue there gives away less.

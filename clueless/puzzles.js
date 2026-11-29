@@ -111,7 +111,7 @@ function batch(kind, count = 40) {
   const fresh = clues.commonWords().filter(w => !have.has(w));
   const pool = fresh.length >= count ? fresh : clues.commonWords();
   const picked = new Set();
-  // Mostly short words, since the family mini only takes up to 5 letters.
+  // Mostly short words, since the Mini only takes up to 5 letters.
   const short = pool.filter(w => w.length <= 5), long = pool.filter(w => w.length > 5);
   const want = Math.min(count, pool.length);
   while (picked.size < want) {
