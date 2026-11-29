@@ -32,7 +32,7 @@
     try {
       const [rows, ids] = await Promise.all([api(), api('/accounts')]);
       // Profiles come only from ARKS ID sign-ins; without ARKS ID there are none (2026-11-28).
-      box.innerHTML = rows.length ? '' : ids.on ? '<div class="admin-note">No profiles yet. Each one comes from someone signing in with ARKS ID.</div>'
+      box.innerHTML = rows.length ? '' : ids.on ? '<div class="admin-note">No profiles yet. Each profile comes from someone signing in with ARKS ID.</div>'
         : '<div class="admin-note">This arcade has no profiles. Everyone plays as a guest.</div>';
       for (const p of rows) {
         const row = document.createElement('div');
