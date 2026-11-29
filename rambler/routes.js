@@ -718,7 +718,7 @@ router.get('/daily', (req, res, next) => {
     const entry = boards.keep(boards.stash({ ...built, daily: day }));
 
     // A profile asks by its id, a guest by the name they play under.
-    const guest = !req.query.playerId && dailyGuest(req.query.guest, undefined, req.query.guestId);
+    const guest = !req.query.playerId && dailyGuest(req.query.guest, undefined, req.get('X-Guest-Id'));
     const youId = req.query.playerId ? String(req.query.playerId) : guest ? guest.key : null;
     const already = youId ? db.getDailyResult(day, youId) : null;
 

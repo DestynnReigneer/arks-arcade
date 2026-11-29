@@ -942,6 +942,14 @@ async function run() {
   ok('feedback still says the app, version and commit',
     feedbackApp.name === 'Arcade' && feedbackApp.version === pkgVersion && feedbackApp.commit === '0123456', JSON.stringify(feedbackApp));
 
+
+  // A guest's hidden id on the daily boards (arcade/board-who.js), checked in its own
+  // process so the helper opens the test database.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/guest-id-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
+  }
   console.log(`\n  ${pass} passed, ${fail} failed`);
   return { pass, fail };
 }

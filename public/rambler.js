@@ -58,11 +58,11 @@ const S = {
 
 // ---------------------------------------------------------------- utilities
 
-async function api(path, { method = 'GET', body } = {}) {
+async function api(path, { method = 'GET', body, headers: more } = {}) {
   // The adult pass rides on every request once it has been entered. Posts could
   // put it in the body, but GETs cannot, and a query string would leave it in
   // logs and browser history.
-  const headers = {};
+  const headers = { ...(more || {}) };
   if (body) headers['Content-Type'] = 'application/json';
   if (S.adultPin) headers['X-Adult-Pin'] = S.adultPin;
   // Who's playing, as the arcade knows it. With sign-in on, this is what the server
@@ -519,8 +519,9 @@ function ordinal(n) {
 async function loadDaily() {
   const guest = S.player ? '' : guestName();
   const q = S.player ? `?playerId=${S.player.id}&profile=${S.profile}`
-    : `?profile=${S.profile}${guest ? `&guest=${encodeURIComponent(guest)}&guestId=${guestIdOf()}` : ''}`;
-  S.daily = await api('/daily' + q);
+    : `?profile=${S.profile}${guest ? `&guest=${encodeURIComponent(guest)}` : ''}`;
+  // A guest's hidden id goes in a header, never the address, so it stays out of logs.
+  S.daily = await api('/daily' + q, guest ? { headers: { 'X-Guest-Id': guestIdOf() } } : undefined);
   return S.daily;
 }
 
