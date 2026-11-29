@@ -162,18 +162,6 @@
   </div>
 </section>
 
-<!-- ============ WHO IS PLAYING ============ -->
-<section id="profileScreen" class="screen hidden">
-  <div class="who-head">
-    <h2>Who&rsquo;s playing?</h2>
-    <p>Pick a profile and your streak, coins and milestones follow you. Guests can play everything except hints.</p>
-  </div>
-
-  <div class="who-grid" id="whoGrid"></div>
-
-  <button id="whoGuestBtn" class="ghost-btn" style="width:100%;margin-top:18px">Carry on as a guest</button>
-</section>
-
 <!-- ============ LOBBY (room mode) ============ -->
 <section id="dailyScreen" class="screen hidden">
   <div class="daily-head">
@@ -419,28 +407,6 @@
 </div>
 
 
-<div id="newProfileOverlay" class="overlay hidden">
-  <div class="overlay-card">
-    <div class="overlay-head">
-      <h2 id="newProfileTitle">New profile</h2>
-      <button id="closeNewProfileBtn" class="icon-btn">✕</button>
-    </div>
-    <div class="field">
-      <label>Name</label>
-      <input type="text" id="profileNameInput" maxlength="16" placeholder="Who is this?" autocomplete="off">
-    </div>
-    <div class="field">
-      <label>Pick a face</label>
-      <div class="avatar-grid" id="avatarGrid"></div>
-    </div>
-    <div class="msg" id="newProfileMsg"></div>
-    <div class="result-actions">
-      <button id="deleteProfileBtn" class="ghost-btn hidden">Delete</button>
-      <button id="saveProfileBtn" class="primary-btn">Save</button>
-    </div>
-  </div>
-</div>
-
 <div id="profileDetailOverlay" class="overlay hidden">
   <div class="overlay-card wide">
     <div class="overlay-head">
@@ -455,11 +421,6 @@
 
     <h3 class="pd-sub" style="margin-top:20px">Milestones <span id="pdMsCount"></span></h3>
     <div class="ms-grid" id="msGrid"></div>
-
-    <div class="result-actions" style="margin-top:18px">
-      <button id="pdEditBtn" class="ghost-btn">Edit</button>
-      <button id="pdSwitchBtn" class="primary-btn">Switch profile</button>
-    </div>
   </div>
 </div>
 

@@ -31,7 +31,9 @@
     const box = $('profileList');
     try {
       const [rows, ids] = await Promise.all([api(), api('/accounts')]);
-      box.innerHTML = rows.length ? '' : '<div class="admin-note">No profiles yet. When someone taps "New profile" on the home page, it shows up here to approve.</div>';
+      // Profiles come only from ARKS ID sign-ins; without ARKS ID there are none (2026-11-28).
+      box.innerHTML = rows.length ? '' : ids.on ? '<div class="admin-note">No profiles yet. Each profile comes from someone signing in with ARKS ID.</div>'
+        : '<div class="admin-note">This arcade has no profiles. Everyone plays as a guest.</div>';
       for (const p of rows) {
         const row = document.createElement('div');
         row.className = 'theme-row';
@@ -42,10 +44,10 @@
         const actions = document.createElement('span');
         actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
         if (p.status === 'pending') {
-          actions.append(
-            btn('✅ Approve', async () => { await api(`/${p.id}/approve`, { method: 'POST', body: {} }); load(); }),
-            btn('✕ Turn down', async () => { await api(`/${p.id}/reject`, { method: 'POST', body: {} }); load(); }, true)
-          );
+          // A request left from before 2026-11-28. Without ARKS ID an approved
+          // profile can't be used by anyone, so only Turn down is offered there.
+          if (ids.on) actions.append(btn('✅ Approve', async () => { await api(`/${p.id}/approve`, { method: 'POST', body: {} }); load(); }));
+          actions.append(btn('✕ Turn down', async () => { await api(`/${p.id}/reject`, { method: 'POST', body: {} }); load(); }, true));
         } else {
           actions.append(
             btn('✏️ Rename', async () => {

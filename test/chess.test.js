@@ -21,13 +21,11 @@ async function run({ base }) {
     try { data = JSON.parse(text); } catch { data = text; }
     return { status: res.status, data };
   }
-  const ADMIN = { 'X-Admin-Token': 'test-admin-token' };
   const people = {};
   for (const name of ['Sam', 'Milo', 'Kim']) {
-    const asked = await api('/profiles', 'POST', { name: `Chess ${name}`, avatar: 'shiba:1' });
-    await api(`/profiles/admin/${asked.data.id}/approve`, 'POST', {}, ADMIN);
-    const used = await api(`/profiles/${asked.data.id}/use`, 'POST', {});
-    people[name] = { id: asked.data.id, h: { 'X-Profile-Token': used.data.token } };
+    // A pretend sign-in (only under NODE_ENV=test, arcade/profiles.js).
+    const asked = await api('/profiles/test/signin', 'POST', { name: `Chess ${name}`, avatar: 'shiba:1' });
+    people[name] = { id: asked.data.id, h: { 'X-Profile-Token': asked.data.token } };
   }
   const { Sam, Milo, Kim } = people;
   const seat = t => ({ playerId: t.playerId, token: t.token });

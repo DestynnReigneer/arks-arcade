@@ -66,9 +66,8 @@ async function run({ base, root, restart }) {
 
   console.log('\n-- restart: setting the games up --');
   // Spin & Solve. A profile, so the game is theirs and shows in their Continue row.
-  const asked = await api('/api/profiles', 'POST', { name: 'RS Kim', avatar: 'shiba:1' });
-  await api(`/api/profiles/admin/${asked.data.id}/approve`, 'POST', {}, ADMIN);
-  const kim = { 'X-Profile-Token': (await api(`/api/profiles/${asked.data.id}/use`, 'POST', {})).data.token };
+  const asked = await api('/api/profiles/test/signin', 'POST', { name: 'RS Kim', avatar: 'shiba:1' });
+  const kim = { 'X-Profile-Token': asked.data.token };
   const mine = (await spin('/start', { level: 'kids', names: ['Kim'], rounds: 3 }, kim)).data;
   const guests = (await spin('/start', { level: 'kids', names: ['Gus', 'Ana'], rounds: 3 })).data;
   const untouched = (await spin('/start', { level: 'kids', names: ['Lee'], rounds: 1 })).data;

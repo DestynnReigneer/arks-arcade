@@ -2,8 +2,10 @@
 
 // "Who's playing?" for the whole arcade. The choice lives on this device
 // (localStorage) and every game reads it: names fill themselves in, and
-// scores are credited to the profile with its signed token. Guests just
-// get a name. Needs avatars.js loaded first. Brings its own styles.
+// scores are credited to the profile with its signed token. A profile comes
+// only from signing in with ARKS ID; without ARKS ID there are no profiles
+// (the maintainer, 2026-11-28) and everyone plays as a guest, who just gets a
+// name and an avatar. Needs avatars.js loaded first. Brings its own styles.
 
 const ArcadeProfile = (() => {
   // Back after signing out shouldn't show a saved copy of a signed-in page:
@@ -18,11 +20,8 @@ const ArcadeProfile = (() => {
   }
   function set(p) {
     try { if (p) localStorage.setItem(KEY, JSON.stringify(p)); else localStorage.removeItem(KEY); } catch { /* private mode */ }
-    // Rambler keeps coins and streaks per player; it follows the arcade profile.
-    try {
-      if (p && p.id) localStorage.setItem('rambler.playerId', p.id);
-      else localStorage.removeItem('rambler.playerId');
-    } catch { /* unavailable */ }
+    // Rambler used to remember a profile picked from its own list; nothing reads it now.
+    try { localStorage.removeItem('rambler.playerId'); } catch { /* unavailable */ }
     for (const fn of listeners) fn(p);
   }
   const name = () => (get() || {}).name || '';
@@ -47,9 +46,17 @@ const ArcadeProfile = (() => {
     } catch { return false; }
   })();
   Id.tv = onTv;
-  Id.ready = fetch('/api/arksid/me', { cache: 'no-store' }).then(r => (r.ok ? r.json() : { on: false })).catch(() => ({ on: false })).then(me => {
+  Id.ready = fetch('/api/arksid/me', { cache: 'no-store' }).then(r => (r.ok ? r.json().then(me => ({ ...me, answered: true })) : { on: false }))
+    .catch(() => ({ on: false })).then(me => {
     Id.on = !!me.on; Id.me = me;
-    if (!Id.on) return Id;
+    if (!Id.on) {
+      // No ARKS ID here, so no profiles: a profile picked on this device before
+      // (from the old list) becomes a guest with the same name and avatar. Only
+      // when the arcade really said so, not when it couldn't be reached.
+      const cur = get();
+      if (me.answered && cur && !cur.guest) set({ guest: true, name: cur.name || '', avatar: cur.avatar || 'emoji:👾' });
+      return Id;
+    }
     // After the rest of this has run, so a quick stop at ARKS ID that's about to happen comes first.
     setTimeout(() => dropDeadUnlocks(me), 0);
     const cur = get();
@@ -320,34 +327,10 @@ const ArcadeProfile = (() => {
   }
 
   async function showList() {
-    const c = card();
     await Id.ready;
     if (Id.on) return showArksId();
-    c.innerHTML = '<h2>Who\'s playing?</h2><p>Pick your profile, or play as a guest.</p><div class="apf-grid"></div><div class="apf-msg"></div>' +
-      '<div class="apf-row"><button class="apf-btn" data-guest>👤 Play as a guest</button><button class="apf-btn" data-new>➕ New profile</button></div>' +
-      (get() && get().id ? '<div class="apf-row"><button class="apf-btn" data-manage>⚙️ My profile: avatar &amp; name on boards</button></div>' +
-        '<div class="apf-row"><button class="apf-btn" data-myfb>📬 My feedback</button></div>' : '') +
-      closeRow();
-    c.querySelector('[data-guest]').onclick = showGuest;
-    c.querySelector('[data-new]').onclick = showNew;
-    wireClose(c);
-    if (c.querySelector('[data-manage]')) c.querySelector('[data-manage]').onclick = showManage;
-    if (c.querySelector('[data-myfb]')) c.querySelector('[data-myfb]').onclick = () => showMyFeedback('open');
-    const grid = c.querySelector('.apf-grid');
-    let list = [];
-    try { list = await api(''); } catch (e) { c.querySelector('.apf-msg').textContent = e.message; }
-    if (!list.length) grid.innerHTML = '<div class="apf-sub" style="grid-column:1/-1">No profiles yet. Tap ➕ New profile to ask for one.</div>';
-    const current = get();
-    for (const p of list) {
-      const b = document.createElement('button');
-      b.className = 'apf-tile' + (current && current.id === p.id ? ' on' : '');
-      b.appendChild(avatarEl(p.avatar, 56));
-      const n = document.createElement('span');
-      n.textContent = p.name;
-      b.appendChild(n);
-      b.onclick = () => choose(p).catch(e => { c.querySelector('.apf-msg').textContent = e.message; });
-      grid.appendChild(b);
-    }
+    // Without ARKS ID there are no profiles to pick: straight to the guest card.
+    showGuest();
   }
 
   // "Who's playing?" when this arcade signs in through ARKS ID.
@@ -539,16 +522,6 @@ const ArcadeProfile = (() => {
     };
   }
 
-  async function choose(p) {
-    const r = await api(`/${p.id}/use`, {});
-    const chosen = {
-      id: r.profile.id, name: r.profile.name, avatar: r.profile.avatar, token: r.token,
-      boardShow: r.profile.boardShow, initials: r.profile.initials
-    };
-    set(chosen);
-    close(chosen);
-  }
-
   // To ARKS ID's Create an account form, with this guest's name and avatar
   // already filled in (the arcade's server hands them over).
   async function makeAccount(g, c) {
@@ -568,8 +541,12 @@ const ArcadeProfile = (() => {
     const c = card();
     const was = get();
     const chosen = { value: was && was.guest && was.avatar ? was.avatar : 'emoji:👾' };
+    // With ARKS ID, Back goes to the sign-in card. Without it there's no card
+    // before this one, so Back just closes it, once someone is playing (nobody
+    // plays as no one).
+    const back = Id.on || canClose() ? '<button class="apf-btn" data-back>Back</button>' : '';
     c.innerHTML = '<h2>Playing as a guest</h2><p>Type a name, or leave it blank to be "Guest" with a number. Then pick an avatar for fun.</p><input maxlength="16" placeholder="Your name (optional)"><label>Avatar</label><div data-av></div><div class="apf-msg"></div>' +
-      '<div class="apf-row"><button class="apf-btn" data-back>Back</button><button class="apf-btn apf-main" data-ok>Play</button></div>' +
+      '<div class="apf-row">' + back + '<button class="apf-btn apf-main" data-ok>Play</button></div>' +
       (Id.on ? '<p class="apf-sub" data-join-note></p><div class="apf-row"><button class="apf-btn" data-join>✨ Make an account with these</button></div>' : '');
     const input = c.querySelector('input');
     if (was && was.guest && !/^Guest\b/.test(was.name)) input.value = was.name;
@@ -587,11 +564,11 @@ const ArcadeProfile = (() => {
     };
     c.querySelector('[data-ok]').onclick = go;
     input.onkeydown = e => { if (e.key === 'Enter') go(); };
-    c.querySelector('[data-back]').onclick = showList;
+    if (c.querySelector('[data-back]')) c.querySelector('[data-back]').onclick = Id.on ? showList : () => close(get());
     setTimeout(() => input.focus(), 30);
   }
 
-  // Avatar picker, shared by "new profile" and "my profile".
+  // The guest card's avatar picker.
   function avatarPicker(box, chosenRef) {
     box.innerHTML = '<div class="apf-tabs"></div><div class="apf-av"></div>';
     const tabs = box.querySelector('.apf-tabs');
@@ -619,70 +596,6 @@ const ArcadeProfile = (() => {
     }
     const start = Avatars.SETS.find(s => s.items.some(i => i.id === chosenRef.value)) || Avatars.SETS[0];
     showSet(start);
-  }
-
-  function showNew() {
-    const c = card();
-    const chosen = { value: Avatars.DEFAULT };
-    c.innerHTML = '<h2>New profile</h2><p>An adult approves new profiles in the admin page. You can play as a guest until then.</p>' +
-      '<label>Your name</label><input data-name maxlength="16" placeholder="e.g. Sam">' +
-      '<label>Pick an avatar</label><div data-av></div>' +
-      '<div class="apf-msg"></div><div class="apf-row"><button class="apf-btn" data-back>Back</button><button class="apf-btn apf-main" data-ok>Create profile</button></div>';
-    avatarPicker(c.querySelector('[data-av]'), chosen);
-    c.querySelector('[data-back]').onclick = showList;
-    c.querySelector('[data-ok]').onclick = async () => {
-      try {
-        await api('', { name: c.querySelector('[data-name]').value, avatar: chosen.value });
-        c.innerHTML = '<h2>🙌 Sent!</h2><p>Once an adult approves it in the admin page, your profile shows up here. Play as a guest until then.</p><div class="apf-row"><button class="apf-btn apf-main" data-back>OK</button></div>';
-        c.querySelector('[data-back]').onclick = showList;
-      } catch (e) { c.querySelector('.apf-msg').textContent = e.message; }
-    };
-  }
-
-  function showManage() {
-    const me = get();
-    const c = card();
-    const chosen = { value: me.avatar };
-    c.innerHTML = '<h2></h2><label>Avatar</label><div data-av></div><div class="apf-row"><button class="apf-btn" data-save-av>Save avatar</button></div>' +
-      '<label>On the high-score boards, show</label>' +
-      '<label class="apf-pick"><input type="radio" name="apfShow" value="name"> My name, <b data-myname></b></label>' +
-      '<label class="apf-pick"><input type="radio" name="apfShow" value="initials"> My initials <input data-ini maxlength="3" autocomplete="off" spellcheck="false" placeholder="ABC"></label>' +
-      '<p class="apf-sub" style="text-align:left;margin:2px 0 0">You can change this any time, and your past scores switch to match.</p>' +
-      '<div class="apf-row"><button class="apf-btn" data-save-board>Save</button></div>' +
-      '<div class="apf-msg"></div><div class="apf-row"><button class="apf-btn" data-back>Back</button><button class="apf-btn" data-out>Sign out</button></div>';
-    c.querySelector('h2').textContent = me.name;
-    avatarPicker(c.querySelector('[data-av]'), chosen);
-    const msg = t => { c.querySelector('.apf-msg').textContent = t; };
-    c.querySelector('[data-myname]').textContent = me.name;
-    const ini = c.querySelector('[data-ini]');
-    ini.value = initials();
-    ini.oninput = () => {
-      ini.value = ini.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
-      c.querySelector('input[value="initials"]').checked = true;
-    };
-    c.querySelector(`input[value="${me.boardShow === 'initials' ? 'initials' : 'name'}"]`).checked = true;
-    c.querySelector('[data-save-board]').onclick = async () => {
-      try {
-        const boardShow = c.querySelector('input[name="apfShow"]:checked').value;
-        if (boardShow === 'initials' && !ini.value) throw new Error('Type 1 to 3 letters for your initials.');
-        const res = await fetch(`${API}/${me.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: me.token, boardShow, initials: ini.value }) });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-        set({ ...get(), boardShow: data.profile.boardShow, initials: data.profile.initials });
-        msg(boardShow === 'initials' ? `The boards show ${data.profile.initials} now.` : `The boards show ${me.name} now.`);
-      } catch (e) { msg(e.message); }
-    };
-    c.querySelector('[data-save-av]').onclick = async () => {
-      try {
-        const res = await fetch(`${API}/${me.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: me.token, avatar: chosen.value }) });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-        set({ ...get(), avatar: data.profile.avatar });
-        msg('Avatar saved.');
-      } catch (e) { msg(e.message); }
-    };
-    c.querySelector('[data-back]').onclick = showList;
-    c.querySelector('[data-out]').onclick = () => { set(null); showList(); };
   }
 
   // Fill the usual name boxes on a game page with the player's name.

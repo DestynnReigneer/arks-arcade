@@ -112,7 +112,7 @@ function mmss(ms) {
 
 function screen(name) {
   if (name !== 'results' && name !== 'maraResults' && window.ArcadeEnd) ArcadeEnd.clear();
-  for (const id of ['setupScreen', 'profileScreen', 'dailyScreen', 'lobbyScreen', 'gateScreen',
+  for (const id of ['setupScreen', 'dailyScreen', 'lobbyScreen', 'gateScreen',
                     'playScreen', 'resultsScreen', 'marathonScreen',
                     'maraResultsScreen']) {
     $(id).classList.toggle('hidden', id !== `${name}Screen`);
@@ -757,10 +757,10 @@ function showDailyResult(daily) {
 
 // ---------------------------------------------------------------- profiles
 
-// Profiles are not accounts: no password, no email, no session. A name and a
-// face, stored on the server so a streak survives clearing the browser, with
-// only the chosen id kept locally.
-const PROFILE_KEY = 'rambler.playerId';
+// The profile is whoever this device is signed in as through ARKS ID (the
+// arcade's Who's playing? card, profile.js). Rambler used to keep its own list
+// of profiles anyone could pick from; that's gone (the maintainer, 2026-11-28),
+// so without ARKS ID everyone plays as a guest.
 
 // Arcade profiles use drawn avatars ("shiba:3"); older Rambler ones are emoji.
 function showAvatar(el, avatar) {
@@ -783,35 +783,17 @@ async function loadProfiles() {
   try {
     const data = await api('/players');
     S.profiles = data.players || [];
-    S.avatars = data.avatars || [];
-    S.signIn = !!data.signIn;
   } catch {
     S.profiles = [];
-    S.avatars = [];
   }
-  // With sign-in, there's nobody to pick: the profile is whoever this device is
-  // signed in as (the list holds only them), and anyone else plays as a guest.
-  if (S.signIn) {
-    S.player = S.profiles[0] || null;
-    renderProfileChip();
-    return;
-  }
-
-  // Re-check the remembered profile against the server: it may have been
-  // deleted on another device, and a stale id would silently bank nothing.
-  const saved = localStorage.getItem(PROFILE_KEY);
-  S.player = saved ? S.profiles.find(p => p.id === saved) || null : null;
-  if (saved && !S.player) localStorage.removeItem(PROFILE_KEY);
+  // There's nobody to pick: the list holds only whoever this device is signed
+  // in as, and anyone else plays as a guest.
+  S.player = S.profiles[0] || null;
   renderProfileChip();
 }
 
 function setProfile(player) {
   S.player = player;
-  // With sign-in, what's remembered is the arcade's to keep (profile.js), not Rambler's.
-  if (!S.signIn) {
-    if (player) localStorage.setItem(PROFILE_KEY, player.id);
-    else localStorage.removeItem(PROFILE_KEY);
-  }
   renderProfileChip();
   renderMaraFound();
   refreshDailyCard();
@@ -835,100 +817,9 @@ function renderProfileChip() {
 
 async function showProfilePicker() {
   await loadProfiles();
-  // With sign-in, the arcade's own Who's playing? card is the only place to choose.
-  if (S.signIn) {
-    if (!S.player && typeof ArcadeProfile !== 'undefined') ArcadeProfile.open();
-    return;
-  }
-  const host = $('whoGrid');
-  host.innerHTML = '';
-
-  for (const p of S.profiles) {
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'who-tile' + (S.player && S.player.id === p.id ? ' current' : '');
-    tile.innerHTML = '<span class="av"></span><span class="nm"></span><span class="sub"></span>';
-    showAvatar(tile.querySelector('.av'), p.avatar);
-    tile.querySelector('.nm').textContent = p.name;
-    tile.querySelector('.sub').textContent = p.games ? profileMeta(p) : 'new';
-    tile.onclick = () => {
-      Sound.arm();
-      Sound.coin();
-      setProfile(p);
-      screen('setup');
-      renderSetup();
-    };
-    host.appendChild(tile);
-  }
-
-  if (S.profiles.length < 12) {
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'who-tile add';
-    add.innerHTML = '<span class="av">+</span><span class="nm">Add</span><span class="sub">new profile</span>';
-    add.onclick = () => openProfileEditor(null);
-    host.appendChild(add);
-  }
-
-  screen('profile');
-}
-
-let editingId = null;
-let chosenAvatar = null;
-
-function openProfileEditor(player) {
-  editingId = player ? player.id : null;
-  chosenAvatar = player ? player.avatar : (S.avatars[0] || '\u{1F98A}');
-  $('newProfileTitle').textContent = player ? 'Edit profile' : 'New profile';
-  $('profileNameInput').value = player ? player.name : '';
-  $('deleteProfileBtn').classList.toggle('hidden', !player);
-  say($('newProfileMsg'), '');
-  renderAvatarGrid();
-  $('newProfileOverlay').classList.remove('hidden');
-  $('profileNameInput').focus();
-}
-
-function renderAvatarGrid() {
-  const host = $('avatarGrid');
-  host.innerHTML = '';
-  for (const a of S.avatars) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = a;
-    b.setAttribute('aria-pressed', String(a === chosenAvatar));
-    b.onclick = () => { chosenAvatar = a; renderAvatarGrid(); };
-    host.appendChild(b);
-  }
-}
-
-async function saveProfile() {
-  const name = $('profileNameInput').value.trim();
-  if (!name) return say($('newProfileMsg'), 'Give it a name.', 'err');
-  try {
-    const saved = editingId
-      ? await api(`/players/${editingId}`, { method: 'PATCH', body: { name, avatar: chosenAvatar } })
-      : await api('/players', { method: 'POST', body: { name, avatar: chosenAvatar } });
-    $('newProfileOverlay').classList.add('hidden');
-    Sound.coin();
-    setProfile(saved);
-    await showProfilePicker();
-  } catch (e) {
-    say($('newProfileMsg'), e.message, 'err');
-  }
-}
-
-async function removeProfile() {
-  if (!editingId) return;
-  const p = S.profiles.find(x => x.id === editingId);
-  if (!(await ArcadeBack.ask(`Delete ${p ? p.name : 'this profile'}? Their streak, coins and milestones go with it.`, { yes: 'Delete', no: 'Back' }))) return;
-  try {
-    await api(`/players/${editingId}`, { method: 'DELETE' });
-    if (S.player && S.player.id === editingId) setProfile(null);
-    $('newProfileOverlay').classList.add('hidden');
-    await showProfilePicker();
-  } catch (e) {
-    say($('newProfileMsg'), e.message, 'err');
-  }
+  // The arcade's own Who's playing? card is the only place to choose: signing
+  // in with ARKS ID, or playing as a guest.
+  if (!S.player && typeof ArcadeProfile !== 'undefined') ArcadeProfile.open();
 }
 
 async function openProfileDetail() {
@@ -943,9 +834,6 @@ async function openProfileDetail() {
   renderProfileChip();
 
   $('pdTitle').textContent = full.name;
-  // With sign-in, the name and avatar are the account's, and switching is signing out.
-  $('pdEditBtn').classList.toggle('hidden', !!S.signIn);
-  $('pdSwitchBtn').classList.toggle('hidden', !!S.signIn);
 
   const stats = [
     ['Streak', full.streak + (full.streak === 1 ? ' day' : ' days')],
@@ -2363,21 +2251,8 @@ function bind() {
   // ---- profiles ----
   $('profileBtn').onclick = () => { Sound.arm(); openProfileDetail(); };
   // Signing in or out on this page changes who's playing here too.
-  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { if (S.signIn) loadProfiles().then(() => setProfile(S.player)); });
-  $('whoGuestBtn').onclick = () => { setProfile(null); screen('setup'); renderSetup(); };
-  $('closeNewProfileBtn').onclick = () => $('newProfileOverlay').classList.add('hidden');
-  $('saveProfileBtn').onclick = saveProfile;
-  $('deleteProfileBtn').onclick = removeProfile;
-  $('profileNameInput').addEventListener('keydown', e => { if (e.key === 'Enter') saveProfile(); });
+  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { loadProfiles().then(() => setProfile(S.player)); });
   $('closeProfileDetailBtn').onclick = () => $('profileDetailOverlay').classList.add('hidden');
-  $('pdEditBtn').onclick = () => {
-    $('profileDetailOverlay').classList.add('hidden');
-    openProfileEditor(S.player);
-  };
-  $('pdSwitchBtn').onclick = () => {
-    $('profileDetailOverlay').classList.add('hidden');
-    showProfilePicker();
-  };
   $('hintBtn').onclick = classicHint;
 
   // ---- marathon ----
@@ -2462,10 +2337,6 @@ async function boot() {
   renderSeasonStrip();
   renderSetup();
   refreshDailyCard();
-
-  // First visit with profiles already on the server and none chosen: ask who
-  // is playing rather than silently banking nothing.
-  if (!S.player && S.profiles.length && !TV) showProfilePicker();
 
   // A link like rambler.html?join=ABCD (from the TV's QR code or the home
   // page's list of lobbies) opens that lobby's details, with Join.

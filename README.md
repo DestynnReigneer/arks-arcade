@@ -40,7 +40,7 @@ Because of Marathon, boards are rectangular internally. Anything that takes a bo
 
 #### Gamification
 
-- **Profiles** — one per person, with an avatar, picked from a "Who's playing?" screen. Not accounts: no password, no email.
+- **Profiles** — one per person, with an avatar. A profile is whoever this device is signed in as through ARKS ID, so nobody can play as someone else. Without ARKS ID there are no profiles, and everyone plays as a guest (see Profiles below).
 - **Streaks** — play on consecutive days and it climbs. Rolls over at *local* midnight, which is why `TZ` matters in the compose file.
 - **Daily challenge** — one board a day, the same sixteen letters for everyone in the house, generated from the date rather than stored. Four minutes, fixed, so the standings mean something. One *scoring* go each: you can replay it as often as you like and nothing more is banked, which beats telling a seven-year-old no. A guest's go counts too, under the name they're playing under. Because it comes from the date, it is reproducible anywhere and survives losing the database entirely.
 
@@ -102,7 +102,7 @@ Everything lives under `/api/rambler`.
 | `POST /check` | Validate one word against a board |
 | `POST /score` | Score a finished round; pass `playerId` to bank progress |
 | `POST /hint` | Spend coins to reveal a word |
-| `GET/POST /players`, `GET/PATCH/DELETE /players/:id` | Profiles |
+| `GET /players`, `GET /players/:id` | The asker's own profile (from `X-Profile-Token`), with its coins and streak; nobody else's. `POST /players` and `PATCH`/`DELETE /players/:id` are refused: profiles come only from ARKS ID sign-ins. |
 | `GET /daily`, `GET /daily/standings` | The daily board and its table |
 | `POST /marathon`, `POST /marathon/:id/word`, `.../hint`, `.../finish` | A Marathon run |
 | `GET /lobbies` | List Hosted Games: every lobby, with its host, who's in, the seats, the board and the word list. |
@@ -318,7 +318,7 @@ A crossword tile game for 2 to 4 players. Everyone has seven letter tiles, and y
 
 It was called Criss Cross until November 2026. Only the name changed: the page is still `crisscross.html`, the API is still `/api/crisscross`, and the tables and saved games are the same, so old links, bookmarks and games in progress keep working. The logo (`public/words-with-family-logo.svg`) is our own: wooden letter tiles spelling the name, each with the point value it has in this game.
 
-- **Each person on their own device** needs a profile (or ARKS ID), because a game lasts days and has to know who you are. **Create a game lobby** asks how many players (2 to 4) and which words count, and makes a lobby with you in it. It shows up in Words with Family's **List Hosted Games** and in the home page's Lobbies list, and has a QR code to scan; anyone with a profile can join. Nobody is picked and nobody is told that a lobby opened. The game starts when the seats fill up, or when the host taps Start with whoever has joined. The game list shows whose turn it is, the last move and how long ago it was, and an open game checks for new moves every few seconds.
+- **Each person on their own device** needs a profile, which means signing in with ARKS ID, because a game lasts days and has to know who you are. **Create a game lobby** asks how many players (2 to 4) and which words count, and makes a lobby with you in it. It shows up in Words with Family's **List Hosted Games** and in the home page's Lobbies list, and has a QR code to scan; anyone with a profile can join. Nobody is picked and nobody is told that a lobby opened. The game starts when the seats fill up, or when the host taps Start with whoever has joined. The game list shows whose turn it is, the last move and how long ago it was, and an open game checks for new moves every few seconds.
 - **On this device** is pass-and-play, open to guests: two to four names, and the computer can take any seat. Between turns the tiles are hidden behind a "Pass the device to Sam" screen. Only that device can open the game (it keeps a key).
 - **The rules:** the first word covers the star in the middle. After that, a turn's tiles go in one line, across or down, with no gaps, joined onto tiles already on the board, and every new word made (crosses included) has to be on the game's word list. Two-letter words count. Instead of playing you can swap tiles (when 7 or more are left in the bag), pass, or leave. The game ends when the bag is empty and someone uses their last tile (they get everyone else's leftover points, which everyone else loses), or after six scoreless turns in a row (everyone loses their leftovers), or when only one player is left.
 - **Points:** our own 66-tile bag and values: common letters are worth 1, and Q and Z are worth 10. Two blanks can be any letter and score nothing. The board's bonus squares double or triple a letter (2L, 3L) or a word (2W, 3W, and the star in the middle), on the turn a tile lands on them. Using all seven tiles in one turn adds 40.
@@ -590,7 +590,9 @@ See **[docs/SETUP.md](docs/SETUP.md)** for every setting in `.env`, a step-by-st
 
 ## Profiles
 
-Like streaming-service profiles for the family. **Who's playing?** on the home page lets you pick a profile, or play as a guest (type a name, or get "Guest 1", "Guest 2"…). **New profile** asks for one with a name and an avatar (Shibas, blocky, toons, movies, music, space and animals); an admin approves it. Scores, Rambler stats and player names in every game follow the profile, and the leaderboards show each profile's avatar.
+A profile is how the arcade knows who's playing, so scores, Rambler stats and player names in every game follow you, and the leaderboards show your avatar. The rule is that **nobody can pick someone else's profile**, so a profile only comes from signing in yourself with ARKS ID (see `docs/SETUP.md`).
+
+**Without ARKS ID there are no profiles** (decided 2026-11-28): the arcade can't tell people apart, so everyone plays as a guest. **Who's playing?** on the home page goes straight to the guest card, where you type a name (or get "Guest 1", "Guest 2"…) and pick an avatar (Shibas, blocky, toons, movies, music, space and animals). A guest's scores go on the boards under that name. There's no New profile and no list of profiles to pick from, in the arcade or in Rambler. A device that picked a profile before this change plays on as a guest with the same name and avatar. Asking for a profile (`POST /api/profiles`) and picking one (`POST /api/profiles/:id/use`) are refused on every arcade, and the tokens the old picker handed out no longer work.
 
 ## Admin panel
 
@@ -602,7 +604,7 @@ Visit `/admin.html`. With ARKS ID sign-in on, an admin signed in there goes stra
 - The error log: crashes from browsers and the server, grouped by a code like `E-3F9A2C` (players see the code when the server fails). **Copy for chat** copies everything needed to get it fixed
 
 **Arcade:**
-- Profiles: approve or turn down "New profile" requests, rename, or remove a profile (their old scores stay on the boards)
+- Profiles: rename or remove a profile (their old scores stay on the boards), and with ARKS ID on, move a profile's link to another account. A request left over from before profiles needed ARKS ID can be turned down (or, with ARKS ID on, approved)
 - See whether adult levels are on (they need ARKS ID)
 - Home page games: reorder them, hide them, or turn one off while it's being worked on (it stays on the home page, faded, under a "Pardon our dust" sign)
 - Comm Center: the feedback inbox (with screenshots, the page and device each message came from, and a Copy for chat button), announcements, high-score boards, Spin & Solve and Know-It-All packs and requests

@@ -290,9 +290,7 @@ async function run({ base, root }) {
   };
   const tokens = [];
   for (const name of ['Sync Ana', 'Sync Ben']) {
-    const asked = await top('/profiles', 'POST', { name, avatar: 'shiba:1' });
-    await top(`/profiles/admin/${asked.data.id}/approve`, 'POST', {}, ADMIN);
-    tokens.push((await top(`/profiles/${asked.data.id}/use`, 'POST', {})).data.token);
+    tokens.push((await top('/profiles/test/signin', 'POST', { name, avatar: 'shiba:1' })).data.token);
   }
   const [anaT, benT] = tokens;
   const mine = await api('/start', 'POST', { level: 'mini', profileToken: anaT });

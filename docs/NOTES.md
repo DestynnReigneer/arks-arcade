@@ -1,11 +1,48 @@
 # Status and to-dos
 
-Last updated 2026-11-24. Update this file whenever a piece of work lands or
+Last updated 2026-11-28. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## No profiles without ARKS ID (2026-11-28)
+
+The maintainer: "Without ARKS ID, no profiles at all." The rule behind it is that nobody should be able to select
+someone else's profile. With profile PINs gone (2026-11-24), an arcade without ARKS ID let anyone tap anyone's
+profile. With ARKS ID a profile already came only from the person's own sign-in; without it there's no way to tell
+who's who, so everyone plays as a guest now. Nothing changed for an arcade with ARKS ID on. **This is a breaking
+change for arcades without ARKS ID:** their profiles can't be used anymore.
+
+- **The server** (`arcade/profiles.js`): `POST /api/profiles` (asking for a profile) and `POST /api/profiles/:id/use`
+  (picking one) answer 403 on every arcade ("This arcade has no profiles. Everyone plays as a guest." without ARKS ID,
+  the old ARKS ID line with it). `verify()` takes only the three-part token tied to a sign-in, so the two-part tokens
+  the old picker handed out stop working everywhere (every game, the boards, My feedback, stats and Continue all go
+  through `verify()`). `tokenFor()` always names a sign-in. The admin's profile routes are unchanged.
+- **Rambler** (`rambler/routes.js`, `public/rambler.js`, `public/rambler.html`): `profileFor()` always needs the
+  asker's own token, `GET /players` lists only the asker's profile (empty without ARKS ID) and always says
+  `signIn: true`, `GET /players/:id` is only for that profile, and `POST /players`, `PATCH` and `DELETE
+  /players/:id` are refused on every arcade. Rambler's own Who's playing? screen, New profile, Edit profile, the
+  Delete button and Switch profile are gone from the page; the chip opens the arcade's card. Coins, hints and streaks
+  behave the way they already did for a guest, and a guest's daily still goes on the board under their name (#208).
+  The `rambler_players` rows stay, unused, and the admin's Rambler tab still lists them.
+- **The page** (`public/profile.js`): without ARKS ID, Who's playing? goes straight to the guest card. There's no
+  profile grid, New profile, My profile or My feedback for profiles anymore. The guest card's Back closes it (it shows
+  only once someone is playing, since nobody plays as no one). A device holding a profile from before turns into a
+  guest with the same name and avatar once the arcade answers that ARKS ID is off (not when it can't be reached).
+  `rambler.playerId` in the browser's storage is cleared, since nothing reads it.
+- **The admin page:** a pending request left from before shows only Turn down without ARKS ID (approving it would make
+  a profile nobody can use); with ARKS ID, Approve stays. The Profiles notes say profiles come from ARKS ID sign-ins.
+- **Kept:** the `arcade_profiles` table and every column, `ADMIN_PIN`, the adult pass (`AdultPass`, `X-Adult-Pin`)
+  and the ARKS ID sign-in flow.
+- **Tests:** most suites run on a server without ARKS ID, so `POST /api/profiles/test/signin` (only under
+  `NODE_ENV=test`, and only with ARKS ID off) makes an approved profile and hands out a token tied to a pretend
+  sign-in key that `verify()` accepts only there. Every suite that used to ask, approve and pick a profile uses it.
+  `test/api.test.js` checks `/use` and asking are refused, an old two-part token gets no credit, and Rambler's
+  `/players` refuses making, renaming, deleting and reading someone else's profile (its `api()` sends a profile's
+  token whenever a request names that profile). `test/browser/no-profiles.spec.js` checks a stored profile turning
+  into a guest and the guest card on a first visit; `rambler-profile.spec.js` checks Edit and Switch profile are gone.
 
 ## Profile PINs are gone (2026-11-24)
 
