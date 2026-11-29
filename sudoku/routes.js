@@ -271,7 +271,7 @@ function finish(id, grid, now = Date.now()) {
 
 // ---- the boards --------------------------------------------------------------------
 
-function save(id, { initials, name, avatar, profileToken, playedBy }) {
+function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   const run = needRun(id);
   if (!run.finished_at) throw fail('Finish the puzzle first.', 409);
   if (run.saved) throw fail('This time is already on the board.', 409);
@@ -286,7 +286,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy }) {
   if (onTv && run.profile_id && profile.id !== run.profile_id) throw fail('This puzzle belongs to a different profile.', 403);
   if (!onTv && profile && run.profile_id && profile.id !== run.profile_id) throw fail('This puzzle belongs to a different profile.', 403);
   if (!onTv && profile && !run.profile_id) throw fail('This puzzle was played as a guest, so it goes on the board under the guest\'s name.', 403);
-  const as = boardWho({ profile, name, avatar, initials, playedBy });
+  const as = boardWho({ profile, name, avatar, initials, playedBy, guestId });
   const ini = as.initials;
   const who = as.key;
   const label = gen.LEVELS[run.level].label;

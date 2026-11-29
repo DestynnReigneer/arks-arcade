@@ -6,7 +6,9 @@
 //   - Signed in (the profile token checks out): the profile. The board shows
 //     the profile's name (or the initials it chose in its settings) and avatar.
 //   - A guest: the name they're playing under (ArcadeProfile.name() on the
-//     page), with their avatar if it's one of the arcade's own.
+//     page), with their avatar if it's one of the arcade's own. The page also
+//     sends a hidden id it keeps for this browser (ArcadeProfile.guestId()), so
+//     two guests who both call themselves Sam are two people on a daily board.
 //   - A TV: the person picked on the end card's "Who played?" (playedBy, a
 //     profile id). The TV is signed in as itself, so its scores don't go under
 //     the TV's name. Only a TV's own token can name someone else, and only an
@@ -17,9 +19,12 @@
 // sign in. The `initials` column every board keeps is still filled in (from the
 // name), so older rows and the admin pages keep working.
 
+const crypto = require('node:crypto');
 const Avatars = require('../public/avatars');
 
 const INITIALS_RE = /^[A-Z0-9]{1,3}$/;
+// A guest's hidden id: letters and numbers the page made up, 16 to 40 of them.
+const GUEST_ID_RE = /^[A-Za-z0-9]{16,40}$/;
 const NO_NAME = 'Sign in with ARKS ID to put your score on the board.';
 // Invisible characters (zero-width spaces, direction marks) are dropped, so a name
 // can't pass for a profile's by hiding one in it.
@@ -42,6 +47,9 @@ function profileNamed(name) {
       .some(r => String(r.name || '').toLowerCase().replace(/\s+/g, '') === want);
   } catch { return false; }
 }
+
+const guestTag = id => typeof id === 'string' && GUEST_ID_RE.test(id)
+  ? '#' + crypto.createHash('sha256').update('arcade-guest|' + id).digest('hex').slice(0, 16) : '';
 
 function fail(message, status) {
   return Object.assign(new Error(message), { status });
@@ -82,7 +90,11 @@ function playedOn(by, playedBy) {
 //   name/avatar: what the board shows (null for a TV's initials)
 //   key: one person's key, for boards that keep one score per person per day
 // playedBy: on a TV, the profile id of who played (see playedOn).
-function boardWho({ profileToken, profile = undefined, name, avatar, initials, playedBy } = {}) {
+// guestId: a guest's hidden id for this browser. Daily boards send their rows' keys to
+// everyone, so the key holds a fingerprint of it, never the id itself: reading a board
+// doesn't let anyone play as that guest. A page from before it existed sends none and
+// keeps the old key, the name alone.
+function boardWho({ profileToken, profile = undefined, name, avatar, initials, playedBy, guestId } = {}) {
   let me = profile !== undefined ? profile : profileToken ? require('./profiles').verify(profileToken) : null;
   if (playedBy !== undefined && playedBy !== null && playedBy !== '') me = playedOn(me, playedBy);
   if (me) {
@@ -96,7 +108,7 @@ function boardWho({ profileToken, profile = undefined, name, avatar, initials, p
     return {
       profile: null, initials: initialsOf(guest), name: guest,
       avatar: avatar && Avatars.valid(avatar) ? String(avatar) : null,
-      key: `n:${guest.toLowerCase()}`
+      key: `n:${guest.toLowerCase()}${guestTag(guestId)}`
     };
   }
   const ini = String(initials || '').toUpperCase().trim();

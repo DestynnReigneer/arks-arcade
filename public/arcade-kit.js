@@ -86,7 +86,8 @@ const ArcadeKit = (() => {
     const name = P.name() || '';
     if (!token && !name) return null;
     const me = P.get() || {};
-    return { profileToken: token, name, avatar: me.avatar || undefined };
+    const guestId = !token && P.guestId ? P.guestId() : undefined;
+    return { profileToken: token, name, avatar: me.avatar || undefined, guestId };
   }
 
   // fmt turns a score into text (a game whose score is a time shows it as a time)

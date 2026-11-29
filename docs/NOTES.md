@@ -7,6 +7,24 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Two guests with the same name are two people on a daily board (2026-11-28)
+
+The maintainer: "if a hidden id is simple then we don't need a cap since it's its own unique identifier with the
+name." A guest's daily row was keyed by the name alone (`n:sam`), so two guests both called Sam shared one row and
+the second one's daily never counted.
+
+- **The page** (`ArcadeProfile.guestId()` in `public/profile.js`) makes up a random id once and keeps it in this
+  browser (`arcade.guestId` in `localStorage`; in memory when storage is blocked). Nobody sees it. `ArcadeKit.boardWho()`
+  and `ArcadeEnd.boardWho()` send it with a guest's save, and Rambler sends it with its daily (`guestId` in the query
+  and in `/score`).
+- **The server** (`boardWho` in `arcade/board-who.js`) adds a fingerprint of it to a guest's key
+  (`n:sam#<16 hex>`), never the id itself, because Rambler's standings send each row's key to everyone. Sudoku,
+  Clueless Crosswords, Shuffle Scuffle and Rambler's dailies pass it on. A page from before this sends no id and keeps
+  the old key.
+- **What it doesn't do:** it belongs to one browser, so the same guest on another device, in a private window or after
+  clearing the browser's data is a new guest. There's no cap on guest rows (the maintainer's call).
+- **Test:** `test/api.test.js` plays Rambler's daily as two guests named Twin in two "browsers".
+
 ## Profile PINs are gone (2026-11-24)
 
 The maintainer: "Yes to removing profile pins, don't need them anymore, anywhere." With ARKS ID on, profiles come

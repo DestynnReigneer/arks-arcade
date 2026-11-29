@@ -519,7 +519,7 @@ function ordinal(n) {
 async function loadDaily() {
   const guest = S.player ? '' : guestName();
   const q = S.player ? `?playerId=${S.player.id}&profile=${S.profile}`
-    : `?profile=${S.profile}${guest ? `&guest=${encodeURIComponent(guest)}` : ''}`;
+    : `?profile=${S.profile}${guest ? `&guest=${encodeURIComponent(guest)}&guestId=${guestIdOf()}` : ''}`;
   S.daily = await api('/daily' + q);
   return S.daily;
 }
@@ -2128,8 +2128,10 @@ function guestWho() {
   // Someone signed in isn't a guest, even if Rambler hasn't picked up their profile.
   if (me.token || me.id) return {};
   const avatar = me.avatar || undefined;
-  return { guestName: name, guestAvatar: avatar };
+  return { guestName: name, guestAvatar: avatar, guestId: guestIdOf() };
 }
+// This browser's hidden guest id (profile.js), so two guests with the same name are two rows.
+const guestIdOf = () => { try { return ArcadeProfile.guestId() || ''; } catch { return ''; } };
 
 const hostedLine = l => `${l.size === 5 ? '5x5' : '4x4'} board · ${mmss(l.durationSec * 1000)} on the clock · ${l.adult ? 'Unfiltered words' : 'Family words'}`;
 
