@@ -16,9 +16,9 @@
   const { $, toast, api } = ArcadeKit;
   const TV = !!(window.ArcadeTV && ArcadeTV.on);
   // [id, name, the shorter name a phone shows]
-  const LEVELS = [['mini', 'Family mini · 5×5', '👪 Mini 5×5'], ['big', 'Big · 7×7', '🧠 Big 7×7']];
+  const LEVELS = [['mini', 'Mini · 5×5', '👪 Mini 5×5'], ['big', 'Big · 7×7', '🧠 Big 7×7']];
   const MODES = [['daily', '📅 Daily', '📅 Daily'], ['free', '🎲 Free play', '🎲 Free play']];
-  const LABEL = { mini: 'Family mini', big: 'Big' };
+  const LABEL = { mini: 'Mini', big: 'Big' };
   // The daily's screen title names the level without "Family".
   const DAILY_LABEL = { mini: 'Mini', big: 'Big' };
   const store = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
@@ -384,7 +384,7 @@
     }
     if (ticket !== opening) return;
     if (md === 'free') {
-      cover(`Free play: ${LABEL[lv]}`, 'A random crossword at this level, just for fun. Free play times don\'t go on the board, because everyone gets a different one. Once it\'s up, New crossword picks another one until you type your first letter.', 'Start', begin);
+      cover(`Free play: ${LABEL[lv]}`, 'A random crossword at this level, just for fun. Free play times don\'t go on the board, because everyone gets a different one. Once it\'s up, <b>New crossword</b> picks another one until you type your first letter.', 'Start', begin, { html: true });
       return;
     }
     const blurb = lv === 'mini'
@@ -445,9 +445,10 @@
     paintPause();
   }
 
-  function cover(title, text, button, onTap) {
+  // { html: true } is only for our own fixed text with a <b> in it, never for anything a player typed.
+  function cover(title, text, button, onTap, { html = false } = {}) {
     $('coverTitle').textContent = title;
-    $('coverText').textContent = text;
+    if (html) $('coverText').innerHTML = text; else $('coverText').textContent = text;
     $('coverBtn').textContent = button;
     $('coverBtn').onclick = onTap;
     $('cover').classList.remove('hidden');
@@ -741,7 +742,7 @@
       emoji: '📰', title: 'A crossword a day',
       html: `<p>Every day there are two small crosswords, and they're the <b>same for everyone</b>, so the family can race each other.</p>
         <table>
-          <tr><td>👪 Family mini</td><td>A 5 by 5 grid with clues written for kids. Usually a few minutes.</td></tr>
+          <tr><td>👪 Mini</td><td>A 5 by 5 grid with clues written for kids. Usually a few minutes.</td></tr>
           <tr><td>🧠 Big</td><td>A 7 by 7 grid with longer words and some trickier clues.</td></tr>
         </table>
         <p>New ones arrive at midnight.</p>`
@@ -764,7 +765,7 @@
       emoji: '✅', title: 'Crossing off clues',
       html: `<p>When you get a word right, its clue is crossed off in the lists under the grid, with a ✓. The arcade decides, not your device, and it never says which letter is wrong.</p>
         <table>
-          <tr><td>👪 Family mini</td><td>A clue is crossed off as soon as its word is right.</td></tr>
+          <tr><td>👪 Mini</td><td>A clue is crossed off as soon as its word is right.</td></tr>
           <tr><td>🧠 Big</td><td>A clue waits until its <b>whole line</b> is right: an across clue once every square in its row is right, and a down clue once every square in its column is. So a crossed-off clue gives away a bit less.</td></tr>
         </table>`
     },
