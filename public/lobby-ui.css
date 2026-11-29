@@ -79,6 +79,24 @@ html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) { grid-template-colum
 html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button:first-child { grid-row: 1; grid-column: 1 / -1; }
 html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > .mode-label { grid-row: 2; grid-column: 1 / -1; margin-top: 4px; }
 html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button:not(:first-child) { grid-row: 3; }
+html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) { row-gap: 4px; }
+html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > .mode-label { margin-top: 2px; }
+/* One line each now, so the 900px tightening above would leave them 25px tall: keep them easy to tap. */
+html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button { min-height: 40px; }
+@media (max-height: 700px) {
+  html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button { min-height: 36px; }
+}
+/* A narrow phone: a slightly smaller label keeps Create a game lobby on one line, like its neighbor. */
+@media (max-width: 380px) {
+  html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button { font-size: 12.5px; padding-inline: 3px; white-space: nowrap; }
+}
+/* A phone turned sideways has the room across, not down: all three buttons in one row, as before. */
+@media (orientation: landscape) and (max-height: 600px) {
+  html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button:first-child { grid-row: 2; grid-column: 1; }
+  html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > .mode-label { grid-row: 1; grid-column: 2 / 4; margin-top: 0; }
+  html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button:not(:first-child) { grid-row: 2; }
+}
 .lb-section-label { margin: 14px 0 6px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 700; }
 .lb-rows { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
 .lb-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border);
