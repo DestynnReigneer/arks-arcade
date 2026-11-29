@@ -25,9 +25,8 @@ async function run({ base }) {
   const ADMIN = { 'X-Admin-Token': 'test-admin-token' };
   const people = {};
   for (const name of ['Ana', 'Ben', 'Cy']) {
-    const asked = await api('/api/profiles', 'POST', { name: `CT ${name}`, avatar: 'shiba:1' });
-    await api(`/api/profiles/admin/${asked.data.id}/approve`, 'POST', {}, ADMIN);
-    const used = await api(`/api/profiles/${asked.data.id}/use`, 'POST', {});
+    const asked = await api('/api/profiles/test/signin', 'POST', { name: `CT ${name}`, avatar: 'shiba:1' });
+    const used = asked;
     people[name] = { id: asked.data.id, token: used.data.token, h: { 'X-Profile-Token': used.data.token } };
   }
   const { Ana, Ben, Cy } = people;
@@ -146,9 +145,8 @@ async function run({ base }) {
     const path = require('node:path');
     const gen = require(path.join(__dirname, '..', 'sudoku', 'generator.js'));
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    const asked = await api('/api/profiles', 'POST', { name: 'CT Dee', avatar: 'shiba:1' });
-    await api(`/api/profiles/admin/${asked.data.id}/approve`, 'POST', {}, ADMIN);
-    const used = await api(`/api/profiles/${asked.data.id}/use`, 'POST', {});
+    const asked = await api('/api/profiles/test/signin', 'POST', { name: 'CT Dee', avatar: 'shiba:1' });
+    const used = asked;
     const Dee = { token: used.data.token, h: { 'X-Profile-Token': used.data.token } };
     const startHard = async () => (await api('/api/sudoku/start', 'POST', { level: 'hard', profileToken: Dee.token })).data;
     const row = async () => (await mine(Dee)).find(g => g.game === 'sudoku' && g.ref === 'hard');

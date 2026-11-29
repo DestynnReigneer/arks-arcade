@@ -193,10 +193,15 @@ async function openAt(browser, path, viewport, covered, touch = true, mobile = t
   }
   await quietFonts(page);
   await openPage(page, path);
-  const guest = page.getByRole('button', { name: /Play as a guest/ });
-  if (await guest.isVisible().catch(() => false)) {
-    await guest.click();
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
+  // The Who's playing? card can open a moment after the page does (on a slow machine, after this
+  // would have looked). Without ARKS ID it's the guest card itself, with no "Play as a guest" button.
+  const card = page.locator('.apf.open');
+  await card.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (await card.isVisible().catch(() => false)) {
+    const guest = card.getByRole('button', { name: /Play as a guest/ });
+    if (await guest.isVisible().catch(() => false)) await guest.click();
+    await card.getByRole('button', { name: 'Play', exact: true }).click();
+    await card.waitFor({ state: 'hidden' });
   }
   const close = page.locator('.tut-x');
   if (await close.isVisible().catch(() => false)) await close.click();

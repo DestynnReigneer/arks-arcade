@@ -111,9 +111,8 @@ async function run({ base, root }) {
   {
     const people = [];
     for (const name of ['Fay', 'Gus']) {
-      const asked = await call('/api/profiles', 'POST', { name: `BD ${name}`, avatar: 'shiba:1' });
-      await call(`/api/profiles/admin/${asked.data.id}/approve`, 'POST', {}, ADMIN);
-      const used = await call(`/api/profiles/${asked.data.id}/use`, 'POST', {});
+      const asked = await call('/api/profiles/test/signin', 'POST', { name: `BD ${name}`, avatar: 'shiba:1' });
+      const used = asked;
       people.push({ id: asked.data.id, h: { 'X-Profile-Token': used.data.token } });
     }
     const [fay, gus] = people;

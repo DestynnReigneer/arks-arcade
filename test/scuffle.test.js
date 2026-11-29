@@ -142,9 +142,8 @@ async function run({ base, root }) {
     (await api('/board?scope=day&dictionary=kids')).data.length === 2 && (await api('/board?scope=day&dictionary=adult')).data.length === 0);
 
   console.log('\n-- scuffle: which dailies are done --');
-  const askedP = (await api('/api/profiles', 'POST', { name: 'Scuffle Sky', avatar: 'shiba:2' })).data;
-  await api(`/api/profiles/admin/${askedP.id}/approve`, 'POST', {}, { 'X-Admin-Token': 'test-admin-token' });
-  const sky = (await api(`/api/profiles/${askedP.id}/use`, 'POST', {})).data.token;
+  const askedP = (await api('/api/profiles/test/signin', 'POST', { name: 'Scuffle Sky', avatar: 'shiba:2' })).data;
+  const sky = askedP.token;
   const st0 = (await api('/daily-status', 'POST', { profileToken: sky })).data;
   ok('a profile starts the day with both dailies open', st0.kids === 'open' && st0.adult === 'open' && st0.day === today());
   ok('a guest is told both are open (their device keeps track)', (await api('/daily-status', 'POST', {})).data.kids === 'open');

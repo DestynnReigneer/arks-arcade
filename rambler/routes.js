@@ -1,6 +1,5 @@
 'use strict';
 
-const crypto = require('node:crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 
@@ -28,20 +27,22 @@ const { boardWho } = require('../arcade/board-who');
 
 // ---- who's asking ----------------------------------------------------------
 // A Rambler player is a profile (it has the profile's id) with coins, a streak
-// and badges. On an arcade with sign-in, who a request is for comes from the
-// profile token it carries (X-Profile-Token), never from an id it names: an id
-// that isn't the asker's own counts as nobody, and the round is a guest's.
-// Without sign-in, Rambler keeps its own list of profiles that anyone at the
-// arcade can pick from, as it always has.
+// and badges. Who a request is for comes from the profile token it carries
+// (X-Profile-Token), never from an id it names: an id that isn't the asker's
+// own counts as nobody, and the round is a guest's. Without ARKS ID there are
+// no profiles (the maintainer, 2026-11-28), so every round there is a guest's.
+// Rambler's own list of profiles that anyone could pick from is gone; its rows
+// stay in the database, unused.
 const arcadeProfiles = () => require('../arcade/profiles');
 const signInOn = () => arcadeProfiles().arksMode();
 const asker = req => arcadeProfiles().verify(req.get('X-Profile-Token'));
 const SIGN_IN_ONLY = 'Profiles come from ARKS ID on this arcade. Sign in with your ARKS ID instead.';
+const NO_PROFILES = 'This arcade has no profiles. Everyone plays as a guest.';
+const noProfiles = () => fail(signInOn() ? SIGN_IN_ONLY : NO_PROFILES, 403);
 // -> the profile this request may bank coins, streaks and scores for, or null.
 function profileFor(req, claimed) {
   const id = String(claimed || '');
   if (!id || !db.getPlayer(id)) return null;
-  if (!signInOn()) return id;
   const me = asker(req);
   return me && me.id === id ? id : null;
 }
@@ -333,7 +334,8 @@ router.get('/season', (req, res) => {
   seasons.checkDue();
   packs.refresh();
   const status = seasons.status();
-  const playerId = String(req.query.playerId || '');
+  // Only the asker's own badges: an id that isn't theirs gets none.
+  const playerId = profileFor(req, req.query.playerId);
   res.json({
     ...status,
     badges: playerId ? db.badgesForPlayer(playerId) : [],
@@ -719,7 +721,8 @@ router.get('/daily', (req, res, next) => {
 
     // A profile asks by its id, a guest by the name they play under.
     const guest = !req.query.playerId && dailyGuest(req.query.guest, undefined, req.get('X-Guest-Id'));
-    const youId = req.query.playerId ? String(req.query.playerId) : guest ? guest.key : null;
+    // A profile's own result only goes to that profile (its token); someone else's id gets nothing.
+    const youId = req.query.playerId ? profileFor(req, req.query.playerId) : guest ? guest.key : null;
     const already = youId ? db.getDailyResult(day, youId) : null;
 
     res.json({
@@ -759,19 +762,20 @@ const AVATARS = ['\u{1F98A}', '\u{1F43B}', '\u{1F431}', '\u{1F436}', '\u{1F984}'
   '\u{1F438}', '\u{1F419}', '\u{1F427}', '\u{1F981}', '\u{1F42F}', '\u{1F435}',
   '\u{1F47D}', '\u{1F916}', '\u{1F47B}', '\u{1F3AE}'];
 
-// With sign-in, the list is only ever the asker's own profile (nobody else's coins
-// and streaks are anyone's to read), and signIn tells the page to follow the
-// arcade's Who's playing? card instead of showing its own list to pick from.
+// The list is only ever the asker's own profile (nobody else's coins and streaks
+// are anyone's to read): empty for a guest, and always empty without ARKS ID.
+// signIn tells the page to follow the arcade's Who's playing? card; it's always
+// true now, since Rambler has no list of its own to pick from anymore.
 router.get('/players', (req, res) => {
-  if (!signInOn()) return res.json({ players: db.listPlayers(), avatars: AVATARS });
   const me = asker(req);
   res.set('Cache-Control', 'no-store');
   res.json({ players: me ? db.listPlayers().filter(p => p.id === me.id) : [], avatars: AVATARS, signIn: true });
 });
 
+// A profile's coins, streaks and milestones, for that profile only.
 router.get('/players/:id', (req, res, next) => {
   try {
-    if (signInOn() && !profileFor(req, req.params.id)) throw fail('No such profile.', 404);
+    if (!profileFor(req, req.params.id)) throw fail('No such profile.', 404);
     const p = progress.profile(req.params.id);
     if (!p) throw fail('No such profile.', 404);
     res.json(p);
@@ -780,45 +784,11 @@ router.get('/players/:id', (req, res, next) => {
   }
 });
 
-router.post('/players', boardLimiter, (req, res, next) => {
-  try {
-    if (signInOn()) throw fail(SIGN_IN_ONLY, 403);
-    const body = req.body || {};
-    const name = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 16);
-    if (!name) throw fail('Give the profile a name.', 400);
-    if (db.listPlayers().length >= 12) throw fail('That is enough profiles for one house.', 409);
-
-    const avatar = AVATARS.includes(body.avatar) ? body.avatar : AVATARS[0];
-    const id = crypto.randomBytes(8).toString('hex');
-    res.status(201).json(db.createPlayer({ id, name, avatar }));
-  } catch (e) {
-    next(e);
-  }
-});
-
-router.patch('/players/:id', (req, res, next) => {
-  try {
-    if (signInOn()) throw fail(SIGN_IN_ONLY, 403);
-    const body = req.body || {};
-    const name = body.name === undefined ? undefined : String(body.name).trim().slice(0, 16);
-    const avatar = AVATARS.includes(body.avatar) ? body.avatar : undefined;
-    const updated = db.updatePlayer(req.params.id, { name, avatar });
-    if (!updated) throw fail('No such profile.', 404);
-    res.json(updated);
-  } catch (e) {
-    next(e);
-  }
-});
-
-router.delete('/players/:id', (req, res, next) => {
-  try {
-    if (signInOn()) throw fail(SIGN_IN_ONLY, 403);
-    if (!db.deletePlayer(req.params.id)) throw fail('No such profile.', 404);
-    res.json({ deleted: true });
-  } catch (e) {
-    next(e);
-  }
-});
+// Making, renaming and deleting Rambler profiles are gone on every arcade
+// (with ARKS ID they come from sign-ins). Pages loaded before still call these.
+router.post('/players', (req, res, next) => next(noProfiles()));
+router.patch('/players/:id', (req, res, next) => next(noProfiles()));
+router.delete('/players/:id', (req, res, next) => next(noProfiles()));
 
 // Router-local error handler so a thrown fail() becomes clean JSON rather
 // than an HTML stack trace.

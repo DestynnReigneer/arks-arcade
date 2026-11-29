@@ -153,9 +153,8 @@ async function run({ base, root }) {
   console.log('\n-- sudoku: progress follows a profile --');
   // One profile (the arcade allows only a few profile requests an hour per address).
   const post = (url, body, headers = {}) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(r => r.json());
-  const asked = await post('/api/profiles', { name: 'Sudoku Sam', avatar: 'shiba:3' });
-  await post(`/api/profiles/admin/${asked.id}/approve`, {}, { 'X-Admin-Token': 'test-admin-token' });
-  const sam = (await post(`/api/profiles/${asked.id}/use`, {})).token;
+  const asked = await post('/api/profiles/test/signin', { name: 'Sudoku Sam', avatar: 'shiba:3' });
+  const sam = asked.token;
   const phone = (await api('/start', 'POST', { level: 'easy', profileToken: sam })).data;
   ok('a profile\'s run says its progress is kept on the arcade', phone.syncs === true && phone.progress === null, JSON.stringify({ syncs: phone.syncs, progress: phone.progress }));
   const easyAnswer = gen.solve(digits(phone.puzzle)).join('');
