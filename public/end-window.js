@@ -78,7 +78,8 @@ window.ArcadeEnd = (() => {
     const name = p.name() || '';
     if (!token && !name) return null;
     const me = p.get() || {};
-    return { profileToken: token, name, avatar: me.avatar || undefined };
+    const guestId = !token && p.guestId ? p.guestId() : undefined;
+    return { profileToken: token, name, avatar: me.avatar || undefined, guestId };
   }
   // The TV is signed in as itself: it names who played, from the family's approved profiles.
   // Asked every time a game ends (so someone approved since shows up), and only once the TV is

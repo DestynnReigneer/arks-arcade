@@ -314,6 +314,26 @@ async function run({ base, root }) {
   });
   ok('a guest with no name is not on the standings', noName.data.daily.counted === false && !noName.data.daily.you);
 
+  // Two guests who both call themselves Twin, in two browsers: each browser's hidden id
+  // gives them a row each, and the board never shows the id itself.
+  const twinA = 'a1'.repeat(16), twinB = 'b2'.repeat(16);
+  const twinDaily = await api('/daily?guest=Twin', 'GET', null, { 'X-Guest-Id': twinA });
+  const twin1 = await api('/score', 'POST', {
+    boardId: twinDaily.data.boardId, guestName: 'Twin', guestId: twinA,
+    players: [{ id: 'p0', name: 'Twin', words: dWords.slice(0, 1) }]
+  });
+  const twin2 = await api('/score', 'POST', {
+    boardId: twinDaily.data.boardId, guestName: 'Twin', guestId: twinB,
+    players: [{ id: 'p0', name: 'Twin', words: dWords.slice(0, 2) }]
+  });
+  ok('two guests with the same name each get their daily', twin1.data.daily.counted === true && twin2.data.daily.counted === true);
+  ok('and each has a row of their own', twin2.data.daily.standings.filter(r => r.name === 'Twin').length === 2);
+  ok('the board never carries the hidden id', !JSON.stringify(twin2.data.daily.standings).includes(twinA) && !JSON.stringify(twin2.data.daily.standings).includes(twinB));
+  ok('the first Twin\'s daily reads as played, the second\'s too', (await api('/daily?guest=Twin', 'GET', null, { 'X-Guest-Id': twinA })).data.alreadyPlayed === true &&
+    (await api('/daily?guest=Twin', 'GET', null, { 'X-Guest-Id': twinB })).data.alreadyPlayed === true);
+  ok('a third browser named Twin has not played yet', (await api('/daily?guest=Twin', 'GET', null, { 'X-Guest-Id': 'c3'.repeat(16) })).data.alreadyPlayed === false);
+  ok('an id left in the address is ignored, so it never has to go there', (await api('/daily?guest=Twin&guestId=' + twinA)).data.alreadyPlayed === false);
+
   const coinsBefore = (await api('/players/' + pid)).data.coins;
   const hintBoard = await api('/board', 'POST', { size: 4 });
   const hint = await api('/hint', 'POST', { boardId: hintBoard.data.boardId, playerId: pid, found: [] });

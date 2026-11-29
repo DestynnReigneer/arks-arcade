@@ -609,5 +609,27 @@ const ArcadeProfile = (() => {
   }
   document.addEventListener('DOMContentLoaded', () => fillNames());
 
-  return { get, set, name, token, initials, onChange, open, askIfNobody, avatarEl, fillNames, openAccount, arksId: () => Id };
+  // A guest's hidden id, made up once and kept in this browser. Daily boards keep one row
+  // per guest by name plus this, so two guests who both call themselves Sam get a row each.
+  // Nobody sees it. A private window or cleared storage makes a new one.
+  // getRandomValues, not randomUUID: randomUUID only exists on https and localhost, so
+  // an arcade opened by its plain-http address would make a new guest on every reload.
+  let memGuestId = null;
+  const newGuestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  function guestId() {
+    try {
+      let id = localStorage.getItem('arcade.guestId');
+      if (!/^[A-Za-z0-9]{16,40}$/.test(id || '')) {
+        id = memGuestId || newGuestId();
+        localStorage.setItem('arcade.guestId', id);
+      }
+      return id;
+    } catch {
+      // Storage is blocked: keep one for as long as the page is open.
+      if (!memGuestId) memGuestId = newGuestId();
+      return memGuestId;
+    }
+  }
+
+  return { get, set, name, token, initials, guestId, onChange, open, askIfNobody, avatarEl, fillNames, openAccount, arksId: () => Id };
 })();

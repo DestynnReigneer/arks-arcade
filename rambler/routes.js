@@ -47,9 +47,10 @@ function profileFor(req, claimed) {
   return me && me.id === id ? id : null;
 }
 
-// A guest on the daily board: their name and avatar, or null with no name.
-function dailyGuest(name, avatar) {
-  try { return name ? boardWho({ profile: null, name, avatar }) : null; } catch { return null; }
+// A guest on the daily board: their name and avatar, or null with no name. guestId is
+// the hidden id their browser keeps, so two guests with the same name get a row each.
+function dailyGuest(name, avatar, guestId) {
+  try { return name ? boardWho({ profile: null, name, avatar, guestId }) : null; } catch { return null; }
 }
 
 function fail(message, status) {
@@ -293,7 +294,7 @@ router.post('/score', scoreLimiter, (req, res, next) => {
     if (entry.daily) {
       let counted = !!(result.progress && result.progress.dailyCounted);
       let youId = profileId;
-      const guest = !profileId && dailyGuest(body.guestName, body.guestAvatar);
+      const guest = !profileId && dailyGuest(body.guestName, body.guestAvatar, body.guestId);
       if (guest) {
         const mine = result.results.find(r => r.playerId === players[0].id) || result.results[0];
         youId = guest.key;
@@ -719,7 +720,7 @@ router.get('/daily', (req, res, next) => {
     const entry = boards.keep(boards.stash({ ...built, daily: day }));
 
     // A profile asks by its id, a guest by the name they play under.
-    const guest = !req.query.playerId && dailyGuest(req.query.guest);
+    const guest = !req.query.playerId && dailyGuest(req.query.guest, undefined, req.get('X-Guest-Id'));
     // A profile's own result only goes to that profile (its token); someone else's id gets nothing.
     const youId = req.query.playerId ? profileFor(req, req.query.playerId) : guest ? guest.key : null;
     const already = youId ? db.getDailyResult(day, youId) : null;

@@ -7,6 +7,29 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Two guests with the same name are two people on a daily board (2026-11-28)
+
+The maintainer: "if a hidden id is simple then we don't need a cap since it's its own unique identifier with the
+name." A guest's daily row was keyed by the name alone (`n:sam`), so two guests both called Sam shared one row and
+the second one's daily never counted.
+
+- **The page** (`ArcadeProfile.guestId()` in `public/profile.js`) makes up a random id once and keeps it in this
+  browser (`arcade.guestId` in `localStorage`; in memory when storage is blocked). Nobody sees it. It's made with
+  `crypto.getRandomValues`, because `crypto.randomUUID` only exists on https and localhost: on an arcade opened by its
+  plain-http address it was never saved, and every reload was a new guest (found by the guardian).
+  `ArcadeKit.boardWho()` and `ArcadeEnd.boardWho()` send it with a guest's save, and Rambler sends it with its daily
+  (the `X-Guest-Id` header on `GET /daily`, never the address, so it stays out of the proxy's logs; `guestId` in
+  `/score`'s body).
+- **The server** (`boardWho` in `arcade/board-who.js`) adds a fingerprint of it to a guest's key
+  (`n:sam#<16 hex>`), never the id itself, because Rambler's standings send each row's key to everyone. Sudoku,
+  Clueless Crosswords, Shuffle Scuffle and Rambler's dailies pass it on. A page from before this sends no id and keeps
+  the old key.
+- **What it doesn't do:** it belongs to one browser, so the same guest on another device, in a private window or after
+  clearing the browser's data is a new guest. There's no cap on guest rows (the maintainer's call).
+- **Tests:** `test/api.test.js` plays Rambler's daily as two guests named Twin in two "browsers";
+  `test/guest-id-check.js` (run by `unit.test.js` in its own process) checks the keys, bad ids and a profile;
+  `test/browser/guest-id.spec.js` checks the id survives a reload, with and without `randomUUID`.
+
 ## No profiles without ARKS ID (2026-11-28)
 
 The maintainer: "Without ARKS ID, no profiles at all." The rule behind it is that nobody should be able to select
