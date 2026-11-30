@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="/custom/brand/app-icon-180.png">
 <link rel="stylesheet" href="arcade-ui.css">
 <link rel="stylesheet" href="game-shell.css">
+<link rel="stylesheet" href="lobby-ui.css">
 <link rel="stylesheet" href="tutorial.css">
 <link rel="stylesheet" href="look.css">
 <link rel="stylesheet" href="topbar.css">
@@ -35,14 +36,27 @@
   .speed b { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; color: var(--accent); }
   .next-up { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; font-size: 13px; color: var(--muted); min-height: 22px; }
   .next-up span { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
-  .map-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+  /* The setup: Campaign or Free Play, each map with a small picture of itself, and how hard. */
+  .td-setup { max-width: 760px; margin: 0 auto; }
+  .td-label { margin: 12px 0 6px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 700; }
+  .map-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
   .map-grid button {
-    padding: 7px 4px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2;
-    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: stretch; gap: 5px; padding: 5px 5px 7px; border-radius: 10px; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; min-width: 0;
+    background: var(--card); color: var(--text); border: 2px solid var(--border);
   }
-  .map-grid button small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+  .map-grid canvas { display: block; width: 100%; aspect-ratio: 18 / 10; border-radius: 6px; }
   .map-grid button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--card)); }
+  .td-about { margin: 8px 0 0; min-height: 2.6em; }
+  .td-levels { list-style: none; margin: 12px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+  .td-levels li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); font-size: 13px; }
+  .td-levels li span { font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
   .lvl-easy { color: #3ddc84; } .lvl-medium { color: #ffc72c; } .lvl-hard { color: #ff5e5e; }
+  .next-up span.way { border-color: var(--accent); color: var(--accent); }
+  @media (max-width: 560px) {
+    .map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .td-levels { grid-template-columns: 1fr; }
+  }
 
   /* The build bar: every tower, all the time. One you can pay for is lit up in
      gold; one you can't is gray with its price muted; one picked to build
@@ -103,7 +117,7 @@
      strip at the bottom for it. */
   @media (max-width: 899px) and (orientation: portrait) {
     html:not(.tv) body { padding-bottom: 4px; }
-    html:not(.tv) body[data-setup="off"] > header.top { display: none; }
+    html:not(.tv) body[data-screen="play"] > header.top { display: none; }
     html:not(.tv) .td-play { position: relative; }
     html:not(.tv) .td-play > .info:not(.on-map) { display: none; }
     html:not(.tv) .td-play > .info.on-map {
@@ -128,35 +142,47 @@
   @media (max-width: 600px) and (max-height: 700px) {
     html:not(.tv) .td-play > .next-up { display: none; }
   }
-  /* On a computer the map sits on the left, as tall as the screen allows, with the
-     score row, the map picker, the wave button and the towers beside it, so nothing scrolls. */
+  /* On a computer the map (18 squares wide, 10 tall) sits on the left, as big as the screen allows, with the
+     score row, the wave button and the towers in a narrower column beside it, so nothing scrolls. */
   @media (min-width: 900px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse) {
     html:not(.tv) body {
       max-width: none; padding-left: 0; padding-right: 0; padding-bottom: 0;
-      --bar-w: calc(min(1100px, 100vw) - 32px); --gap: 24px; --side: 360px;
-      --map-h: clamp(420px, min(calc(100dvh - 128px), calc((var(--bar-w) - var(--gap) - var(--side)) * 13 / 10)), 1000px);
+      --bar-w: calc(min(1280px, 100vw) - 32px); --gap: 20px; --side: 300px;
+      --map-h: clamp(220px, min(calc(100dvh - 128px), calc((var(--bar-w) - var(--gap) - var(--side)) * 10 / 18)), 700px);
     }
     html:not(.tv) body > header.top { width: var(--bar-w); margin-left: auto; margin-right: auto; box-sizing: border-box; }
     html:not(.tv) .td-play {
       display: grid; width: var(--bar-w); margin: 0 auto 16px; column-gap: var(--gap);
-      grid-template-columns: calc(var(--map-h) * 10 / 13 + 4px) minmax(0, 1fr);
-      grid-template-rows: auto auto auto auto auto auto auto minmax(0, 1fr);
-      grid-template-areas: "map hud" "map opts" "map wave" "map next" "map build" "map info" "map keys" "map .";
+      grid-template-columns: calc(var(--map-h) * 18 / 10 + 4px) minmax(0, 1fr);
+      grid-template-rows: auto auto auto auto auto auto minmax(0, 1fr);
+      grid-template-areas: "map hud" "map wave" "map next" "map build" "map info" "map keys" "map .";
     }
     html:not(.tv) .td-play > .stage { grid-area: map; align-self: start; }
     html:not(.tv) .td-play > .hud { grid-area: hud; }
-    html:not(.tv) .td-play > .options { grid-area: opts; margin: 0 0 10px; }
     html:not(.tv) .td-play > .wave-bar { grid-area: wave; margin-top: 0; }
     html:not(.tv) .td-play > .next-up { grid-area: next; }
     html:not(.tv) .td-play > .build-bar { grid-area: build; margin-top: 14px; }
     html:not(.tv) .td-play > .info { grid-area: info; }
     html:not(.tv) .td-play > .keys-hint { grid-area: keys; }
+    html:not(.tv) .td-play .build-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   /* A phone turned sideways gets the same map-and-panel layout, sized to the short
      screen, and the page's title row goes (the top bar already says where you are). */
   @media (orientation: landscape) and (max-height: 600px) and (pointer: coarse) {
     /* The map starts just under the top bar and runs to the bottom, so its squares stay big enough to tap. */
-    html:not(.tv) body { --side: 300px; --map-h: clamp(200px, calc(var(--app-h, 100dvh) - 66px), 1000px); }
+    html:not(.tv) body { --side: 290px; --gap: 12px; --map-h: clamp(180px, min(calc(var(--app-h, 100dvh) - 66px), calc((var(--bar-w) - var(--gap) - var(--side)) * 10 / 18)), 1000px); }
+    html:not(.tv) .td-play .build-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    /* The side column is narrow, so the wave button's title stays on one line and the gaps shrink, leaving room
+       for a picked tower's whole card (nothing in it is left out). */
+    html:not(.tv) .wave-bar .primary { padding: 5px 6px; }
+    html:not(.tv) .wave-bar .primary b { font-size: 13.5px; white-space: nowrap; }
+    html:not(.tv) .wave-bar .primary small { font-size: 10.5px; line-height: 1.15; }
+    html:not(.tv) .speed small { font-size: 9px; }
+    html:not(.tv) .tower-head small { font-size: 11.5px; line-height: 1.25; }
+    /* While a tower's card is open, the next wave's list steps aside like the how-to line; closing the card
+       brings it back. */
+    html:not(.tv) .td-play:has(#info .tower-actions) > .next-up { display: none; }
+    html:not(.tv) .speed button { width: 40px; height: 40px; }
     html:not(.tv) .ah-spacer { height: 64px; }
     html:not(.tv) .td-play > .stage { border-width: 1px; }
     html:not(.tv) body > header.top { display: none; }
@@ -165,11 +191,7 @@
     html:not(.tv) .hud div { padding: 3px 8px; }
     html:not(.tv) .hud small { font-size: 9px; }
     html:not(.tv) .hud b { font-size: 15px; }
-    html:not(.tv) .td-play > .options { margin-bottom: 6px; }
-    html:not(.tv) .map-grid button { padding: 4px; font-size: 12px; }
     html:not(.tv) .next-up { margin-top: 4px; font-size: 12px; }
-    /* While the map choices are showing, the list of wave 1's monsters makes room for them. */
-    html:not(.tv) body[data-setup="on"] .td-play > .next-up { display: none; }
     html:not(.tv) .td-play > .build-bar { margin-top: 6px; }
     html:not(.tv) .build-how { font-size: 12px; margin-bottom: 4px; }
     html:not(.tv) .build-row { gap: 6px; }
@@ -184,17 +206,15 @@
     /* The tips under the towers would push the side past the bottom; the wave button already says when wave 1 comes. */
     html:not(.tv) .td-play > .info { margin-top: 6px; min-height: 0; padding: 6px 10px; }
     html:not(.tv) .td-play > .info:has(> .hint) { display: none; }
-    /* A picked tower's card in two short rows: its name with Upgrade and Sell, then its numbers. */
-    html:not(.tv) #info:has(.tower-actions) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
+    /* A picked tower's card: its name and description, its numbers, then Upgrade and Sell side by side. */
+    html:not(.tv) #info:has(.tower-actions) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
     html:not(.tv) .tower-head { margin: 0; gap: 6px; min-width: 0; }
     html:not(.tv) .tower-head b { font-size: 13px; }
     html:not(.tv) .tower-head .em { font-size: 20px; }
-    html:not(.tv) .tower-stats { grid-row: 2; grid-column: 1 / -1; margin: 4px 0 0; font-size: 12px; }
-    html:not(.tv) .tower-actions { grid-row: 1; grid-column: 2; }
-    html:not(.tv) .tower-actions button { min-height: 44px; padding: 4px 10px; flex: 0 0 auto; white-space: nowrap; }
+    html:not(.tv) .tower-stats { margin: 3px 0 4px; font-size: 12px; }
+    html:not(.tv) .tower-actions button { min-height: 40px; padding: 4px 8px; white-space: nowrap; }
     /* With a tower picked, its card needs the room more than the how-to line does. */
     html:not(.tv) .td-play:has(#info .tower-actions) .build-how { display: none; }
-    html:not(.tv) .speed button { width: 44px; height: 44px; }
     /* The bug-report button would sit on the towers; it's in the top bar's menu meanwhile. */
     html:not(.tv) .fb-corner { display: none; }
   }
@@ -219,6 +239,14 @@
     html:not(.tv) .hud b { line-height: 1.15; }
     html:not(.tv) .td-play > .hud { margin: 1px 0 3px; }
     html:not(.tv) .td-play > .info { padding: 3px 10px; }
+    html:not(.tv) .build-row button { min-height: 40px; padding-top: 2px; padding-bottom: 2px; }
+    html:not(.tv) .wave-bar .primary { padding-top: 3px; padding-bottom: 3px; }
+    html:not(.tv) .tower-stats { margin: 1px 0 3px; }
+    html:not(.tv) .tower-head .em { font-size: 18px; }
+    html:not(.tv) .td-play > .build-bar { margin-top: 3px; }
+    html:not(.tv) .td-play > .info { margin-top: 4px; }
+    html:not(.tv) .tower-head small { line-height: 1.18; }
+    html:not(.tv) .td-play > .hud { margin: 0 0 2px; }
   }
 </style>
 </head>
@@ -238,17 +266,40 @@
   </div>
 </header>
 
-<div class="td-play">
+<section id="setup" class="fit-setup td-setup">
+  <div class="panel">
+    <h2>Game mode</h2>
+    <div class="mode-list" id="modeSeg">
+      <button class="mode-card" data-mode="campaign" aria-pressed="true">
+        <span class="mi">🏰</span><span><b>Campaign</b><small>Start at level 1 and work your way up through all six maps, from Easy to Hard.</small></span></button>
+      <button class="mode-card" data-mode="free" aria-pressed="false">
+        <span class="mi">🗺️</span><span><b>Free Play</b><small>Pick any map and how hard it is.</small></span></button>
+    </div>
+    <div id="campaignOpts">
+      <ol class="td-levels" id="campaignList"></ol>
+    </div>
+    <div id="freeOpts" class="hidden">
+      <div class="td-label">Map</div>
+      <div class="map-grid" id="mapSeg" role="group" aria-label="Map"></div>
+      <p class="hint td-about" id="mapAbout"></p>
+      <div class="td-label">How hard?</div>
+      <div class="seg" id="levelSeg" role="group" aria-label="How hard">
+        <button data-level="easy" aria-pressed="false">🐣 Easy</button>
+        <button data-level="medium" aria-pressed="true">🙂 Medium</button>
+        <button data-level="hard" aria-pressed="false">🔥 Hard</button>
+      </div>
+    </div>
+    <button class="primary big" id="playBtn" data-tv-start>▶ Play</button>
+  </div>
+</section>
+<div class="td-play hidden" id="play">
 <div class="hud" id="hud">
   <div><small>Gold</small><b id="gold">0</b></div>
   <div><small>Lives</small><b id="lives">20</b></div>
-  <div><small>Wave</small><b id="wave">0/25</b></div>
+  <div><small>Wave</small><b id="wave">0/30</b></div>
   <div><small>Score</small><b id="score">0</b></div>
 </div>
 
-<div class="options" id="options">
-  <div class="map-grid" id="mapSeg" role="group" aria-label="Map"></div>
-</div>
 
 <div class="stage" id="stage">
   <canvas id="canvas" aria-label="The map. Pick an empty square to build a tower there, or a tower to upgrade it."></canvas>

@@ -36,7 +36,8 @@ const SIZES = [
 // "?" is tapped only when it's showing, like Next on a phone's setup in steps). need: what must be on the
 // screen then (touch: only on a touch screen). board: the part that can't get tiny
 // (null for a game whose board is a wide strip, like Spin & Solve's puzzle).
-// cell: a board of squares to tap ({ cols, min }): on a touch screen each square is at least min pixels across.
+// cell: a board of squares to tap ({ cols, min }): on a touch screen each square is at least min pixels across. cols
+// 'map' is Tower Defense's map, 18 squares across when it's wide and 10 when it's turned to stand tall.
 // setup: what has to be whole on the screen on the setup screen, before anything is tapped (every choice up to and
 // including Start), checked at the upright sizes. steps: a setup that's two steps on a phone (setup-steps.js): what
 // has to be whole on the screen on step 1 (one), what's tapped to go on (next), and what on step 2 (two). On an
@@ -47,7 +48,8 @@ const GAMES = [
   { name: 'Snake', path: '/snake.html', start: [], board: '#canvas', need: ['#canvas'], touch: ['#pad'] },
   { name: 'Block Drop', path: '/blocks.html', start: [], board: '#canvas', need: ['#canvas'], touch: ['#pad'] },
   { name: 'Brick Breaker', path: '/bricks.html', start: [], board: '#canvas', need: ['#canvas'] },
-  { name: 'Tower Defense', path: '/towers.html', start: ['#waveBtn'], board: '#canvas', cell: { cols: 10, min: 22 }, need: ['#stage', '#waveBtn', '#buildRow'] },
+  { name: 'Tower Defense', path: '/towers.html', start: ['#playBtn', '#waveBtn'], board: '#canvas', cell: { cols: 'map', min: 22 }, need: ['#stage', '#waveBtn', '#buildRow'],
+    setup: ['#modeSeg', '#campaignList', '#playBtn'] },
   { name: 'Words with Family', path: '/crisscross.html', start: ['#newBotBtn', { fill: '#localPlayers input', text: 'Tester' }, '#localGo'], board: '#board', need: ['#board', '#rack', '#playBtn'] },
   { name: 'Spin & Solve', path: '/spinsolve.html', start: ['?.steps-next', '#goBtn'], board: null, need: ['#puzzleBoard', '#spinBtn', '#vowelBtn', '#solveBtn'],
     setup: ['#levelList', '#packSelect', '#suggestBtn', '#modeSeg', '#roundSeg', '#timerSeg', '#goBtn'],
@@ -79,12 +81,15 @@ const GAMES = [
 
 // Game and size pairs that don't fit yet, with why. Fixed in order on the to-do list.
 const KNOWN = {
+  // Tower Defense's map stands tall on an upright phone (18 squares down). On a short one with the browser bars
+  // showing there are only about 355px for it, so its squares are 19.7px; the maintainer decides between smaller
+  // squares there and something else giving way.
+  "Tower Defense @ phone with the browser bars showing": "the turned map needs 396px for 22px squares and gets about 355, so its squares are 19.7px",
   // Shuffle Scuffle joined this list for its setup screen (2026-11-24); its play screen wasn't part of the sideways
   // layouts, so Enter (or the bottom of the page) is still below a sideways phone's screen.
   "Shuffle Scuffle @ phone turned sideways": "the play screen isn't fitted to a sideways phone yet: the page is 547px tall on a 390px screen",
   "Shuffle Scuffle @ small phone turned sideways": "the play screen isn't fitted to a sideways phone yet: Enter ends at 387 of 360",
   "Shuffle Scuffle @ phone turned sideways with the browser bars showing": "the play screen isn't fitted to a sideways phone yet: Enter ends at 387 of 334",
-  "Tower Defense @ phone turned sideways with the browser bars showing": "the map's 13 rows need 286px for 22px squares, and only 270 are left under the top bar, so the squares are 20px (the maintainer's call: smaller squares here, or a map that scrolls a little)",
   "Uh-Oh: Part Deux @ laptop": "skip: fits on some machines and not others; on Windows the page scrolls a little below the hand",
 };
 
@@ -153,7 +158,8 @@ for (const game of GAMES) {
           const least = Math.min(vw, vh) * 0.33;
           if (Math.min(r.width, r.height) < least) out.push(`the board is squashed to ${Math.round(r.width)}×${Math.round(r.height)}`);
           // A board of squares to tap: each one at least this many pixels across on a touch screen.
-          if (cell && touch && r.width / cell.cols < cell.min - 0.01) out.push(`the board's squares are ${(r.width / cell.cols).toFixed(1)}px, under ${cell.min}px`);
+          const cols = cell && (cell.cols === 'map' ? (r.width > r.height ? 18 : 10) : cell.cols);
+          if (cell && touch && r.width / cols < cell.min - 0.01) out.push(`the board's squares are ${(r.width / cols).toFixed(1)}px, under ${cell.min}px`);
         }
         if (document.documentElement.scrollWidth > vw + 1) out.push(`the page scrolls sideways (${document.documentElement.scrollWidth} wide)`);
         // Turned sideways there's no room to spare, so the page mustn't scroll at all.
@@ -521,9 +527,10 @@ for (const [label, viewport] of SIZES.filter(s => s[2] && s[1].width > s[1].heig
   test(`Tower Defense sideways on a ${label}: the towers are on the screen after picking a square`, async ({ browser }, info) => {
     test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
     const { ctx, page } = await openAt(browser, '/towers.html', viewport, 0);
+    await page.locator('#playBtn').tap();
     const map = await page.locator('#canvas').boundingBox();
-    // A square of grass on the first map: column 5, row 5 (counting from 1).
-    await page.touchscreen.tap(map.x + map.width * 4.5 / 10, map.y + map.height * 4.5 / 13);
+    const sq = await page.evaluate(() => window.TowersTest.free());
+    await page.touchscreen.tap(map.x + sq.fx * map.width, map.y + sq.fy * map.height);
     await expect(page.locator('#buildHow')).toContainText('Now pick a tower');
     const buttons = page.locator('#buildRow button');
     await expect(buttons).toHaveCount(4);
@@ -551,6 +558,7 @@ for (const [label, viewport, , covered = 0] of SIZES) {
       await page.getByRole('button', { name: 'Play', exact: true }).click();
     }
     await expect(page.locator('.apf').first()).toBeHidden();
+    await page.locator('#playBtn').click();
     // Whole on the screen, not covered by anything, and clear of the bug-report button.
     const check = sel => page.evaluate(({ sel, covered }) => {
       const vw = innerWidth, vh = innerHeight - covered, out = [];
@@ -576,7 +584,7 @@ for (const [label, viewport, , covered = 0] of SIZES) {
     expect(await check('#buildRow button')).toEqual([]);
     const sq = await page.evaluate(() => window.TowersTest.free());
     const map = await page.locator('#canvas').boundingBox();
-    await page.touchscreen.tap(map.x + (sq.x + 0.5) * map.width / sq.cols, map.y + (sq.y + 0.5) * map.height / sq.rows);
+    await page.touchscreen.tap(map.x + sq.fx * map.width, map.y + sq.fy * map.height);
     await page.locator('#buildRow button', { hasText: 'Archer' }).tap();
     await expect(page.locator('.tower-actions')).toBeVisible();
     await page.waitForTimeout(300);

@@ -210,12 +210,14 @@ test('Brick Breaker: the end window, with Back to setup', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
-test('Tower Defense: Next level is the one extra button, and Back to setup brings the pickers back', async ({ page }) => {
+test('Tower Defense: Next level is the one extra button, and Back to setup brings the setup back', async ({ page }) => {
   const problems = watchProblems(page);
+  await page.addInitScript(() => { try { localStorage.setItem('towers.mode', 'campaign'); } catch { /* none */ } });
   const guest = await openAsGuest(page, '/towers.html');
+  await page.locator('#playBtn').click();
   await page.locator('#waveBtn').click();
   await page.evaluate(() => window.TowersTest.win());
-  await expect(card(page).getByRole('button', { name: 'Next level: Medium' })).toBeVisible({ timeout: 10000 });
+  await expect(card(page).getByRole('button', { name: 'Next level: 2 of 6' })).toBeVisible({ timeout: 10000 });
   await checkCard(page, { saved: new RegExp(`Saved as ${guest} · #\\d+`) });
   // Seven boards: the tabs wrap onto more rows and stay inside the card, and they and the back link are 40px tall.
   await card(page).getByRole('button', { name: '🏆 High scores' }).click();
@@ -234,7 +236,7 @@ test('Tower Defense: Next level is the one extra button, and Back to setup bring
   await card(page).getByRole('button', { name: '‹ Back to my score' }).click();
   await card(page).getByRole('button', { name: '⚙️ Back to setup' }).click();
   await expectClean(page);
-  await expect(page.locator('#options')).toBeVisible();
+  await expect(page.locator('#setup')).toBeVisible();
   expect(problems, problems.join('\n')).toEqual([]);
 });
 

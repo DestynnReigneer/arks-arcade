@@ -1,15 +1,21 @@
 'use strict';
 
-// Tower Defense's build bar: every tower is always on show, lit up when you can
-// pay for it, and you can build square first or tower first. After the last
-// wave the win card carries on to the next level with the score, and the map
-// and level pickers stay out of the way while you play. TowersTest (towers.js,
-// only in a browser driven by Playwright) sets the gold and wins the last wave.
+// Tower Defense's setup and build bar: Campaign or Free Play (a map and how hard)
+// before a game, every tower always on show, lit up when you can pay for it, and
+// building square first or tower first. A Campaign carries its score from one
+// level to the next and saves itself on the Campaign board. TowersTest
+// (towers.js, only in a browser driven by Playwright) sets the gold, wins the
+// last wave and finds a free square.
 
 const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
 
-async function open(page) {
+// Opens the page and gets past who's playing and How to play. With a mode, it
+// picks it (and for Free Play the map and how hard) and presses Play.
+async function open(page, { mode = 'free', map = 'snail', level = 'medium', play = true } = {}) {
+  await page.addInitScript(([m, id, lv]) => {
+    try { localStorage.setItem('towers.mode', m); localStorage.setItem('towers.map', id); localStorage.setItem('towers.level', lv); } catch { /* none */ }
+  }, [mode, map, level]);
   await quietFonts(page);
   const problems = watchProblems(page);
   await openPage(page, '/towers.html');
@@ -21,16 +27,17 @@ async function open(page) {
   const close = page.locator('.tut-x');
   if (await close.isVisible().catch(() => false)) await close.click();
   await page.waitForFunction(() => window.TowersTest);
+  if (play) await page.locator('#playBtn').click();
   return problems;
 }
 const state = page => page.evaluate(() => window.TowersTest.state());
 const bar = page => page.locator('#buildRow button');
 const tower = (page, name) => page.locator('#buildRow button', { hasText: name });
 
-// Clicks the middle of a square on the map.
+// Clicks the middle of a square on the map, wherever it is on the screen.
 async function clickSquare(page, sq, options) {
   const box = await page.locator('#canvas').boundingBox();
-  await page.mouse.click(box.x + (sq.x + 0.5) * box.width / sq.cols, box.y + (sq.y + 0.5) * box.height / sq.rows, options);
+  await page.mouse.click(box.x + sq.fx * box.width, box.y + sq.fy * box.height, options);
 }
 const freeSquare = page => page.evaluate(() => window.TowersTest.free());
 
@@ -90,10 +97,9 @@ test('building square first: pick an empty square, then a tower', async ({ page 
   await expect(page.locator('#buildHow')).toContainText('Now pick a tower');
   await tower(page, 'Cannon').click();
   await expect.poll(async () => (await state(page)).towers).toBe(1);
-  expect((await state(page)).gold).toBe(180 - 80);
-  // The picked tower's card shows, and the map pickers stepped aside.
+  expect((await state(page)).gold).toBe(190 - 80);
+  // The picked tower's card shows.
   await expect(page.locator('#info .tower-actions')).toBeVisible();
-  await expect(page.locator('#options')).toBeHidden();
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
@@ -117,92 +123,115 @@ test('building tower first: pick a tower, then a square, and Esc or a right-clic
   await expect(tower(page, 'Frost')).toHaveAttribute('aria-pressed', 'true');
   await clickSquare(page, sq);
   await expect.poll(async () => (await state(page)).towers).toBe(1);
-  expect((await state(page)).gold).toBe(180 - 65);
+  expect((await state(page)).gold).toBe(190 - 65);
   await expect(tower(page, 'Frost')).toHaveAttribute('aria-pressed', 'false');
   // With a tower built (before any wave), the tip is about upgrading and selling, not wave 1.
   await page.keyboard.press('Escape');
   if (page.viewportSize().width >= 900) {
-    await expect(page.locator('#info')).toContainText('to upgrade or sell it');
+    await expect(page.locator('#info')).toContainText('to upgrade or sell it.');
     await expect(page.locator('#info')).not.toContainText('Once you build');
   } else await expect(page.locator('#info')).toBeHidden();   // an upright phone keeps the room for the map
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
-test('after the last wave the game carries on to the next level with the score', async ({ page }) => {
-  const problems = await open(page);
-  await page.locator('#mapSeg button', { hasText: 'Meadow' }).click();
+test('the setup: Campaign lists its six levels, Free Play picks a map and how hard', async ({ page }) => {
+  const problems = await open(page, { mode: 'campaign', play: false });
+  await expect(page.locator('#setup')).toBeVisible();
+  await expect(page.locator('#play')).toBeHidden();
+  await expect(page.locator('#campaignList li')).toHaveCount(6);
+  await expect(page.locator('#campaignList li').first()).toContainText('1. Snail Shell Garden');
+  await expect(page.locator('#campaignList li').last()).toContainText('Hard');
+  await expect(page.locator('#freeOpts')).toBeHidden();
+  await page.locator('#modeSeg [data-mode="free"]').click();
+  await expect(page.locator('#freeOpts')).toBeVisible();
+  await expect(page.locator('#mapSeg button')).toHaveCount(6);
+  await page.locator('#mapSeg button', { hasText: 'Frosty Fork' }).click();
+  await page.locator('#levelSeg [data-level="hard"]').click();
+  await expect(page.locator('#mapAbout')).toContainText('splits around a frozen pond');
+  // Each map's button has a picture of the map drawn in it.
+  const drawn = await page.locator('#mapSeg canvas').first().evaluate(cv => cv.width > 0 && cv.getContext('2d').getImageData(cv.width / 2, cv.height / 2, 1, 1).data[3] > 0);
+  expect(drawn).toBe(true);
+  await page.locator('#playBtn').click();
+  await expect(page.locator('#setup')).toBeHidden();
+  const s = await state(page);
+  expect([s.screen, s.map, s.level, s.waves, s.run]).toEqual(['play', 'fork', 'hard', 30, null]);
+  // The wave list says which way the next wave takes.
+  await expect(page.locator('#nextUp .way')).toHaveText(/the (top|bottom|left|right) way/);
+  // Hard starts with 15 lives; the choice is kept for next time.
+  await expect(page.locator('#lives')).toHaveText('15');
+  expect(await page.evaluate(() => [localStorage.getItem('towers.mode'), localStorage.getItem('towers.map'), localStorage.getItem('towers.level')])).toEqual(['free', 'fork', 'hard']);
+  // Back to setup from the end card goes back to the setup screen.
   await page.locator('#waveBtn').click();
-  await expect(page.locator('#options')).toBeHidden();
+  await page.evaluate(() => window.TowersTest.win());
+  await page.locator('.ew-card').getByRole('button', { name: '⚙️ Back to setup' }).click();
+  await expect(page.locator('#setup')).toBeVisible();
+  await expect(page.locator('#play')).toBeHidden();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a Free Play game goes on its map\'s board, with how hard it was', async ({ page }) => {
+  const problems = await open(page, { map: 'creek', level: 'easy' });
+  await page.locator('#waveBtn').click();
   await page.evaluate(() => window.TowersTest.win());
   const panel = page.locator('.ew-card');
-  await expect(panel).toBeVisible({ timeout: 10000 });
-  await expect(panel.locator('.ew-title')).toContainText('Victory');
-  const next = panel.getByRole('button', { name: 'Next level: Medium' });
+  await expect(panel.locator('.ew-detail')).toContainText('All 25 waves on Wiggle Creek Meadow (Easy) with 30 lives left', { timeout: 10000 });
+  await expect(panel.getByRole('button', { name: /Next level/ })).toHaveCount(0);
+  await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on Wiggle Creek Meadow/);
+  const rows = await (await page.request.get('/api/scores/towers?board=creek&limit=100')).json();
+  expect(rows.some(r => r.detail === 'Easy, all 25 waves')).toBe(true);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a Campaign goes through all six levels with the score carrying on', async ({ page }) => {
+  test.slow();
+  const problems = await open(page, { mode: 'campaign' });
+  let s = await state(page);
+  expect([s.map, s.level, s.run.step]).toEqual(['snail', 'easy', 0]);
+  await page.locator('#waveBtn').click();
+  await page.evaluate(() => window.TowersTest.win());
+  const panel = page.locator('.ew-card');
+  await expect(panel.locator('.ew-title')).toContainText('Victory', { timeout: 10000 });
+  const next = panel.getByRole('button', { name: 'Next level: 2 of 6' });
   await expect(next).toBeVisible();
+  await expect(panel.locator('.ew-detail')).toContainText('Next up is level 2, Wiggle Creek Meadow, on Easy.');
   const won = await state(page);
   expect(won.score).toBeGreaterThan(0);
   await next.click();
   await expect(panel).toBeHidden();
-  const s = await state(page);
-  expect(s.map).toBe('canyon');
-  expect(s.score).toBe(won.score);
-  expect(s.gold).toBe(150);
-  expect(s.towers).toBe(0);
-  expect(s.wave).toBe(0);
+  s = await state(page);
+  expect([s.map, s.level, s.score, s.gold, s.towers, s.wave]).toEqual(['creek', 'easy', won.score, 205, 0, 0]);
   await expect(page.locator('#score')).toHaveText(won.score.toLocaleString('en-US'));
-  // A carried-on game is under way, so the pickers stay away.
-  await expect(page.locator('#options')).toBeHidden();
-  // Taking the next level saved the game so far on All levels by itself, so Back can't lose it.
+  // Taking the next level saved the game so far on the Campaign board by itself, so Back can't lose it.
   const id = await page.evaluate(() => window.TowersTest.runSaved());
   expect(id).toBeGreaterThan(0);
-  const onAll = async () => (await (await page.request.get('/api/scores/towers?board=all&limit=100')).json()).filter(r => r.id === id);
-  expect((await onAll()).map(r => [r.score, r.detail])).toEqual([[won.score, 'Meadow']]);
+  const onBoard = async () => (await (await page.request.get('/api/scores/towers?board=campaign&limit=100')).json()).filter(r => r.id === id);
+  expect((await onBoard()).map(r => [r.score, r.detail])).toEqual([[won.score, 'Beat Level 1: Snail Shell Garden']]);
 
-  // Medium leads on to Hard; Hard is the last level.
+  // Levels 2 to 5, each a Next level away.
+  for (const [n, map, level] of [[3, 'fair', 'medium'], [4, 'loop', 'medium'], [5, 'fork', 'hard'], [6, 'lava', 'hard']]) {
+    await page.locator('#waveBtn').click();
+    await page.evaluate(() => window.TowersTest.win());
+    await panel.getByRole('button', { name: `Next level: ${n} of 6` }).click({ timeout: 10000 });
+    s = await state(page);
+    expect([s.map, s.level, s.run.step]).toEqual([map, level, n - 1]);
+  }
   await page.locator('#waveBtn').click();
   await page.evaluate(() => window.TowersTest.win());
-  await expect(panel.getByRole('button', { name: 'Next level: Hard' })).toBeVisible({ timeout: 10000 });
-  // The lives left are this map's, and the card says which map.
-  await expect(panel.locator('.ew-detail')).toContainText('on Meadow and Canyon, with 20 lives left on Canyon.');
-  await expect(panel.locator('.ew-saved')).toContainText('on the All levels board');
-  await panel.getByRole('button', { name: 'Next level: Hard' }).click();
-  expect((await state(page)).map).toBe('castle');
-  await page.locator('#waveBtn').click();
-  await page.evaluate(() => window.TowersTest.win());
-  await expect(panel).toBeVisible({ timeout: 10000 });
-  await expect(panel.locator('.ew-detail')).toHaveText('All 25 waves on Meadow, Canyon and Castle. You beat every level in one game!');
+  await expect(panel.locator('.ew-detail')).toHaveText('All 30 waves on Lava Run. You beat every level of the Campaign!', { timeout: 10000 });
   await expect(panel.getByRole('button', { name: /Next level/ })).toHaveCount(0);
-  await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on the All levels board/);
+  await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on the Campaign board/);
   const final = await state(page);
   // Still one row for the whole game, raised to the final score; no map's board has it.
-  expect((await onAll()).map(r => [r.score, r.detail])).toEqual([[final.score, 'Meadow, Canyon and Castle']]);
-  const castle = await (await page.request.get('/api/scores/towers?board=castle&limit=100')).json();
-  expect(castle.some(r => r.score === final.score)).toBe(false);
-  // The high scores, inside the end window, open on the All levels board.
+  expect((await onBoard()).map(r => [r.score, r.detail])).toEqual([[final.score, 'Beat every level']]);
+  const lava = await (await page.request.get('/api/scores/towers?board=lava&limit=100')).json();
+  expect(lava.some(r => r.score === final.score)).toBe(false);
+  // The high scores, inside the end window, open on the Campaign board.
   await panel.getByRole('button', { name: '🏆 High scores' }).click();
-  await expect(panel.locator('.ew-tabs button', { hasText: 'All levels' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('.ew-tabs button', { hasText: 'Campaign' })).toHaveAttribute('aria-pressed', 'true');
   await panel.getByRole('button', { name: '‹ Back to my score' }).click();
-  // Play again starts over from the map the game began on.
+  // Play again starts the Campaign over from level 1.
   await panel.getByRole('button', { name: '▶ Play again' }).click();
   const again = await state(page);
-  expect([again.map, again.score, again.run]).toEqual(['meadow', 0, null]);
-  await expect(page.locator('#options')).toBeVisible();
-  expect(problems, problems.join('\n')).toEqual([]);
-});
-
-test('the map and level pickers hide while you play and come back at the end', async ({ page }) => {
-  const problems = await open(page);
-  await expect(page.locator('#options')).toBeVisible();
-  await page.locator('#waveBtn').click();
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
-  await expect(page.locator('#options')).toBeHidden();
-  await expect(page.locator('#canvas')).toBeVisible();
-  await page.evaluate(() => window.TowersTest.win());
-  await expect(page.locator('.ew-card')).toBeVisible({ timeout: 10000 });
-  await expect(page.locator('#options')).not.toHaveClass(/hidden/);
-  // Play again starts the same map from its setup.
-  await page.locator('.ew-card').getByRole('button', { name: '▶ Play again' }).click();
-  await expect(page.locator('#options')).toBeVisible();
-  expect((await state(page)).score).toBe(0);
+  expect([again.map, again.score, again.run.step]).toEqual(['snail', 0, 0]);
   expect(problems, problems.join('\n')).toEqual([]);
 });
