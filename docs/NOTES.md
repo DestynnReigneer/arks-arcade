@@ -59,7 +59,19 @@ bridge, a fork, scenery to match each place, raised ground).
   (the setup, Free Play's board, a whole Campaign), `towers-layout.spec.js`, `fit.spec.js` (Tower Defense's squares
   are counted 18 across or 10 across depending on the map's shape, and the setup is checked), `end-window.spec.js`
   and the TV test. `TowersTest.free()` says where a free square is on the screen (`fx`, `fy`).
-- **Waiting on the maintainer:** the new wording.
+- **After the play-test and the guardian:**
+  - A picked tower's card on an upright phone sits over the controls under the map (from under the wave button to
+    the build bar's bottom; it reaches over the wave button when it needs the room), never over the map and the castle.
+  - The setup's Play (and Continue) stay pinned at the bottom of the screen (`.td-go`, sticky, above Chrome's tab row).
+  - On a sideways phone the tower buttons' text is smaller so nothing is cut off, the Speed label goes (the 1× says
+    it), and the next wave's list steps aside while a tower's card is open (like the how-to line already did).
+  - "Faster on the top way" is a chip in the next-wave line while a side rushes, not a toast over the controls.
+  - **A Campaign is kept on the device** (`towers.campaign` in `localStorage`: the level, the score so far and its
+    board row), from level 2 on, so a reload or Back doesn't lose it. The setup then shows "Continue at level 3: ...
+    (45,210 points)" and Play reads "Start over at level 1". Losing or beating every level clears it.
+  - Saved map and level names are checked with `Object.hasOwn`, and scores sent to the old boards' names are refused
+    (400) instead of landing on Snail Shell Garden.
+- **Waiting on the maintainer:** the new wording, and the 412x640 squares (19.7px, in `KNOWN`).
 
 ## Two guests with the same name are two people on a daily board (2026-11-28)
 

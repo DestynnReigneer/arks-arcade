@@ -589,7 +589,11 @@ for (const [label, viewport, , covered = 0] of SIZES) {
     await expect(page.locator('.tower-actions')).toBeVisible();
     await page.waitForTimeout(300);
     expect(await check('.tower-actions button')).toEqual([]);
-    expect(await check('#buildRow button')).toEqual([]);
+    if (viewport.height > viewport.width) {
+      // Upright, the card sits over the controls under the map (the build bar), never over the map and its castle.
+      const card = await page.locator('#info').boundingBox();
+      expect(card.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
+    } else expect(await check('#buildRow button')).toEqual([]);
     // The tower's description and its count on a line of its own are never left out, even on the smallest
     // sideways phone.
     await expect(page.locator('.tower-head .kills')).toHaveText('Monsters defeated: 0');

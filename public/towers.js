@@ -100,6 +100,10 @@
     for (const b of maps.children) b.setAttribute('aria-pressed', String(b.dataset.map === mapId));
     for (const b of $('levelSeg').querySelectorAll('[data-level]')) b.setAttribute('aria-pressed', String(b.dataset.level === level));
     $('mapAbout').textContent = E.MAPS[mapId].blurb;
+    const kept = mode === 'campaign' && keptRun();
+    $('continueBtn').classList.toggle('hidden', !kept);
+    if (kept) $('continueBtn').textContent = `▶ Continue at level ${kept.step + 1}: ${E.MAPS[E.CAMPAIGN[kept.step][0]].label} (${kept.score.toLocaleString('en-US')} points)`;
+    $('playBtn').textContent = kept ? '▶ Start over at level 1' : '▶ Play';
   }
   // A small picture of each map on its button.
   function paintPreviews() {
@@ -142,18 +146,39 @@
     requestAnimationFrame(paintPreviews);
   }
 
+  // A Campaign is kept on this device as it goes (the level it's on, the score from
+  // the levels before, and its row on the board), so a reload or Back doesn't lose it.
+  const KEPT = 'towers.campaign';
+  function keepRun() {
+    try {
+      if (run && run.step > 0) localStorage.setItem(KEPT, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved }));
+      else localStorage.removeItem(KEPT);
+    } catch { /* private mode */ }
+  }
+  function keptRun() {
+    try {
+      const r = JSON.parse(localStorage.getItem(KEPT) || 'null');
+      if (!r || !Number.isInteger(r.step) || r.step < 1 || r.step >= E.CAMPAIGN.length || !Number.isFinite(r.score) || r.score < 0) return null;
+      const saved = r.saved && Number.isInteger(r.saved.id) && typeof r.saved.key === 'string' ? { id: r.saved.id, key: r.saved.key } : null;
+      return { step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? r.kills : 0, saved, saving: null };
+    } catch { return null; }
+  }
+
   // Play (and Play again): a Campaign starts at level 1; Free Play on the map and difficulty picked.
-  function startGame() {
+  // Continue picks a kept Campaign up at the level it reached.
+  function startGame(resume = null) {
     screen = 'play';
     document.body.dataset.screen = 'play';
     $('setup').classList.add('hidden');
     $('play').classList.remove('hidden');
-    if (mode === 'campaign') {
-      run = { step: 0, score: 0, kills: 0, saved: null, saving: null };
-      [mapId, level] = E.CAMPAIGN[0];
-    } else run = null;
+    if (resume) run = resume;
+    else if (mode === 'campaign') run = { step: 0, score: 0, kills: 0, saved: null, saving: null };
+    else run = null;
+    if (run) [mapId, level] = E.CAMPAIGN[run.step];
+    keepRun();
     reset();
   }
+  $('continueBtn').addEventListener('click', () => { const r = keptRun(); if (r) { Blip.unlock(); startGame(r); } });
 
   // A new map: gold, lives and towers start over; a Campaign's score carries on.
   function reset() {
@@ -219,7 +244,7 @@
 
     // What's in the next wave, and on a fork, which way it takes.
     const n = g.wave + 1;
-    const nk = state === 'over' || n > g.waves ? '' : [n, g.map.kind === 'fork' ? g.nextRoute : '', turned].join('|');
+    const nk = state === 'over' || n > g.waves ? '' : [n, g.map.kind === 'fork' ? g.nextRoute : '', g.rush, turned].join('|');
     if (nk !== nextKey) {
       nextKey = nk;
       const box = $('nextUp');
@@ -237,6 +262,13 @@
         for (const [t, k] of Object.entries(counts)) {
           const s = document.createElement('span');
           s.textContent = `${E.ENEMIES[t].emoji} ${E.ENEMIES[t].label}${k > 1 ? ` ×${k}` : ''}`;
+          box.appendChild(s);
+        }
+        // While one side speeds monsters up, it says which (the white arrows on the map show it too).
+        if (g.rush != null) {
+          const s = document.createElement('span');
+          s.className = 'way rush';
+          s.textContent = `💨 faster on the ${wayName(g.rush)} way${g.map.kind === 'fork' ? '' : ' in'}`;
           box.appendChild(s);
         }
       }
@@ -286,7 +318,7 @@
     const box = $('info');
     box.innerHTML = '';
     box.classList.remove('on-map');
-    box.style.top = box.style.left = box.style.width = '';
+    box.style.top = box.style.left = box.style.width = box.style.minHeight = '';
     if (state === 'over') { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
     if (tower) {
@@ -328,19 +360,23 @@
     box.appendChild(p);
   }
 
-  // On a phone held upright the map gets all the room under it, so a picked
-  // tower's card floats over the map instead: over its bottom edge for a tower
-  // in the top half, over its top edge for one in the bottom half.
+  // On a phone held upright the map gets all the room there is, so a picked
+  // tower's card floats over the controls under the map: from just under the
+  // wave button down to the bottom of the build bar (higher only if it needs
+  // the room). The map, the castle included, and the wave button stay in sight;
+  // picking anything else, or the tower again, puts it away.
   const upright = () => !TvPlay.on && window.matchMedia('(max-width: 899px) and (orientation: portrait)').matches;
   function placeCard(tower) {
     if (!upright()) return;
     const box = $('info'), stage = $('stage');
     box.classList.add('on-map');
-    box.style.left = `${stage.offsetLeft + 6}px`;
-    box.style.width = `${stage.offsetWidth - 12}px`;
-    // Turned, a square's place down the screen is its place across the map.
-    const low = turned ? tower.x >= E.COLS / 2 : tower.y >= E.ROWS / 2;
-    box.style.top = `${low ? stage.offsetTop + 6 : stage.offsetTop + stage.offsetHeight - box.offsetHeight - 6}px`;
+    const bar = $('buildBar'), wave = document.querySelector('.wave-bar'), play = $('play');
+    box.style.left = '0px';
+    box.style.width = `${play.clientWidth}px`;
+    const bottom = bar.offsetTop + bar.offsetHeight, under = wave.offsetTop + wave.offsetHeight + 4;
+    box.style.top = `${Math.max(stage.offsetTop + stage.offsetHeight + 4, Math.min(under, bottom - box.offsetHeight))}px`;
+    box.style.minHeight = `${Math.max(0, bottom - under)}px`;
+    void tower;
   }
 
   // ---- the build bar: every tower with its picture, name and price -------------------------------
@@ -461,7 +497,7 @@
       else if (ev === 'leak') { castleHurt = 0.5; Blip.tone([300, 150], 0.18, { type: 'sawtooth', volume: 0.05 }); }
       else if (ev.startsWith('rush:')) {
         const r = Number(ev.split(':')[1]);
-        toast(`💨 Monsters on the ${wayName(r)} way${g.map.kind === 'fork' ? '' : ' in'} are walking faster for a while!`, 2200);
+        void r;
         Blip.tone([500, 900], 0.15, { type: 'triangle', volume: 0.03 });
       } else if (ev.startsWith('wave-clear:')) {
         if (g.phase !== 'won') banner = { text: `Wave ${g.wave} cleared!`, sub: `+${ev.split(':')[1]} gold · next wave in ${E.BREAK}s`, t: 1.8 };
@@ -481,6 +517,7 @@
     const saving = saveRun(run, g.score, `Beat ${stepName(run.step)}`);
     if (saving) saving.catch(e => toast(e.message));
     run.step++;
+    keepRun();
     reset();
   }
 
@@ -494,6 +531,7 @@
       ArcadeKit.saveScore('towers', { score, board: 'campaign', detail, ...(r.saved ? { run: r.saved } : {}) })
     ).then(res => {
       r.saved = { id: res.id, key: res.runKey || (r.saved && r.saved.key) };
+      if (r === run && r.step > 0) keepRun();
       return res;
     });
     return r.saving;
@@ -518,6 +556,8 @@
     else detail = `All ${g.waves} waves on ${m} (${lv}) with ${many(g.lives, 'life', 'lives')} left`;
     // A Campaign belongs on its own board, never on one map's board, and saves itself.
     const saving = run && saveRun(run, g.score, won && next == null ? 'Beat every level' : `${won ? 'Beat' : 'Reached'} ${stepName(run.step)}`);
+    // A Campaign that's over (lost, or every level beaten) isn't one to continue anymore.
+    if (run && (!won || next == null)) { try { localStorage.removeItem(KEPT); } catch { /* private mode */ } }
     shell.over({
       score: g.score, board: run ? 'campaign' : mapId,
       title: won ? 'Victory! The castle is safe! 🏰' : undefined,
