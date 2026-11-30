@@ -235,3 +235,10 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   expect([again.map, again.score, again.run.step]).toEqual(['snail', 0, 0]);
   expect(problems, problems.join('\n')).toEqual([]);
 });
+
+test('a saved map or difficulty that isn\'t one of the game\'s own falls back to Snail Shell Garden on Medium', async ({ page }) => {
+  const problems = await open(page, { map: 'constructor', level: 'toString' });
+  const s = await state(page);
+  expect([s.map, s.level]).toEqual(['snail', 'medium']);
+  expect(problems, problems.join('\n')).toEqual([]);
+});

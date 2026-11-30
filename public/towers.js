@@ -32,8 +32,9 @@
   const blocked = { T: true, R: true, '~': true, B: true, F: true };
 
   let mode = recall('towers.mode', 'campaign') === 'free' ? 'free' : 'campaign';
-  let mapId = E.MAPS[recall('towers.map', '')] ? recall('towers.map', '') : 'snail';
-  let level = E.DIFFICULTY[recall('towers.level', '')] ? recall('towers.level', '') : 'medium';
+  // Saved choices are checked as the game's own names (Object.hasOwn, so "constructor" isn't one).
+  let mapId = Object.hasOwn(E.MAPS, recall('towers.map', '')) ? recall('towers.map', '') : 'snail';
+  let level = Object.hasOwn(E.DIFFICULTY, recall('towers.level', '')) ? recall('towers.level', '') : 'medium';
   let screen = 'setup';       // setup | play
   let g = null;
   let state = 'ready';        // ready (no wave yet) | playing | over

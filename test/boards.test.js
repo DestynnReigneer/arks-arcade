@@ -143,8 +143,8 @@ async function run({ base, root }) {
     ok('one map\'s board takes up to 250,000', (await post({ initials: 'MAP', score: 250000, board: 'snail' })).status === 201);
     ok('…and refuses more, since no single map can give that', (await post({ initials: 'MAP', score: 250001, board: 'snail' })).status === 400);
     ok('…and a map\'s board never hands out a run key', !('runKey' in (await post({ initials: 'MAP', score: 500, board: 'fork' })).data));
-    // An unknown board falls back to the first one, as in every game, so a page from before can't make the old ones again.
-    ok('the old maps\' boards are gone', (await post({ initials: 'OLD', score: 500, board: 'meadow' })).data.board === 'snail' && (await post({ initials: 'OLD', score: 500, board: 'all' })).data.board === 'snail');
+    // A page from before the new maps still sends the old board names: refused, not put on the first board.
+    ok('the old maps\' boards are gone, and a score sent to one is refused', (await post({ initials: 'OLD', score: 500, board: 'meadow' })).status === 400 && (await post({ initials: 'OLD', score: 500, board: 'all' })).status === 400);
     const first = await post({ initials: 'RUN', score: 20000, board: 'campaign', detail: 'Beat Level 1: Snail Shell Garden' });
     ok('Campaign takes a game and hands back its key', first.status === 201 && first.data.board === 'campaign' && /^[0-9a-f]{36}$/.test(first.data.runKey || ''), JSON.stringify(first.data));
     const run = { id: first.data.id, key: first.data.runKey };

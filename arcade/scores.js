@@ -44,7 +44,9 @@ const GAMES = {
   // levels, `all`) were different roads, so their scores stay in the database but on no board.
   towers: {
     label: 'Tower Defense', boards: { snail: 'Snail Shell Garden', creek: 'Wiggle Creek Meadow', fair: 'Figure-Eight Fair', loop: 'Lakeside Loop', fork: 'Frosty Fork', lava: 'Lava Run', campaign: 'Campaign' },
-    max: 250000, boardMax: { campaign: 1000000 }, runBoards: ['campaign']
+    max: 250000, boardMax: { campaign: 1000000 }, runBoards: ['campaign'],
+    // A page from before the new maps would still send these; refused rather than landing on the first board.
+    retiredBoards: ['meadow', 'lake', 'canyon', 'swamp', 'castle', 'volcano', 'all']
   }
 };
 
@@ -128,6 +130,7 @@ function raiseRun(g, game, key, points, detail, run) {
 
 function save(game, { initials, name, avatar, score, board, detail, profileToken, fromServer, run, playedBy }) {
   const { g, key } = boardOf(game, board);
+  if (g.retiredBoards && g.retiredBoards.includes(String(board))) throw fail('That map isn\'t in the game anymore. Reload the page to play the new ones.', 400);
   if (g.serverOnly && !fromServer) throw fail(`${g.label} saves its scores from the game itself.`, 403);
   const points = Math.round(Number(score));
   const max = (g.boardMax && Object.hasOwn(g.boardMax, key) && g.boardMax[key]) || g.max;
