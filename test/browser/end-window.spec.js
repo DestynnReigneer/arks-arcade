@@ -702,11 +702,12 @@ test('Dare Devil: a quick game on one device ends in the window, with no High sc
   test.setTimeout(180000);
   const problems = watchProblems(page);
   await openAsGuest(page, '/daredevil.html');
-  await page.locator('#lengthSeg [data-v="quick"]').click();
   const names = page.locator('#nameList input');
   if (await names.count() < 2) await page.locator('#addPlayerBtn').click();
   await names.nth(0).fill('Ana');
   await names.nth(1).fill('Ben');
+  await nextStep(page);
+  await page.locator('#lengthSeg [data-v="quick"]').click();
   await page.locator('#goBtn').click();
   await playCards(page, ['#calloutOk', '.ab-confirm [data-leave]', '#dctGo', '#doneBtn', '#deckBtn']);
   await checkCard(page, { scores: false });

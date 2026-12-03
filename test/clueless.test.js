@@ -194,6 +194,20 @@ async function run({ base, root }) {
   ok('the board is quickest first', board.length >= 2 && board[0].timeMs <= board[1].timeMs && board[0].initials === 'QIK' && quick.status === 201);
   ok('…and says what help was used', board.find(r => r.initials === 'CLU').reveals === 1 && board.find(r => r.initials === 'CLU').checks === 2);
   ok('the all-time board works', (await api('/board?level=mini&scope=all')).data.length >= 2);
+  // Two guests who both call themselves Twin, on two devices: each device's hidden id keeps their times apart.
+  const twinA = 'a1'.repeat(16), twinB = 'b2'.repeat(16);
+  const twinSaves = async guestId => {
+    const r = await api('/start', 'POST', { level: 'mini' });
+    await wait(500);
+    await api(`/run/${r.data.runId}/finish`, 'POST', { grid: ans });
+    return api(`/run/${r.data.runId}/save`, 'POST', { name: 'Twin', guestId });
+  };
+  const twin1 = await twinSaves(twinA), twin2 = await twinSaves(twinB), twin3 = await twinSaves(twinA);
+  const twinBoard = (await api('/board?level=mini&scope=day')).data;
+  ok('two guests with the same name on two devices each get their time', twin1.status === 201 && twin2.status === 201, JSON.stringify([twin1.data, twin2.data]));
+  ok('…and each has a row of their own', twinBoard.filter(r => r.profileName === 'Twin').length === 2);
+  ok('…while a second finish from the same device still doesn\'t count', twin3.status === 409);
+  ok('the board never carries the hidden id', !JSON.stringify(twinBoard).includes(twinA) && !JSON.stringify(twinBoard).includes(twinB));
   ok('the run id is long and random, and a made-up one is refused', (await api('/run/0123456789abcdef0123456789abcdef')).status === 404);
 
   console.log('\n-- clueless: the adults\' crossword --');

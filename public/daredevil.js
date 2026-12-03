@@ -25,7 +25,13 @@
   // On a TV, adult decks follow adults' night, with the TV's adult pass.
   const unlocked = () => (TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk);
   const G = () => S.snap && S.snap.game;
-  const show = id => { for (const s of ['setup', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== id); };
+  // On a phone the setup is two steps (setup-steps.js): Game mode with the names, then How wild? and How long?
+  // with the start button. Coming back to the setup always starts at the first step.
+  let steps = null;
+  const show = id => {
+    for (const s of ['setup', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== id);
+    if (id === 'setup' && steps) steps.go(1);
+  };
 
   async function api(path, { method = 'GET', body, headers = {} } = {}) {
     const res = await fetch(API + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
@@ -452,9 +458,14 @@
 
   // Back: from a game, its results or a room's lobby to the setup screen
   // (asking first while the game's going), and from there to the arcade.
+  steps = SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg') });
+  const onStep2 = () => steps.active && steps.step === 2 && !$('setup').classList.contains('hidden');
+
+  // Back: from a game or a lobby to the setup, from the setup's second step to its first, and from there
+  // to the arcade.
   ArcadeBack.setup({
-    atMenu: () => !$('setup').classList.contains('hidden'),
-    back: leave,
+    atMenu: () => !$('setup').classList.contains('hidden') && !onStep2(),
+    back: () => { if (onStep2()) steps.go(1); else leave(); },
     busy: () => !$('game').classList.contains('hidden') && !ArcadeEnd.has,
     question: () => (S.snap && S.snap.isScreen ? 'End this game for everyone?' : 'Leave this game?')
   });
@@ -465,7 +476,9 @@
   // A new name can push Start below the screen on a phone; bring it back into view,
   // above anything that covers the bottom of the page (Chrome's row of tabs).
   function showStart() {
-    const r = $('goBtn').getBoundingClientRect();
+    // On a phone's first step that's Next, which stands where Start will.
+    const next = $('setup').querySelector('.steps-next');
+    const r = (next && next.offsetParent ? next : $('goBtn')).getBoundingClientRect();
     const seen = window.visualViewport ? Math.min(window.innerHeight, window.visualViewport.height) : window.innerHeight;
     if (r.bottom > seen - 8) window.scrollBy(0, r.bottom - seen + 8);
   }

@@ -5,7 +5,7 @@
 // details card, they chat, the joiner taps Ready and the host starts.
 
 const { test, expect } = require('@playwright/test');
-const { quietFonts, watchProblems, openPage } = require('./helpers');
+const { quietFonts, watchProblems, openPage, nextStep } = require('./helpers');
 
 async function asGuest(page, path) {
   await quietFonts(page);
@@ -29,6 +29,7 @@ for (const [path, title, first] of [['/partdeux.html', 'Uh-Oh: Part Deux', 'Robi
     const hostProblems = await asGuest(host, path);
     await host.locator('#modeSeg [data-mode="host"]').click();
     await host.locator('#hostName').fill(who);
+    await nextStep(host);   // Dare Devil's setup is two steps on a phone
     await host.locator('#goBtn').click();
     await expect(host.locator('#lobby')).toBeVisible();
     // No code anywhere, and the QR code is only for a TV.

@@ -140,6 +140,19 @@ async function run({ base, root }) {
   ok('the all-time board has them too', (await api('/board?scope=all')).data.length === 2);
   ok('the family board is the default, and the unfiltered board is separate',
     (await api('/board?scope=day&dictionary=kids')).data.length === 2 && (await api('/board?scope=day&dictionary=adult')).data.length === 0);
+  // Two guests who both call themselves Twin, on two devices: each device's hidden id keeps their scores apart.
+  const twinA = 'a1'.repeat(16), twinB = 'b2'.repeat(16);
+  const twinSaves = async guestId => {
+    const t = (await api('/solo', 'POST', { mode: 'daily', dictionary: 'kids' })).data;
+    for (let i = 0; i < 4; i++) { await api(`/solo/${t.gameId}/next`, 'POST', {}); await api(`/solo/${t.gameId}/stop`, 'POST', {}); }
+    return api(`/solo/${t.gameId}/save`, 'POST', { name: 'Twin', guestId });
+  };
+  const twin1 = await twinSaves(twinA), twin2 = await twinSaves(twinB), twin3 = await twinSaves(twinA);
+  const twinBoard = (await api('/board?scope=day')).data;
+  ok('two guests with the same name on two devices each get their daily', twin1.status === 201 && twin2.status === 201, JSON.stringify([twin1.data, twin2.data]));
+  ok('…and each has a row of their own', twinBoard.filter(r => r.profileName === 'Twin').length === 2);
+  ok('…while a second daily from the same device still doesn\'t count', twin3.status === 409);
+  ok('the board never carries the hidden id', !JSON.stringify(twinBoard).includes(twinA) && !JSON.stringify(twinBoard).includes(twinB));
 
   console.log('\n-- scuffle: which dailies are done --');
   const askedP = (await api('/api/profiles/test/signin', 'POST', { name: 'Scuffle Sky', avatar: 'shiba:2' })).data;

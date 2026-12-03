@@ -7,6 +7,23 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Dare Devil's game mode buttons and a setup in two steps on a phone (2026-12-03)
+
+- **Game mode buttons like Uh-Oh: Part Deux** (`.seg-stack` in `lobby-ui.css`): Multiplayer-Shared device across the
+  top, then the Multiplayer-Multiple devices heading, then Create a game lobby and List Hosted Games side by side.
+  On a 320-wide phone the two lobby labels shrink to 11px so neither is cut off (both games).
+- **Two steps on a phone** (`setup-steps.js`, like Know-It-All and Spin & Solve): step 1 is Game mode with the names,
+  step 2 is How wild?, the Drinking switch and How long? with the start button. Why: with an adult deck and four
+  players the one-screen setup already ran 14 to 80px past a short phone, and the extra row of buttons added about
+  40px. Tablets, laptops and TVs keep one screen. Back on step 2 goes to step 1, and coming back to the setup from a
+  game or a lobby starts at step 1 (`show('setup')` in `daredevil.js`).
+- **Tests:** `fit.spec.js` checks both steps at every upright size, and Dare Devil joined Part Deux's
+  everything-showing test (the Drinking switch, four players, back from Create a game lobby), which also checks the
+  order of the mode buttons.
+- **Same-name guests:** `test/sudoku.test.js`, `test/clueless.test.js` and `test/scuffle.test.js` each play as two
+  guests named Twin with different hidden ids: both get a row, a second finish from the same id is still refused,
+  and the leaderboard never carries the id.
+
 ## Tower Defense: six new maps, a setup screen, Campaign and Free Play (2026-11-29)
 
 From the maintainer's answers to the map mockup: every map turns on an upright phone, the maps are 18 by 10 with

@@ -66,8 +66,10 @@ const GAMES = [
     setup: ['#dailyCard', '#modeList', '#sizeSeg', '#durationSeg', '#difficultySeg', '#profileSeg', '#startBtn'],
     steps: { one: ['#dailyCard', '#modeList'], next: '#modeList .mode.no-tv[data-mode="solo"]',
       two: ['#sizeSeg', '#durationSeg', '#difficultySeg', '#profileSeg', '.steps-back', '#startBtn'] } },
-  { name: 'Dare Devil', path: '/daredevil.html', start: ['#goBtn'], board: '#deckBtn', need: ['#scoreStrip', '#deckBtn'],
-    setup: ['#levelList', '#lengthSeg', '#modeSeg', '#nameList .name-row:last-child', '#addPlayerBtn', '#goBtn'] },
+  { name: 'Dare Devil', path: '/daredevil.html', start: ['?.steps-next', '#goBtn'], board: '#deckBtn', need: ['#scoreStrip', '#deckBtn'],
+    setup: ['#levelList', '#lengthSeg', '#modeSeg', '#nameList .name-row:last-child', '#addPlayerBtn', '#goBtn'],
+    steps: { one: ['#modeSeg', '#nameList .name-row:last-child', '#addPlayerBtn', '.steps-next'], next: '.steps-next',
+      two: ['#levelList', '#lengthSeg', '.steps-back', '#goBtn'] } },
   { name: 'Uh-Oh: Part Deux', path: '/partdeux.html', start: ['#goBtn', '#passReady'], board: null, need: ['#drawPile', '#discard', '#hand', '#drawBtn'],
     setup: ['#levelList', '#modeSeg', '#nameList .name-row:last-child', '#addPlayerBtn', '#goBtn'] },
   { name: 'Shuffle Scuffle', path: '/scuffle.html', start: ['#goBtn'], board: null, need: ['#tiles', '#enterBtn'],
@@ -288,19 +290,28 @@ for (const [game, path] of [['Dare Devil', '/daredevil.html'], ['Uh-Oh: Part Deu
       await page.locator('#addPlayerBtn').click();
       await expect(page.locator('#nameList .name-row')).toHaveCount(4);
       await page.waitForTimeout(200);
-      expect(await onScreen(page, '#goBtn', covered)).toBe('');
+      // Dare Devil's setup is two steps on a phone, so Next stands where Start does on one screen.
+      const start = await page.locator('.steps-next').isVisible() ? '.steps-next' : '#goBtn';
+      expect(await onScreen(page, start, covered)).toBe('');
       expect(await onScreen(page, '#addPlayerBtn', covered)).toBe('');
       await ctx.close();
     });
   }
 }
 
-// Uh-Oh: Part Deux at its fullest: the Drinking switch showing (an adult deck), four players, and back from
-// Create a game lobby. Deal 'em stays on the screen, and every mode button is big enough to tap.
+// Uh-Oh: Part Deux and Dare Devil at their fullest: the Drinking switch showing (an adult deck), four players, and
+// back from Create a game lobby. Start stays on the screen, and every mode button is big enough to tap. The shared
+// device button sits over the heading, and the two multiple-device buttons side by side under it.
+for (const [game, path] of [['Uh-Oh: Part Deux', '/partdeux.html'], ['Dare Devil', '/daredevil.html']])
 for (const [label, viewport, , covered = 0] of [...UPRIGHT_PHONES, ['small phone', { width: 360, height: 640 }, true]]) {
-  test(`Uh-Oh: Part Deux's Deal 'em and mode buttons with everything showing on a ${label}`, async ({ browser }, info) => {
+  test(`${game}'s Start and mode buttons with everything showing on a ${label}`, async ({ browser }, info) => {
     test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
-    const { ctx, page } = await openAt(browser, '/partdeux.html', viewport, covered);
+    const { ctx, page } = await openAt(browser, path, viewport, covered);
+    const rows = await page.evaluate(() => ['[data-mode="local"]', '#modeSeg > .mode-label', '[data-mode="host"]', '[data-mode="join"]']
+      .map(s => Math.round(document.querySelector(s).getBoundingClientRect().top)));
+    expect(rows[0], 'the shared device button is above the heading').toBeLessThan(rows[1]);
+    expect(rows[1], 'the heading is above its two buttons').toBeLessThan(rows[2]);
+    expect(rows[2], 'the two multiple-device buttons share a row').toBe(rows[3]);
     await page.evaluate(() => document.getElementById('drinkRow').classList.remove('hidden'));
     await page.locator('#addPlayerBtn').click();
     await page.locator('#addPlayerBtn').click();
@@ -309,10 +320,17 @@ for (const [label, viewport, , covered = 0] of [...UPRIGHT_PHONES, ['small phone
     await expect(page.locator('#nameList .name-row')).toHaveCount(4);
     await page.evaluate(() => scrollTo(0, 0));
     await page.waitForTimeout(200);
-    expect(await onScreen(page, '#goBtn', covered)).toBe('');
+    // Dare Devil's setup is two steps on a phone: Next on the first, then the Drinking switch and Start on the second.
+    const stepped = await page.locator('.steps-next').isVisible();
+    expect(await onScreen(page, stepped ? '.steps-next' : '#goBtn', covered)).toBe('');
     const short = await page.evaluate(() => [...document.querySelectorAll('#modeSeg > button')].filter(b => b.offsetParent)
       .map(b => [b.textContent.trim(), Math.round(b.getBoundingClientRect().height)]).filter(([, h]) => h < 36));
     expect(short, 'mode buttons under 36px').toEqual([]);
+    if (stepped) {
+      await page.locator('.steps-next').click();
+      await page.waitForTimeout(200);
+      for (const sel of ['#levelList', '#drinkRow', '#lengthSeg', '.steps-back', '#goBtn']) expect(await onScreen(page, sel, covered)).toBe('');
+    }
     await ctx.close();
   });
 }
@@ -814,6 +832,8 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
 
     let { ctx, page } = await openAt(browser, '/daredevil.html', viewport, 0);
     await guestIn(page);
+    await nextStep(page);
+    await expect(page.locator('#lengthSeg button').first()).toBeVisible();
     expect(await cut(page, '#lengthSeg button')).toEqual([]);
     await ctx.close();
 
