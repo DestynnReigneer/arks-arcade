@@ -267,6 +267,9 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   expect((await onBoard()).map(r => [r.score, r.detail])).toEqual([[final.score, 'Beat every level']]);
   const lava = await (await page.request.get('/api/scores/towers?board=lava&limit=100')).json();
   expect(lava.some(r => r.score === final.score)).toBe(false);
+  // A Campaign that's over isn't kept on the device, even once its last save has landed.
+  await page.evaluate(() => window.TowersTest.runSaved());
+  expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBeNull();
   // The high scores, inside the end window, open on the Campaign board.
   await panel.getByRole('button', { name: '🏆 High scores' }).click();
   await expect(panel.locator('.ew-tabs button', { hasText: 'Campaign' })).toHaveAttribute('aria-pressed', 'true');
