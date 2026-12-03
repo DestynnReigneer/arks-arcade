@@ -199,7 +199,7 @@
     const m = E.MAPS[mapId];
     const two = g.map.kind === 'fork' ? 'The road splits!' : g.map.kind === 'two' ? 'Two ways in!' : '';
     banner = run
-      ? { text: stepName(run.step), sub: `${levelName(level)}${run.step ? ' · your score carries on' : ''}. Build a tower and the waves will come.`, t: 3.5 }
+      ? { text: stepName(run.step), sub: levelName(level), t: 3.5 }
       : { text: m.label, sub: `${levelName(level)} · ${two || 'Build a tower and the waves will come.'}`, t: 3 };
     shell.hideOver();
     document.body.dataset.state = 'ready';
@@ -209,8 +209,8 @@
     renderInfo(true);
   }
 
-  // Which way, as the player sees it: top and bottom, or right and left on a turned map.
-  const wayName = r => (turned ? (r === 0 ? 'right' : 'left') : r === 0 ? 'top' : 'bottom');
+  // Which side is speeding monsters up, as the player sees it: up top and down low, or right and left on a turned map.
+  const sideName = r => (turned ? (r === 0 ? 'on the right' : 'on the left') : r === 0 ? 'up top' : 'down low');
 
   // The wave button: call the next wave now, with its clock and bonus.
   function hud() {
@@ -242,7 +242,7 @@
     }
     $('waveBtn').querySelector('.timer').style.width = `${Math.round(frac * 100)}%`;
 
-    // What's in the next wave, and on a fork, which way it takes.
+    // What's in the next wave. On a fork it's marked 🔀: the road it takes shows on the map.
     const n = g.wave + 1;
     const nk = state === 'over' || n > g.waves ? '' : [n, g.map.kind === 'fork' ? g.nextRoute : '', g.rush, turned].join('|');
     if (nk !== nextKey) {
@@ -256,7 +256,7 @@
         if (g.map.kind === 'fork') {
           const s = document.createElement('span');
           s.className = 'way';
-          s.textContent = `🔀 the ${wayName(g.nextRoute)} way`;
+          s.textContent = '🔀';
           box.appendChild(s);
         }
         for (const [t, k] of Object.entries(counts)) {
@@ -268,7 +268,7 @@
         if (g.rush != null) {
           const s = document.createElement('span');
           s.className = 'way rush';
-          s.textContent = `💨 faster on the ${wayName(g.rush)} way${g.map.kind === 'fork' ? '' : ' in'}`;
+          s.textContent = `💨 faster ${sideName(g.rush)}`;
           box.appendChild(s);
         }
       }
@@ -292,8 +292,7 @@
     }
     const list = E.waveList(g.wave);
     const boss = list.includes('ogre');
-    const way = g.map.kind === 'fork' ? ` · the ${wayName(g.waveRoute)} way` : '';
-    banner = { text: `Wave ${g.wave}`, sub: (boss ? '👹 Boss wave!' : `${list.length} monsters coming`) + way, t: 1.8 };
+    banner = { text: `Wave ${g.wave}`, sub: boss ? '👹 Boss wave!' : `${list.length} monsters coming`, t: 1.8 };
     Blip.tune(boss ? [[220, 0.15], [196, 0.15], [165, 0.3]] : [[440, 0.08], [660, 0.12]], { type: 'square', volume: 0.05 });
   }
 
@@ -333,10 +332,10 @@
       const st = document.createElement('div');
       st.className = 'tower-stats';
       const bits = [`Damage ${s.damage}`, `Range ${Math.round(E.reach(tower) * 10) / 10}`, `${s.rate}/sec`];
-      if (tower.high) bits.push('⛰️ On raised ground, so it reaches farther');
       if (s.splash) bits.push(`Blast ${s.splash}`);
       if (s.slow) bits.push(`Slows ${Math.round(s.slow * 100)}%`);
       if (s.chain) bits.push(`Jumps ×${s.chain}`);
+      if (tower.high) bits.push('⛰️ On higher ground, reaches monsters further away.');
       st.textContent = bits.join(' · ');
       const actions = document.createElement('div');
       actions.className = 'tower-actions';
@@ -356,7 +355,7 @@
     p.className = 'hint';
     p.textContent = !g.towers.length
       ? `Once you build, wave 1 comes in ${E.FIRST_BREAK} seconds, and after each wave you get a short break to build more.`
-      : `${TvPlay.on ? 'Press OK on a tower' : 'Tap a tower'} to upgrade or sell it. Towers on raised ground reach farther.`;
+      : `${TvPlay.on ? 'Press OK on a tower' : 'Tap a tower'} to upgrade or sell it. Towers on higher ground, reach monsters further away.`;
     box.appendChild(p);
   }
 
@@ -368,14 +367,16 @@
   const upright = () => !TvPlay.on && window.matchMedia('(max-width: 899px) and (orientation: portrait)').matches;
   function placeCard(tower) {
     if (!upright()) return;
-    const box = $('info'), stage = $('stage');
+    const box = $('info');
     box.classList.add('on-map');
     const bar = $('buildBar'), wave = document.querySelector('.wave-bar'), play = $('play');
     box.style.left = '0px';
     box.style.width = `${play.clientWidth}px`;
     const bottom = bar.offsetTop + bar.offsetHeight, under = wave.offsetTop + wave.offsetHeight + 4;
-    box.style.top = `${Math.max(stage.offsetTop + stage.offsetHeight + 4, Math.min(under, bottom - box.offsetHeight))}px`;
     box.style.minHeight = `${Math.max(0, bottom - under)}px`;
+    // It ends where the towers end, so Upgrade and Sell are always on the screen. A long card on a very
+    // small phone reaches up over the wave button, and only then over the map's last row.
+    box.style.top = `${Math.min(under, bottom - box.offsetHeight)}px`;
     void tower;
   }
 
@@ -550,10 +551,11 @@
     const next = won && run && run.step + 1 < E.CAMPAIGN.length ? run.step + 1 : null;
     const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
     let detail;
-    if (!won) detail = `Held out to wave ${g.wave} of ${g.waves} on ${m} (${lv}) · ${many(kills, 'monster', 'monsters')} defeated`;
-    else if (next != null) detail = `All ${g.waves} waves on ${m} with ${many(g.lives, 'life', 'lives')} left. Next up is level ${next + 1}, ${E.MAPS[E.CAMPAIGN[next][0]].label}, on ${levelName(E.CAMPAIGN[next][1])}.`;
-    else if (run) detail = `All ${g.waves} waves on ${m}. You beat every level of the Campaign!`;
-    else detail = `All ${g.waves} waves on ${m} (${lv}) with ${many(g.lives, 'life', 'lives')} left`;
+    // A wave counts as completed once the one after it has started, so losing during wave 12 is 11 completed.
+    if (!won) detail = `Completed ${Math.max(0, g.wave - 1)} out of ${g.waves} waves on ${m} defeating ${many(kills, 'monster', 'monsters')} overall.`;
+    else if (next != null) detail = `All ${g.waves} waves completed on ${m} with ${many(g.lives, 'life', 'lives')} left. Next up is level ${next + 1}, ${E.MAPS[E.CAMPAIGN[next][0]].label}, on ${levelName(E.CAMPAIGN[next][1])}.`;
+    else if (run) detail = `All ${g.waves} waves completed on ${m}. You beat every level of the Campaign!`;
+    else detail = `All ${g.waves} waves completed on ${m} with ${many(g.lives, 'life', 'lives')} left.`;
     // A Campaign belongs on its own board, never on one map's board, and saves itself.
     const saving = run && saveRun(run, g.score, won && next == null ? 'Beat every level' : `${won ? 'Beat' : 'Reached'} ${stepName(run.step)}`);
     // A Campaign that's over (lost, or every level beaten) isn't one to continue anymore.
@@ -564,7 +566,7 @@
       lost: 'The monsters found the princess, huh, same place Mario looked...',
       // The board keeps the short line (which map, how hard); the card says the rest.
       detail: run ? '' : `${lv}, ${won ? `all ${g.waves} waves` : `wave ${g.wave}`}`, cardDetail: detail, delay: 700, saving: saving || undefined,
-      extra: next != null ? { label: `Next level: ${next + 1} of ${E.CAMPAIGN.length}`, run: nextLevel } : undefined
+      extra: next != null ? { label: `Next level: ${next + 1} of ${E.CAMPAIGN.length}`, run: nextLevel, first: true } : undefined
     });
   }
 
@@ -1319,8 +1321,8 @@
     },
     {
       emoji: '🗺️', title: 'Campaign and Free Play',
-      html: `<p><b>Campaign</b> starts at level 1 and goes through all six maps, from Easy to Hard. Win a level and you go on to the next one with your score still going; each map starts with its own gold and lives and no towers. Your Campaign score saves to its own board after every level, so it's kept even if you stop partway.</p>
-        <p><b>Free Play</b> lets you pick any map and how hard it is. Easy gives you more lives, Hard tougher monsters and fewer lives. Hard is worth twice the points of Easy, and each map has its own board.</p>`
+      html: `<p><b>Campaign</b> starts at level 1 and goes through all six maps, from Easy to Hard. Win a level to go on to the next, your score carries on; each map starts with its own gold, lives but no towers. Your Campaign score saves after every level, so it's kept even if you stop partway.</p>
+        <p><b>Free Play</b> lets you pick any map and how hard it is. Easy gives you more lives, Hard tougher monsters and fewer lives. Hard is worth twice the points of Easy, and each map has its own leaderboard.</p>`
     },
     {
       emoji: '🏹', title: 'Towers',
@@ -1331,12 +1333,12 @@
           <tr><td>⚡ Tesla</td><td>Lightning that jumps from monster to monster.</td></tr>
         </table>
         <p>Every tower is in the row under the wave button, lit up in gold once you have the gold for it. Pick an empty square and then a tower, or pick a tower first and then one of the squares that light up. Tap a tower on the map to <b>upgrade</b> it (twice) or <b>sell</b> it.</p>
-        <div class="tut-tip">⛰️ Hills, rooftops and mesas are <b>raised ground</b>: a tower up there reaches farther.</div>`
+        <div class="tut-tip">⛰️ Hills, rooftops and mesas are <b>higher ground</b>: a tower up top reaches farther.</div>`
     },
     {
       emoji: '🔀', title: 'Bridges and forks',
       html: `<p>On Figure-Eight Fair the road crosses over itself on a bridge. Monsters walking <b>under the bridge</b> are safe from every tower for a moment.</p>
-        <p>On Frosty Fork the road splits in two. Each wave takes one way, picked at random, and the list under the wave button says which. On Frosty Fork and Lava Run, one side sometimes <b>speeds monsters up</b> 💨 for a while, then the other, so watch for the white arrows.</p>`
+        <p>On Frosty Fork the road splits in two. Each wave takes a road, picked at random. On Frosty Fork and Lava Run, one side sometimes <b>speeds monsters up</b> 💨, watch for the white arrows.</p>`
     },
     {
       emoji: '⏱️', title: 'Waves come on their own',

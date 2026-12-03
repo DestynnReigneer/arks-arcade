@@ -29,7 +29,7 @@
 //     noSave: 'Pop one lock to get on the board.',   // the line when there's nothing to save
 //     scores: { tabs: [{ id, label }], tab, load: async (tabId, savedId) => rows },
 //     again: () => start(), setup: () => toSetup(),  // either can be left out when a game has none
-//     extra: { label: 'Next level: Medium', run: () => next() },
+//     extra: { label: 'Next level: Medium', run: () => next() },   // first: true puts it before Play again
 //     delay: 600,                         // wait this long first (a new game cancels it)
 //   });
 //   ArcadeEnd.clear()     // a new game started, or back to setup: forget the results
@@ -235,9 +235,12 @@ window.ArcadeEnd = (() => {
     if (line) left.appendChild(line);
 
     const right = el('div', 'ew-right');
-    if (cfg.again) right.appendChild(button('ew-play', cfg.againLabel || '▶ Play again', playAgain));
-    // A game with no Play again (a daily puzzle) has its extra button in the first place.
-    if (cfg.extra) right.appendChild(button(cfg.again ? 'ew-extra' : 'ew-play', cfg.extra.label, runExtra));
+    // A game with no Play again (a daily puzzle) has its extra button in the first place, and so does
+    // one that asks for it (extra.first: a Campaign's Next level comes before starting over).
+    const extraFirst = cfg.extra && (!cfg.again || cfg.extra.first);
+    if (extraFirst) right.appendChild(button('ew-play', cfg.extra.label, runExtra));
+    if (cfg.again) right.appendChild(button(extraFirst ? 'ew-again' : 'ew-play', cfg.againLabel || '▶ Play again', playAgain));
+    if (cfg.extra && !extraFirst) right.appendChild(button('ew-extra', cfg.extra.label, runExtra));
     const row = el('div', 'ew-row');
     if (cfg.scores) row.appendChild(button('ew-hs', '🏆 High scores', () => { view = 'scores'; render(); focusStart(); }));
     if (cfg.setup) row.appendChild(button('ew-setup', '⚙️ Back to setup', () => { const fn = cfg.setup; clear(); fn(); }));
@@ -418,7 +421,8 @@ window.ArcadeEnd = (() => {
       if (a && card.contains(a) && a.tagName === 'BUTTON' && !a.classList.contains('ew-play')) return;   // the button presses itself
       e.preventDefault();
       if (view === 'main' && save && save.state === 'pick') { const first = card.querySelector('.ew-person'); if (first) first.click(); return; }
-      playAgain();
+      // Enter is the big first button: Next level when that comes first on the card.
+      if (view === 'main' && cfg && cfg.again && cfg.extra && cfg.extra.first) runExtra(); else playAgain();
       return;
     }
     if (DIRS[e.key]) { e.preventDefault(); move(DIRS[e.key]); return; }

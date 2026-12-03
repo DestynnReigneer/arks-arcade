@@ -63,7 +63,7 @@
     },
     creek: {
       label: 'Wiggle Creek Meadow', theme: 'meadow', kind: 'one', waves: 25, gold: 180, hp: 1.05,
-      blurb: 'A road of soft bends with a creek running past. The inside of each bend is a good spot, and there\'s a hill in the best one.',
+      blurb: 'A road of soft bends with a creek running past. The inside of each bend is a good spot for defense.',
       routes: [[[-1, 2], [3, 2], [3, 7], [8, 7], [8, 2], [13, 2], [13, 7], [18, 7]]],
       ground: [
         '.T.....^^.......~.',
@@ -80,7 +80,7 @@
     },
     fair: {
       label: 'Figure-Eight Fair', theme: 'fair', kind: 'one', waves: 25, gold: 180, hp: 1.05,
-      blurb: 'The road loops around and crosses over itself on a bridge. Monsters under the bridge are safe for a moment.',
+      blurb: 'The road loops around and crosses over itself on a bridge. Monsters under the bridge are safe so prepare to take them out when they reappear.',
       routes: [[[-1, 5], [10, 5], [10, 1], [5, 1], [5, 8], [14, 8], [14, 3], [18, 3]]],
       bridge: [5, 5],
       ground: [
@@ -98,7 +98,7 @@
     },
     loop: {
       label: 'Lakeside Loop', theme: 'city', kind: 'one', waves: 25, gold: 190, hp: 1.1,
-      blurb: 'The road runs around a lake in the middle of the city. Build on the rooftops to reach farther.',
+      blurb: 'The road runs around a lake in the middle of the city. Build on the rooftops for a farther reach.',
       routes: [[[-1, 1], [16, 1], [16, 8], [-1, 8]]],
       ground: [
         'BB.^^.BB..^^.BB.BB',
@@ -115,7 +115,7 @@
     },
     fork: {
       label: 'Frosty Fork', theme: 'ice', kind: 'fork', waves: 30, gold: 200, hp: 1.05,
-      blurb: 'The road splits around a frozen pond and joins again. Each wave takes one way, and one side sometimes makes monsters walk faster.',
+      blurb: 'The road splits around a frozen pond and joins again. Each wave picks a side, sometimes going faster, be prepared.',
       routes: [
         [[-1, 4], [4, 4], [4, 1], [12, 1], [12, 4], [18, 4]],
         [[-1, 4], [4, 4], [4, 8], [12, 8], [12, 4], [18, 4]]
@@ -135,7 +135,7 @@
     },
     lava: {
       label: 'Lava Run', theme: 'desert', kind: 'two', waves: 30, gold: 220, hp: 1.05,
-      blurb: 'Two ways in across the desert, meeting in the middle. One way sometimes makes monsters walk faster. The hardest map of all.',
+      blurb: 'Two ways across the desert, meeting in the middle. Each path may sometimes make monsters walk faster. The hardest map of all.',
       routes: [
         [[-1, 1], [6, 1], [6, 5], [11, 5], [11, 2], [15, 2], [15, 7], [18, 7]],
         [[-1, 8], [6, 8], [6, 5], [11, 5], [11, 2], [15, 2], [15, 7], [18, 7]]

@@ -81,10 +81,6 @@ const GAMES = [
 
 // Game and size pairs that don't fit yet, with why. Fixed in order on the to-do list.
 const KNOWN = {
-  // Tower Defense's map stands tall on an upright phone (18 squares down). On a short one with the browser bars
-  // showing there are only about 355px for it, so its squares are 19.7px; the maintainer decides between smaller
-  // squares there and something else giving way.
-  "Tower Defense @ phone with the browser bars showing": "the turned map needs 396px for 22px squares and gets about 355, so its squares are 19.7px",
   // Shuffle Scuffle joined this list for its setup screen (2026-11-24); its play screen wasn't part of the sideways
   // layouts, so Enter (or the bottom of the page) is still below a sideways phone's screen.
   "Shuffle Scuffle @ phone turned sideways": "the play screen isn't fitted to a sideways phone yet: the page is 547px tall on a 390px screen",

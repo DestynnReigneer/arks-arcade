@@ -40,7 +40,7 @@ const GameShell = (() => {
       score = Math.max(0, Math.round(score));
       const was = best(board), isBest = lowerIsBetter ? score > 0 && (!was || score < was) : score > was;
       if (isBest) { try { localStorage.setItem(bestKey(board), String(score)); } catch { /* private mode */ } }
-      const where = board === 'campaign' && boards.campaign ? 'on the Campaign board' : boardIds.length > 1 ? `on ${boards[board]}` : 'on the board';
+      const where = board === 'campaign' && boards.campaign ? 'on the Campaign leaderboard' : boardIds.length > 1 ? `on ${boards[board]}` : 'on the board';
       const save = saving ? () => saving.then(r => ({ rank: r.rank, id: r.id, where }))
         : score > 0 ? async who => {
           const r = await ArcadeKit.saveScore(game, { ...who, score, board, detail: detail || '' });

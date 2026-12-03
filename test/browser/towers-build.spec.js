@@ -155,8 +155,8 @@ test('the setup: Campaign lists its six levels, Free Play picks a map and how ha
   await expect(page.locator('#setup')).toBeHidden();
   const s = await state(page);
   expect([s.screen, s.map, s.level, s.waves, s.run]).toEqual(['play', 'fork', 'hard', 30, null]);
-  // The wave list says which way the next wave takes.
-  await expect(page.locator('#nextUp .way')).toHaveText(/the (top|bottom|left|right) way/);
+  // The wave list marks a wave on the fork, without saying which road: that shows on the map.
+  await expect(page.locator('#nextUp .way')).toHaveText('🔀');
   // Hard starts with 15 lives; the choice is kept for next time.
   await expect(page.locator('#lives')).toHaveText('15');
   expect(await page.evaluate(() => [localStorage.getItem('towers.mode'), localStorage.getItem('towers.map'), localStorage.getItem('towers.level')])).toEqual(['free', 'fork', 'hard']);
@@ -174,7 +174,7 @@ test('a Free Play game goes on its map\'s board, with how hard it was', async ({
   await page.locator('#waveBtn').click();
   await page.evaluate(() => window.TowersTest.win());
   const panel = page.locator('.ew-card');
-  await expect(panel.locator('.ew-detail')).toContainText('All 25 waves on Wiggle Creek Meadow (Easy) with 30 lives left', { timeout: 10000 });
+  await expect(panel.locator('.ew-detail')).toHaveText('All 25 waves completed on Wiggle Creek Meadow with 30 lives left.', { timeout: 10000 });
   await expect(panel.getByRole('button', { name: /Next level/ })).toHaveCount(0);
   await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on Wiggle Creek Meadow/);
   const rows = await (await page.request.get('/api/scores/towers?board=creek&limit=100')).json();
@@ -193,6 +193,9 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   await expect(panel.locator('.ew-title')).toContainText('Victory', { timeout: 10000 });
   const next = panel.getByRole('button', { name: 'Next level: 2 of 6' });
   await expect(next).toBeVisible();
+  // Next level is the big first button, and Play again (the Campaign from level 1) comes after it.
+  expect(await panel.locator('.ew-right > button').allTextContents()).toEqual(['Next level: 2 of 6', '▶ Play again']);
+  await expect(next).toHaveClass(/ew-play/);
   await expect(panel.locator('.ew-detail')).toContainText('Next up is level 2, Wiggle Creek Meadow, on Easy.');
   const won = await state(page);
   expect(won.score).toBeGreaterThan(0);
@@ -217,9 +220,9 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   }
   await page.locator('#waveBtn').click();
   await page.evaluate(() => window.TowersTest.win());
-  await expect(panel.locator('.ew-detail')).toHaveText('All 30 waves on Lava Run. You beat every level of the Campaign!', { timeout: 10000 });
+  await expect(panel.locator('.ew-detail')).toHaveText('All 30 waves completed on Lava Run. You beat every level of the Campaign!', { timeout: 10000 });
   await expect(panel.getByRole('button', { name: /Next level/ })).toHaveCount(0);
-  await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on the Campaign board/);
+  await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on the Campaign leaderboard/);
   const final = await state(page);
   // Still one row for the whole game, raised to the final score; no map's board has it.
   expect((await onBoard()).map(r => [r.score, r.detail])).toEqual([[final.score, 'Beat every level']]);
