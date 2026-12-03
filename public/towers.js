@@ -474,6 +474,8 @@
   // A tower from the bar: built on the picked square, or held until a square is picked.
   function chooseTower(type) {
     if (state === 'over') return;
+    // While a tower is being dragged, a number key or another finger doesn't swap it for a different one.
+    if (drag && drag.on && !drag.dead) return;
     if (paused) pause(false);
     if (picked && E.canBuild(g, picked.x, picked.y)) { doBuild(type); return; }
     const def = E.TOWERS[type];
@@ -578,8 +580,9 @@
     hideDrag();
     if (d.dead) { swallowClick(); return; }
     // A tap that slid but never left the bar is still a tap, on the square that was picked before it if any.
-    if (drop && !d.left && overBar(e) && state !== 'over' && screen === 'play') { armed = null; picked = d.had; return; }
+    // (Done here, not left to the click: a finger that moved may never get one.)
     swallowClick();
+    if (drop && !d.left && overBar(e) && state !== 'over' && screen === 'play') { armed = null; picked = d.had; chooseTower(d.type); return; }
     if (drop && at && state !== 'over' && screen === 'play' && E.canBuild(g, at.x, at.y)) { armed = d.type; pickSquare(at.x, at.y); return; }
     armed = null;
     if (drop && at) Blip.tone(140, 0.08, { type: 'square', volume: 0.04 });

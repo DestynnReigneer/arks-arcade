@@ -363,6 +363,9 @@ test('a drag is ended by Esc, by a second finger and by the game ending, and a t
   await page.mouse.move(cx, cy);
   await page.mouse.down();
   await page.mouse.move(tx, ty, { steps: 6 });
+  // A number key in the middle of a drag doesn't swap the tower being dragged.
+  await page.keyboard.press('2');
+  expect((await state(page)).armed).toBe('archer');
   await page.keyboard.press('Escape');
   await expect(page.locator('.td-ghost')).toBeHidden();
   await page.mouse.up();
@@ -378,6 +381,17 @@ test('a drag is ended by Esc, by a second finger and by the game ending, and a t
   await page.mouse.move(cx + 6, cy, { steps: 3 });
   await page.mouse.up();
   await expect.poll(async () => (await state(page)).towers).toBe(1);
+  // The same with a finger, which gets no click after it has moved: a 20px slide along the bar picks the tower.
+  await page.waitForTimeout(450);
+  await page.evaluate(() => {
+    const b = document.querySelector('#buildRow button'), r = b.getBoundingClientRect();
+    const ev = (type, x) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: r.top + r.height / 2 });
+    b.dispatchEvent(ev('pointerdown', r.left + r.width / 2 - 10));
+    window.dispatchEvent(ev('pointermove', r.left + r.width / 2 + 10));
+    window.dispatchEvent(ev('pointerup', r.left + r.width / 2 + 10));
+  });
+  expect((await state(page)).armed).toBe('archer');
+  await page.keyboard.press('Escape');
   // Fingers: a second one on the bar or on the map during a drag changes nothing, and the first still builds once.
   const sq2 = await freeSquare(page);
   const before = (await state(page)).towers;
