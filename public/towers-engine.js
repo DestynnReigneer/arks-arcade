@@ -9,45 +9,153 @@
 // timer runs out pays bonus gold, more the earlier you call. The first wave
 // waits until you've built something (or pressed start).
 //
-// Distances are in grid squares and times in seconds.
+// Every map is 18 squares wide and 10 tall (the page turns it on an upright
+// phone). Distances are in squares and times in seconds.
 
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.TowersEngine = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
-  const WAVES = 25;
+  const COLS = 18, ROWS = 10;
+  const WAVES = 25;   // the most common length; each map says its own
   const FIRST_BREAK = 30, BREAK = 15;
+  // A tower on raised ground (a hill, a rooftop, a mesa) reaches this much farther.
+  const HIGH_REACH = 0.6;
+  // Monsters on the rushing side of a fork (or one way in) walk this much faster.
+  const RUSH = 1.35;
 
-  // '.' ground you can build on, '#' road, 'S' where enemies come from (a map
-  // can have two), 'E' the castle they're after. 'T' trees or cactus, 'R'
-  // rocks, '~' water, ice or lava: nothing can be built on those.
-  // theme picks the colors and scenery on the page.
+  // How hard: monsters' health, the lives and gold you start with, and how much
+  // every point is worth (so a Hard game's score beats the same game on Easy).
+  const DIFFICULTY = {
+    easy: { label: 'Easy', hp: 0.8, lives: 30, gold: 1.15, points: 1 },
+    medium: { label: 'Medium', hp: 1, lives: 20, gold: 1, points: 1.5 },
+    hard: { label: 'Hard', hp: 1.2, lives: 15, gold: 0.9, points: 2 }
+  };
+
+  // Each map: its roads as waypoints at square centers (x across, y down; -1 or
+  // 18 is just off the edge), each one a whole way from a way in to the castle,
+  // and a picture of the ground, one letter a square:
+  //   '#' road (must match the roads exactly)   '.' ground you can build on
+  //   '^' raised ground you can build on (a tower there reaches farther)
+  //   '~' water, ice or lava   'T' a tree or cactus   'R' a rock
+  //   'B' a building   'F' a tent or ride   (nothing can be built on those)
+  // kind: 'one' road; 'fork' splits and joins again, and each wave takes one
+  // way, picked at random; 'two' ways in, used in turn.
+  // bridge: the square where the road crosses itself; monsters on their first
+  // pass are under it, out of every tower's reach.
   const MAPS = {
-    meadow: {
-      label: 'Meadow', level: 'Easy', theme: 'grass', blurb: 'A long, winding road. A good place to start.', gold: 180, lives: 20, hp: 0.9,
-      rows: ['S###......', '...#....R.', '...#...T..', '...######.', '.R......#.', '.T......#.', '.########.', '.#......T.', '.#....T...', '.#######..', '.......#.R', '..T....#..', '.......E..']
+    snail: {
+      label: 'Snail Shell Garden', theme: 'garden', kind: 'one', waves: 30, gold: 190, hp: 0.85,
+      blurb: 'The road spirals in to the snail\'s burrow in the middle. It\'s the longest road there is, with 30 waves to hold off.',
+      routes: [[[-1, 1], [16, 1], [16, 8], [1, 8], [1, 3], [14, 3], [14, 6], [5, 6]]],
+      ground: [
+        'T.....^^.....T..TT',
+        '#################T',
+        '................#.',
+        '.##############.#.',
+        '.#..^^......~~#.#.',
+        '.#..^^......~~#.#.',
+        '.#...##########.#.',
+        '.#......T.......#T',
+        '.################.',
+        'TT.....^^.....T..T'
+      ]
     },
-    lake: {
-      label: 'Frozen Lake', level: 'Easy', theme: 'snow', blurb: 'The road circles a frozen lake. Towers in the middle reach two roads at once.', gold: 170, lives: 20, hp: 1.3,
-      rows: ['S########.', '........#.', '.T..R...#.', '.######.#.', '.#..~~#.#.', '.#.E~~#.#.', '.#.#~~#.#.', '.#.#~~#.#.', '.#.#~~#.#.', '.#.####.#.', '.#......#.', '.########.', '..T....T..']
+    creek: {
+      label: 'Wiggle Creek Meadow', theme: 'meadow', kind: 'one', waves: 25, gold: 180, hp: 1.05,
+      blurb: 'A road of soft bends with a creek running past. The inside of each bend is a good spot for defense.',
+      routes: [[[-1, 2], [3, 2], [3, 7], [8, 7], [8, 2], [13, 2], [13, 7], [18, 7]]],
+      ground: [
+        '.T.....^^.......~.',
+        '..........T.....~.',
+        '####....######..~T',
+        '...#....#....#.~~.',
+        '...#.~~.#.^^.#.~..',
+        '...#.~~.#.^^.#.~..',
+        '.T.#....#....#.~..',
+        '...######....#####',
+        '..T......T.....~..',
+        '...^^..........~.T'
+      ]
     },
-    canyon: {
-      label: 'Canyon', level: 'Medium', theme: 'desert', blurb: 'Shorter road, tougher monsters.', gold: 150, lives: 20, hp: 1.15,
-      rows: ['..R.......', '..T....T..', 'S######...', '......#.R.', '.T....#..T', '......#...', '..#####...', '..#....R..', '..#...T...', 'R.#.......', '..#######E', '.T......R.', '...R..T...']
+    fair: {
+      label: 'Figure-Eight Fair', theme: 'fair', kind: 'one', waves: 25, gold: 180, hp: 1.05,
+      blurb: 'The road loops around and crosses over itself on a bridge. Monsters under the bridge are safe so prepare to take them out when they reappear.',
+      routes: [[[-1, 5], [10, 5], [10, 1], [5, 1], [5, 8], [14, 8], [14, 3], [18, 3]]],
+      bridge: [5, 5],
+      ground: [
+        'FF......^^......FF',
+        '.....######.......',
+        '..F..#....#.......',
+        '.....#.^^.#...####',
+        '.....#.^^.#...#...',
+        '###########...#...',
+        '.....#........#.F.',
+        '..F..#..FF....#...',
+        '.....##########...',
+        '...........^^....T'
+      ]
     },
-    swamp: {
-      label: 'Swamp', level: 'Medium', theme: 'swamp', blurb: 'Two roads in! Monsters take turns coming from each side.', gold: 190, lives: 20, hp: 1.0,
-      rows: ['.S......S.', '.#..~~..#.', '.#..~~..#.', '.#......#.', '.###..###.', '...#..#...', '.T.#..#.T.', '...####...', '....#.....', '.~..#..~..', '....####..', '.T.....#..', '.......E..']
+    loop: {
+      label: 'Lakeside Loop', theme: 'city', kind: 'one', waves: 25, gold: 190, hp: 1.1,
+      blurb: 'The road runs around a lake in the middle of the city. Build on the rooftops for a farther reach.',
+      routes: [[[-1, 1], [16, 1], [16, 8], [-1, 8]]],
+      ground: [
+        'BB.^^.BB..^^.BB.BB',
+        '#################B',
+        '................#.',
+        '..~~~~~~~~~~~...#.',
+        '..~~~~~~~~~~~~..#^',
+        '..~~~~~~~~~~~~..#^',
+        '..~~~~~~~~~~~...#.',
+        '................#.',
+        '#################B',
+        'BB.^^.BB..^^.BB.BB'
+      ]
     },
-    castle: {
-      label: 'Castle', level: 'Hard', theme: 'stone', blurb: 'They\'re almost at the gate. Good luck!', gold: 190, lives: 20, hp: 1.2,
-      rows: ['.....S....', '..T..#..T.', '.....#....', '..####..R.', '..#.......', 'T.#....T..', '..#.......', '..#..R....', '..######..', '.......#..', '.T.....#.T', '.R.....#..', '.......E..']
+    fork: {
+      label: 'Frosty Fork', theme: 'ice', kind: 'fork', waves: 30, gold: 200, hp: 1.05,
+      blurb: 'The road splits around a frozen pond and joins again. Each wave picks a side, sometimes going faster, be prepared.',
+      routes: [
+        [[-1, 4], [4, 4], [4, 1], [12, 1], [12, 4], [18, 4]],
+        [[-1, 4], [4, 4], [4, 8], [12, 8], [12, 4], [18, 4]]
+      ],
+      ground: [
+        'T.T......^^....T.T',
+        '....#########.....',
+        '..^.#.......#..T..',
+        '..^.#.~~~~~.#.....',
+        '#####.~~~~~.######',
+        '....#.~~~~~.#.....',
+        '....#.~~~~~.#..^^.',
+        '.T..#.......#.....',
+        '....#########...T.',
+        'T.T.....^^.....T.T'
+      ]
     },
-    volcano: {
-      label: 'Volcano', level: 'Hard', theme: 'lava', blurb: 'Two short roads over the lava. Only for experts.', gold: 230, lives: 20, hp: 1.15,
-      rows: ['~~~..R..~~', '~~...T...~', '..........', 'S###..###S', '...#..#...', '.~~#..#~~.', '.~~####~~.', '....#.....', '~~..#...R.', '~~..###...', '......#.~~', '.R....#.~~', '......E...']
+    lava: {
+      label: 'Lava Run', theme: 'desert', kind: 'two', waves: 30, gold: 220, hp: 1.05,
+      blurb: 'Two ways across the desert, meeting in the middle. Each path may sometimes make monsters walk faster. The hardest map of all.',
+      routes: [
+        [[-1, 1], [6, 1], [6, 5], [11, 5], [11, 2], [15, 2], [15, 7], [18, 7]],
+        [[-1, 8], [6, 8], [6, 5], [11, 5], [11, 2], [15, 2], [15, 7], [18, 7]]
+      ],
+      ground: [
+        '..T.....~~....T...',
+        '#######.....^^....',
+        '..~~..#....#####..',
+        '..~~..#.^^.#...#..',
+        '..~~..#.^^.#.~.#..',
+        '..~~..######...#.T',
+        '......#..R.....#..',
+        '.T....#.~~.....###',
+        '#######.~~.....^^.',
+        '...T....~~..T.....'
+      ]
     }
   };
+  // The levels of a new game, in order: each map once, from Easy to Hard.
+  const CAMPAIGN = [['snail', 'easy'], ['creek', 'easy'], ['fair', 'medium'], ['loop', 'medium'], ['fork', 'hard'], ['lava', 'hard']];
 
   // Each tower: cost to build, then each level's stats (and its upgrade cost).
   const TOWERS = {
@@ -95,39 +203,111 @@
 
   function fail(message, status = 400) { return Object.assign(new Error(message), { status }); }
 
-  // Find the road from each S to the castle (the shortest way along road
-  // squares, so two roads can join up).
+  // The squares a list of waypoints walks over, on the map.
+  function squaresOf(pts) {
+    const out = [];
+    for (let i = 1; i < pts.length; i++) {
+      let [x, y] = pts[i - 1];
+      const [x2, y2] = pts[i];
+      if (x !== x2 && y !== y2) throw fail('A road can only go straight across or down');
+      const dx = Math.sign(x2 - x), dy = Math.sign(y2 - y);
+      for (;;) {
+        if (x >= 0 && x < COLS && y >= 0 && y < ROWS && !(out.length && out[out.length - 1][0] === x && out[out.length - 1][1] === y)) out.push([x, y]);
+        if (x === x2 && y === y2) break;
+        x += dx; y += dy;
+      }
+    }
+    return out;
+  }
+
+  // A road as the line monsters walk: straight runs joined by curves half a
+  // square wide, so every corner is rounded. Points are in squares, measured
+  // from the map's top-left corner.
+  function smooth(pts) {
+    const P = pts.map(([x, y]) => [x + 0.5, y + 0.5]);
+    const out = [P[0]];
+    const N = 8;
+    for (let i = 1; i < P.length - 1; i++) {
+      const [a, b, c] = [P[i - 1], P[i], P[i + 1]];
+      const d1 = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])];
+      const d2 = [Math.sign(c[0] - b[0]), Math.sign(c[1] - b[1])];
+      const s = [b[0] - d1[0] * 0.5, b[1] - d1[1] * 0.5], e = [b[0] + d2[0] * 0.5, b[1] + d2[1] * 0.5];
+      out.push(s);
+      for (let k = 1; k < N; k++) {
+        // A quarter circle around the inside corner.
+        const t = (k / N) * Math.PI / 2;
+        const cx = s[0] + d2[0] * 0.5, cy = s[1] + d2[1] * 0.5;
+        out.push([cx - d2[0] * 0.5 * Math.cos(t) + d1[0] * 0.5 * Math.sin(t), cy - d2[1] * 0.5 * Math.cos(t) + d1[1] * 0.5 * Math.sin(t)]);
+      }
+      out.push(e);
+    }
+    out.push(P[P.length - 1]);
+    const L = [0];
+    for (let i = 1; i < out.length; i++) L.push(L[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
+    return { pts: out, L, total: L[L.length - 1] };
+  }
+
+  function along(line, d) {
+    const { pts, L } = line;
+    if (d <= 0) return { x: pts[0][0], y: pts[0][1] };
+    if (d >= line.total) { const p = pts[pts.length - 1]; return { x: p[0], y: p[1] }; }
+    let lo = 1, hi = L.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (L[mid] < d) lo = mid + 1; else hi = mid; }
+    const t = (d - L[lo - 1]) / ((L[lo] - L[lo - 1]) || 1);
+    return { x: pts[lo - 1][0] + (pts[lo][0] - pts[lo - 1][0]) * t, y: pts[lo - 1][1] + (pts[lo][1] - pts[lo - 1][1]) * t };
+  }
+
+  // The stretches of a line inside one square, in order: [from, to] distances.
+  function visits(line, [sx, sy]) {
+    const out = [];
+    let open = null;
+    for (let d = 0; d <= line.total; d += 0.02) {
+      const p = along(line, d);
+      const inside = p.x > sx && p.x < sx + 1 && p.y > sy && p.y < sy + 1;
+      if (inside && open == null) open = d;
+      if (!inside && open != null) { out.push([open, d]); open = null; }
+    }
+    if (open != null) out.push([open, line.total]);
+    return out;
+  }
+
+  const cache = {};
   function parseMap(id) {
+    if (cache[id]) return cache[id];
     const def = MAPS[id];
     if (!def) throw fail('Unknown map.');
-    const rows = def.rows.length, cols = def.rows[0].length;
-    const starts = [];
-    let end = null;
-    def.rows.forEach((r, y) => {
-      if (r.length !== cols) throw fail(`Map ${id} row ${y} is the wrong length`);
-      [...r].forEach((ch, x) => { if (ch === 'S') starts.push([x, y]); if (ch === 'E') end = [x, y]; });
-    });
-    if (!starts.length || !end) throw fail(`Map ${id} needs an S and an E`);
-    const at = (x, y) => (def.rows[y] || '')[x];
-    const walkable = (x, y) => at(x, y) === '#' || at(x, y) === 'E';
-    const paths = starts.map(start => {
-      const prev = new Map([[start.join(), null]]);
-      const queue = [start];
-      while (queue.length) {
-        const [x, y] = queue.shift();
-        if (x === end[0] && y === end[1]) break;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
-          if (!prev.has(k) && walkable(nx, ny)) { prev.set(k, [x, y]); queue.push([nx, ny]); }
-        }
-      }
-      if (!prev.has(end.join())) throw fail(`Map ${id}: no road from ${start} to the castle`);
-      const path = [];
-      for (let p = end; p; p = prev.get(p.join())) path.unshift(p);
-      return path;
-    });
-    const pathSet = new Set(paths.flat().map(p => p.join()));
-    return { id, cols, rows, tiles: def.rows, theme: def.theme, paths, path: paths[0], pathSet };
+    if (def.ground.length !== ROWS || def.ground.some(r => r.length !== COLS)) throw fail(`Map ${id} isn't ${COLS} by ${ROWS}`);
+    const roadSquares = def.routes.map(squaresOf);
+    const pathSet = new Set(roadSquares.flat().map(p => p.join()));
+    def.ground.forEach((row, y) => [...row].forEach((ch, x) => {
+      if ((ch === '#') !== pathSet.has(`${x},${y}`)) throw fail(`Map ${id}: square ${x},${y} should ${ch === '#' ? 'not ' : ''}be road`);
+    }));
+    const lines = def.routes.map(smooth);
+    // Under the bridge: the first time the road goes through that square.
+    for (const line of lines) {
+      line.under = def.bridge ? visits(line, def.bridge).slice(0, 1).map(([a, b]) => [a - 0.15, b + 0.15]) : [];
+    }
+    // The part of each way that's its own (between the split and the join, or
+    // from a way in to where the ways meet): the side that can rush.
+    if (lines.length > 1) {
+      const key = p => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`;
+      const sets = lines.map(l => new Set(l.pts.map(key)));
+      lines.forEach((line, i) => {
+        const others = sets.filter((_, j) => j !== i);
+        const own = line.pts.map(p => !others.some(s => s.has(key(p))));
+        const first = own.indexOf(true), last = own.lastIndexOf(true);
+        line.side = [line.L[Math.max(0, first - 1)], line.L[Math.min(line.pts.length - 1, last + 1)]];
+      });
+    } else lines[0].side = null;
+    // The castle sits on the last road square on the map; each way in on its first.
+    const ends = roadSquares.map(s => s[s.length - 1]);
+    const starts = roadSquares.map(s => s[0]);
+    const uniq = list => list.filter((p, i) => list.findIndex(q => q[0] === p[0] && q[1] === p[1]) === i);
+    cache[id] = {
+      id, cols: COLS, rows: ROWS, tiles: def.ground, theme: def.theme, kind: def.kind, waves: def.waves,
+      routes: lines, squares: roadSquares, pathSet, starts: uniq(starts), end: ends[0], bridge: def.bridge || null
+    };
+    return cache[id];
   }
 
   // Which monsters each wave sends.
@@ -151,26 +331,35 @@
     return out;
   }
   // Monsters get tougher every wave (a bit faster after wave 15).
-  const hpScale = (n, map) => (1 + 0.12 * (n - 1) + 0.004 * (n - 1) * (n - 1)) * MAPS[map.id].hp;
+  const hpScale = (g, n) => (1 + 0.12 * (n - 1) + 0.004 * (n - 1) * (n - 1)) * MAPS[g.map.id].hp * DIFFICULTY[g.level].hp;
 
-  function create({ map = 'meadow', rand = Math.random } = {}) {
+  function create({ map = 'snail', level = 'medium', rand = Math.random } = {}) {
     const m = parseMap(map);
     const def = MAPS[map];
-    return {
-      map: m, rand,
-      gold: def.gold, lives: def.lives, startLives: def.lives,
+    const diff = DIFFICULTY[level];
+    if (!diff) throw fail('Unknown difficulty.');
+    const g = {
+      map: m, level, rand, waves: def.waves, points: diff.points,
+      gold: Math.round(def.gold * diff.gold / 5) * 5, lives: diff.lives, startLives: diff.lives,
       wave: 0, phase: 'build', countdown: null, spawnQueue: [], spawnTimer: 0, spawned: 0,
       towers: [], enemies: [], shots: [], fx: [],
-      score: 0, kills: 0, leaked: 0, time: 0, nextId: 1, events: []
+      score: 0, kills: 0, leaked: 0, time: 0, nextId: 1, events: [],
+      // A fork: the way the next wave takes. Both kinds with two ways: which side rushes, and for how long.
+      nextRoute: 0, waveRoute: 0, rush: null, rushClock: 0
     };
+    if (m.kind === 'fork') g.nextRoute = rand() < 0.5 ? 0 : 1;
+    if (m.routes.length > 1) g.rushClock = 6 + rand() * 8;
+    return g;
   }
 
   const tileAt = (g, x, y) => (g.map.tiles[y] || '')[x];
   const towerAt = (g, x, y) => g.towers.find(t => t.x === x && t.y === y);
   const over = g => g.phase === 'won' || g.phase === 'lost';
+  const isHigh = (g, x, y) => tileAt(g, x, y) === '^';
 
   function canBuild(g, x, y) {
-    return tileAt(g, x, y) === '.' && !towerAt(g, x, y);
+    const t = tileAt(g, x, y);
+    return (t === '.' || t === '^') && !towerAt(g, x, y);
   }
 
   // The first wave's clock starts once there's something to defend with.
@@ -186,7 +375,7 @@
     const cost = def.levels[0].cost;
     if (g.gold < cost) throw fail(`Not enough gold: ${def.label} costs ${cost}.`);
     g.gold -= cost;
-    const t = { id: g.nextId++, type, x, y, level: 0, spent: cost, cooldown: 0, kills: 0, aim: -Math.PI / 2 };
+    const t = { id: g.nextId++, type, x, y, level: 0, spent: cost, cooldown: 0, kills: 0, aim: -Math.PI / 2, high: isHigh(g, x, y) };
     g.towers.push(t);
     g.events.push('build');
     armFirstWave(g);
@@ -194,6 +383,8 @@
   }
 
   const stats = t => TOWERS[t.type].levels[t.level];
+  // How far a tower reaches, counting raised ground.
+  const reach = t => stats(t).range + (t.high ? HIGH_REACH : 0);
   const upgradeCost = t => (t.level + 1 < TOWERS[t.type].levels.length ? TOWERS[t.type].levels[t.level + 1].cost : null);
   const sellValue = t => Math.floor(t.spent * 0.7);
 
@@ -221,7 +412,7 @@
   }
 
   // Can the next wave be called now? Not while one is still marching out.
-  const canCall = g => !over(g) && !g.spawnQueue.length && g.wave < WAVES;
+  const canCall = g => !over(g) && !g.spawnQueue.length && g.wave < g.waves;
 
   // Bonus gold for calling the next wave now: the full amount while monsters
   // are still on the road, then less as the break's clock runs down.
@@ -241,24 +432,27 @@
     g.spawnTimer = 0;
     g.countdown = null;
     g.phase = 'wave';
+    // A fork: this wave takes the way that was shown as next, and the one after picks again.
+    if (g.map.kind === 'fork') { g.waveRoute = g.nextRoute; g.nextRoute = g.rand() < 0.5 ? 0 : 1; }
     g.events.push('wave');
     return true;
   }
 
-  // A point along a road, from 0 (the start) to path.length - 1 (the castle).
-  function pointAt(g, d, road = 0) {
-    const p = g.map.paths[road] || g.map.path;
-    const i = Math.max(0, Math.min(p.length - 2, Math.floor(d)));
-    const t = Math.max(0, Math.min(1, d - i));
-    return { x: p[i][0] + (p[i + 1][0] - p[i][0]) * t + 0.5, y: p[i][1] + (p[i + 1][1] - p[i][1]) * t + 0.5 };
+  // A point along a way, from 0 (its way in) to its length (the castle).
+  function pointAt(g, d, route = 0) {
+    return along(g.map.routes[route] || g.map.routes[0], d);
   }
+
+  const underBridge = (g, e) => g.map.routes[e.road].under.some(([a, b]) => e.d >= a && e.d <= b);
+  const reachable = (g, e) => e.hp > 0 && !e.under;
 
   function spawn(g, type) {
     const def = ENEMIES[type];
-    const hp = Math.round(def.hp * hpScale(g.wave, g.map));
-    // Two roads: monsters take turns.
-    const road = g.spawned++ % g.map.paths.length;
-    const e = { id: g.nextId++, type, hp, maxHp: hp, d: 0, road, face: 1, slowFor: 0, slow: 0, ...pointAt(g, 0, road) };
+    const hp = Math.round(def.hp * hpScale(g, g.wave));
+    // Two ways in: monsters take turns. A fork: the whole wave takes the same way.
+    const road = g.map.kind === 'two' ? g.spawned % 2 : g.map.kind === 'fork' ? g.waveRoute : 0;
+    g.spawned++;
+    const e = { id: g.nextId++, type, hp, maxHp: hp, d: 0, road, face: 1, slowFor: 0, slow: 0, under: false, ...pointAt(g, 0, road) };
     g.enemies.push(e);
   }
 
@@ -270,7 +464,7 @@
     if (e.hp <= 0) {
       const def = ENEMIES[e.type];
       g.gold += def.reward;
-      g.score += def.reward * 10;
+      g.score += Math.round(def.reward * 10 * g.points);
       g.kills++;
       if (tower) tower.kills++;
       g.fx.push({ kind: 'pop', x: e.x, y: e.y, t: 0.5, reward: def.reward });
@@ -281,12 +475,12 @@
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   function fire(g, t) {
-    const s = stats(t);
+    const s = stats(t), range = reach(t);
     const c = { x: t.x + 0.5, y: t.y + 0.5 };
-    const inRange = g.enemies.filter(e => e.hp > 0 && dist(c, e) <= s.range && !(t.type === 'cannon' && ENEMIES[e.type].flying));
+    const inRange = g.enemies.filter(e => reachable(g, e) && dist(c, e) <= range && !(t.type === 'cannon' && ENEMIES[e.type].flying));
     if (!inRange.length) return false;
     // Aim at whoever is closest to the castle.
-    const left = e => (g.map.paths[e.road].length - 1) - e.d;
+    const left = e => g.map.routes[e.road].total - e.d;
     inRange.sort((a, b) => left(a) - left(b));
     const target = inRange[0];
     t.aim = Math.atan2(target.y - c.y, target.x - c.x);
@@ -303,7 +497,7 @@
         e.slow = Math.max(e.slow, ENEMIES[e.type].boss ? s.slow / 2 : s.slow);
         e.slowFor = 1.6;
       }
-      g.fx.push({ kind: 'frost', x: c.x, y: c.y, r: s.range, t: 0.5 });
+      g.fx.push({ kind: 'frost', x: c.x, y: c.y, r: range, t: 0.5 });
       g.events.push('frost');
     } else if (t.type === 'tesla') {
       let hit = target, power = s.damage;
@@ -315,13 +509,31 @@
         points.push({ x: hit.x, y: hit.y });
         power *= 0.8;
         const from = hit;
-        hit = g.enemies.filter(e => e.hp > 0 && !done.has(e.id) && dist(from, e) <= 1.6).sort((a, b) => dist(from, a) - dist(from, b))[0];
+        hit = g.enemies.filter(e => reachable(g, e) && !done.has(e.id) && dist(from, e) <= 1.6).sort((a, b) => dist(from, a) - dist(from, b))[0];
       }
       g.fx.push({ kind: 'zap', points, t: 0.18 });
       g.events.push('zap');
     }
     return true;
   }
+
+  // A map with two ways: now and then one side starts rushing, then the other,
+  // or neither for a while, at random, so it can't be learned by heart.
+  function stepRush(g, dt) {
+    if (g.map.routes.length < 2) return;
+    g.rushClock -= dt;
+    if (g.rushClock > 0) return;
+    const was = g.rush;
+    const roll = g.rand();
+    g.rush = roll < 0.25 ? null : was == null ? (roll < 0.625 ? 0 : 1) : 1 - was;
+    g.rushClock = g.rush == null ? 5 + g.rand() * 6 : 7 + g.rand() * 9;
+    if (g.rush !== was) g.events.push(g.rush == null ? 'rush-off' : 'rush:' + g.rush);
+  }
+  const rushing = (g, e) => {
+    if (g.rush == null || e.road !== g.rush) return false;
+    const side = g.map.routes[e.road].side;
+    return !!side && e.d >= side[0] && e.d <= side[1];
+  };
 
   function step(g, dt) {
     g.events = [];
@@ -338,6 +550,7 @@
       }
       if (g.phase === 'build') return g;
     }
+    stepRush(g, dt);
 
     // New monsters come out one by one.
     if (g.spawnQueue.length) {
@@ -351,13 +564,16 @@
     // Move them along the road.
     for (const e of g.enemies) {
       const def = ENEMIES[e.type];
-      const end = g.map.paths[e.road].length - 1;
+      const end = g.map.routes[e.road].total;
       if (e.slowFor > 0) { e.slowFor -= dt; if (e.slowFor <= 0) e.slow = 0; }
       if (e.hurt > 0) e.hurt -= dt;
-      e.d += def.speed * (1 - e.slow) * dt;
+      e.rush = rushing(g, e);
+      e.d += def.speed * (1 - e.slow) * (e.rush ? RUSH : 1) * dt;
       const p = pointAt(g, e.d, e.road);
       if (Math.abs(p.x - e.x) > 1e-4) e.face = p.x > e.x ? 1 : -1;
       e.x = p.x; e.y = p.y;
+      // Bats fly over the bridge, so they're never under it.
+      e.under = !def.flying && underBridge(g, e);
       if (e.d >= end && e.hp > 0) {
         e.hp = 0;
         e.leaked = true;
@@ -378,16 +594,17 @@
     for (const s of g.shots) {
       const target = g.enemies.find(e => e.id === s.target && e.hp > 0);
       if (s.kind === 'arrow') {
-        if (!target) { s.done = true; continue; }
+        // A monster that slips under the bridge is gone from the arrow's sight.
+        if (!target || target.under) { s.done = true; continue; }
         const d = dist(s, target), stepLen = s.speed * dt;
         if (d <= stepLen + 0.1) { damage(g, target, s.damage, g.towers.find(t => t.id === s.tower)); s.done = true; }
         else { s.x += (target.x - s.x) / d * stepLen; s.y += (target.y - s.y) / d * stepLen; }
       } else {
-        if (target) { s.tx = target.x; s.ty = target.y; }
+        if (target && !target.under) { s.tx = target.x; s.ty = target.y; }
         const d = Math.hypot(s.tx - s.x, s.ty - s.y), stepLen = s.speed * dt;
         if (d <= stepLen + 0.05) {
           const tower = g.towers.find(t => t.id === s.tower);
-          for (const e of g.enemies) if (e.hp > 0 && !ENEMIES[e.type].flying && Math.hypot(e.x - s.tx, e.y - s.ty) <= s.splash) damage(g, e, s.damage, tower);
+          for (const e of g.enemies) if (reachable(g, e) && !ENEMIES[e.type].flying && Math.hypot(e.x - s.tx, e.y - s.ty) <= s.splash) damage(g, e, s.damage, tower);
           g.fx.push({ kind: 'boom', x: s.tx, y: s.ty, r: s.splash, t: 0.35 });
           g.events.push('boom');
           s.done = true;
@@ -406,10 +623,10 @@
     if (!g.spawnQueue.length && !g.enemies.length && g.phase === 'wave') {
       const bonus = 20 + g.wave * 3;
       g.gold += bonus;
-      g.score += 100 * g.wave;
+      g.score += Math.round(100 * g.wave * g.points);
       g.events.push('wave-clear:' + bonus);
-      if (g.wave >= WAVES) {
-        g.score += 5000 + g.lives * 100;
+      if (g.wave >= g.waves) {
+        g.score += Math.round((5000 + g.lives * 100) * g.points);
         g.phase = 'won';
         g.events.push('won');
       } else {
@@ -420,8 +637,22 @@
     return g;
   }
 
+  // The most a map can give on a difficulty: every monster of every wave, every
+  // wave's clear bonus, the win and every life kept. The server checks scores
+  // against these.
+  function maxScore(map, level) {
+    const def = MAPS[map], p = DIFFICULTY[level].points;
+    let s = 0;
+    for (let n = 1; n <= def.waves; n++) {
+      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * 10 * p);
+      s += Math.round(100 * n * p);
+    }
+    return s + Math.round((5000 + DIFFICULTY[level].lives * 100) * p);
+  }
+
   return {
-    WAVES, BREAK, FIRST_BREAK, MAPS, TOWERS, ENEMIES, create, parseMap, canBuild, build, upgrade, sell,
-    startWave, canCall, earlyBonus, armFirstWave, step, stats, upgradeCost, sellValue, towerAt, tileAt, waveList, pointAt
+    COLS, ROWS, WAVES, BREAK, FIRST_BREAK, HIGH_REACH, RUSH, DIFFICULTY, MAPS, CAMPAIGN, TOWERS, ENEMIES,
+    create, parseMap, canBuild, build, upgrade, sell, startWave, canCall, earlyBonus, armFirstWave, step,
+    stats, reach, upgradeCost, sellValue, towerAt, tileAt, isHigh, waveList, pointAt, maxScore
   };
 });

@@ -33,14 +33,14 @@ const GameShell = (() => {
 
     // ---- the end of a run ---------------------------------------------------------------------
     // extra: one more button (Tower Defense's Next level). saving: a save the game already
-    // started itself (Tower Defense's All levels board), shown instead of saving again.
+    // started itself (Tower Defense's Campaign board), shown instead of saving again.
     function showOver({ score, board = boardIds[0], detail = '', cardDetail, title, lost, delay = 0, extra, saving }) {
       // Only in the browser tests (navigator.webdriver): a run that ends with this score instead.
       if (navigator.webdriver && window.ShellTest && Number.isFinite(window.ShellTest.score)) score = window.ShellTest.score;
       score = Math.max(0, Math.round(score));
       const was = best(board), isBest = lowerIsBetter ? score > 0 && (!was || score < was) : score > was;
       if (isBest) { try { localStorage.setItem(bestKey(board), String(score)); } catch { /* private mode */ } }
-      const where = board === 'all' && boards.all ? 'on the All levels board' : boardIds.length > 1 ? `on ${boards[board]}` : 'on the board';
+      const where = board === 'campaign' && boards.campaign ? 'on the Campaign leaderboard' : boardIds.length > 1 ? `on ${boards[board]}` : 'on the board';
       const save = saving ? () => saving.then(r => ({ rank: r.rank, id: r.id, where }))
         : score > 0 ? async who => {
           const r = await ArcadeKit.saveScore(game, { ...who, score, board, detail: detail || '' });
@@ -112,7 +112,7 @@ const GameShell = (() => {
   }
 
   // A canvas that fills its box sharply on any screen. draw(ctx, w, h) gets
-  // CSS pixels; aspect is width / height (null = fill the box). maxHeight can
+  // CSS pixels; aspect is width / height (null = fill the box), or a function giving it. maxHeight can
   // be a number or a function (checked on every resize).
   //
   // No scrolling while you play (2026-11-13): the board is never taller than the
@@ -147,13 +147,15 @@ const GameShell = (() => {
     function resize() {
       const dpr = Math.max(1, window.devicePixelRatio || 1);
       let w = box.clientWidth;
-      let h = aspect ? w / aspect : box.clientHeight;
+      // aspect can be a function, for a board that turns (Tower Defense on an upright phone).
+      const ratio = typeof aspect === 'function' ? aspect() : aspect;
+      let h = ratio ? w / ratio : box.clientHeight;
       // On the TV the box is the whole right side of the screen (tv-play.css):
       // as tall as that, not a share of the window like on a phone.
       const asked = typeof maxHeight === 'function' ? maxHeight() : maxHeight;
       const fits = fitScreen === true || (fitScreen === 'phone' && window.innerWidth < 900);
       const mh = box.closest('.tv-stage') ? box.clientHeight : fits ? Math.max(220, Math.min(asked, room())) : asked;
-      if (h > mh) { h = mh; if (aspect) w = h * aspect; }
+      if (h > mh) { h = mh; if (ratio) w = h * ratio; }
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       canvas.width = Math.round(w * dpr);

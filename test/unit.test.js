@@ -760,26 +760,95 @@ async function run() {
   console.log('\n-- tower defense --');
   const TD = require(path.join(ROOT, 'public/towers-engine.js'));
   const mapIds = Object.keys(TD.MAPS);
-  ok('there are six maps, easy to hard', mapIds.length === 6 && ['Easy', 'Medium', 'Hard'].every(l => mapIds.some(id => TD.MAPS[id].level === l)));
+  ok('there are six maps, every one 18 by 10', mapIds.length === 6 && mapIds.every(id => { const m = TD.parseMap(id); return m.cols === 18 && m.rows === 10 && m.tiles.length === 10; }));
+  ok('the Campaign plays each map once, from Easy to Hard', TD.CAMPAIGN.length === 6 && new Set(TD.CAMPAIGN.map(c => c[0])).size === 6
+    && TD.CAMPAIGN[0].join() === 'snail,easy' && TD.CAMPAIGN[5][1] === 'hard');
   let roadsOk = true, roadProblem = '';
   for (const id of mapIds) {
     const m = TD.parseMap(id);
-    m.tiles.forEach((row, y) => [...row].forEach((ch, x) => {
-      if ((ch === '#' || ch === 'S') && !m.pathSet.has(x + ',' + y)) { roadsOk = false; roadProblem = `${id} ${x},${y} is road nobody walks`; }
-    }));
-    for (const p of m.paths) for (let i = 1; i < p.length; i++) if (Math.abs(p[i][0] - p[i - 1][0]) + Math.abs(p[i][1] - p[i - 1][1]) !== 1) { roadsOk = false; roadProblem = id + ' road jumps'; }
+    for (const r of m.routes) {
+      // The line monsters walk never jumps, and every corner is rounded (no turn sharper than a few degrees per step).
+      for (let i = 1; i < r.pts.length; i++) if (Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]) > 18) { roadsOk = false; roadProblem = id + ' jumps'; }
+      for (let i = 2; i < r.pts.length; i++) {
+        const a1 = Math.atan2(r.pts[i - 1][1] - r.pts[i - 2][1], r.pts[i - 1][0] - r.pts[i - 2][0]), a2 = Math.atan2(r.pts[i][1] - r.pts[i - 1][1], r.pts[i][0] - r.pts[i - 1][0]);
+        let turn = Math.abs(a2 - a1); if (turn > Math.PI) turn = 2 * Math.PI - turn;
+        if (turn > 0.25) { roadsOk = false; roadProblem = `${id} has a sharp corner`; }
+      }
+      const end = r.pts[r.pts.length - 1];
+      if (Math.floor(end[0]) !== m.end[0] && end[0] > 0 && end[0] < 18) { roadsOk = false; roadProblem = id + ' road ends somewhere else'; }
+    }
   }
-  ok('every map\'s roads lead to the castle, with no dead ends', roadsOk, roadProblem);
-  const twoRoads = mapIds.filter(id => TD.parseMap(id).paths.length === 2);
-  ok('Swamp and Volcano have two roads in', twoRoads.join() === 'swamp,volcano');
-  const sw = TD.create({ map: 'swamp' });
-  TD.startWave(sw);
-  for (let i = 0; i < 90; i++) TD.step(sw, 1 / 30);
-  ok('…and monsters take turns using each road', new Set(sw.enemies.map(e => e.road)).size === 2);
-  const tg = TD.create({ map: 'meadow' });
+  ok('every map\'s roads are drawn on its picture, with rounded corners all the way to the castle', roadsOk, roadProblem);
+  ok('Snail Shell Garden\'s road ends in the middle of the map', TD.parseMap('snail').end.join() === '5,6');
+  ok('the long road has the most waves', TD.MAPS.snail.waves === 30 && TD.parseMap('snail').routes[0].total > Math.max(...mapIds.filter(id => id !== 'snail').map(id => TD.parseMap(id).routes[0].total)));
+  ok('raised ground can be built on', mapIds.every(id => TD.MAPS[id].ground.join('').includes('^')));
+  ok('scenery can\'t be built on', (() => { const g = TD.create({ map: 'loop' }); return !TD.canBuild(g, 0, 0) && !TD.canBuild(g, 5, 4) && TD.canBuild(g, 3, 0); })());
+  {
+    const g = TD.create({ map: 'loop' });
+    const hi = TD.build(g, 'archer', 3, 0), lo = TD.build(g, 'archer', 0, 2);
+    ok('a tower on raised ground reaches farther', hi.high && !lo.high && TD.reach(hi) === TD.stats(hi).range + TD.HIGH_REACH && TD.reach(lo) === TD.stats(lo).range);
+  }
+  {
+    // Figure-Eight Fair: the first pass goes under the bridge. A tower right beside it can't hit anyone there.
+    const g = TD.create({ map: 'fair' });
+    const u = g.map.routes[0].under;
+    ok('the fair\'s road goes under its bridge once', u.length === 1 && u[0][0] > 4 && u[0][1] < 8);
+    TD.build(g, 'archer', 4, 4);
+    g.wave = 1; g.phase = 'wave';
+    g.enemies.push({ id: 999, type: 'slime', hp: 30, maxHp: 30, d: (u[0][0] + u[0][1]) / 2, road: 0, face: 1, slowFor: 0, slow: 0, under: false, x: 5.5, y: 5.5 });
+    g.spawnQueue = ['slime'];
+    g.spawnTimer = 99;
+    TD.step(g, 1 / 60);
+    ok('…so a monster under the bridge is safe for a moment', g.enemies[0].under && g.shots.length === 0 && g.enemies[0].hp === 30);
+    const bat = { id: 998, type: 'bat', hp: 26, maxHp: 26, d: g.enemies[0].d, road: 0, face: 1, slowFor: 0, slow: 0, under: false, x: 5.5, y: 5.5 };
+    g.enemies = [bat];
+    TD.step(g, 1 / 60);
+    ok('…but a bat flies over it', !bat.under && g.shots.length === 1);
+  }
+  {
+    // Frosty Fork: each wave takes one way, shown before it starts, and it's random.
+    let k = 7;
+    const rand = () => ((k = (k * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const g = TD.create({ map: 'fork', rand });
+    const seen = new Set();
+    let same = true;
+    for (let w = 0; w < 12; w++) {
+      const shown = g.nextRoute;
+      TD.startWave(g);
+      if (g.waveRoute !== shown) same = false;
+      seen.add(g.waveRoute);
+      for (let i = 0; i < 300; i++) TD.step(g, 1 / 30);
+      if (new Set(g.enemies.map(e => e.road)).size > 1) same = false;
+      g.enemies = []; g.spawnQueue = []; g.phase = 'build';
+    }
+    ok('on Frosty Fork each wave takes the way it was shown, the whole wave together, and both ways come up', same && seen.size === 2);
+    const sides = g.map.routes.map(r => r.side);
+    ok('…and each way has its own part between the split and the join', sides.every(sd => sd && sd[0] > 3 && sd[1] > sd[0] + 8));
+  }
+  {
+    // A side that rushes: monsters there walk faster, and it changes during the game.
+    const g = TD.create({ map: 'lava', rand: Math.random });
+    TD.startWave(g);
+    const rushes = new Set();
+    for (let i = 0; i < 30 * 120; i++) { TD.step(g, 1 / 30); rushes.add(g.rush); g.lives = 20; g.spawnQueue.length || (g.spawnQueue = ['slime']); }
+    ok('on Lava Run the rushing side changes during a game', rushes.has(0) && rushes.has(1));
+    g.rush = 0; g.rushClock = 99;
+    const e = { id: 1, type: 'slime', hp: 999, maxHp: 999, d: 1, road: 0, face: 1, slowFor: 0, slow: 0, x: 0, y: 0 };
+    const e2 = { ...e, id: 2, road: 1 };
+    g.enemies = [e, e2]; g.spawnQueue = []; g.towers = [];
+    TD.step(g, 0.5);
+    ok('…and monsters on the rushing side walk faster', Math.abs((e.d - 1) - 0.5 * TD.RUSH) < 1e-6 && Math.abs((e2.d - 1) - 0.5) < 1e-6 && e.rush && !e2.rush);
+  }
+  {
+    const easy = TD.create({ map: 'creek', level: 'easy' }), hard = TD.create({ map: 'creek', level: 'hard' });
+    ok('Easy gives more lives and gold than Hard', easy.lives === 30 && hard.lives === 15 && easy.gold > hard.gold);
+    ok('the most a map can give is under its board\'s limit (250,000), and the Campaign under 1,000,000',
+      mapIds.every(id => TD.maxScore(id, 'hard') <= 250000) && TD.CAMPAIGN.reduce((n, [id, lv]) => n + TD.maxScore(id, lv), 0) <= 1000000);
+  }
+  const tg = TD.create({ map: 'snail' });
   for (let i = 0; i < 30 * 60; i++) TD.step(tg, 1 / 30);
   ok('the first wave waits until you build something', tg.wave === 0 && tg.countdown == null);
-  TD.build(tg, 'archer', 4, 1);
+  TD.build(tg, 'archer', 4, 2);
   ok('…then its clock starts', tg.countdown === TD.FIRST_BREAK);
   for (let i = 0; i < 30 * TD.FIRST_BREAK + 2; i++) TD.step(tg, 1 / 30);
   ok('…and wave 1 comes by itself when the clock runs out', tg.wave === 1 && tg.phase === 'wave');
@@ -791,20 +860,21 @@ async function run() {
   ok('calling the next wave early pays more the earlier you call', fullBonus > TD.earlyBonus(tg) && TD.earlyBonus(tg) > 0);
   const goldBefore = tg.gold, bonusNow = TD.earlyBonus(tg);
   ok('…and calling it starts it right away with the bonus', TD.startWave(tg) && tg.wave === 2 && tg.gold === goldBefore + bonusNow);
-  const auto = TD.create({ map: 'meadow' });
+  const auto = TD.create({ map: 'creek' });
   TD.armFirstWave(auto);
   for (let i = 0; i < 30 * 400 && auto.phase !== 'lost'; i++) TD.step(auto, 1 / 30);
   ok('with no towers at all, the waves keep coming until the castle falls', auto.phase === 'lost' && auto.wave >= 2);
-  // A decent player (the same simple bot on every map) should win every map.
-  const coverage = (g, x, y) => g.map.paths.reduce((n, p) => n + p.filter(([px, py]) => Math.hypot(px - x, py - y) <= 2.4).length, 0);
+  // A decent player (the same simple bot on every map) should win every map on Medium.
+  const coverage = (g, x, y) => g.map.squares.reduce((n, p) => n + p.filter(([px, py]) => Math.hypot(px - x, py - y) <= 2.4 + (TD.isHigh(g, x, y) ? TD.HIGH_REACH : 0)).length, 0);
   const results = mapIds.map(id => {
-    const g = TD.create({ map: id });
+    let k0 = 11;
+    const g = TD.create({ map: id, level: 'medium', rand: () => ((k0 = (k0 * 1103515245 + 12345) % 2147483648) / 2147483648) });
     const plan = ['archer', 'archer', 'frost', 'cannon', 'archer', 'tesla', 'cannon', 'frost', 'tesla'];
     const spots = [];
     for (let y = 0; y < g.map.rows; y++) for (let x = 0; x < g.map.cols; x++) if (TD.canBuild(g, x, y)) spots.push({ x, y, c: coverage(g, x, y) });
     spots.sort((a, b) => b.c - a.c);
     let k = 0;
-    for (let i = 0; i < 30 * 3000 && g.phase !== 'won' && g.phase !== 'lost'; i++) {
+    for (let i = 0; i < 30 * 5000 && g.phase !== 'won' && g.phase !== 'lost'; i++) {
       if (i % 30 === 0) for (let guard = 0; guard < 20; guard++) {
         if (g.towers.length >= 6) {
           const up = g.towers.filter(t => TD.upgradeCost(t) != null).sort((a, b) => TD.upgradeCost(a) - TD.upgradeCost(b))[0];
@@ -818,7 +888,7 @@ async function run() {
     }
     return id + ':' + g.phase;
   });
-  ok('a sensible player can win every map', results.every(r => r.endsWith(':won')), results.join(' '));
+  ok('a sensible player can win every map on Medium', results.every(r => r.endsWith(':won')), results.join(' '));
 
   console.log('\n-- feedback limit --');
   {

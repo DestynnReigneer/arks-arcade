@@ -336,6 +336,9 @@ test('Brick Breaker with the remote and a controller', async ({ page }) => {
 
 test('Tower Defense with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/towers.html');
+  // The setup comes first, with the highlight on Play.
+  await expect(page.locator('#playBtn')).toBeFocused({ timeout: 10000 });
+  await page.keyboard.press('Enter');
   await expectTvLayout(page);
   // The map has the highlight; the arrows move around it and OK picks a
   // square. Look for grass to build on.
@@ -349,7 +352,7 @@ test('Tower Defense with the remote and a controller', async ({ page }) => {
   // The highlight went to the towers in the build bar; OK builds the first one.
   await expect(page.locator('#buildRow button').first()).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#gold')).not.toHaveText('180');
+  await expect(page.locator('#gold')).not.toHaveText('190');
   // Back on the map afterwards.
   await expect(page.locator('#stage')).toBeFocused();
   // A controller's X calls the first wave now.

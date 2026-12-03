@@ -1,11 +1,77 @@
 # Status and to-dos
 
-Last updated 2026-11-28. Update this file whenever a piece of work lands or
+Last updated 2026-11-29. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Tower Defense: six new maps, a setup screen, Campaign and Free Play (2026-11-29)
+
+From the maintainer's answers to the map mockup: every map turns on an upright phone, the maps are 18 by 10 with
+longer roads, there's a setup screen like the other games, and the maps got creative (rounded corners, a loop, a
+bridge, a fork, scenery to match each place, raised ground).
+
+- **The engine** (`public/towers-engine.js`): a map is its roads as waypoints (`routes`, each a whole way from a way
+  in to the castle, -1 or 18 for just off the edge) and a picture of the ground, one letter a square (`.` ground, `^`
+  raised ground, `#` road, which has to match the routes exactly, and `~ T R B F` scenery nobody can build on).
+  `smooth()` turns a route into the line monsters walk, with quarter-circle corners half a square wide; a monster's
+  `d` is how far along that line it is, in squares. `parseMap` caches each map.
+- **The six maps** (the Campaign's order): Snail Shell Garden (spiral, ends in the middle, 30 waves), Wiggle Creek
+  Meadow (a creek runs under a little bridge, a hill in the best bend), Figure-Eight Fair (the road crosses itself;
+  `bridge` is the square, and the first pass under it is `under` on the route: towers, arrows, cannon blasts and
+  lightning can't reach a monster there, bats fly over), Lakeside Loop (a city: skyscrapers `B`, rooftops `^`),
+  Frosty Fork (`kind: 'fork'`: each wave takes one way, picked at random when the wave before starts, shown in the
+  next-wave list as "the top way" or "the bottom way", "right" and "left" on a turned map) and Lava Run (`kind:
+  'two'`: two ways in, monsters take turns). The old six maps are gone.
+- **A side that rushes** (the maintainer: random, unpredictable, changing during the game): on both maps with two
+  ways, `stepRush` picks now and then (every 5 to 16 seconds of wave time) one side, the other, or neither, and
+  monsters on that side's own part of the road (`side` on each route: between the split and the join, or from the
+  way in to where the ways meet) walk 1.35 times as fast. White arrows run along that side and a toast says so.
+- **Raised ground:** a tower on `^` reaches `HIGH_REACH` (0.6 squares) farther; its card says "Up high, reaches
+  farther". This is my reading of the maintainer's "layered approach" (build on rooftops and hills); scenery that
+  isn't raised ground can't be built on.
+- **How hard** (`DIFFICULTY`): Easy 30 lives, gold x1.15, monsters x0.8; Medium 20 lives; Hard 15 lives, gold x0.9,
+  monsters x1.2. Points are worth x1, x1.5 and x2, so one board per map stays fair. The bot in `unit.test.js` wins
+  every map on Medium; on Hard the same bot wins three of the six (it loses to wave 10's two ogres on the others).
+- **The setup screen** (`#setup` in `towers.html`): Game mode is Campaign (lists its six levels) or Free Play (the
+  six maps, each with a small picture of itself, its line under them, and How hard?), then Play. The choices are kept
+  in `towers.mode`, `towers.map` and `towers.level`. Back from a game goes to the setup (asking while waves are going,
+  or in a Campaign past level 1); Back to setup on the end card too. The pickers that used to hide while playing are
+  gone.
+- **Campaign:** each map once, from Easy to Hard (`CAMPAIGN`). Winning a level offers "Next level: 2 of 6"; the score
+  carries on, gold, lives and towers start over. It saves itself on the **Campaign** board (`runBoards: ['campaign']`)
+  when the next level is taken and when it ends ("Beat Level 1: Snail Shell Garden", "Reached Level 3: ...", "Beat
+  every level"). Play again starts at level 1.
+- **Boards** (`arcade/scores.js`): one per map plus Campaign. A map's board takes up to 250,000 and Campaign up to
+  1,000,000 (`maxScore` in the engine works out the real ceilings, about 224,000 and 892,000). **The old boards'
+  scores stay in the database but on no board** (the maintainer picked that); posting to `meadow` or `all` is refused.
+- **Turning the map** (`towers.js`): on an upright screen under 900px wide (never a TV), `turned` is true. Everything
+  is still worked out in the map's own squares; `draw()` turns the whole picture a quarter turn and `standing()`
+  draws trees, buildings, towers, monsters and numbers the right way up. A tap is turned back in `squareAt`.
+  `GameShell.fitCanvas` now takes `aspect` as a function, so the canvas changes shape when the phone does.
+- **The layout:** on a computer the map is wide and the side column is 300px (the towers two by two); on a sideways
+  phone it's 290px. Squares: laptop 1366x768 about 41px, 844x390 about 28px, 740x360 about 22.5px, an upright phone
+  390x844 about 30px.
+- **Tests:** `unit.test.js` (maps, rounded roads, the bridge and bats, the fork's ways, the rush, raised ground, the
+  difficulties, the board ceilings, the bot), `boards.test.js` (Campaign and the map boards), `towers-build.spec.js`
+  (the setup, Free Play's board, a whole Campaign), `towers-layout.spec.js`, `fit.spec.js` (Tower Defense's squares
+  are counted 18 across or 10 across depending on the map's shape, and the setup is checked), `end-window.spec.js`
+  and the TV test. `TowersTest.free()` says where a free square is on the screen (`fx`, `fy`).
+- **After the play-test and the guardian:**
+  - A picked tower's card on an upright phone sits over the controls under the map (from under the wave button to
+    the build bar's bottom; it reaches over the wave button when it needs the room), never over the map and the castle.
+  - The setup's Play (and Continue) stay pinned at the bottom of the screen (`.td-go`, sticky, above Chrome's tab row).
+  - On a sideways phone the tower buttons' text is smaller so nothing is cut off, the Speed label goes (the 1× says
+    it), and the next wave's list steps aside while a tower's card is open (like the how-to line already did).
+  - "Faster on the top way" is a chip in the next-wave line while a side rushes, not a toast over the controls.
+  - **A Campaign is kept on the device** (`towers.campaign` in `localStorage`: the level, the score so far and its
+    board row), from level 2 on, so a reload or Back doesn't lose it. The setup then shows "Continue at level 3: ...
+    (45,210 points)" and Play reads "Start over at level 1". Losing or beating every level clears it.
+  - Saved map and level names are checked with `Object.hasOwn`, and scores sent to the old boards' names are refused
+    (400) instead of landing on Snail Shell Garden.
+- **Waiting on the maintainer:** the new wording, and the 412x640 squares (19.7px, in `KNOWN`).
 
 ## Two guests with the same name are two people on a daily board (2026-11-28)
 

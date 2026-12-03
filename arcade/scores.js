@@ -35,13 +35,18 @@ const GAMES = {
   // ARKS Racer keeps finishing times in thousandths of a second, fastest first, one board per track. Three laps take
   // at least about 38 seconds even on speed pads the whole way, and the clock never gives more than 80.
   racer: { label: 'ARKS Racer', boards: { sunset: 'Sunset Strip', neon: 'Neon Night', ocean: 'Ocean Drive', midnight: 'Midnight Run', golden: 'Golden Coast', teal: 'Crystal Cove', star: 'Star Road', forest: 'Laser Forest' }, lowerIsBetter: true, min: 30000, max: 85000 },
-  // Tower Defense: one board per map, and All levels for a game carried on from one level to the next (Easy, Medium,
-  // Hard), which is saved by itself as it goes. The most one map can give is about 82,400 (every monster of all 25
-  // waves, every wave's clear bonus, the win and 20 lives), so a map's board takes up to 100,000 and All levels,
-  // three maps at most, up to 300,000. A run's score is kept up to date in place (runBoards, below).
+  // Tower Defense: one board per map for Free Play, and Campaign for a game played through every level in order,
+  // which is saved by itself as it goes. The most one map can give is about 224,000 (Snail Shell Garden, Frosty Fork
+  // and Lava Run on Hard: every monster of all 30 waves, every wave's clear bonus, the win and every life, at twice
+  // the points), so a map's board takes up to 250,000; the whole Campaign gives at most about 892,000, so it takes up
+  // to 1,000,000 (maxScore in public/towers-engine.js works these out). A run's score is kept up to date in place
+  // (runBoards, below). The six maps from before 2026-11-29 (meadow, lake, canyon, swamp, castle, volcano and All
+  // levels, `all`) were different roads, so their scores stay in the database but on no board.
   towers: {
-    label: 'Tower Defense', boards: { meadow: 'Meadow', lake: 'Frozen Lake', canyon: 'Canyon', swamp: 'Swamp', castle: 'Castle', volcano: 'Volcano', all: 'All levels' },
-    max: 100000, boardMax: { all: 300000 }, runBoards: ['all']
+    label: 'Tower Defense', boards: { snail: 'Snail Shell Garden', creek: 'Wiggle Creek Meadow', fair: 'Figure-Eight Fair', loop: 'Lakeside Loop', fork: 'Frosty Fork', lava: 'Lava Run', campaign: 'Campaign' },
+    max: 250000, boardMax: { campaign: 1000000 }, runBoards: ['campaign'],
+    // A page from before the new maps would still send these; refused rather than landing on the first board.
+    retiredBoards: ['meadow', 'lake', 'canyon', 'swamp', 'castle', 'volcano', 'all']
   }
 };
 
@@ -106,7 +111,7 @@ const rankOf = (g, game, key, points) => db.db.prepare(`
   SELECT COUNT(*) AS c FROM arcade_scores WHERE game = ? AND board = ? AND score ${g.lowerIsBetter ? '<' : '>'} ?
 `).get(game, key, points).c + 1;
 
-// A run on a runBoards board (Tower Defense's All levels) is saved as it goes: the first save hands back a runKey,
+// A run on a runBoards board (Tower Defense's Campaign) is saved as it goes: the first save hands back a runKey,
 // and a later save sending run: { id, key } raises that same row instead of adding another. Only the page holding
 // the key can, the score can only go up, and the row keeps whoever it was saved under.
 function raiseRun(g, game, key, points, detail, run) {
@@ -125,6 +130,7 @@ function raiseRun(g, game, key, points, detail, run) {
 
 function save(game, { initials, name, avatar, score, board, detail, profileToken, fromServer, run, playedBy }) {
   const { g, key } = boardOf(game, board);
+  if (g.retiredBoards && g.retiredBoards.includes(String(board))) throw fail('That map isn\'t in the game anymore. Reload the page to play the new ones.', 400);
   if (g.serverOnly && !fromServer) throw fail(`${g.label} saves its scores from the game itself.`, 403);
   const points = Math.round(Number(score));
   const max = (g.boardMax && Object.hasOwn(g.boardMax, key) && g.boardMax[key]) || g.max;
