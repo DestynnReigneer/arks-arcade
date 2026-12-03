@@ -224,7 +224,9 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   await expect(page.locator('#playBtn')).toHaveText('▶ Start over at level 1');
   // It isn't offered to someone else on this device, or when what's stored makes no sense.
   const stored = await page.evaluate(() => localStorage.getItem('towers.campaign'));
-  for (const junk of [JSON.stringify({ ...JSON.parse(stored), who: 'g:someone-else' }), JSON.stringify({ ...JSON.parse(stored), step: 99 }), JSON.stringify({ ...JSON.parse(stored), score: -1 }), 'not json']) {
+  // A guest's Campaign is kept under the device's guest id and the guest's name.
+  expect(JSON.parse(stored).who).toMatch(/^g:[^:]*:.+$/);
+  for (const junk of [JSON.stringify({ ...JSON.parse(stored), who: 'g:someone-else' }), JSON.stringify({ ...JSON.parse(stored), who: JSON.parse(stored).who.replace(/:[^:]*$/, ':another guest') }), JSON.stringify({ ...JSON.parse(stored), step: 99 }), JSON.stringify({ ...JSON.parse(stored), score: -1 }), 'not json']) {
     await page.evaluate(v => localStorage.setItem('towers.campaign', v), junk);
     await page.reload();
     await page.waitForFunction(() => window.TowersTest);

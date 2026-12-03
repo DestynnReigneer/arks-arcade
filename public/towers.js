@@ -155,7 +155,8 @@
   function whoPlays() {
     const w = ArcadeKit.boardWho();
     if (!w) return '';
-    return w.profileToken ? `p:${(ArcadeProfile.get() || {}).id}` : `g:${w.guestId || w.name}`;
+    // A guest is the device's guest id and the name: the id alone is the same for every guest on the device.
+    return w.profileToken ? `p:${(ArcadeProfile.get() || {}).id}` : `g:${w.guestId || ''}:${String(w.name || '').toLowerCase()}`;
   }
   function keepRun() {
     try {
@@ -183,13 +184,17 @@
     if (resume) run = resume;
     else if (mode === 'campaign') run = { step: 0, score: 0, kills: 0, saved: null, saving: null };
     else run = null;
-    if (run) [mapId, level] = E.CAMPAIGN[run.step];
+    if (run) { run.who = whoPlays(); [mapId, level] = E.CAMPAIGN[run.step]; }
     keepRun();
     reset();
   }
   $('continueBtn').addEventListener('click', () => { const r = keptRun(); if (r) { Blip.unlock(); startGame(r); } });
   // Who's playing can change on the setup (signing in, picking a guest name), and with it whose Campaign is offered.
-  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { if (screen === 'setup') paintSetup(); });
+  // Someone else taking over in the middle of a Campaign plays on, but their score goes on a row of their own.
+  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => {
+    if (screen === 'setup') return paintSetup();
+    if (run && run.who !== whoPlays()) { run.who = whoPlays(); run.saved = null; keepRun(); }
+  });
 
   // A new map: gold, lives and towers start over; a Campaign's score carries on.
   function reset() {

@@ -71,7 +71,22 @@ bridge, a fork, scenery to match each place, raised ground).
     (45,210 points)" and Play reads "Start over at level 1". Losing or beating every level clears it.
   - Saved map and level names are checked with `Object.hasOwn`, and scores sent to the old boards' names are refused
     (400) instead of landing on Snail Shell Garden.
-- **Waiting on the maintainer:** the new wording, and the 412x640 squares (19.7px, in `KNOWN`).
+- **Merged 2026-12-02 (#214) with the reviewed wording.** What changed on the way in:
+  - Waves and the next-wave list never say which road a wave on the fork takes (the list shows 🔀, the map shows the
+    road). The rushing side reads "💨 faster up top" / "down low" ("on the right" / "on the left" on a turned map).
+  - "Higher ground", "Difficulty" and "leaderboard" are the words (not raised ground, how hard, board).
+  - A lost game's card counts completed waves ("Completed 11 out of 30 waves on Frosty Fork defeating 85 monsters
+    overall."), and a map's High scores line is "Hard · 🏰 Won" or "Hard · 21 of 30 waves".
+  - After a Campaign win, Next level is the big first button on the end card, in its High scores view too
+    (`extra.first` in `end-window.js`), and Enter runs it.
+  - Short upright phones (up to 600 wide and 760 tall): gold, lives, wave and score stand in a column beside the
+    turned map, so its squares are about 23px at 412x640 (out of `KNOWN`). Phones around 320x568 still get about 18.5px.
+  - On an upright phone a tower's card opens on a tap on the tower, not by itself after a build.
+  - The map refits when the next wave's list takes another row.
+  - A kept Campaign belongs to who was playing (a profile's id, or a guest's device id and name); someone else is
+    not offered it, and someone taking over mid-Campaign gets a row of their own. A row that's gone is saved again.
+- **Next for Tower Defense (asked for, not started):** about three times as many maps, depth (monsters and towers
+  passing behind scenery), and building on top of some scenery (bridges, more rooftops, docks). Map sketches first.
 
 ## Two guests with the same name are two people on a daily board (2026-11-28)
 
