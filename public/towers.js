@@ -148,10 +148,18 @@
 
   // A Campaign is kept on this device as it goes (the level it's on, the score from
   // the levels before, and its row on the board), so a reload or Back doesn't lose it.
+  // It belongs to whoever was playing: someone else on the same device is never offered it.
   const KEPT = 'towers.campaign';
+  // A short upright phone: the score column stands beside the map (towers.html), and the map takes all the height there is.
+  const shortUpright = window.matchMedia('(max-width: 600px) and (max-height: 760px) and (orientation: portrait)');
+  function whoPlays() {
+    const w = ArcadeKit.boardWho();
+    if (!w) return '';
+    return w.profileToken ? `p:${(ArcadeProfile.get() || {}).id}` : `g:${w.guestId || w.name}`;
+  }
   function keepRun() {
     try {
-      if (run && run.step > 0) localStorage.setItem(KEPT, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved }));
+      if (run && run.step > 0) localStorage.setItem(KEPT, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who: whoPlays() }));
       else localStorage.removeItem(KEPT);
     } catch { /* private mode */ }
   }
@@ -159,8 +167,9 @@
     try {
       const r = JSON.parse(localStorage.getItem(KEPT) || 'null');
       if (!r || !Number.isInteger(r.step) || r.step < 1 || r.step >= E.CAMPAIGN.length || !Number.isFinite(r.score) || r.score < 0) return null;
+      if (r.who !== whoPlays()) return null;
       const saved = r.saved && Number.isInteger(r.saved.id) && typeof r.saved.key === 'string' ? { id: r.saved.id, key: r.saved.key } : null;
-      return { step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? r.kills : 0, saved, saving: null };
+      return { step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? Math.max(0, r.kills) : 0, saved, saving: null };
     } catch { return null; }
   }
 
@@ -179,13 +188,15 @@
     reset();
   }
   $('continueBtn').addEventListener('click', () => { const r = keptRun(); if (r) { Blip.unlock(); startGame(r); } });
+  // Who's playing can change on the setup (signing in, picking a guest name), and with it whose Campaign is offered.
+  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { if (screen === 'setup') paintSetup(); });
 
   // A new map: gold, lives and towers start over; a Campaign's score carries on.
   function reset() {
     if (run) [mapId, level] = E.CAMPAIGN[run.step];
     g = E.create({ map: mapId, level });
     if (run) g.score = run.score;
-    if (!view) view = GameShell.fitCanvas($('canvas'), { aspect: () => (turned ? E.ROWS / E.COLS : E.COLS / E.ROWS), maxHeight: () => (window.innerWidth >= 900 ? Infinity : Math.max(320, window.innerHeight * 0.66)), fitScreen: 'phone' });
+    if (!view) view = GameShell.fitCanvas($('canvas'), { aspect: () => (turned ? E.ROWS / E.COLS : E.COLS / E.ROWS), maxHeight: () => (window.innerWidth >= 900 || shortUpright.matches ? Infinity : Math.max(320, window.innerHeight * 0.66)), fitScreen: 'phone' });
     else view.resize();
     state = 'ready';
     paused = false;
@@ -218,6 +229,7 @@
     $('lives').textContent = g.lives;
     $('wave').textContent = `${g.wave}/${g.waves}`;
     $('score').textContent = g.score.toLocaleString('en-US');
+    $('score').classList.toggle('long', g.score >= 100000);
     const cd = g.countdown;
     let title, sub = '', frac = 0, disabled = false;
     if (state === 'over') { title = g.phase === 'won' ? 'Victory!' : 'Game over'; disabled = true; }
@@ -239,6 +251,8 @@
       b.disabled = disabled;
       b.querySelector('b').textContent = title;
       b.querySelector('small').textContent = sub;
+      // The button changing height moves what's under it, and an open card with it.
+      if ($('info').classList.contains('on-map')) placeCard();
     }
     $('waveBtn').querySelector('.timer').style.width = `${Math.round(frac * 100)}%`;
 
@@ -246,6 +260,7 @@
     const n = g.wave + 1;
     const nk = state === 'over' || n > g.waves ? '' : [n, g.map.kind === 'fork' ? g.nextRoute : '', g.rush, turned].join('|');
     if (nk !== nextKey) {
+      const rows = $('nextUp').offsetHeight;
       nextKey = nk;
       const box = $('nextUp');
       box.innerHTML = '';
@@ -272,6 +287,8 @@
           box.appendChild(s);
         }
       }
+      // More chips can take another row; the map gives up that much, so the towers stay on the screen.
+      if (view && box.offsetHeight !== rows) view.resize();
     }
   }
 
@@ -365,7 +382,7 @@
   // the room). The map, the castle included, and the wave button stay in sight;
   // picking anything else, or the tower again, puts it away.
   const upright = () => !TvPlay.on && window.matchMedia('(max-width: 899px) and (orientation: portrait)').matches;
-  function placeCard(tower) {
+  function placeCard() {
     if (!upright()) return;
     const box = $('info');
     box.classList.add('on-map');
@@ -377,7 +394,6 @@
     // It ends where the towers end, so Upgrade and Sell are always on the screen. A long card on a very
     // small phone reaches up over the wave button, and only then over the map's last row.
     box.style.top = `${Math.min(under, bottom - box.offsetHeight)}px`;
-    void tower;
   }
 
   // ---- the build bar: every tower with its picture, name and price -------------------------------
@@ -476,7 +492,9 @@
   }
   function doBuild(type) {
     if (!picked) return;
-    if (attempt(() => { Blip.unlock(); E.build(g, type, picked.x, picked.y); }) && TvPlay.on) $('stage').focus();
+    // On an upright phone a tower's card sits over the wave button and the towers, so it only opens when
+    // the tower is tapped, never by itself after a build.
+    if (attempt(() => { Blip.unlock(); E.build(g, type, picked.x, picked.y); if (upright()) picked = null; }) && TvPlay.on) $('stage').focus();
   }
   function doUpgrade() { const t = picked && E.towerAt(g, picked.x, picked.y); if (t) attempt(() => E.upgrade(g, t.id)); }
   function doSell() {
@@ -497,8 +515,6 @@
       else if (ev === 'boss-down') { Blip.tune([[392, 0.1], [523, 0.1], [659, 0.2]], { type: 'square', volume: 0.06 }); banner = { text: 'Ogre down! 👹', sub: '+80 gold', t: 1.5 }; }
       else if (ev === 'leak') { castleHurt = 0.5; Blip.tone([300, 150], 0.18, { type: 'sawtooth', volume: 0.05 }); }
       else if (ev.startsWith('rush:')) {
-        const r = Number(ev.split(':')[1]);
-        void r;
         Blip.tone([500, 900], 0.15, { type: 'triangle', volume: 0.03 });
       } else if (ev.startsWith('wave-clear:')) {
         if (g.phase !== 'won') banner = { text: `Wave ${g.wave} cleared!`, sub: `+${ev.split(':')[1]} gold · next wave in ${E.BREAK}s`, t: 1.8 };
@@ -528,8 +544,10 @@
   // card) or for a guest with no name.
   function saveRun(r, score, detail) {
     if (ArcadeKit.onTvDevice() || !ArcadeKit.boardWho()) return null;
+    const send = () => ArcadeKit.saveScore('towers', { score, board: 'campaign', detail, ...(r.saved ? { run: r.saved } : {}) });
+    // A row that's gone from the scores (they were cleared) is saved again as a new one.
     r.saving = (r.saving || Promise.resolve()).catch(() => {}).then(() =>
-      ArcadeKit.saveScore('towers', { score, board: 'campaign', detail, ...(r.saved ? { run: r.saved } : {}) })
+      send().catch(e => { if (e.status !== 404 || !r.saved) throw e; r.saved = null; return send(); })
     ).then(res => {
       r.saved = { id: res.id, key: res.runKey || (r.saved && r.saved.key) };
       if (r === run && r.step > 0) keepRun();
@@ -565,7 +583,7 @@
       title: won ? 'Victory! The castle is safe! 🏰' : undefined,
       lost: 'The monsters found the princess, huh, same place Mario looked...',
       // The board keeps the short line (which map, how hard); the card says the rest.
-      detail: run ? '' : `${lv}, ${won ? `all ${g.waves} waves` : `wave ${g.wave}`}`, cardDetail: detail, delay: 700, saving: saving || undefined,
+      detail: run ? '' : `${lv} · ${won ? '🏰 Won' : `${Math.max(0, g.wave - 1)} of ${g.waves} waves`}`, cardDetail: detail, delay: 700, saving: saving || undefined,
       extra: next != null ? { label: `Next level: ${next + 1} of ${E.CAMPAIGN.length}`, run: nextLevel, first: true } : undefined
     });
   }

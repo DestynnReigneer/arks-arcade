@@ -54,6 +54,8 @@
   .lvl-easy { color: #3ddc84; } .lvl-medium { color: #ffc72c; } .lvl-hard { color: #ff5e5e; }
   .next-up span.way { border-color: var(--accent); color: var(--accent); }
   .next-up span.rush { border-color: #fff; color: #fff; }
+  /* A score of six digits still fits its box. */
+  .hud b.long { font-size: 15px; letter-spacing: -0.3px; }
   /* Play stays on the screen at the bottom of the setup, above Chrome's row of tabs, however long the setup is. */
   .td-go { position: sticky; bottom: max(0px, calc(100dvh - var(--app-h, 100dvh))); z-index: 3; display: grid; gap: 8px; padding: 8px 0 6px; margin-top: 8px;
     background: linear-gradient(to bottom, transparent, var(--card) 14px); }
@@ -132,6 +134,9 @@
     }
     html:not(.tv) .fb-corner { display: none; }
     .build-how { font-size: 12px; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* The next wave's list has smaller chips here, so they seldom need a second row (towers.js refits the map when they do). */
+    html:not(.tv) .td-play > .next-up { font-size: 12px; gap: 4px 5px; margin-top: 6px; }
+    html:not(.tv) .td-play > .next-up span { padding: 0 7px; }
     .build-row { gap: 6px; }
     .build-row button {
       display: grid; grid-template-columns: auto auto; grid-template-areas: "em nm" "em cost";
@@ -154,7 +159,7 @@
   /* On a short phone held upright, the turned map is tall and narrow, with empty room beside it. The gold,
      lives, wave and score stand in a column there instead of a row over the map, so the map gets that height
      and its squares stay big enough to tap. */
-  @media (max-width: 600px) and (max-height: 700px) and (orientation: portrait) {
+  @media (max-width: 600px) and (max-height: 760px) and (orientation: portrait) {
     html:not(.tv) .td-play { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 6px; }
     html:not(.tv) .td-play > * { grid-column: 1 / -1; }
     html:not(.tv) .td-play > .hud { grid-column: 1; grid-row: 1; flex-direction: column; gap: 6px; margin: 0; align-self: start; }

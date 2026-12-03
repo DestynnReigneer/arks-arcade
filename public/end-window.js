@@ -316,7 +316,9 @@ window.ArcadeEnd = (() => {
     const list = el('ol', 'ew-list');
     list.appendChild(el('li', 'ew-empty', 'Loading…'));
     card.appendChild(list);
-    if (cfg.again) card.appendChild(button('ew-play', cfg.againLabel || '▶ Play again', playAgain));
+    // The same big button as on the main view, so it and Enter mean one thing on both.
+    if (cfg.extra && cfg.again && cfg.extra.first) card.appendChild(button('ew-play', cfg.extra.label, runExtra));
+    else if (cfg.again) card.appendChild(button('ew-play', cfg.againLabel || '▶ Play again', playAgain));
     const mine = gen, which = tab, savedId = save && save.id;
     let rows;
     try { rows = await sc.load(which, savedId); } catch (e) { rows = e; }
@@ -422,7 +424,7 @@ window.ArcadeEnd = (() => {
       e.preventDefault();
       if (view === 'main' && save && save.state === 'pick') { const first = card.querySelector('.ew-person'); if (first) first.click(); return; }
       // Enter is the big first button: Next level when that comes first on the card.
-      if (view === 'main' && cfg && cfg.again && cfg.extra && cfg.extra.first) runExtra(); else playAgain();
+      if (cfg && cfg.again && cfg.extra && cfg.extra.first) runExtra(); else playAgain();
       return;
     }
     if (DIRS[e.key]) { e.preventDefault(); move(DIRS[e.key]); return; }

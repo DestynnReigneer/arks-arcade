@@ -98,7 +98,12 @@ test('building square first: pick an empty square, then a tower', async ({ page 
   await tower(page, 'Cannon').click();
   await expect.poll(async () => (await state(page)).towers).toBe(1);
   expect((await state(page)).gold).toBe(190 - 80);
-  // The picked tower's card shows.
+  // The built tower's card shows; on an upright phone, where it would sit on the wave button, after a tap on the tower.
+  const size = page.viewportSize();
+  if (size.height > size.width && size.width < 900) {
+    await expect(page.locator('#info .tower-actions')).toHaveCount(0);
+    await clickSquare(page, sq);
+  }
   await expect(page.locator('#info .tower-actions')).toBeVisible();
   expect(problems, problems.join('\n')).toEqual([]);
 });
@@ -178,7 +183,7 @@ test('a Free Play game goes on its map\'s board, with how hard it was', async ({
   await expect(panel.getByRole('button', { name: /Next level/ })).toHaveCount(0);
   await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on Wiggle Creek Meadow/);
   const rows = await (await page.request.get('/api/scores/towers?board=creek&limit=100')).json();
-  expect(rows.some(r => r.detail === 'Easy, all 25 waves')).toBe(true);
+  expect(rows.some(r => r.detail === 'Easy · 🏰 Won')).toBe(true);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
@@ -210,8 +215,40 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   const onBoard = async () => (await (await page.request.get('/api/scores/towers?board=campaign&limit=100')).json()).filter(r => r.id === id);
   expect((await onBoard()).map(r => [r.score, r.detail])).toEqual([[won.score, 'Beat Level 1: Snail Shell Garden']]);
 
-  // Levels 2 to 5, each a Next level away.
-  for (const [n, map, level] of [[3, 'fair', 'medium'], [4, 'loop', 'medium'], [5, 'fork', 'hard'], [6, 'lava', 'hard']]) {
+  // The Campaign is kept on the device: after a reload the setup offers to continue at level 2,
+  // and going on raises the same row.
+  await page.reload();
+  await page.waitForFunction(() => window.TowersTest);
+  const go = page.locator('#continueBtn');
+  await expect(go).toHaveText(`▶ Continue at level 2: Wiggle Creek Meadow (${won.score.toLocaleString('en-US')} points)`);
+  await expect(page.locator('#playBtn')).toHaveText('▶ Start over at level 1');
+  // It isn't offered to someone else on this device, or when what's stored makes no sense.
+  const stored = await page.evaluate(() => localStorage.getItem('towers.campaign'));
+  for (const junk of [JSON.stringify({ ...JSON.parse(stored), who: 'g:someone-else' }), JSON.stringify({ ...JSON.parse(stored), step: 99 }), JSON.stringify({ ...JSON.parse(stored), score: -1 }), 'not json']) {
+    await page.evaluate(v => localStorage.setItem('towers.campaign', v), junk);
+    await page.reload();
+    await page.waitForFunction(() => window.TowersTest);
+    await expect(page.locator('#playBtn')).toHaveText('▶ Play');
+    await expect(go).toBeHidden();
+  }
+  await page.evaluate(v => localStorage.setItem('towers.campaign', v), stored);
+  await page.reload();
+  await page.waitForFunction(() => window.TowersTest);
+  await go.click();
+  s = await state(page);
+  expect([s.map, s.score, s.run.step]).toEqual(['creek', won.score, 1]);
+
+  // Levels 2 to 5, each a Next level away. Enter presses the big first button, Next level.
+  await page.locator('#waveBtn').click();
+  await page.evaluate(() => window.TowersTest.win());
+  await expect(panel.getByRole('button', { name: 'Next level: 3 of 6' })).toBeFocused({ timeout: 10000 });
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeHidden();
+  s = await state(page);
+  expect([s.map, s.level, s.run.step]).toEqual(['fair', 'medium', 2]);
+  expect((await onBoard()).map(r => r.detail)).toEqual(['Beat Level 2: Wiggle Creek Meadow']);
+  for (const [n, map, level] of [[4, 'loop', 'medium'], [5, 'fork', 'hard'], [6, 'lava', 'hard']]) {
     await page.locator('#waveBtn').click();
     await page.evaluate(() => window.TowersTest.win());
     await panel.getByRole('button', { name: `Next level: ${n} of 6` }).click({ timeout: 10000 });

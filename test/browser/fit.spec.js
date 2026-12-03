@@ -582,6 +582,11 @@ for (const [label, viewport, , covered = 0] of SIZES) {
     const map = await page.locator('#canvas').boundingBox();
     await page.touchscreen.tap(map.x + sq.fx * map.width, map.y + sq.fy * map.height);
     await page.locator('#buildRow button', { hasText: 'Archer' }).tap();
+    // Upright, the card would sit on the wave button, so it waits for a tap on the tower.
+    if (viewport.height > viewport.width && viewport.width < 900) {
+      await expect(page.locator('.tower-actions')).toHaveCount(0);
+      await page.touchscreen.tap(map.x + sq.fx * map.width, map.y + sq.fy * map.height);
+    }
     await expect(page.locator('.tower-actions')).toBeVisible();
     await page.waitForTimeout(300);
     expect(await check('.tower-actions button')).toEqual([]);
