@@ -137,6 +137,7 @@
   $('playBtn').addEventListener('click', () => { Blip.unlock(); startGame(); });
 
   function showSetup() {
+    killDrag();
     screen = 'setup';
     run = null;
     paused = false;
@@ -203,6 +204,7 @@
 
   // A new map: gold, lives and towers start over; a Campaign's score carries on.
   function reset() {
+    killDrag();
     if (run) [mapId, level] = E.CAMPAIGN[run.step];
     g = E.create({ map: mapId, level });
     if (run) g.score = run.score;
@@ -432,7 +434,7 @@
   // moment one becomes affordable. Checked every frame, redrawn only on a change.
   function renderBar() {
     const spot = picked && E.canBuild(g, picked.x, picked.y);
-    const key = [g.gold, armed, spot ? 1 : 0, state, TvPlay.on ? 1 : 0, drag && drag.on ? 1 : 0].join('|');
+    const key = [g.gold, armed, spot ? 1 : 0, state, TvPlay.on ? 1 : 0, drag && drag.on && !drag.dead ? 1 : 0].join('|');
     if (key === barKey) return;
     const first = !barKey;
     barKey = key;
@@ -452,7 +454,7 @@
     }
     // On an upright phone the line is kept short enough for one line.
     const how = $('buildHow'), short = upright();
-    if (armed && drag && drag.on) how.textContent = `Let go on a lit square to build the ${E.TOWERS[armed].label}.`;
+    if (armed && drag && drag.on && !drag.dead) how.textContent = `Let go on a lit square to build the ${E.TOWERS[armed].label}.`;
     else if (armed) {
       const name = E.TOWERS[armed].label;
       how.textContent = TvPlay.on ? `Now press OK on a lit square for the ${name}.`
@@ -491,34 +493,65 @@
   // ---- dragging a tower from the bar onto the map ---------------------------------------------------
   // Press a tower and move: it follows the finger or the mouse, the squares you can build on light up, and the one
   // it's over shows the tower and how far it will reach (red when you can't build there). Let go on a lit square
-  // to build; anywhere else puts it back. A plain tap still picks the tower, as before.
+  // to build; anywhere else puts it back. A plain tap still picks the tower, as before, and so does a tap that
+  // slid a little without ever leaving the bar.
   const ghost = document.createElement('div');
   ghost.className = 'td-ghost hidden';
   ghost.setAttribute('aria-hidden', 'true');
   document.body.appendChild(ghost);
-  // On a touch screen the tower lands a little above the finger, so the finger doesn't hide the square.
-  const LIFT = 44;
-  const dragPoint = e => ({ clientX: e.clientX, clientY: e.clientY - (drag.touch ? LIFT : 0) });
+  // On a touch screen the tower lands a little above the finger, so the finger doesn't hide the square. Near the
+  // bottom of the screen the lift shrinks, so the map's last row never needs a finger on the screen's very edge.
+  const LIFT = 44, EDGE = 40;
+  function dragPoint(e) {
+    if (!drag.touch) return { clientX: e.clientX, clientY: e.clientY };
+    const seen = window.visualViewport ? Math.min(window.innerHeight, window.visualViewport.height) : window.innerHeight;
+    return { clientX: e.clientX, clientY: e.clientY - Math.max(0, Math.min(LIFT, seen - EDGE - e.clientY)) };
+  }
   function squareUnder(p) {
     const r = $('canvas').getBoundingClientRect();
     if (p.clientX < r.left || p.clientX >= r.right || p.clientY < r.top || p.clientY >= r.bottom) return null;
     return squareAt(p);
   }
+  const overBar = e => {
+    const r = $('buildRow').getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+  };
+  // The click that follows a drag's release isn't a tap on the tower.
+  function swallowClick() { dragged = true; setTimeout(() => { dragged = false; }, 400); }
+  function hideDrag() {
+    dragAt = null;
+    ghost.classList.add('hidden');
+    document.body.classList.remove('td-dragging');
+  }
+  // Ends a drag from outside (Esc, a right-click, the game ending, a new level, back to the setup). The pointer
+  // is still down, so the drag is kept, marked dead, until it lets go: that release builds and picks nothing.
+  function killDrag() {
+    if (!drag) return;
+    if (!drag.on) { drag = null; return; }
+    drag.dead = true;
+    hideDrag();
+  }
   $('buildRow').addEventListener('pointerdown', e => {
+    // One drag at a time: a second finger doesn't take over the first one's.
+    if (drag) return;
+    dragged = false;   // a new press: the click after it is its own
     const b = e.target.closest('button[data-type]');
     if (!b || e.button !== 0 || TvPlay.on || state === 'over' || screen !== 'play') return;
-    drag = { type: b.dataset.type, id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, touch: e.pointerType !== 'mouse', btn: b };
+    drag = { type: b.dataset.type, id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, dead: false, left: false, touch: e.pointerType !== 'mouse', btn: b, had: picked };
   });
   window.addEventListener('pointermove', e => {
-    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag || e.pointerId !== drag.id || drag.dead) return;
     if (!drag.on) {
-      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 10) return;
-      // Not enough gold: the same message a tap gives, and nothing to drag.
-      if (g.gold < cost(drag.type) || state === 'over') { const type = drag.type; drag = null; dragged = true; setTimeout(() => { dragged = false; }, 400); if (state !== 'over') { armed = null; chooseTower(type); } return; }
+      // A finger wobbles more than a mouse does.
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < (drag.touch ? 16 : 10)) return;
+      // Not enough gold: nothing to drag, and the same message a tap gives.
+      if (state === 'over' || screen !== 'play') { drag = null; return; }
+      if (g.gold < cost(drag.type)) { const type = drag.type; drag = null; swallowClick(); armed = null; chooseTower(type); return; }
       drag.on = true;
       if (paused) pause(false);
       armed = drag.type;
       picked = null;
+      banner = null;   // the level's banner would sit over the squares
       Blip.unlock();
       Blip.tone(640, 0.03, { type: 'square', volume: 0.025 });
       ghost.textContent = E.TOWERS[drag.type].emoji;
@@ -527,10 +560,13 @@
       renderBar();
       renderInfo(true);
     }
+    // With a mouse: a right-click cancels, and a button let go where the page couldn't see it ends the drag.
+    if (!drag.touch && ((e.buttons & 2) || e.buttons === 0)) { armed = null; killDrag(); renderBar(); renderInfo(true); if (e.buttons === 0) drag = null; return; }
+    if (!overBar(e)) drag.left = true;
     const p = dragPoint(e);
     dragAt = squareUnder(p);
-    // Over the map the tower is drawn on its square; off the map it rides under the pointer.
-    ghost.classList.toggle('hidden', !!dragAt);
+    // On a square it can go on, the map draws the tower; anywhere else it rides with the pointer.
+    ghost.classList.toggle('hidden', !!dragAt && E.canBuild(g, dragAt.x, dragAt.y));
     ghost.style.transform = `translate(${p.clientX}px, ${p.clientY}px) translate(-50%, -50%)`;
     e.preventDefault();
   });
@@ -538,13 +574,13 @@
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag, at = dragAt;
     drag = null;
-    dragAt = null;
     if (!d.on) return;   // a plain tap: the click picks the tower
-    dragged = true;
-    setTimeout(() => { dragged = false; }, 400);
-    ghost.classList.add('hidden');
-    document.body.classList.remove('td-dragging');
-    if (drop && at && state !== 'over' && E.canBuild(g, at.x, at.y)) { armed = d.type; pickSquare(at.x, at.y); return; }
+    hideDrag();
+    if (d.dead) { swallowClick(); return; }
+    // A tap that slid but never left the bar is still a tap, on the square that was picked before it if any.
+    if (drop && !d.left && overBar(e) && state !== 'over' && screen === 'play') { armed = null; picked = d.had; return; }
+    swallowClick();
+    if (drop && at && state !== 'over' && screen === 'play' && E.canBuild(g, at.x, at.y)) { armed = d.type; pickSquare(at.x, at.y); return; }
     armed = null;
     if (drop && at) Blip.tone(140, 0.08, { type: 'square', volume: 0.04 });
     renderBar();
@@ -554,7 +590,7 @@
   window.addEventListener('pointercancel', e => endDrag(e, false));
 
   function cancelPick() {
-    if (drag) { drag = null; dragAt = null; ghost.classList.add('hidden'); document.body.classList.remove('td-dragging'); }
+    killDrag();
     if (!armed && !picked) return false;
     armed = null;
     picked = null;
@@ -635,6 +671,7 @@
     return r.saving;
   }
   function end(won) {
+    killDrag();
     state = 'over';
     picked = null;
     armed = null;
@@ -1349,6 +1386,8 @@
     return turned ? { x: Math.floor(fy * E.COLS), y: Math.floor((1 - fx) * E.ROWS) } : { x: Math.floor(fx * E.COLS), y: Math.floor(fy * E.ROWS) };
   };
   $('stage').addEventListener('pointerdown', e => {
+    // While a tower is being dragged, another finger on the map does nothing.
+    if (drag && drag.on) return;
     if (paused) { pause(false); return; }
     if (state === 'over' || screen !== 'play') return;
     // A right-click lets go of whatever was picked.

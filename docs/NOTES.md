@@ -13,10 +13,17 @@ order they were clicked, and keep the rest pinned here.
   it's over shows the tower and its reach (red where you can't build). Let go on a lit square to build; anywhere else
   puts it back. A plain tap still picks the tower, and the keyboard and the TV remote are unchanged (`towers.js`,
   "dragging a tower from the bar onto the map").
-- On a touch screen the tower lands 44px above the finger (`LIFT`), so the finger doesn't hide the square.
+- On a touch screen the tower lands 44px above the finger (`LIFT`), so the finger doesn't hide the square. Within 84px
+  of the bottom of the screen the lift shrinks (`EDGE`), so a sideways phone's last row doesn't need a finger on the
+  screen's edge.
+- One drag at a time, with one way out (`killDrag`): Esc, a right-click, the game ending, a new level and Back all end
+  it, and the release after that builds and picks nothing. A second finger on the bar or the map does nothing during a
+  drag. A tap that slides (10px with a mouse, 16px with a finger) without leaving the bar is still a tap, and keeps
+  the square that was picked. The tower's picture stays with the pointer over a red square, and the level's banner
+  clears when a drag starts.
 - A tower you can't pay for isn't dragged: it gives the same message as a tap.
 - One new line while dragging, waiting on the maintainer's wording: "Let go on a lit square to build the Archer."
-- Tests: two in `test/browser/towers-build.spec.js` (mouse, and a finger with the lift).
+- Tests: three in `test/browser/towers-build.spec.js` (mouse, a finger with the lift, and the ways a drag ends).
 
 ## Tower Defense: six new maps, a setup screen, Campaign and Free Play (2026-11-29)
 

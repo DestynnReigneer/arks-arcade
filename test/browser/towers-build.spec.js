@@ -292,7 +292,7 @@ test('a saved map or difficulty that isn\'t one of the game\'s own falls back to
 test('a tower dragged from the bar onto a lit square is built there, and let go anywhere else it goes back', async ({ page }) => {
   const problems = await open(page);
   const sq = await freeSquare(page);
-  const from = await tower(page, 'Archer').boundingBox();
+  let from = await tower(page, 'Archer').boundingBox();
   const map = await page.locator('#canvas').boundingBox();
   const gold = (await state(page)).gold;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -304,6 +304,8 @@ test('a tower dragged from the bar onto a lit square is built there, and let go 
   let s = await state(page);
   expect([s.towers, s.gold, s.armed]).toEqual([1, gold - 50, null]);
   // Let go back over the bar: nothing is built, nothing stays picked, and the gold is untouched.
+  // (Beside the map, the new tower's card moves the bar, so find the Archer again.)
+  from = await tower(page, 'Archer').boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2, from.y - 30, { steps: 4 });
@@ -313,6 +315,7 @@ test('a tower dragged from the bar onto a lit square is built there, and let go 
   expect([s.towers, s.gold, s.armed]).toEqual([1, gold - 50, null]);
   await expect(page.locator('.td-ghost')).toBeHidden();
   // Let go on the tower just built (not a free square): still one tower.
+  from = await tower(page, 'Archer').boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(map.x + sq.fx * map.width, map.y + sq.fy * map.height, { steps: 6 });
@@ -346,5 +349,68 @@ test('a tower dragged with a finger lands a little above the finger, and one you
   await drop('Archer', 44);
   s = await state(page);
   expect([s.towers, s.gold]).toEqual([1, 10]);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a drag is ended by Esc, by a second finger and by the game ending, and a tap that slides a little is still a tap', async ({ page }) => {
+  const problems = await open(page);
+  const sq = await freeSquare(page);
+  const from = await tower(page, 'Archer').boundingBox();
+  const map = await page.locator('#canvas').boundingBox();
+  const cx = from.x + from.width / 2, cy = from.y + from.height / 2;
+  const tx = map.x + sq.fx * map.width, ty = map.y + sq.fy * map.height;
+  // Esc in the middle of a mouse drag: letting go afterward builds nothing and picks nothing.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(tx, ty, { steps: 6 });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.td-ghost')).toBeHidden();
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  let s = await state(page);
+  expect([s.towers, s.armed]).toEqual([0, null]);
+  for (const b of await bar(page).all()) await expect(b).toHaveAttribute('aria-pressed', 'false');
+  // A tap that slides 12px along the bar with a square already picked still builds on that square.
+  await page.waitForTimeout(450);
+  await clickSquare(page, sq);
+  await page.mouse.move(cx - 6, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 6, cy, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(async () => (await state(page)).towers).toBe(1);
+  // Fingers: a second one on the bar or on the map during a drag changes nothing, and the first still builds once.
+  const sq2 = await freeSquare(page);
+  const before = (await state(page)).towers;
+  await page.evaluate(({ sq2 }) => {
+    const btns = [...document.querySelectorAll('#buildRow button')];
+    const r = btns[0].getBoundingClientRect(), r2 = btns[1].getBoundingClientRect(), m = document.getElementById('canvas').getBoundingClientRect();
+    const ev = (type, id, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch', isPrimary: id === 7, button: 0, buttons: 1, clientX: x, clientY: y });
+    const x1 = m.left + sq2.fx * m.width, y1 = m.top + sq2.fy * m.height + 44;
+    btns[0].dispatchEvent(ev('pointerdown', 7, r.left + r.width / 2, r.top + r.height / 2));
+    window.dispatchEvent(ev('pointermove', 7, r.left + r.width / 2, r.top - 40));
+    window.dispatchEvent(ev('pointermove', 7, x1, y1));
+    btns[1].dispatchEvent(ev('pointerdown', 8, r2.left + r2.width / 2, r2.top + r2.height / 2));
+    document.getElementById('stage').dispatchEvent(ev('pointerdown', 9, m.left + m.width / 2, m.top + m.height / 2));
+    window.dispatchEvent(ev('pointerup', 8, r2.left, r2.top));
+    window.dispatchEvent(ev('pointerup', 9, m.left, m.top));
+    window.dispatchEvent(ev('pointerup', 7, x1, y1));
+  }, { sq2 });
+  s = await state(page);
+  expect([s.towers, s.armed]).toEqual([before + 1, null]);
+  await expect(page.locator('.td-ghost')).toBeHidden();
+  // The game ending in the middle of a drag ends the drag: the tower stops following, and letting go builds nothing.
+  await page.locator('#waveBtn').click();
+  await page.evaluate(() => {
+    const b = document.querySelector('#buildRow button'), r = b.getBoundingClientRect();
+    const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y });
+    b.dispatchEvent(ev('pointerdown', r.left + r.width / 2, r.top + r.height / 2));
+    window.dispatchEvent(ev('pointermove', r.left + r.width / 2, r.top - 60));
+    window.TowersTest.win();
+  });
+  await expect(page.locator('.td-ghost')).toBeHidden();
+  const built = (await state(page)).towers;
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'touch', clientX: 100, clientY: 300 })));
+  s = await state(page);
+  expect([s.towers, s.armed]).toEqual([built, null]);
   expect(problems, problems.join('\n')).toEqual([]);
 });
