@@ -20,6 +20,13 @@ order they were clicked, and keep the rest pinned here.
 - **Tests:** `fit.spec.js` checks both steps at every upright size, and Dare Devil joined Part Deux's
   everything-showing test (the Drinking switch, four players, back from Create a game lobby), which also checks the
   order of the mode buttons.
+- **From the play-test** (`setup-steps.js` and `.css`, so Know-It-All, Spin & Solve and Rambler get them too): the
+  dots hide when there's nothing to start (List Hosted Games); a message goes when the step changes; on a phone turned
+  sideways that's still under 760 wide, the dots and buttons stay at the bottom of the screen while the step scrolls.
+  In Dare Devil, picking List Hosted Games goes to step 1, a message goes when the mode changes, and the names, Add
+  player and How long? buttons are at least 36px tall. **Still open, for the sideways setups:** on a sideways phone
+  wide enough for one screen (844 wide), Game mode starts below the screen, so `?go=create` lands on How wild?.
+  Uh-Oh: Part Deux's Deal 'em is cut off at 320×568.
 - **Same-name guests:** `test/sudoku.test.js`, `test/clueless.test.js` and `test/scuffle.test.js` each play as two
   guests named Twin with different hidden ids: both get a row, a second finish from the same id is still refused,
   and the leaderboard never carries the id.

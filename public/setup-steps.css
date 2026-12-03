@@ -31,6 +31,12 @@ html:not(.tv) .steps-on [data-step] > h2:first-child { margin-top: 0 !important;
   html:not(.tv) .fit-setup.steps-on .hint { margin: 0 0 4px; }
   html:not(.tv) .steps-on .steps-dots { margin: 0 0 6px; }
 }
+/* A phone turned sideways that's still narrow enough for steps: the screen is too short for a whole step, so
+   the dots and the buttons stay at the bottom of the screen while the step scrolls under them. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html:not(.tv) .steps-on > .steps-nav { position: sticky; bottom: 0; z-index: 2; margin: 0 -8px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); background: rgba(16, 9, 32, 0.94); border-radius: 12px 12px 0 0; }
+  html:not(.tv) .steps-on .steps-dots { margin: 0 0 4px; }
+}
 .steps-row { display: flex; gap: 8px; align-items: stretch; }
 .steps-row > button { margin: 0 !important; }
 .steps-row > .steps-next, .steps-row > .steps-start { flex: 1 1 auto; width: auto; }

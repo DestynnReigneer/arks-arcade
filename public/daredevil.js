@@ -106,7 +106,11 @@
       ? 'Take turns with the remote: the TV shows each card big, and whoever\'s turn it is presses OK to draw and says whether they did it. Add everyone\'s names (or leave them as they are).'
       : 'Put the device in the middle, or pass it around.';
     $('levelList').closest('.panel').classList.toggle('hidden', mode === 'join');
+    // A message about the last try belongs to the mode it was about.
+    $('setupMsg').textContent = '';
     lobby().mode(mode);
+    // List Hosted Games has no second step (its lobbies are the whole screen), so it never sits on one.
+    if (mode === 'join' && steps) steps.go(1);
   }
   function renderNames() {
     const list = $('nameList');

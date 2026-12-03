@@ -327,9 +327,27 @@ for (const [label, viewport, , covered = 0] of [...UPRIGHT_PHONES, ['small phone
       .map(b => [b.textContent.trim(), Math.round(b.getBoundingClientRect().height)]).filter(([, h]) => h < 36));
     expect(short, 'mode buttons under 36px').toEqual([]);
     if (stepped) {
+      const small = sel => page.evaluate(s => [...document.querySelectorAll(s)].filter(b => b.offsetParent)
+        .map(b => [b.id || b.placeholder || b.textContent.trim(), Math.round(b.getBoundingClientRect().height)]).filter(([, h]) => h < 36), sel);
+      expect(await small('#nameList input, #nameList button, #addPlayerBtn'), 'names and Add player under 36px').toEqual([]);
+      // A message about the last try goes when the mode or the step changes.
+      await page.evaluate(() => { document.getElementById('setupMsg').textContent = 'Something went wrong.'; });
       await page.locator('.steps-next').click();
       await page.waitForTimeout(200);
+      await expect(page.locator('#setupMsg')).toHaveText('');
       for (const sel of ['#levelList', '#drinkRow', '#lengthSeg', '.steps-back', '#goBtn']) expect(await onScreen(page, sel, covered)).toBe('');
+      expect(await small('#lengthSeg button'), 'How long? buttons under 36px').toEqual([]);
+      // List Hosted Games has no second step: picked on the wide layout after turning the phone, it's back on
+      // step 1 when the phone is upright again, with its lobbies showing and no dots promising a step 2.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.locator('[data-mode="join"]').click();
+      await page.setViewportSize(viewport);
+      await expect(page.locator('#joinSetup')).toBeVisible();
+      await expect(page.locator('.steps-back')).toBeHidden();
+      await expect(page.locator('.steps-dots')).toBeHidden();
+      await page.locator('[data-mode="local"]').click();
+      await expect(page.locator('.steps-next')).toBeVisible();
+      await expect(page.locator('.steps-dots')).toBeVisible();
     }
     await ctx.close();
   });
