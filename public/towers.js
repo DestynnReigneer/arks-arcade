@@ -155,11 +155,14 @@
   function whoPlays() {
     const w = ArcadeKit.boardWho();
     if (!w) return '';
-    return w.profileToken ? `p:${(ArcadeProfile.get() || {}).id}` : `g:${w.guestId || w.name}`;
+    // A guest is the device's guest id and the name: the id alone is the same for every guest on the device.
+    return w.profileToken ? `p:${(ArcadeProfile.get() || {}).id}` : `g:${w.guestId || ''}:${String(w.name || '').toLowerCase()}`;
   }
   function keepRun() {
     try {
-      if (run && run.step > 0) localStorage.setItem(KEPT, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who: whoPlays() }));
+      // A Free Play game leaves a kept Campaign alone; a Campaign back at level 1, or over, has nothing to keep.
+      if (!run) return;
+      if (run.step > 0 && !run.done) localStorage.setItem(KEPT, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who: whoPlays() }));
       else localStorage.removeItem(KEPT);
     } catch { /* private mode */ }
   }
@@ -183,13 +186,17 @@
     if (resume) run = resume;
     else if (mode === 'campaign') run = { step: 0, score: 0, kills: 0, saved: null, saving: null };
     else run = null;
-    if (run) [mapId, level] = E.CAMPAIGN[run.step];
+    if (run) { run.who = whoPlays(); [mapId, level] = E.CAMPAIGN[run.step]; }
     keepRun();
     reset();
   }
   $('continueBtn').addEventListener('click', () => { const r = keptRun(); if (r) { Blip.unlock(); startGame(r); } });
   // Who's playing can change on the setup (signing in, picking a guest name), and with it whose Campaign is offered.
-  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { if (screen === 'setup') paintSetup(); });
+  // Someone else taking over in the middle of a Campaign plays on, but their score goes on a row of their own.
+  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => {
+    if (screen === 'setup') return paintSetup();
+    if (run && run.who !== whoPlays()) { run.who = whoPlays(); run.saved = null; keepRun(); }
+  });
 
   // A new map: gold, lives and towers start over; a Campaign's score carries on.
   function reset() {
@@ -544,12 +551,14 @@
   // card) or for a guest with no name.
   function saveRun(r, score, detail) {
     if (ArcadeKit.onTvDevice() || !ArcadeKit.boardWho()) return null;
+    const who = r.who;
     const send = () => ArcadeKit.saveScore('towers', { score, board: 'campaign', detail, ...(r.saved ? { run: r.saved } : {}) });
     // A row that's gone from the scores (they were cleared) is saved again as a new one.
     r.saving = (r.saving || Promise.resolve()).catch(() => {}).then(() =>
       send().catch(e => { if (e.status !== 404 || !r.saved) throw e; r.saved = null; return send(); })
     ).then(res => {
-      r.saved = { id: res.id, key: res.runKey || (r.saved && r.saved.key) };
+      // The row is only this game's to raise again if the same person is still playing.
+      if (r.who === who) r.saved = { id: res.id, key: res.runKey || (r.saved && r.saved.key) };
       if (r === run && r.step > 0) keepRun();
       return res;
     });
@@ -577,7 +586,8 @@
     // A Campaign belongs on its own board, never on one map's board, and saves itself.
     const saving = run && saveRun(run, g.score, won && next == null ? 'Beat every level' : `${won ? 'Beat' : 'Reached'} ${stepName(run.step)}`);
     // A Campaign that's over (lost, or every level beaten) isn't one to continue anymore.
-    if (run && (!won || next == null)) { try { localStorage.removeItem(KEPT); } catch { /* private mode */ } }
+    // (Marked done first, so the save landing afterward doesn't keep it again.)
+    if (run && (!won || next == null)) { run.done = true; keepRun(); }
     shell.over({
       score: g.score, board: run ? 'campaign' : mapId,
       title: won ? 'Victory! The castle is safe! 🏰' : undefined,

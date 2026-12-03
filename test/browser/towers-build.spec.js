@@ -224,7 +224,9 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   await expect(page.locator('#playBtn')).toHaveText('▶ Start over at level 1');
   // It isn't offered to someone else on this device, or when what's stored makes no sense.
   const stored = await page.evaluate(() => localStorage.getItem('towers.campaign'));
-  for (const junk of [JSON.stringify({ ...JSON.parse(stored), who: 'g:someone-else' }), JSON.stringify({ ...JSON.parse(stored), step: 99 }), JSON.stringify({ ...JSON.parse(stored), score: -1 }), 'not json']) {
+  // A guest's Campaign is kept under the device's guest id and the guest's name.
+  expect(JSON.parse(stored).who).toMatch(/^g:[^:]*:.+$/);
+  for (const junk of [JSON.stringify({ ...JSON.parse(stored), who: 'g:someone-else' }), JSON.stringify({ ...JSON.parse(stored), who: JSON.parse(stored).who.replace(/:[^:]*$/, ':another guest') }), JSON.stringify({ ...JSON.parse(stored), step: 99 }), JSON.stringify({ ...JSON.parse(stored), score: -1 }), 'not json']) {
     await page.evaluate(v => localStorage.setItem('towers.campaign', v), junk);
     await page.reload();
     await page.waitForFunction(() => window.TowersTest);
@@ -265,6 +267,9 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   expect((await onBoard()).map(r => [r.score, r.detail])).toEqual([[final.score, 'Beat every level']]);
   const lava = await (await page.request.get('/api/scores/towers?board=lava&limit=100')).json();
   expect(lava.some(r => r.score === final.score)).toBe(false);
+  // A Campaign that's over isn't kept on the device, even once its last save has landed.
+  await page.evaluate(() => window.TowersTest.runSaved());
+  expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBeNull();
   // The high scores, inside the end window, open on the Campaign board.
   await panel.getByRole('button', { name: '🏆 High scores' }).click();
   await expect(panel.locator('.ew-tabs button', { hasText: 'Campaign' })).toHaveAttribute('aria-pressed', 'true');
