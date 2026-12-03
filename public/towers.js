@@ -43,6 +43,9 @@
   let picked = null;          // { x, y } square
   let armed = null;           // a tower picked first, waiting for a square
   let hover = null;           // the square under the mouse, while a tower is armed
+  let drag = null;            // a tower being dragged from the bar: { type, id, x0, y0, on, touch, btn }
+  let dragAt = null;          // the square it's over, or null off the map
+  let dragged = false;        // the click that ends a drag isn't a tap on the tower
   let run = null;             // a campaign: { step, score, kills, saved, saving }
   let barKey = '';
   const couldPay = {};        // which towers could be paid for last time the bar was drawn
@@ -421,7 +424,7 @@
       b.querySelector('.cost').textContent = `${cost(type)} 🪙`;
       b.title = `${def.label}: ${def.blurb} (${i + 1})`;
       b.setAttribute('aria-pressed', 'false');
-      b.addEventListener('click', () => chooseTower(type));
+      b.addEventListener('click', () => { if (dragged) { dragged = false; return; } chooseTower(type); });
       row.appendChild(b);
     });
   }
@@ -429,7 +432,7 @@
   // moment one becomes affordable. Checked every frame, redrawn only on a change.
   function renderBar() {
     const spot = picked && E.canBuild(g, picked.x, picked.y);
-    const key = [g.gold, armed, spot ? 1 : 0, state, TvPlay.on ? 1 : 0].join('|');
+    const key = [g.gold, armed, spot ? 1 : 0, state, TvPlay.on ? 1 : 0, drag && drag.on ? 1 : 0].join('|');
     if (key === barKey) return;
     const first = !barKey;
     barKey = key;
@@ -449,7 +452,8 @@
     }
     // On an upright phone the line is kept short enough for one line.
     const how = $('buildHow'), short = upright();
-    if (armed) {
+    if (armed && drag && drag.on) how.textContent = `Let go on a lit square to build the ${E.TOWERS[armed].label}.`;
+    else if (armed) {
       const name = E.TOWERS[armed].label;
       how.textContent = TvPlay.on ? `Now press OK on a lit square for the ${name}.`
         : short ? `Tap a lit square, or the ${name} again to cancel.`
@@ -484,7 +488,73 @@
     renderBar();
     renderInfo(true);
   }
+  // ---- dragging a tower from the bar onto the map ---------------------------------------------------
+  // Press a tower and move: it follows the finger or the mouse, the squares you can build on light up, and the one
+  // it's over shows the tower and how far it will reach (red when you can't build there). Let go on a lit square
+  // to build; anywhere else puts it back. A plain tap still picks the tower, as before.
+  const ghost = document.createElement('div');
+  ghost.className = 'td-ghost hidden';
+  ghost.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(ghost);
+  // On a touch screen the tower lands a little above the finger, so the finger doesn't hide the square.
+  const LIFT = 44;
+  const dragPoint = e => ({ clientX: e.clientX, clientY: e.clientY - (drag.touch ? LIFT : 0) });
+  function squareUnder(p) {
+    const r = $('canvas').getBoundingClientRect();
+    if (p.clientX < r.left || p.clientX >= r.right || p.clientY < r.top || p.clientY >= r.bottom) return null;
+    return squareAt(p);
+  }
+  $('buildRow').addEventListener('pointerdown', e => {
+    const b = e.target.closest('button[data-type]');
+    if (!b || e.button !== 0 || TvPlay.on || state === 'over' || screen !== 'play') return;
+    drag = { type: b.dataset.type, id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, touch: e.pointerType !== 'mouse', btn: b };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 10) return;
+      // Not enough gold: the same message a tap gives, and nothing to drag.
+      if (g.gold < cost(drag.type) || state === 'over') { const type = drag.type; drag = null; dragged = true; setTimeout(() => { dragged = false; }, 400); if (state !== 'over') { armed = null; chooseTower(type); } return; }
+      drag.on = true;
+      if (paused) pause(false);
+      armed = drag.type;
+      picked = null;
+      Blip.unlock();
+      Blip.tone(640, 0.03, { type: 'square', volume: 0.025 });
+      ghost.textContent = E.TOWERS[drag.type].emoji;
+      document.body.classList.add('td-dragging');
+      try { drag.btn.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      renderBar();
+      renderInfo(true);
+    }
+    const p = dragPoint(e);
+    dragAt = squareUnder(p);
+    // Over the map the tower is drawn on its square; off the map it rides under the pointer.
+    ghost.classList.toggle('hidden', !!dragAt);
+    ghost.style.transform = `translate(${p.clientX}px, ${p.clientY}px) translate(-50%, -50%)`;
+    e.preventDefault();
+  });
+  function endDrag(e, drop) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag, at = dragAt;
+    drag = null;
+    dragAt = null;
+    if (!d.on) return;   // a plain tap: the click picks the tower
+    dragged = true;
+    setTimeout(() => { dragged = false; }, 400);
+    ghost.classList.add('hidden');
+    document.body.classList.remove('td-dragging');
+    if (drop && at && state !== 'over' && E.canBuild(g, at.x, at.y)) { armed = d.type; pickSquare(at.x, at.y); return; }
+    armed = null;
+    if (drop && at) Blip.tone(140, 0.08, { type: 'square', volume: 0.04 });
+    renderBar();
+    renderInfo(true);
+  }
+  window.addEventListener('pointerup', e => endDrag(e, true));
+  window.addEventListener('pointercancel', e => endDrag(e, false));
+
   function cancelPick() {
+    if (drag) { drag = null; dragAt = null; ghost.classList.add('hidden'); document.body.classList.remove('td-dragging'); }
     if (!armed && !picked) return false;
     armed = null;
     picked = null;
@@ -1068,7 +1138,16 @@
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-      const at = hover || (TvPlay.on && cursor);
+      const at = dragAt || hover || (TvPlay.on && cursor);
+      // A dragged tower over a square it can't go on: the square shows red.
+      if (dragAt && !E.canBuild(g, dragAt.x, dragAt.y) && dragAt.x >= 0 && dragAt.y >= 0 && dragAt.x < W && dragAt.y < H) {
+        ctx.fillStyle = 'rgba(255,70,90,0.35)';
+        rounded(ctx, P(dragAt.x) + 2, P(dragAt.y) + 2, c - 4, c - 4, c * 0.15);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,70,90,0.9)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
       if (at && E.canBuild(g, at.x, at.y)) {
         const reach = E.TOWERS[armed].levels[0].range + (E.isHigh(g, at.x, at.y) ? E.HIGH_REACH : 0);
         ctx.fillStyle = 'rgba(0,255,194,0.1)';

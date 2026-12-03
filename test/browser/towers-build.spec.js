@@ -287,3 +287,64 @@ test('a saved map or difficulty that isn\'t one of the game\'s own falls back to
   expect([s.map, s.level]).toEqual(['snail', 'medium']);
   expect(problems, problems.join('\n')).toEqual([]);
 });
+
+// Dragging a tower from the bar onto the map builds it where it's let go; a tap still works as before.
+test('a tower dragged from the bar onto a lit square is built there, and let go anywhere else it goes back', async ({ page }) => {
+  const problems = await open(page);
+  const sq = await freeSquare(page);
+  const from = await tower(page, 'Archer').boundingBox();
+  const map = await page.locator('#canvas').boundingBox();
+  const gold = (await state(page)).gold;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, from.y - 20, { steps: 4 });
+  await expect(page.locator('#buildHow')).toHaveText('Let go on a lit square to build the Archer.');
+  await page.mouse.move(map.x + sq.fx * map.width, map.y + sq.fy * map.height, { steps: 6 });
+  await page.mouse.up();
+  let s = await state(page);
+  expect([s.towers, s.gold, s.armed]).toEqual([1, gold - 50, null]);
+  // Let go back over the bar: nothing is built, nothing stays picked, and the gold is untouched.
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, from.y - 30, { steps: 4 });
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2, { steps: 4 });
+  await page.mouse.up();
+  s = await state(page);
+  expect([s.towers, s.gold, s.armed]).toEqual([1, gold - 50, null]);
+  await expect(page.locator('.td-ghost')).toBeHidden();
+  // Let go on the tower just built (not a free square): still one tower.
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(map.x + sq.fx * map.width, map.y + sq.fy * map.height, { steps: 6 });
+  await page.mouse.up();
+  s = await state(page);
+  expect([s.towers, s.armed]).toEqual([1, null]);
+  // A plain tap on the tower still picks it.
+  await tower(page, 'Archer').click();
+  expect((await state(page)).armed).toBe('archer');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a tower dragged with a finger lands a little above the finger, and one you can\'t pay for isn\'t dragged', async ({ page }) => {
+  const problems = await open(page);
+  const sq = await freeSquare(page);
+  // A finger is a pointer of type touch; the tower lands 44px above it.
+  const drop = (name, lift) => page.evaluate(({ name, sq, lift }) => {
+    const b = [...document.querySelectorAll('#buildRow button')].find(x => x.textContent.includes(name));
+    const r = b.getBoundingClientRect(), m = document.getElementById('canvas').getBoundingClientRect();
+    const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, clientX: x, clientY: y });
+    const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2, x1 = m.left + sq.fx * m.width, y1 = m.top + sq.fy * m.height + lift;
+    b.dispatchEvent(ev('pointerdown', x0, y0));
+    window.dispatchEvent(ev('pointermove', x0, y0 - 30));
+    window.dispatchEvent(ev('pointermove', x1, y1));
+    window.dispatchEvent(ev('pointerup', x1, y1));
+  }, { name, sq, lift });
+  await page.evaluate(() => window.TowersTest.setGold(60));
+  await drop('Tesla', 44);
+  let s = await state(page);
+  expect([s.towers, s.gold, s.armed]).toEqual([0, 60, null]);
+  await drop('Archer', 44);
+  s = await state(page);
+  expect([s.towers, s.gold]).toEqual([1, 10]);
+  expect(problems, problems.join('\n')).toEqual([]);
+});

@@ -7,6 +7,17 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Tower Defense: drag a tower onto the map (2026-12-03)
+
+- Press a tower in the bar and move: it follows the pointer, the squares you can build on light up, and the square
+  it's over shows the tower and its reach (red where you can't build). Let go on a lit square to build; anywhere else
+  puts it back. A plain tap still picks the tower, and the keyboard and the TV remote are unchanged (`towers.js`,
+  "dragging a tower from the bar onto the map").
+- On a touch screen the tower lands 44px above the finger (`LIFT`), so the finger doesn't hide the square.
+- A tower you can't pay for isn't dragged: it gives the same message as a tap.
+- One new line while dragging, waiting on the maintainer's wording: "Let go on a lit square to build the Archer."
+- Tests: two in `test/browser/towers-build.spec.js` (mouse, and a finger with the lift).
+
 ## Tower Defense: six new maps, a setup screen, Campaign and Free Play (2026-11-29)
 
 From the maintainer's answers to the map mockup: every map turns on an upright phone, the maps are 18 by 10 with
