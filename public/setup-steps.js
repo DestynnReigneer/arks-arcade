@@ -54,7 +54,10 @@ window.SetupSteps = (() => {
     let on = null;
 
     function nextShown() {
-      nextBtn.classList.toggle('hidden', !next || start.classList.contains('hidden'));
+      const nothingToStart = start.classList.contains('hidden');
+      nextBtn.classList.toggle('hidden', !next || nothingToStart);
+      // With nothing to start there's no second step, so the dots don't promise one.
+      nav.querySelector('.steps-dots').classList.toggle('hidden', nothingToStart);
     }
 
     function update() {
@@ -77,6 +80,8 @@ window.SetupSteps = (() => {
     function go(n) {
       const changed = n !== step;
       step = n === 2 ? 2 : 1;
+      // A message about the last try stays on the step it was shown on.
+      if (changed && msg) msg.textContent = '';
       update();
       if (on && changed) window.scrollTo(0, 0);
     }

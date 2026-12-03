@@ -141,6 +141,11 @@ body.tv-screen #quitBtn { order: -1; align-self: flex-end; width: auto; margin: 
    and the level cards are as tight as on a short screen, which leaves room for the
    Game mode headings. */
 html:not(.tv) .fit-setup #lengthSeg { flex-wrap: nowrap; }
+/* Big enough for a thumb, also where a label fits on one line. On a phone the names have a step to themselves,
+   so they get the same. */
+html:not(.tv) .fit-setup #lengthSeg button { min-height: 36px; }
+html:not(.tv) .fit-setup.steps-on .name-row input, html:not(.tv) .fit-setup.steps-on .name-row button,
+html:not(.tv) .fit-setup.steps-on #addPlayerBtn { min-height: 36px; }
 html:not(.tv) .fit-setup #lengthSeg button { flex: 1 1 auto; min-width: 0; line-height: 1.15; padding-left: 4px; padding-right: 4px; font-size: 13px; }
 @media (max-height: 900px) {
   html:not(.tv) .fit-setup .level { padding: 5px 8px; }

@@ -73,7 +73,7 @@ html:not(.tv) .fit-setup .seg:has(> .mode-label) > button { grid-row: 2; align-s
 @media (max-height: 900px) {
   html:not(.tv) .fit-setup .seg:has(> .mode-label) > button { padding: 4px 6px; }
 }
-/* .seg-stack (Uh-Oh: Part Deux): the shared-device button is the full width on top, then the
+/* .seg-stack (Uh-Oh: Part Deux and Dare Devil): the shared-device button is the full width on top, then the
    Multiple devices heading, then its two buttons side by side. */
 html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button:first-child { grid-row: 1; grid-column: 1 / -1; }
@@ -89,6 +89,11 @@ html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button { min-height
 /* A narrow phone: a slightly smaller label keeps Create a game lobby on one line, like its neighbor. */
 @media (max-width: 380px) {
   html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button { font-size: 12.5px; padding-inline: 3px; white-space: nowrap; }
+}
+/* The narrowest phones (320 wide): smaller again, so neither label is cut off. */
+@media (max-width: 340px) {
+  html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button { font-size: 11px; padding-inline: 2px; }
+  html:not(.tv) .fit-setup .seg.seg-stack:has(> .mode-label) > button svg { margin-right: 2px !important; }
 }
 /* A phone turned sideways has the room across, not down: all three buttons in one row, as before. */
 @media (orientation: landscape) and (max-height: 600px) {

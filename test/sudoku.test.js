@@ -148,6 +148,20 @@ async function run({ base, root }) {
   await wait(empties * 20 + 50);
   await api(`/run/${g2.runId}/finish`, 'POST', { grid: answer });
   ok('…and only that name\'s first finish of the day counts', (await api(`/run/${g2.runId}/save`, 'POST', { name: 'nora' })).status === 409);
+  // Two guests who both call themselves Twin, on two devices: each device's hidden id keeps their times apart.
+  const twinA = 'a1'.repeat(16), twinB = 'b2'.repeat(16);
+  const twinSaves = async guestId => {
+    const r = (await api('/start', 'POST', { level: 'family' })).data;
+    await wait(empties * 20 + 50);
+    await api(`/run/${r.runId}/finish`, 'POST', { grid: answer });
+    return api(`/run/${r.runId}/save`, 'POST', { name: 'Twin', guestId });
+  };
+  const twin1 = await twinSaves(twinA), twin2 = await twinSaves(twinB), twin3 = await twinSaves(twinA);
+  const twinBoard = (await api('/board?level=family&scope=day')).data;
+  ok('two guests with the same name on two devices each get their time', twin1.status === 201 && twin2.status === 201, JSON.stringify([twin1.data, twin2.data]));
+  ok('…and each has a row of their own', twinBoard.filter(r => r.profileName === 'Twin').length === 2);
+  ok('…while a second finish from the same device still doesn\'t count', twin3.status === 409);
+  ok('the board never carries the hidden id', !JSON.stringify(twinBoard).includes(twinA) && !JSON.stringify(twinBoard).includes(twinB));
   ok('a made-up run id is a 404', (await api('/run/0123456789abcdef0123456789abcdef')).status === 404);
 
   console.log('\n-- sudoku: progress follows a profile --');

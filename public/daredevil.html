@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="arcade-ui.css">
 <link rel="stylesheet" href="lobby-ui.css">
 <link rel="stylesheet" href="daredevil.css">
+<link rel="stylesheet" href="setup-steps.css">
 <link rel="stylesheet" href="tutorial.css">
 <link rel="stylesheet" href="adult-mode.css">
 <link rel="stylesheet" href="look.css">
@@ -37,10 +38,11 @@
 </header>
 
 <section id="setup" class="fit-setup">
-  <div class="panel">
+  <!-- On a phone the setup is two steps (setup-steps.js): Game mode with the names, then How wild? and How long? -->
+  <div class="panel" data-step="2">
     <h2>How wild?</h2>
     <div class="levels" id="levelList"></div>
-    <label class="toggle hidden" id="drinkRow"><input type="checkbox" id="drinkingOpt"> 🍺 <b>Drinking</b>: chicken out and you drink</label>
+    <label class="toggle hidden" id="drinkRow"><input type="checkbox" id="drinkingOpt"> <span>🍺 <b>Drinking</b>: chicken out and you drink</span></label>
     <div class="hint" style="margin-top:12px">How long?</div>
     <div class="seg" id="lengthSeg">
       <button data-v="quick" aria-pressed="false">⚡ Quick, 15 cards</button>
@@ -48,9 +50,9 @@
       <button data-v="long" aria-pressed="false">Long, 50 cards</button>
     </div>
   </div>
-  <div class="panel">
+  <div class="panel" data-step="1" style="--step-order:-1">
     <h2>Game mode</h2>
-    <div class="seg" id="modeSeg">
+    <div class="seg seg-stack" id="modeSeg">
       <button data-mode="local" aria-pressed="true" class="no-tv">📱 Multiplayer-Shared device</button>
       <div class="mode-label no-tv"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1.3em;height:1.3em;vertical-align:-0.28em;margin-right:4px"><rect x="3" y="6" width="11" height="22" rx="2.5"/><rect x="18" y="4" width="11" height="22" rx="2.5"/><path d="M7.5 24h2"/><path d="M22.5 22h2"/></svg>Multiplayer-Multiple devices</div>
       <button data-mode="host" data-go="create" aria-pressed="false" class="no-tv"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1.3em;height:1.3em;vertical-align:-0.28em;margin-right:4px"><circle cx="16" cy="7" r="3.2"/><path d="M10 18.5c0-3.4 2.6-5.8 6-5.8s6 2.4 6 5.8"/><circle cx="6.5" cy="10" r="2.6"/><path d="M2 20c0-2.8 1.9-4.8 4.5-4.8"/><circle cx="25.5" cy="10" r="2.6"/><path d="M30 20c0-2.8-1.9-4.8-4.5-4.8"/><path d="M11 30l7-7"/><path d="M18 23a4 4 0 0 1 5.3-5l-2.4 2.4.5 2.2 2.2.5 2.4-2.4a4 4 0 0 1-5 5.3"/></svg>Create a game lobby</button>
@@ -158,6 +160,7 @@
 <script src="longpress.js"></script>
 <script src="party-lobby.js"></script>
 <script src="live.js"></script>
+<script src="setup-steps.js"></script>
 <script src="daredevil.js"></script>
 <script src="banner.js" defer></script>
 </body>
