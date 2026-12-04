@@ -1,6 +1,6 @@
 # Status and to-dos
 
-Last updated 2026-11-29. Update this file whenever a piece of work lands or
+Last updated 2026-12-03. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
@@ -47,6 +47,32 @@ order they were clicked, and keep the rest pinned here.
 - **Same-name guests:** `test/sudoku.test.js`, `test/clueless.test.js` and `test/scuffle.test.js` each play as two
   guests named Twin with different hidden ids: both get a row, a second finish from the same id is still refused,
   and the leaderboard never carries the id.
+
+## Last session (2026-12-03)
+
+**Finished** (merged and published)
+- **#216: Dare Devil's game mode buttons match Uh-Oh: Part Deux,** its setup is two steps on a phone, and tests
+  that two guests with the same name are two people on a daily leaderboard.
+- **#217: drag a tower onto the map in Tower Defense.** The line while dragging is the maintainer's: "Let go on a
+  lit square to build."
+- **#218: every setup screen fits a phone turned sideways** (the section below has the details).
+
+**In the middle of** (each waits on the maintainer's answers; nothing is built for these yet)
+- Tower Defense: which new kinds of towers, and how a tower's card shows what an upgrade gives.
+- Tower Defense: twelve sketched maps with depth (building on docks, rooftops and footbridges; roads that pass
+  behind trees and gates; tunnels).
+- The How to play wording round: every game's steps were read against the game. About 150 changes are suggested,
+  and roughly 40 of them are lines that say something the game doesn't do.
+- A review of every choice in every game (keep, change or delete), with eight things that don't line up between
+  games.
+- Previews of removing and banning a player with a reason, and of pixel avatars.
+
+**Next up**
+- Apply the maintainer's answers to the items above, one PR each.
+- Spin & Solve on multiple devices (nothing built yet).
+- Still not fitted to a sideways phone: Shuffle Scuffle's play screen and Chess's "Your game's settings" screen.
+- A test to steady: `end-window.spec.js`, "Uh-Oh: Part Deux: a game on one device ends in the window", failed
+  once in CI with a 409 from a tap that landed out of turn, and passed on a rerun and four times locally.
 
 ## Setup screens on a phone turned sideways (2026-12-03)
 
@@ -650,7 +676,7 @@ popped up seemingly at random. The initials prompt is gone from every game.
 - Tests: `test/arksid.test.js` (the sign-out answer, and signing back in doesn't revive the old pass) and
   `test/browser/adult-signout.spec.js` (it waits for the arcade's own sign-out now).
 
-## Last session (2026-11-14)
+## The session before (2026-11-14)
 
 **Finished** (merged and published)
 - **#140: one notifications switch for every game, in the profile card,** with the maintainer's wording: the title
