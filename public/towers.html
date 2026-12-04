@@ -72,6 +72,11 @@
   .build-bar { margin-top: 10px; }
   .build-how { margin: 0 0 6px; font-size: 13px; line-height: 1.3; color: var(--muted); text-align: center; }
   .build-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  /* A tower can be dragged onto the map, so a finger moving off its button mustn't scroll or select. */
+  .build-row button { touch-action: none; -webkit-user-select: none; user-select: none; }
+  .td-ghost { position: fixed; left: 0; top: 0; z-index: 60; font-size: 34px; line-height: 1; pointer-events: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5)); }
+  .td-ghost.hidden { display: none; }
+  body.td-dragging, body.td-dragging * { cursor: grabbing !important; }
   .build-row button {
     position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 4px 6px; min-width: 0;
     border-radius: 12px; cursor: pointer; font: inherit; line-height: 1.15; color: var(--text);
