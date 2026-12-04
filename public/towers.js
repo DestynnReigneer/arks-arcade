@@ -30,14 +30,14 @@
     desert: { ground: ['#d9b274', '#d1aa6a'], speck: ['#e8c890', '#b8925a'], road: '#a77a46', edge: '#7a532c', pebble: '#8f6a40', water: '#ff6a1f', shore: '#2a1a14', T: '🌵', R: '🪨', deco: ['🦎', '🌵', '🦴'], lava: true, high: ['#c4683c', '#e08a52', '#7d3a1e'], plank: '#8a8580' },
     // The twelve maps of 2026-12: plank is a dock or a footbridge, roof a rooftop, a wall or a platform, and
     // cover the roof over a tunnel.
-    harbor: { ground: ['#c9b98a', '#d1c193'], speck: ['#e0d2a6', '#a8996e'], road: '#8f8a80', edge: '#55514a', pebble: '#a9a49a', water: '#2f86cf', shore: '#e3d4a4', T: '🌴', R: '🪨', deco: ['⚓', '🦀', '🐚'], high: ['#b08a55', '#d1aa72', '#7a5c34'] },
+    harbor: { ground: ['#c9b98a', '#d1c193'], speck: ['#e0d2a6', '#a8996e'], road: '#8f8a80', edge: '#55514a', pebble: '#a9a49a', water: '#2f86cf', shore: '#e3d4a4', T: '🌴', R: '🪨', deco: ['⚓', '🦀', '🐚'], high: ['#b08a55', '#d1aa72', '#7a5c34'], B: '🏚️' },
     town: { ground: ['#7f838c', '#878b94'], speck: ['#9a9ea7', '#666a73'], road: '#5a5d66', edge: '#33363d', pebble: '#74777f', water: '#2f86cf', shore: 'rgba(0,0,0,0.28)', T: '🌳', R: '🪨', deco: ['🚲', '🪴', '📮'], high: ['#8a8f98', '#a9aeb6', '#4f535a'], roof: ['#a8483a', '#d06a52', '#6e2c22'], cover: '#d8a23a' },
     forest: { ground: ['#2f7a3a', '#358441'], speck: ['#4a9a52', '#235c2b'], road: '#b8925c', edge: '#8a6a3c', pebble: '#9c7a48', water: '#2f86c8', shore: 'rgba(0,0,0,0.28)', T: '🌲', R: '🪨', deco: ['🍄', '🌿', '🍄'], flowers: ['#ffd23f', '#ffffff', '#ff8fc2'], high: ['#4f9e45', '#79c467', '#7a5a3a'], roof: ['#7a5230', '#a0703c', '#4f331c'] },
     canyon: { ground: ['#c9884e', '#d19257'], speck: ['#e0a870', '#a56a38'], road: '#e6c79a', edge: '#b08a58', pebble: '#c9a877', water: '#3b1f14', shore: '#7a4a2a', T: '🌵', R: '🪨', deco: ['🦎', '🌵', '🦴'], gorge: true, high: ['#c4683c', '#e08a52', '#7d3a1e'], plank: '#8a5a2c' },
-    ruins: { ground: ['#4f9a45', '#58a44d'], speck: ['#6cb55f', '#3b7d33'], road: '#cdb78f', edge: '#9a835a', pebble: '#b39c72', water: '#3a8fd0', shore: 'rgba(0,0,0,0.28)', T: '🌳', R: '🪨', deco: ['🌼', '🏺', '🌿'], flowers: ['#ffd23f', '#ffffff', '#c79bff'], high: ['#6fbf4f', '#8fd66a', '#3f7d2c'], roof: ['#8a8f9c', '#b0b5c0', '#5a5e69'] },
+    ruins: { ground: ['#4f9a45', '#58a44d'], speck: ['#6cb55f', '#3b7d33'], road: '#cdb78f', edge: '#9a835a', pebble: '#b39c72', water: '#3a8fd0', shore: 'rgba(0,0,0,0.28)', T: '🌳', R: '🪨', deco: ['🌼', '🏺', '🌿'], flowers: ['#ffd23f', '#ffffff', '#c79bff'], high: ['#6fbf4f', '#8fd66a', '#3f7d2c'], roof: ['#8a8f9c', '#b0b5c0', '#5a5e69'], B: '🏛️' },
     swamp: { ground: ['#5b7f3d', '#638845'], speck: ['#7a9e55', '#44602c'], road: '#a58d5e', edge: '#7a6540', pebble: '#8f7a50', water: '#3d5f4a', shore: 'rgba(0,0,0,0.3)', T: '🌳', R: '🪨', deco: ['🐸', '🌾', '🍄'], high: ['#6f8a45', '#8fae5c', '#4a5e2c'], plank: '#9a744a' },
     mine: { ground: ['#8a7a62', '#93836a'], speck: ['#a8977c', '#6c5f4c'], road: '#5f5246', edge: '#3f352c', pebble: '#7a6c5e', water: '#2f7fc8', shore: 'rgba(0,0,0,0.3)', T: '🌲', R: '🪨', deco: ['⛏️', '💎', '🪵'], high: ['#8d8478', '#b0a698', '#5c544a'], roof: ['#6f6a72', '#8f8a93', '#4a464e'], cover: '#6b6570' },
-    farm: { ground: ['#7fae45', '#88b84d'], speck: ['#9cc95f', '#5f8a30'], road: '#c9a56c', edge: '#9a7a48', pebble: '#b08d58', water: '#3a9ae0', shore: 'rgba(0,0,0,0.25)', T: '🌳', R: '🪨', deco: ['🌻', '🐔', '🌾'], flowers: ['#ffd23f', '#ffffff', '#ff8fc2'], high: ['#c9a23a', '#e3c45c', '#8a6d1f'], roof: ['#a83c2c', '#d05e48', '#6e2219'] }
+    farm: { ground: ['#7fae45', '#88b84d'], speck: ['#9cc95f', '#5f8a30'], road: '#c9a56c', edge: '#9a7a48', pebble: '#b08d58', water: '#3a9ae0', shore: 'rgba(0,0,0,0.25)', T: '🌳', R: '🪨', deco: ['🌻', '🐔', '🌾'], flowers: ['#ffd23f', '#ffffff', '#ff8fc2'], high: ['#c9a23a', '#e3c45c', '#8a6d1f'], roof: ['#a83c2c', '#d05e48', '#6e2219'], B: '🛖' }
   };
   const blocked = { T: true, R: true, '~': true, B: true, F: true };
 
@@ -915,6 +915,8 @@
       for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(P(x), P(y) + i * c / 4); ctx.lineTo(P(x + 1), P(y) + i * c / 4); ctx.stroke(); }
     }
 
+    for (const [x, y, ch] of map.props) standing(ctx, P(x + 0.5), P(y + 0.5), () => emoji(ctx, ch, 0, -c * 0.05, c * 0.8), isTurned);
+
     // Raised ground, and rooftops, walls and platforms: a block a step up from the rest, with its own edge and shadow.
     for (const [high, tone] of [[(x, y) => tile(x, y) === '^', th.high], [(x, y) => tile(x, y) === 'P', th.roof || th.high]])
     for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) {
@@ -982,7 +984,11 @@
     for (const s of things) {
       const cx = P(s.x + 0.5), cy = P(s.y + 0.5);
       standing(ctx, cx, cy, () => {
-        if (s.t === 'B') {
+        if (s.t === 'B' && th.B) {
+          // Outside the city a building is whatever belongs there: a barn, an old temple, a warehouse.
+          ellipse(ctx, 0, c * 0.34, c * 0.38, c * 0.1, 'rgba(0,0,0,0.25)');
+          emoji(ctx, th.B, 0, -c * 0.05, c * 0.9);
+        } else if (s.t === 'B') {
           // A building: taller ones are skyscrapers, with rows of lit windows.
           const bw = c * (0.66 + s.r * 0.14), bh = c * (0.95 + s.r * 0.75), base = c * 0.42;
           ellipse(ctx, c * 0.06, base, bw * 0.62, c * 0.12, 'rgba(0,0,0,0.3)');
@@ -1261,7 +1267,8 @@
     ctx.fillRect(-wide / 2, -long / 2, wide, long);
     ctx.strokeStyle = '#6e4a24'; ctx.lineWidth = Math.max(1, c * 0.03);
     for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(-wide / 2, -long / 2 + i * long / 6); ctx.lineTo(wide / 2, -long / 2 + i * long / 6); ctx.stroke(); }
-    ctx.fillStyle = '#ffd23f';
+    // Gray stone rails: gold edges are for the footbridges a tower can stand on.
+    ctx.fillStyle = '#8a8f9c';
     ctx.fillRect(-wide / 2 - c * 0.04, -long / 2, c * 0.08, long);
     ctx.fillRect(wide / 2 - c * 0.04, -long / 2, c * 0.08, long);
     ctx.restore();
@@ -1300,6 +1307,7 @@
 
   function draw(t, dt) {
     const { ctx, size } = view;
+    let ghostOnDeck = null;   // a tower being placed on a footbridge, drawn again once the footbridge is
     const c = size.w / (turned ? E.ROWS : E.COLS);
     const P = v => v * c;
     const th = THEMES[g.map.theme];
@@ -1366,6 +1374,7 @@
         ctx.globalAlpha = 0.75;
         standing(ctx, P(at.x + 0.5), P(at.y + 0.5), () => emoji(ctx, E.TOWERS[armed].emoji, 0, 0, c * 0.7));
         ctx.globalAlpha = 1;
+        if (g.map.decks.has(`${at.x},${at.y}`)) ghostOnDeck = { x: at.x, y: at.y, type: armed };
       }
     }
 
@@ -1423,6 +1432,11 @@
     if (extra.over) {
       for (const it of items) if (!it.top) it.draw();
       ctx.drawImage(extra.over, 0, 0, P(E.COLS), P(E.ROWS));
+      if (ghostOnDeck) {
+        ctx.globalAlpha = 0.75;
+        standing(ctx, P(ghostOnDeck.x + 0.5), P(ghostOnDeck.y + 0.5), () => emoji(ctx, E.TOWERS[ghostOnDeck.type].emoji, 0, 0, c * 0.7));
+        ctx.globalAlpha = 1;
+      }
       for (const it of items) if (it.top) it.draw();
     } else for (const it of items) it.draw();
 

@@ -51,6 +51,7 @@
   // in there, flying ones included.
   // covers: things the road passes behind, [x, y, what]. They're only looks: towers
   // still hit a monster behind one.
+  // props: a little picture on a square, [x, y, emoji], only looks (the frozen ship's sail).
   const MAPS = {
     snail: {
       label: 'Snail Shell Garden', theme: 'garden', kind: 'one', waves: 30, gold: 190, hp: 0.85,
@@ -319,6 +320,7 @@
       routes: [[[-1, 3], [12, 3], [12, 7], [5, 7], [5, -1]]],
       bridge: [5, 3],
       covers: [[8, 3, 'pine'], [9, 7, 'pine']],
+      props: [[9, 4, '⛵']],
       ground: [
         'TT...#...T......TT',
         '.....#..........TT',
@@ -530,12 +532,13 @@
     for (const line of lines) {
       line.under = def.bridge ? visits(line, def.bridge).slice(0, 1).map(([a, b]) => [a - 0.15, b + 0.15]) : [];
       // Inside a tunnel: every stretch of this way through its squares, joined where they touch.
+      // (Sorted along the road first, so the squares can be listed in any order.)
       line.hidden = [];
-      for (const sq of def.tunnel || []) for (const [a, b] of visits(line, sq)) {
+      const inside = (def.tunnel || []).flatMap(sq => visits(line, sq)).sort((p, q) => p[0] - q[0]);
+      for (const [a, b] of inside) {
         const last = line.hidden[line.hidden.length - 1];
         if (last && a <= last[1] + 0.05) last[1] = Math.max(last[1], b); else line.hidden.push([a, b]);
       }
-      line.hidden.sort((p, q) => p[0] - q[0]);
     }
     // The part of each way that's its own (between the split and the join, or
     // from a way in to where the ways meet): the side that can rush.
@@ -556,7 +559,7 @@
     cache[id] = {
       id, cols: COLS, rows: ROWS, tiles: def.ground, theme: def.theme, kind: def.kind, waves: def.waves,
       routes: lines, squares: roadSquares, pathSet, starts: uniq(starts), end: ends[0], bridge: def.bridge || null,
-      decks: new Set((def.decks || []).map(p => p.join())), tunnel: def.tunnel || [], covers: def.covers || []
+      decks: new Set((def.decks || []).map(p => p.join())), tunnel: def.tunnel || [], covers: def.covers || [], props: def.props || []
     };
     return cache[id];
   }

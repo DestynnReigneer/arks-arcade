@@ -77,6 +77,14 @@ The maintainer asked for about three times as many maps and for a "layered appro
   one near the old `castle`, and a unit test keeps a retired id from coming back.
 - **How hard:** a test bot played every map on every difficulty; the new ones sit in the same range as the first
   six. The unit tests' "sensible player" wins all eighteen on Medium.
+- **From the play-test and the review:** the leaderboard tabs are three even columns once there are seven or more
+  (five across on a short sideways screen), in the end window and in the High scores window; the bridge where a
+  road crosses itself has gray stone rails, because gold edges now mean "a tower can stand here"; a tower being
+  placed on a footbridge is drawn again over the footbridge; a building outside the city is a hut, an old temple
+  or a shed (`B` in a theme); a tunnel's squares can be listed in any order.
+- **Known and left, from the play-test:** with a kept campaign on a sideways phone, Continue and Start over cover
+  the last two levels of the list until you scroll; a tap on a tunnel's roof says it's the road; the trophy
+  page's Tower Defense card lists all 21 leaderboards; the tree houses read as brown slabs.
 - **Known and left:** Free Play's setup doesn't fit a short or sideways phone without scrolling (it didn't before
   either; Play stays on the screen). The covers don't move (the Ferris wheel and the sails are still pictures).
 

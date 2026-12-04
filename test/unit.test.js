@@ -808,12 +808,22 @@ async function run() {
     const g = TD.create({ map: 'mine' });
     const h = g.map.routes[0].hidden;
     ok('the road through the mountain has one tunnel', h.length === 1 && h[0][1] - h[0][0] > 3.5 && h[0][1] - h[0][0] < 4.5);
-    TD.build(g, 'archer', 8, 1);
+    // One of each tower on the ledges right above and below the tunnel.
+    TD.setGold ? TD.setGold(g, 5000) : (g.gold = 5000);
+    TD.build(g, 'archer', 7, 1); TD.build(g, 'cannon', 8, 1); TD.build(g, 'frost', 9, 3); TD.build(g, 'tesla', 8, 3);
+    ok('the tunnel is as long as its four squares', Math.abs((h[0][1] - h[0][0]) - 4) < 0.2);
     g.wave = 1; g.phase = 'wave'; g.spawnQueue = ['slime']; g.spawnTimer = 99;
     const inside = TD.pointAt(g, (h[0][0] + h[0][1]) / 2);
     for (const type of ['slime', 'bat']) g.enemies.push({ id: 900 + g.enemies.length, type, hp: 500, maxHp: 500, d: (h[0][0] + h[0][1]) / 2, road: 0, face: 1, slowFor: 99, slow: 1, under: false, x: inside.x, y: inside.y });
     for (let i = 0; i < 40; i++) TD.step(g, 0.05);
-    ok('nothing in the tunnel is hit, flying or not', g.enemies.filter(e => e.id >= 900).every(e => e.hp === 500 && e.under));
+    ok('nothing in the tunnel is hit or slowed by any of the four towers, flying or not', g.enemies.filter(e => e.id >= 900).length === 2 && g.enemies.filter(e => e.id >= 900).every(e => e.hp === 500 && e.under));
+    // The squares can be listed in any order: the stretch inside is the same.
+    const back = TD.MAPS.mine.tunnel.slice().reverse();
+    const fresh = Object.assign({}, TD.MAPS.mine, { tunnel: back });
+    TD.MAPS.mineBack = fresh;
+    const hb = TD.parseMap('mineBack').routes[0].hidden;
+    delete TD.MAPS.mineBack;
+    ok('a tunnel listed back to front hides the same stretch', hb.length === 1 && Math.abs(hb[0][0] - h[0][0]) < 0.01 && Math.abs(hb[0][1] - h[0][1]) < 0.01);
   }
   {
     // Tall Timber Trail: the trees over the road are only looks.
