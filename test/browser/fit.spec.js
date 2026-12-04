@@ -369,9 +369,11 @@ for (const [label, viewport, , covered = 0] of [...UPRIGHT_PHONES, ['small phone
       await expect(page.locator('#setupMsg')).toHaveText('');
       for (const sel of ['#levelList', '#drinkRow', '#lengthSeg', '.steps-back', '#goBtn']) expect(await onScreen(page, sel, covered)).toBe('');
       expect(await small('#lengthSeg button'), 'How long? buttons under 36px').toEqual([]);
-      // List Hosted Games has no second step: picked on the wide layout after turning the phone, it's back on
-      // step 1 when the phone is upright again, with its lobbies showing and no dots promising a step 2.
+      // List Hosted Games has no second step: picked after turning the phone sideways (still in steps there, so
+      // Back first), it's on step 1 when the phone is upright again, with its lobbies showing and no dots
+      // promising a step 2.
       await page.setViewportSize({ width: 844, height: 390 });
+      await page.locator('.steps-back').click();
       await page.locator('[data-mode="join"]').click();
       await page.setViewportSize(viewport);
       await expect(page.locator('#joinSetup')).toBeVisible();

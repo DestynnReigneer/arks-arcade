@@ -48,6 +48,9 @@ html:not(.tv) .steps-on.steps-wide > .steps-nav > .msg { flex: 0 0 100%; order: 
 html:not(.tv) .steps-on.steps-wide .steps-dots { margin: 0 2px; flex: none; }
 html:not(.tv) .steps-on.steps-wide .steps-row { flex: 1 1 0; min-width: 0; }
 html:not(.tv) .steps-on.steps-wide .steps-row > button { padding-block: 8px; min-height: 40px; }
+/* A message makes the row taller, so the step clears that much more while one is showing. */
+html:not(.tv) .steps-on.steps-wide > .steps-nav > .msg { margin: 0 0 2px; }
+html:not(.tv) .steps-on.steps-wide:not(.hidden):has(> .steps-nav > .msg:not(:empty)) { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; }
 /* With the browser's bars showing (about 334 tall), the bottom row is as slim as a thumb allows. */
 @media (max-height: 340px) {
   html:not(.tv) .steps-on.steps-wide > .steps-nav { padding-block: 2px calc(2px + env(safe-area-inset-bottom, 0px)); }
