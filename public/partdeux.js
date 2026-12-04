@@ -669,6 +669,8 @@
     });
   }
   $('goBtn').onclick = go;
+  // A phone turned sideways: the choices in two columns and the start button at the bottom of the screen (setup-steps.js).
+  SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg'), phone: false, single: true });
   $('drawBtn').onclick = () => { Blip.tone(330, 0.06, { type: 'triangle' }); send({ action: 'draw' }); };
   $('drawPile').onclick = () => $('drawBtn').click();
   $('keepBtn').onclick = () => send({ action: 'pass' });

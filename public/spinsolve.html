@@ -43,13 +43,18 @@
 
 <!-- ============ setup ============ -->
 <section id="setup" class="fit-setup two-col">
+  <!-- On a phone turned sideways the puzzle list is on step 2 (data-step-wide), so step 1 fits. -->
   <div class="panel" data-step="1">
+    <div data-step="1">
     <h2>How spicy?</h2>
     <div class="levels" id="levelList"></div>
+    </div>
+    <div data-step="1" data-step-wide="2">
     <label style="margin-top:14px">Puzzles
       <select id="packSelect"></select>
     </label>
     <button class="ghost no-tv" id="suggestBtn" style="width:100%">💡 Suggest a theme or topic</button>
+    </div>
   </div>
 
   <div class="panel" style="--step-order:-1">

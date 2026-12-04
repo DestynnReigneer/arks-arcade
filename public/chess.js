@@ -886,6 +886,8 @@
   for (const b of $('colorSeg').children) b.addEventListener('click', () => { S.colorPref = b.dataset.color; pressed($('colorSeg'), 'color', S.colorPref); });
   for (const b of $('scoreBoardSeg').children) b.addEventListener('click', () => openScores(b.dataset.board));
   $('goBtn').addEventListener('click', start);
+  // A phone turned sideways: the choices in two columns and Start at the bottom of the screen (setup-steps.js).
+  SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg'), phone: false, single: true });
   for (const b of $('createColorSeg').children) b.addEventListener('click', () => { S.createColor = b.dataset.color; pressed($('createColorSeg'), 'color', S.createColor); });
   $('createBtn').addEventListener('click', createLobby);
   $('createBack').addEventListener('click', () => show('setup'));
