@@ -27,11 +27,25 @@
     fair: { ground: ['#5aa04a', '#62aa51'], speck: ['#74bb5f', '#467f39'], road: '#e2c08a', edge: '#b48a52', pebble: '#c49c62', water: '#3a8fd0', shore: 'rgba(0,0,0,0.25)', T: '🌳', R: '🪨', F: ['🎪', '🎠', '🎡'], deco: ['🎈', '🍿', '🎈'], flowers: ['#ff5c8a', '#ffd23f', '#7ad7ff'], high: ['#a8743e', '#d29a5a', '#6e4a24'] },
     city: { ground: ['#6f8f5a', '#779862'], speck: ['#8aa874', '#566f45'], road: '#8d9096', edge: '#4c4f55', pebble: '#a5a8ad', water: '#2f86cf', shore: '#d9c48e', T: '🌳', R: '🪨', deco: ['🌷', '🛴', '🌳'], lines: true, high: ['#8a8f98', '#a9aeb6', '#4f535a'] },
     ice: { ground: ['#dfeaf3', '#e9f1f8'], speck: ['#ffffff', '#c3d2e0'], road: '#a8b8c8', edge: '#7c8ea2', pebble: '#8fa0b3', water: '#9fd6f2', shore: '#b9cfe0', T: '🌲', R: '🪨', deco: ['⛄', '❄️', '🐧'], ice: true, high: ['#c9dcec', '#f4f9ff', '#8aa3ba'] },
-    desert: { ground: ['#d9b274', '#d1aa6a'], speck: ['#e8c890', '#b8925a'], road: '#a77a46', edge: '#7a532c', pebble: '#8f6a40', water: '#ff6a1f', shore: '#2a1a14', T: '🌵', R: '🪨', deco: ['🦎', '🌵', '🦴'], lava: true, high: ['#c4683c', '#e08a52', '#7d3a1e'] }
+    desert: { ground: ['#d9b274', '#d1aa6a'], speck: ['#e8c890', '#b8925a'], road: '#a77a46', edge: '#7a532c', pebble: '#8f6a40', water: '#ff6a1f', shore: '#2a1a14', T: '🌵', R: '🪨', deco: ['🦎', '🌵', '🦴'], lava: true, high: ['#c4683c', '#e08a52', '#7d3a1e'], plank: '#8a8580' },
+    // The twelve maps of 2026-12: plank is a dock or a footbridge, roof a rooftop, a wall or a platform, and
+    // cover the roof over a tunnel.
+    harbor: { ground: ['#c9b98a', '#d1c193'], speck: ['#e0d2a6', '#a8996e'], road: '#8f8a80', edge: '#55514a', pebble: '#a9a49a', water: '#2f86cf', shore: '#e3d4a4', T: '🌴', R: '🪨', deco: ['⚓', '🦀', '🐚'], high: ['#b08a55', '#d1aa72', '#7a5c34'] },
+    town: { ground: ['#7f838c', '#878b94'], speck: ['#9a9ea7', '#666a73'], road: '#5a5d66', edge: '#33363d', pebble: '#74777f', water: '#2f86cf', shore: 'rgba(0,0,0,0.28)', T: '🌳', R: '🪨', deco: ['🚲', '🪴', '📮'], high: ['#8a8f98', '#a9aeb6', '#4f535a'], roof: ['#a8483a', '#d06a52', '#6e2c22'], cover: '#d8a23a' },
+    forest: { ground: ['#2f7a3a', '#358441'], speck: ['#4a9a52', '#235c2b'], road: '#b8925c', edge: '#8a6a3c', pebble: '#9c7a48', water: '#2f86c8', shore: 'rgba(0,0,0,0.28)', T: '🌲', R: '🪨', deco: ['🍄', '🌿', '🍄'], flowers: ['#ffd23f', '#ffffff', '#ff8fc2'], high: ['#4f9e45', '#79c467', '#7a5a3a'], roof: ['#7a5230', '#a0703c', '#4f331c'] },
+    canyon: { ground: ['#c9884e', '#d19257'], speck: ['#e0a870', '#a56a38'], road: '#e6c79a', edge: '#b08a58', pebble: '#c9a877', water: '#3b1f14', shore: '#7a4a2a', T: '🌵', R: '🪨', deco: ['🦎', '🌵', '🦴'], gorge: true, high: ['#c4683c', '#e08a52', '#7d3a1e'], plank: '#8a5a2c' },
+    ruins: { ground: ['#4f9a45', '#58a44d'], speck: ['#6cb55f', '#3b7d33'], road: '#cdb78f', edge: '#9a835a', pebble: '#b39c72', water: '#3a8fd0', shore: 'rgba(0,0,0,0.28)', T: '🌳', R: '🪨', deco: ['🌼', '🏺', '🌿'], flowers: ['#ffd23f', '#ffffff', '#c79bff'], high: ['#6fbf4f', '#8fd66a', '#3f7d2c'], roof: ['#8a8f9c', '#b0b5c0', '#5a5e69'] },
+    swamp: { ground: ['#5b7f3d', '#638845'], speck: ['#7a9e55', '#44602c'], road: '#a58d5e', edge: '#7a6540', pebble: '#8f7a50', water: '#3d5f4a', shore: 'rgba(0,0,0,0.3)', T: '🌳', R: '🪨', deco: ['🐸', '🌾', '🍄'], high: ['#6f8a45', '#8fae5c', '#4a5e2c'], plank: '#9a744a' },
+    mine: { ground: ['#8a7a62', '#93836a'], speck: ['#a8977c', '#6c5f4c'], road: '#5f5246', edge: '#3f352c', pebble: '#7a6c5e', water: '#2f7fc8', shore: 'rgba(0,0,0,0.3)', T: '🌲', R: '🪨', deco: ['⛏️', '💎', '🪵'], high: ['#8d8478', '#b0a698', '#5c544a'], roof: ['#6f6a72', '#8f8a93', '#4a464e'], cover: '#6b6570' },
+    farm: { ground: ['#7fae45', '#88b84d'], speck: ['#9cc95f', '#5f8a30'], road: '#c9a56c', edge: '#9a7a48', pebble: '#b08d58', water: '#3a9ae0', shore: 'rgba(0,0,0,0.25)', T: '🌳', R: '🪨', deco: ['🌻', '🐔', '🌾'], flowers: ['#ffd23f', '#ffffff', '#ff8fc2'], high: ['#c9a23a', '#e3c45c', '#8a6d1f'], roof: ['#a83c2c', '#d05e48', '#6e2219'] }
   };
   const blocked = { T: true, R: true, '~': true, B: true, F: true };
 
   let mode = recall('towers.mode', 'campaign') === 'free' ? 'free' : 'campaign';
+  // Which of the three campaigns is picked on the setup screen (0, 1 or 2).
+  let camp = Math.min(E.CAMPAIGNS.length - 1, Math.max(0, parseInt(recall('towers.camp', '0'), 10) || 0));
+  // Free Play's maps in the campaigns' order, six to a group.
+  const ORDER = E.CAMPAIGNS.flat().map(l => l[0]);
   // Saved choices are checked as the game's own names (Object.hasOwn, so "constructor" isn't one).
   let mapId = Object.hasOwn(E.MAPS, recall('towers.map', '')) ? recall('towers.map', '') : 'snail';
   let level = Object.hasOwn(E.DIFFICULTY, recall('towers.level', '')) ? recall('towers.level', '') : 'medium';
@@ -55,6 +69,7 @@
   let lastTick = null;        // last countdown second we beeped on
   let particles = [], castleHurt = 0;
   let ground = null, groundKey = '';
+  let extra = { roof: null, over: null };   // what stands over the road on this map (paintOver)
 
   // The map turns on an upright phone or tablet (never on a TV).
   const turnedNow = () => !TvPlay.on && window.innerWidth < 900 && window.innerHeight > window.innerWidth;
@@ -64,22 +79,42 @@
     if (turned !== turnedNow()) { turned = turnedNow(); groundKey = ''; if (view) view.resize(); }
   });
 
-  // A board per map for Free Play, and one for the Campaign.
-  const BOARDS = { ...Object.fromEntries(Object.entries(E.MAPS).map(([id, m]) => [id, m.label])), campaign: 'Campaign' };
-  const shell = GameShell.create({ game: 'towers', boards: BOARDS, mount: $('stage'), onAgain: () => startGame(), onSetup: () => showSetup() });
+  // A leaderboard per map for Free Play, and one for each campaign (the first keeps the name it always had).
+  const campBoard = i => (i ? `campaign${i + 1}` : 'campaign');
+  const campName = i => `Campaign ${i + 1}`;
+  const BOARDS = { ...Object.fromEntries(ORDER.map(id => [id, E.MAPS[id].label])), ...Object.fromEntries(E.CAMPAIGNS.map((_, i) => [campBoard(i), campName(i)])) };
+  // The levels of the campaign being played, or of the one picked on the setup screen.
+  const levels = () => E.CAMPAIGNS[run ? run.camp : camp];
+  // With 21 leaderboards, the window shows the three campaigns and the six maps of one group: the group of the
+  // map being looked at, or of the map picked when a campaign's leaderboard is open.
+  const tabsFor = board => {
+    const at = ORDER.includes(board) ? board : mapId;
+    const group = Math.max(0, Math.floor(ORDER.indexOf(at) / 6));
+    return [...E.CAMPAIGNS.map((_, i) => campBoard(i)), ...ORDER.slice(group * 6, group * 6 + 6)];
+  };
+  const shell = GameShell.create({ game: 'towers', boards: BOARDS, tabsFor, mount: $('stage'), onAgain: () => startGame(), onSetup: () => showSetup() });
   let view = null;
 
   const levelName = id => E.DIFFICULTY[id].label;
-  const stepName = i => `Level ${i + 1}: ${E.MAPS[E.CAMPAIGN[i][0]].label}`;
+  const stepName = i => `Level ${i + 1}: ${E.MAPS[levels()[i][0]].label}`;
 
   // ---- the setup screen ------------------------------------------------------------------------------
   function paintSetup() {
-    for (const b of $('modeSeg').querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+    for (const b of $('modeSeg').querySelectorAll('[data-mode]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.mode === mode && (mode === 'free' || Number(b.dataset.camp) === camp)));
+    }
+    $('campaignAbout').classList.toggle('hidden', mode !== 'campaign');
+    $('freeAbout').classList.toggle('hidden', mode !== 'free');
     $('freeOpts').classList.toggle('hidden', mode !== 'free');
     $('campaignOpts').classList.toggle('hidden', mode !== 'campaign');
+    // Free Play shows six maps at a time: the group the picked map is in.
+    const group = Math.max(0, Math.floor(ORDER.indexOf(mapId) / 6));
+    for (const b of $('groupSeg').querySelectorAll('[data-group]')) b.setAttribute('aria-pressed', String(Number(b.dataset.group) === group));
     const maps = $('mapSeg');
-    if (!maps.children.length) {
-      for (const id of Object.keys(E.MAPS)) {
+    if (maps.dataset.group !== String(group)) {
+      maps.dataset.group = String(group);
+      maps.textContent = '';
+      for (const id of ORDER.slice(group * 6, group * 6 + 6)) {
         const b = document.createElement('button');
         b.type = 'button';
         b.dataset.map = id;
@@ -89,8 +124,13 @@
         b.onclick = () => { mapId = id; store('towers.map', id); paintSetup(); };
         maps.appendChild(b);
       }
-      const list = $('campaignList');
-      E.CAMPAIGN.forEach(([id, lv], i) => {
+      requestAnimationFrame(paintPreviews);
+    }
+    const list = $('campaignList');
+    if (list.dataset.camp !== String(camp)) {
+      list.dataset.camp = String(camp);
+      list.textContent = '';
+      E.CAMPAIGNS[camp].forEach(([id, lv], i) => {
         const li = document.createElement('li');
         li.innerHTML = '<b></b><span></span>';
         li.firstChild.textContent = `${i + 1}. ${E.MAPS[id].label}`;
@@ -98,14 +138,13 @@
         li.lastChild.className = `lvl-${lv}`;
         list.appendChild(li);
       });
-      requestAnimationFrame(paintPreviews);
     }
     for (const b of maps.children) b.setAttribute('aria-pressed', String(b.dataset.map === mapId));
     for (const b of $('levelSeg').querySelectorAll('[data-level]')) b.setAttribute('aria-pressed', String(b.dataset.level === level));
     $('mapAbout').textContent = E.MAPS[mapId].blurb;
     const kept = mode === 'campaign' && keptRun();
     $('continueBtn').classList.toggle('hidden', !kept);
-    if (kept) $('continueBtn').textContent = `▶ Continue at level ${kept.step + 1}: ${E.MAPS[E.CAMPAIGN[kept.step][0]].label} (${kept.score.toLocaleString('en-US')} points)`;
+    if (kept) $('continueBtn').textContent = `▶ Continue at level ${kept.step + 1}: ${E.MAPS[E.CAMPAIGNS[camp][kept.step][0]].label} (${kept.score.toLocaleString('en-US')} points)`;
     $('playBtn').textContent = kept ? '▶ Start over at level 1' : '▶ Play';
   }
   // A small picture of each map on its button.
@@ -115,8 +154,9 @@
       if (!w) continue;
       const c = w / E.COLS, dpr = Math.max(1, window.devicePixelRatio || 1);
       cv.width = Math.round(w * dpr); cv.height = Math.round(c * E.ROWS * dpr);
-      const pic = paintGround(E.parseMap(b.dataset.map), c, false);
-      cv.getContext('2d').drawImage(pic, 0, 0, cv.width, cv.height);
+      const map = E.parseMap(b.dataset.map);
+      const pic = paintGround(map, c, false), top = paintOver(map, c, false);
+      for (const layer of [pic, top.roof, top.over]) if (layer) cv.getContext('2d').drawImage(layer, 0, 0, cv.width, cv.height);
     }
   }
   $('modeSeg').addEventListener('click', e => {
@@ -124,8 +164,17 @@
     if (!b) return;
     mode = b.dataset.mode;
     store('towers.mode', mode);
+    if (mode === 'campaign') { camp = Number(b.dataset.camp) || 0; store('towers.camp', String(camp)); }
     paintSetup();
     requestAnimationFrame(paintPreviews);
+  });
+  // Free Play's three groups of maps: picking a group picks its first map.
+  $('groupSeg').addEventListener('click', e => {
+    const b = e.target.closest('[data-group]');
+    if (!b) return;
+    const first = ORDER[Number(b.dataset.group) * 6];
+    if (Math.floor(ORDER.indexOf(mapId) / 6) !== Number(b.dataset.group)) { mapId = first; store('towers.map', first); }
+    paintSetup();
   });
   $('levelSeg').addEventListener('click', e => {
     const b = e.target.closest('[data-level]');
@@ -153,7 +202,8 @@
   // A Campaign is kept on this device as it goes (the level it's on, the score from
   // the levels before, and its row on the board), so a reload or Back doesn't lose it.
   // It belongs to whoever was playing: someone else on the same device is never offered it.
-  const KEPT = 'towers.campaign';
+  // Each campaign is kept by itself; the first under the name it had when there was only one.
+  const keptKey = i => (i ? `towers.campaign${i + 1}` : 'towers.campaign');
   // A short upright phone: the score column stands beside the map (towers.html), and the map takes all the height there is.
   const shortUpright = window.matchMedia('(max-width: 600px) and (max-height: 760px) and (orientation: portrait)');
   function whoPlays() {
@@ -166,17 +216,17 @@
     try {
       // A Free Play game leaves a kept Campaign alone; a Campaign back at level 1, or over, has nothing to keep.
       if (!run) return;
-      if (run.step > 0 && !run.done) localStorage.setItem(KEPT, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who: whoPlays() }));
-      else localStorage.removeItem(KEPT);
+      if (run.step > 0 && !run.done) localStorage.setItem(keptKey(run.camp), JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who: whoPlays() }));
+      else localStorage.removeItem(keptKey(run.camp));
     } catch { /* private mode */ }
   }
   function keptRun() {
     try {
-      const r = JSON.parse(localStorage.getItem(KEPT) || 'null');
-      if (!r || !Number.isInteger(r.step) || r.step < 1 || r.step >= E.CAMPAIGN.length || !Number.isFinite(r.score) || r.score < 0) return null;
+      const r = JSON.parse(localStorage.getItem(keptKey(camp)) || 'null');
+      if (!r || !Number.isInteger(r.step) || r.step < 1 || r.step >= E.CAMPAIGNS[camp].length || !Number.isFinite(r.score) || r.score < 0) return null;
       if (r.who !== whoPlays()) return null;
       const saved = r.saved && Number.isInteger(r.saved.id) && typeof r.saved.key === 'string' ? { id: r.saved.id, key: r.saved.key } : null;
-      return { step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? Math.max(0, r.kills) : 0, saved, saving: null };
+      return { camp, step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? Math.max(0, r.kills) : 0, saved, saving: null };
     } catch { return null; }
   }
 
@@ -188,9 +238,9 @@
     $('setup').classList.add('hidden');
     $('play').classList.remove('hidden');
     if (resume) run = resume;
-    else if (mode === 'campaign') run = { step: 0, score: 0, kills: 0, saved: null, saving: null };
+    else if (mode === 'campaign') run = { camp, step: 0, score: 0, kills: 0, saved: null, saving: null };
     else run = null;
-    if (run) { run.who = whoPlays(); [mapId, level] = E.CAMPAIGN[run.step]; }
+    if (run) { run.who = whoPlays(); [mapId, level] = levels()[run.step]; }
     keepRun();
     reset();
   }
@@ -205,7 +255,7 @@
   // A new map: gold, lives and towers start over; a Campaign's score carries on.
   function reset() {
     killDrag();
-    if (run) [mapId, level] = E.CAMPAIGN[run.step];
+    if (run) [mapId, level] = levels()[run.step];
     g = E.create({ map: mapId, level });
     if (run) g.score = run.score;
     if (!view) view = GameShell.fitCanvas($('canvas'), { aspect: () => (turned ? E.ROWS / E.COLS : E.COLS / E.ROWS), maxHeight: () => (window.innerWidth >= 900 || shortUpright.matches ? Infinity : Math.max(320, window.innerHeight * 0.66)), fitScreen: 'phone' });
@@ -643,7 +693,7 @@
   // After a Campaign level is won, the end window offers the next one. The
   // score keeps going; gold, lives and towers start over with the new map's own.
   function nextLevel() {
-    if (!(state === 'over' && g.phase === 'won' && run && run.step + 1 < E.CAMPAIGN.length)) return;
+    if (!(state === 'over' && g.phase === 'won' && run && run.step + 1 < levels().length)) return;
     run.score = g.score;
     run.kills += g.kills;
     // The game so far goes on the Campaign board now, so leaving later never loses it.
@@ -661,7 +711,7 @@
   function saveRun(r, score, detail) {
     if (ArcadeKit.onTvDevice() || !ArcadeKit.boardWho()) return null;
     const who = r.who;
-    const send = () => ArcadeKit.saveScore('towers', { score, board: 'campaign', detail, ...(r.saved ? { run: r.saved } : {}) });
+    const send = () => ArcadeKit.saveScore('towers', { score, board: campBoard(r.camp), detail, ...(r.saved ? { run: r.saved } : {}) });
     // A row that's gone from the scores (they were cleared) is saved again as a new one.
     r.saving = (r.saving || Promise.resolve()).catch(() => {}).then(() =>
       send().catch(e => { if (e.status !== 404 || !r.saved) throw e; r.saved = null; return send(); })
@@ -685,13 +735,13 @@
     else { Blip.noise(0.4, 0.12); Blip.tone([260, 60], 0.6, { type: 'sawtooth', volume: 0.07 }); }
     const m = E.MAPS[mapId].label, lv = levelName(level);
     const kills = (run ? run.kills : 0) + g.kills;
-    const next = won && run && run.step + 1 < E.CAMPAIGN.length ? run.step + 1 : null;
+    const next = won && run && run.step + 1 < levels().length ? run.step + 1 : null;
     const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
     let detail;
     // A wave counts as completed once the one after it has started, so losing during wave 12 is 11 completed.
     if (!won) detail = `Completed ${Math.max(0, g.wave - 1)} out of ${g.waves} waves on ${m} defeating ${many(kills, 'monster', 'monsters')} overall.`;
-    else if (next != null) detail = `All ${g.waves} waves completed on ${m} with ${many(g.lives, 'life', 'lives')} left. Next up is level ${next + 1}, ${E.MAPS[E.CAMPAIGN[next][0]].label}, on ${levelName(E.CAMPAIGN[next][1])}.`;
-    else if (run) detail = `All ${g.waves} waves completed on ${m}. You beat every level of the Campaign!`;
+    else if (next != null) detail = `All ${g.waves} waves completed on ${m} with ${many(g.lives, 'life', 'lives')} left. Next up is level ${next + 1}, ${E.MAPS[levels()[next][0]].label}, on ${levelName(levels()[next][1])}.`;
+    else if (run) detail = `All ${g.waves} waves completed on ${m}. You beat every level of ${campName(run.camp)}!`;
     else detail = `All ${g.waves} waves completed on ${m} with ${many(g.lives, 'life', 'lives')} left.`;
     // A Campaign belongs on its own board, never on one map's board, and saves itself.
     const saving = run && saveRun(run, g.score, won && next == null ? 'Beat every level' : `${won ? 'Beat' : 'Reached'} ${stepName(run.step)}`);
@@ -699,12 +749,12 @@
     // (Marked done first, so the save landing afterward doesn't keep it again.)
     if (run && (!won || next == null)) { run.done = true; keepRun(); }
     shell.over({
-      score: g.score, board: run ? 'campaign' : mapId,
+      score: g.score, board: run ? campBoard(run.camp) : mapId,
       title: won ? 'Victory! The castle is safe! 🏰' : undefined,
       lost: 'The monsters found the princess, huh, same place Mario looked...',
       // The board keeps the short line (which map, how hard); the card says the rest.
       detail: run ? '' : `${lv} · ${won ? '🏰 Won' : `${Math.max(0, g.wave - 1)} of ${g.waves} waves`}`, cardDetail: detail, delay: 700, saving: saving || undefined,
-      extra: next != null ? { label: `Next level: ${next + 1} of ${E.CAMPAIGN.length}`, run: nextLevel, first: true } : undefined
+      extra: next != null ? { label: `Next level: ${next + 1} of ${levels().length}`, run: nextLevel, first: true } : undefined
     });
   }
 
@@ -826,7 +876,8 @@
       ctx.closePath();
     };
     // Water under the road counts as water, so a creek runs on under its bridge.
-    const wet = (x, y) => tile(x, y) === '~';
+    // A dock stands in the water, so the water runs on under it.
+    const wet = (x, y) => tile(x, y) === '~' || tile(x, y) === 'D';
     const isWet = (x, y) => wet(x, y) || (tile(x, y) === '#' && ((wet(x - 1, y) && wet(x + 1, y)) || (wet(x, y - 1) && wet(x, y + 1))));
     for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) {
       if (!isWet(x, y)) continue;
@@ -846,22 +897,34 @@
         ctx.strokeStyle = 'rgba(255,255,255,0.75)';
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(P(x) + c * (0.2 + rnd() * 0.6), P(y) + c * 0.15); ctx.lineTo(P(x) + c * (0.2 + rnd() * 0.6), P(y + 1) - c * 0.15); ctx.stroke();
-      } else if (!th.lava && rnd() < 0.35) {
+      } else if (!th.lava && !th.gorge && rnd() < 0.35) {
         ctx.fillStyle = 'rgba(255,255,255,0.22)';
         ctx.fillRect(P(x) + c * 0.25, P(y) + c * (0.3 + rnd() * 0.4), c * 0.4, Math.max(1, c * 0.04));
       }
     }
 
-    // Raised ground: a block a step up from the rest, with its own edge and shadow.
-    const high = (x, y) => tile(x, y) === '^';
+    // Docks, boardwalks and stone bridges: planks over the water, with a shadow on it.
+    for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) {
+      if (tile(x, y) !== 'D') continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(P(x) + c * 0.07, P(y) + c * 0.1, c, c);
+      ctx.fillStyle = th.plank || '#a0703c';
+      ctx.fillRect(P(x), P(y), c + 0.5, c + 0.5);
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(P(x), P(y) + i * c / 4); ctx.lineTo(P(x + 1), P(y) + i * c / 4); ctx.stroke(); }
+    }
+
+    // Raised ground, and rooftops, walls and platforms: a block a step up from the rest, with its own edge and shadow.
+    for (const [high, tone] of [[(x, y) => tile(x, y) === '^', th.high], [(x, y) => tile(x, y) === 'P', th.roof || th.high]])
     for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) {
       if (!high(x, y)) continue;
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.save(); ctx.translate(c * 0.06, c * 0.08); blob(x, y, c * 0.06, c * 0.3, high); ctx.fill(); ctx.restore();
-      ctx.fillStyle = th.high[2];
+      ctx.fillStyle = tone[2];
       blob(x, y, c * 0.06, c * 0.3, high); ctx.fill();
       const hg = ctx.createLinearGradient(0, P(y), 0, P(y + 1));
-      hg.addColorStop(0, th.high[1]); hg.addColorStop(1, th.high[0]);
+      hg.addColorStop(0, tone[1]); hg.addColorStop(1, tone[0]);
       ctx.fillStyle = hg;
       ctx.save(); ctx.translate(-c * 0.02, -c * 0.04); blob(x, y, c * 0.1, c * 0.26, high); ctx.fill(); ctx.restore();
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
@@ -948,8 +1011,113 @@
     // a faint outline on squares you can build on
     ctx.strokeStyle = th.ice ? 'rgba(40,70,100,0.08)' : 'rgba(255,255,255,0.05)';
     ctx.lineWidth = 1;
-    for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) if (tile(x, y) === '.' || tile(x, y) === '^') ctx.strokeRect(P(x) + 1.5, P(y) + 1.5, c - 3, c - 3);
+    for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) if (tile(x, y) !== '#' && E.isSpot(map, x, y)) ctx.strokeRect(P(x) + 1.5, P(y) + 1.5, c - 3, c - 3);
     return cv;
+  }
+
+  // Everything that stands over the road: footbridges a tower can stand on, things the road passes behind, and
+  // the roof of a tunnel. They're drawn once, like the ground, and laid over the monsters each frame.
+  function paintOver(map, c, isTurned) {
+    if (!map.decks.size && !map.covers.length && !map.tunnel.length) return { roof: null, over: null };
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const th = THEMES[map.theme];
+    const P = v => v * c;
+    const sheet = () => {
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(map.cols * c * dpr); cv.height = Math.round(map.rows * c * dpr);
+      const ctx = cv.getContext('2d');
+      ctx.scale(dpr, dpr);
+      return [cv, ctx];
+    };
+    let roof = null, over = null;
+    if (map.tunnel.length) {
+      let ctx;
+      [roof, ctx] = sheet();
+      const xs = map.tunnel.map(p => p[0]), ys = map.tunnel.map(p => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) + 1;
+      const across = x1 - x0 >= y1 - y0;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(P(x0) + c * 0.06, P(y0) - c * 0.02, P(x1 - x0), P(y1 - y0) + c * 0.14);
+      ctx.fillStyle = th.cover || '#6b6570';
+      rounded(ctx, P(x0) - (across ? 0 : c * 0.08), P(y0) - (across ? c * 0.08 : 0), P(x1 - x0) + (across ? 0 : c * 0.16), P(y1 - y0) + (across ? c * 0.16 : 0), c * 0.12);
+      ctx.fill();
+      // stripes, so it reads as a roof and not as more road
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      const n = Math.round((across ? x1 - x0 : y1 - y0) * 3);
+      for (let i = 0; i < n; i += 2) {
+        if (across) ctx.fillRect(P(x0) + i * P(x1 - x0) / n, P(y0) - c * 0.08, P(x1 - x0) / n, P(1) + c * 0.16);
+        else ctx.fillRect(P(x0) - c * 0.08, P(y0) + i * P(y1 - y0) / n, P(1) + c * 0.16, P(y1 - y0) / n);
+      }
+      // the two dark mouths
+      ctx.fillStyle = '#120a16';
+      for (const end of [0, 1]) {
+        ctx.beginPath();
+        if (across) ctx.ellipse(end ? P(x1) : P(x0), P(y0 + 0.5), c * 0.13, c * 0.36, 0, 0, Math.PI * 2);
+        else ctx.ellipse(P(x0 + 0.5), end ? P(y1) : P(y0), c * 0.36, c * 0.13, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (map.decks.size || map.covers.length) {
+      let ctx;
+      [over, ctx] = sheet();
+      for (const key of map.decks) {
+        const [x, y] = key.split(',').map(Number);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(P(x) + c * 0.08, P(y) + c * 0.1, c, c);
+        ctx.fillStyle = th.plank || '#a0703c';
+        ctx.fillRect(P(x) + c * 0.02, P(y) - c * 0.04, c * 0.96, c * 0.96);
+        ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(P(x) + c * 0.02, P(y) - c * 0.04 + i * c * 0.24); ctx.lineTo(P(x) + c * 0.98, P(y) - c * 0.04 + i * c * 0.24); ctx.stroke(); }
+        ctx.strokeStyle = '#ffd23f';
+        ctx.lineWidth = Math.max(1.5, c * 0.05);
+        ctx.strokeRect(P(x) + c * 0.05, P(y) - c * 0.01, c * 0.9, c * 0.9);
+      }
+      // A run of squares under one big thing (the Ferris wheel, the windmill's sails) is drawn as one.
+      const groups = {};
+      for (const [x, y, what] of map.covers) (groups[what] = groups[what] || []).push([x, y]);
+      const mid = list => [list.reduce((n, p) => n + p[0], 0) / list.length + 0.5, list.reduce((n, p) => n + p[1], 0) / list.length + 0.5];
+      const order = [...map.covers].sort((a, b) => (isTurned ? a[0] - b[0] : a[1] - b[1]));
+      for (const [x, y, what] of order) {
+        if (what === 'wheel' || what === 'sails') continue;
+        standing(ctx, P(x + 0.5), P(y + 0.5), () => {
+          ellipse(ctx, c * 0.08, c * 0.34, c * 0.5, c * 0.14, 'rgba(0,0,0,0.25)');
+          if (what === 'tree' || what === 'willow') emoji(ctx, '🌳', 0, -c * 0.18, c * 1.4);
+          else if (what === 'pine') emoji(ctx, '🌲', 0, -c * 0.18, c * 1.4);
+          else if (what === 'crane') emoji(ctx, '🏗️', 0, -c * 0.2, c * 1.4);
+          else if (what === 'line') {
+            ctx.strokeStyle = '#f1ede4'; ctx.lineWidth = Math.max(1, c * 0.04);
+            ctx.beginPath(); ctx.moveTo(-c * 0.62, -c * 0.22); ctx.lineTo(c * 0.62, -c * 0.22); ctx.stroke();
+            ['#ff7ab8', '#ffd23f', '#6cb6ee', '#ffffff'].forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(-c * 0.52 + i * c * 0.27, -c * 0.22, c * 0.2, c * 0.38); });
+          } else {
+            // an archway, a gate or the clock tower: stone across the road, with a dark way through
+            const tall = what === 'clock' ? c * 1.5 : c * 0.95;
+            ctx.fillStyle = what === 'arch' ? (th.roof || th.high)[0] : '#9aa0ad';
+            ctx.fillRect(-c * 0.6, c * 0.4 - tall, c * 1.2, tall);
+            ctx.fillStyle = 'rgba(255,255,255,0.28)';
+            for (let i = 0; i < 3; i++) ctx.fillRect(-c * 0.6 + i * c * 0.46, c * 0.4 - tall - c * 0.12, c * 0.28, c * 0.12);
+            ctx.fillStyle = '#1a1220';
+            ctx.beginPath(); ctx.moveTo(-c * 0.3, c * 0.4); ctx.lineTo(-c * 0.3, c * 0.02); ctx.arc(0, c * 0.02, c * 0.3, Math.PI, 0); ctx.lineTo(c * 0.3, c * 0.4); ctx.fill();
+            if (what === 'clock') emoji(ctx, '🕐', 0, c * 0.4 - tall + c * 0.38, c * 0.62);
+          }
+        }, isTurned);
+      }
+      if (groups.wheel) { const [mx, my] = mid(groups.wheel); standing(ctx, P(mx), P(my), () => emoji(ctx, '🎡', 0, -c * 0.4, c * 4.4), isTurned); }
+      if (groups.sails) {
+        const [mx, my] = mid(groups.sails);
+        standing(ctx, P(mx + 0.5), P(my), () => {
+          ctx.fillStyle = '#e9e2d2'; ctx.fillRect(-c * 0.3, -c * 0.3, c * 0.6, c * 1.0);
+          ctx.fillStyle = '#8a4a2c'; ctx.beginPath(); ctx.moveTo(-c * 0.4, -c * 0.3); ctx.lineTo(0, -c * 0.75); ctx.lineTo(c * 0.4, -c * 0.3); ctx.fill();
+          for (let i = 0; i < 4; i++) {
+            ctx.save(); ctx.rotate(0.4 + i * Math.PI / 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(c * 0.1, -c * 0.2, c * 1.8, c * 0.4);
+            ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = Math.max(1, c * 0.04); ctx.strokeRect(c * 0.1, -c * 0.2, c * 1.8, c * 0.4);
+            ctx.restore();
+          }
+        }, isTurned);
+      }
+    }
+    return { roof, over };
   }
 
   function drawTower(ctx, tw, c, t) {
@@ -1136,7 +1304,7 @@
     const P = v => v * c;
     const th = THEMES[g.map.theme];
     const key = `${mapId}|${size.w}|${size.h}|${turned}|${window.devicePixelRatio || 1}`;
-    if (key !== groundKey) { ground = paintGround(g.map, c, turned); groundKey = key; }
+    if (key !== groundKey) { ground = paintGround(g.map, c, turned); extra = paintOver(g.map, c, turned); groundKey = key; }
     ctx.save();
     ctx.clearRect(0, 0, size.w, size.h);
     // Turned: a quarter turn, so the map's left edge is the screen's top.
@@ -1146,7 +1314,7 @@
 
     // glowing lava
     if (th.lava) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (E.tileAt(g, x, y) !== '~') continue;
+      if (E.tileAt(g, x, y) !== '~') continue;   // not under a stone bridge
       ctx.fillStyle = `rgba(255,210,80,${0.15 + 0.15 * Math.sin(t * 2 + x * 1.3 + y)})`;
       ctx.beginPath(); ctx.arc(P(x + 0.5), P(y + 0.5), c * 0.32, 0, Math.PI * 2); ctx.fill();
       if (Math.sin(t * 1.7 + x * 3 + y * 5) > 0.97) particles.push({ x: x + 0.3 + Math.random() * 0.4, y: y + 0.5, vx: 0, vy: -0.6, life: 0.6, color: '#ffb13b', size: 0.05 });
@@ -1229,17 +1397,19 @@
     }
 
     // Monsters, towers and the castle, back to front as the screen shows them;
-    // monsters under the bridge come first, then the bridge over them.
+    // monsters under the bridge come first, then the bridge over them. A monster
+    // inside a tunnel isn't drawn at all: the tunnel's roof is there instead.
     const depth = (x, y) => (turned ? x : y);
-    const under = g.enemies.filter(e => e.under);
+    const under = g.enemies.filter(e => e.under && !e.inside);
     for (const e of under) drawMonster(ctx, e, c, t);
     if (g.map.bridge) drawBridge(ctx, c);
+    if (extra.roof) ctx.drawImage(extra.roof, 0, 0, P(E.COLS), P(E.ROWS));
     const items = [];
     for (const e of g.enemies) if (!e.under) items.push({ d: depth(e.x, e.y), draw: () => drawMonster(ctx, e, c, t) });
-    for (const tw of g.towers) items.push({ d: depth(tw.x + 0.5, tw.y + 0.5) + 0.01, draw: () => standing(ctx, P(tw.x + 0.5), P(tw.y + 0.5) - (tw.high ? c * 0.06 : 0), () => drawTower(ctx, tw, c, t)) });
+    for (const tw of g.towers) items.push({ top: true, d: depth(tw.x + 0.5, tw.y + 0.5) + 0.01, draw: () => standing(ctx, P(tw.x + 0.5), P(tw.y + 0.5) - (tw.high ? c * 0.06 : 0), () => drawTower(ctx, tw, c, t)) });
     const [ex, ey] = g.map.end;
     items.push({
-      d: depth(ex + 0.5, ey + 0.5),
+      top: true, d: depth(ex + 0.5, ey + 0.5),
       draw: () => standing(ctx, P(ex + 0.5), P(ey + 0.5), () => {
         ellipse(ctx, 0, c * 0.35, c * 0.45, c * 0.12, 'rgba(0,0,0,0.3)');
         const wob = castleHurt ? Math.sin(t * 60) * c * 0.04 : 0;
@@ -1248,7 +1418,13 @@
       })
     });
     items.sort((a, b) => a.d - b.d);
-    for (const it of items) it.draw();
+    // A map with footbridges or things over the road: the monsters, then those, then the towers and the castle,
+    // so a monster walks behind a tree and a tower stands on a footbridge.
+    if (extra.over) {
+      for (const it of items) if (!it.top) it.draw();
+      ctx.drawImage(extra.over, 0, 0, P(E.COLS), P(E.ROWS));
+      for (const it of items) if (it.top) it.draw();
+    } else for (const it of items) it.draw();
 
     // shots
     for (const s of g.shots) {
@@ -1415,15 +1591,15 @@
       return;
     }
     if (armed && E.towerAt(g, x, y)) armed = null;
-    if (E.towerAt(g, x, y) || tile === '.' || tile === '^') {
+    if (E.towerAt(g, x, y) || E.isSpot(g.map, x, y)) {
       picked = picked && picked.x === x && picked.y === y ? null : { x, y };
       Blip.tone(500, 0.02, { type: 'square', volume: 0.02 });
     } else {
       if (!armed) picked = null;
       const theme = g.map.theme;
       const why = {
-        T: theme === 'desert' ? 'There\'s a cactus here.' : 'There\'s a tree here.', R: 'There\'s a big rock here.', B: 'There\'s a building here.', F: 'The fair is using this spot.',
-        '~': theme === 'desert' ? 'That\'s lava!' : theme === 'ice' ? 'That\'s thin ice!' : 'That\'s water!'
+        T: theme === 'desert' || theme === 'canyon' ? 'There\'s a cactus here.' : 'There\'s a tree here.', R: 'There\'s a big rock here.', B: 'There\'s a building here.', F: 'The fair is using this spot.',
+        '~': theme === 'desert' ? 'That\'s lava!' : theme === 'ice' ? 'That\'s thin ice!' : theme === 'canyon' ? 'That\'s the gorge!' : 'That\'s water!'
       }[tile];
       toast(why ? `${why} Pick an empty square.` : 'That\'s the road! Build next to it.', 1500);
     }
@@ -1456,7 +1632,7 @@
     else if (k === 'Escape') { if (cancelPick()) e.preventDefault(); }
   });
   $('pauseBtn').addEventListener('click', () => pause());
-  $('scoresBtn').addEventListener('click', () => shell.openScores(run ? 'campaign' : mode === 'free' ? mapId : 'campaign'));
+  $('scoresBtn').addEventListener('click', () => shell.openScores(run ? campBoard(run.camp) : mode === 'free' ? mapId : campBoard(camp)));
   document.addEventListener('visibilitychange', () => { if (document.hidden && state !== 'over') pause(true); });
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
@@ -1470,7 +1646,7 @@
     },
     {
       emoji: '🗺️', title: 'Campaign and Free Play',
-      html: `<p><b>Campaign</b> starts at level 1 and goes through all six maps, from Easy to Hard. Win a level to go on to the next, your score carries on; each map starts with its own gold, lives but no towers. Your Campaign score saves after every level, so it's kept even if you stop partway.</p>
+      html: `<p>Each <b>Campaign</b> starts at level 1 and goes through its six maps, from Easy to Hard. Win a level to go on to the next, your score carries on; each map starts with its own gold, lives but no towers. Your Campaign score saves after every level, so it's kept even if you stop partway.</p>
         <p><b>Free Play</b> lets you pick any map and how hard it is. Easy gives you more lives, Hard tougher monsters and fewer lives. Hard is worth twice the points of Easy, and each map has its own leaderboard.</p>`
     },
     {
@@ -1487,7 +1663,8 @@
     {
       emoji: '🔀', title: 'Bridges and forks',
       html: `<p>On Figure-Eight Fair the road crosses over itself on a bridge. Monsters walking <b>under the bridge</b> are safe from every tower for a moment.</p>
-        <p>On Frosty Fork the road splits in two. Each wave takes a road, picked at random. On Frosty Fork and Lava Run, one side sometimes <b>speeds monsters up</b> 💨, watch for the white arrows.</p>`
+        <p>On Frosty Fork the road splits in two. Each wave takes a road, picked at random. On Frosty Fork and Lava Run, one side sometimes <b>speeds monsters up</b> 💨, watch for the white arrows.</p>
+        <p>On some maps you can build on docks, rooftops and footbridges over the road. A monster inside a tunnel is safe from every tower until it comes out.</p>`
     },
     {
       emoji: '⏱️', title: 'Waves come on their own',

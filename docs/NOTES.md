@@ -1,6 +1,6 @@
 # Status and to-dos
 
-Last updated 2026-12-03. Update this file whenever a piece of work lands or
+Last updated 2026-12-04. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
@@ -47,6 +47,38 @@ order they were clicked, and keep the rest pinned here.
 - **Same-name guests:** `test/sudoku.test.js`, `test/clueless.test.js` and `test/scuffle.test.js` each play as two
   guests named Twin with different hidden ids: both get a row, a second finish from the same id is still refused,
   and the leaderboard never carries the id.
+
+## Tower Defense: twelve more maps, with depth, and three campaigns (2026-12-04)
+
+The maintainer asked for about three times as many maps and for a "layered approach", and kept all twelve sketches.
+
+- **Eighteen maps** in `MAPS` in `public/towers-engine.js`. The twelve new ones were drawn as sketches first and
+  turned into ground rows by a script, so each road was checked against its picture.
+- **Three new things in a map, all in the engine's comment above `MAPS`:**
+  - `D` is a dock, a boardwalk or a stone bridge over water: a tower can stand on it. `P` is a rooftop, a wall or a
+    platform: a tower can stand on it and reaches farther, like raised ground (`isHigh`).
+  - `decks` are road squares with a footbridge over them. A tower can stand on one, and monsters walk under it and
+    are still hit. `isSpot(map, x, y)` is the one place that says where a tower can stand.
+  - `tunnel` squares hide a monster from every tower, a bat included (`e.inside`), which is how Tunnel Mountain's
+    tunnel and Clock Tower Square's covered market work. `covers` (trees, gates, the Ferris wheel, the windmill's
+    sails) are only looks: towers still hit a monster behind one. Both were the maintainer's answers.
+- **Drawing** (`public/towers.js`): `paintGround` draws docks and rooftops. `paintOver` draws the tunnel's roof, the
+  footbridges and the covers once, on two sheets laid over the monsters each frame; on a map with either, the
+  monsters are drawn first, then the sheet, then the towers and the castle.
+- **Three campaigns of six** (`CAMPAIGNS`; `CAMPAIGN` is still the first). Each is kept by itself on the device
+  (`towers.campaign`, `towers.campaign2`, `towers.campaign3`) and has its own leaderboard (`campaign`,
+  `campaign2`, `campaign3` in `arcade/scores.js`), so Campaign 1 keeps the scores it had.
+- **The setup screen:** one row of four buttons (Campaign 1, 2, 3 and Free Play), and Free Play shows six maps at
+  a time in three groups (the maintainer picked both from previews).
+- **The leaderboard window** shows nine tabs at a time, not 21: the three campaigns and the six maps of one group
+  (`tabsFor` in `GameShell.create`, a new option any game with many leaderboards can use).
+- **Ids:** three new maps would have taken the ids of maps retired in November (`canyon`, `swamp`, `volcano`),
+  whose scores are still in the database. They are `ropes`, `bog` and `switchbacks` instead, with `ruins` for the
+  one near the old `castle`, and a unit test keeps a retired id from coming back.
+- **How hard:** a test bot played every map on every difficulty; the new ones sit in the same range as the first
+  six. The unit tests' "sensible player" wins all eighteen on Medium.
+- **Known and left:** Free Play's setup doesn't fit a short or sideways phone without scrolling (it didn't before
+  either; Play stays on the screen). The covers don't move (the Ferris wheel and the sails are still pictures).
 
 ## Last session (2026-12-03)
 

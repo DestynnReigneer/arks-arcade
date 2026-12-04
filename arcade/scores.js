@@ -43,8 +43,15 @@ const GAMES = {
   // (runBoards, below). The six maps from before 2026-11-29 (meadow, lake, canyon, swamp, castle, volcano and All
   // levels, `all`) were different roads, so their scores stay in the database but on no board.
   towers: {
-    label: 'Tower Defense', boards: { snail: 'Snail Shell Garden', creek: 'Wiggle Creek Meadow', fair: 'Figure-Eight Fair', loop: 'Lakeside Loop', fork: 'Frosty Fork', lava: 'Lava Run', campaign: 'Campaign' },
-    max: 250000, boardMax: { campaign: 1000000 }, runBoards: ['campaign'],
+    label: 'Tower Defense', boards: {
+      snail: 'Snail Shell Garden', creek: 'Wiggle Creek Meadow', fair: 'Figure-Eight Fair', loop: 'Lakeside Loop', fork: 'Frosty Fork', lava: 'Lava Run',
+      // The twelve maps of 2026-12. Three of them are near old maps in name only, so their ids are new ones
+      // (ropes, bog, switchbacks, ruins), never the retired canyon, swamp, volcano and castle below.
+      harbor: 'Fishhook Harbor', windmill: 'Windmill Farm', town: 'Chimney Street', ferris: 'Ferris Wheel Midway', ropes: 'Rope Bridge Canyon', bog: 'Boardwalk Bog',
+      switchbacks: 'Volcano Switchbacks', ruins: 'Twin Gate Ruins', ship: 'Frozen Ship Lake', mine: 'Tunnel Mountain', forest: 'Tall Timber Trail', clock: 'Clock Tower Square',
+      campaign: 'Campaign 1', campaign2: 'Campaign 2', campaign3: 'Campaign 3'
+    },
+    max: 250000, boardMax: { campaign: 1000000, campaign2: 1000000, campaign3: 1000000 }, runBoards: ['campaign', 'campaign2', 'campaign3'],
     // A page from before the new maps would still send these; refused rather than landing on the first board.
     retiredBoards: ['meadow', 'lake', 'canyon', 'swamp', 'castle', 'volcano', 'all']
   }

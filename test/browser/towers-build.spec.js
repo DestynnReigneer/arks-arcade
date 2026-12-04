@@ -259,9 +259,9 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   }
   await page.locator('#waveBtn').click();
   await page.evaluate(() => window.TowersTest.win());
-  await expect(panel.locator('.ew-detail')).toHaveText('All 30 waves completed on Lava Run. You beat every level of the Campaign!', { timeout: 10000 });
+  await expect(panel.locator('.ew-detail')).toHaveText('All 30 waves completed on Lava Run. You beat every level of Campaign 1!', { timeout: 10000 });
   await expect(panel.getByRole('button', { name: /Next level/ })).toHaveCount(0);
-  await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on the Campaign leaderboard/);
+  await expect(panel.locator('.ew-saved')).toContainText(/Saved as .* · #\d+ on the Campaign 1 leaderboard/);
   const final = await state(page);
   // Still one row for the whole game, raised to the final score; no map's board has it.
   expect((await onBoard()).map(r => [r.score, r.detail])).toEqual([[final.score, 'Beat every level']]);
@@ -272,7 +272,7 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBeNull();
   // The high scores, inside the end window, open on the Campaign board.
   await panel.getByRole('button', { name: '🏆 High scores' }).click();
-  await expect(panel.locator('.ew-tabs button', { hasText: 'Campaign' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('.ew-tabs button', { hasText: 'Campaign 1' })).toHaveAttribute('aria-pressed', 'true');
   await panel.getByRole('button', { name: '‹ Back to my score' }).click();
   // Play again starts the Campaign over from level 1.
   await panel.getByRole('button', { name: '▶ Play again' }).click();
@@ -426,5 +426,36 @@ test('a drag is ended by Esc, by a second finger and by the game ending, and a t
   await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'touch', clientX: 100, clientY: 300 })));
   s = await state(page);
   expect([s.towers, s.armed]).toEqual([built, null]);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('three campaigns and three groups of six maps in Free Play', async ({ page }) => {
+  const problems = await open(page, { mode: 'campaign', play: false });
+  await expect(page.locator('#modeSeg button')).toHaveText(['🏰 Campaign 1', '🏰 Campaign 2', '🏰 Campaign 3', '🗺️ Free Play']);
+  await page.locator('#modeSeg [data-camp="1"]').click();
+  await expect(page.locator('#campaignList li')).toHaveCount(6);
+  await expect(page.locator('#campaignList li').first()).toContainText('1. Fishhook Harbor');
+  await expect(page.locator('#campaignList li').last()).toContainText('6. Boardwalk Bog');
+  await page.locator('#playBtn').click();
+  expect((await state(page)).map).toBe('harbor');
+  // Its leaderboard is its own.
+  await page.locator('#scoresBtn').click({ force: true }).catch(() => {});
+  await page.evaluate(() => history.back()).catch(() => {});
+  await page.reload();
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.waitForFunction(() => window.TowersTest);
+  // The campaign picked is remembered, and Free Play shows six maps at a time.
+  await expect(page.locator('#modeSeg [data-camp="1"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#modeSeg [data-mode="free"]').click();
+  await expect(page.locator('#groupSeg button')).toHaveText(['Maps 1-6', 'Maps 7-12', 'Maps 13-18']);
+  await expect(page.locator('#mapSeg button')).toHaveCount(6);
+  await page.locator('#groupSeg [data-group="2"]').click();
+  await expect(page.locator('#mapSeg button')).toHaveCount(6);
+  await expect(page.locator('#mapSeg button').first()).toHaveText('Volcano Switchbacks');
+  await expect(page.locator('#mapSeg button').first()).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#mapSeg [data-map="mine"]').click();
+  await page.locator('#playBtn').click();
+  expect((await state(page)).map).toBe('mine');
   expect(problems, problems.join('\n')).toEqual([]);
 });

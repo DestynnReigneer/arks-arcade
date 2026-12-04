@@ -38,6 +38,12 @@
   .next-up span { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
   /* The setup: Campaign or Free Play, each map with a small picture of itself, and how hard. */
   .td-setup { max-width: 760px; margin: 0 auto; }
+  /* The four ways to play in one row, and Free Play's three groups of maps. */
+  .td-modes, .td-groups { flex-wrap: nowrap; }
+  .td-modes button, .td-groups button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 4px; line-height: 1.15; }
+  .td-mode-about { margin: 6px 0 0; }
+  .td-groups { margin: 10px 0 8px; }
+  @media (max-width: 420px) { .td-modes button { font-size: 12.5px; } }
   .td-label { margin: 12px 0 6px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 700; }
   .map-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
   .map-grid button {
@@ -311,17 +317,23 @@
 <section id="setup" class="fit-setup td-setup">
   <div class="panel">
     <h2>Game mode</h2>
-    <div class="mode-list" id="modeSeg">
-      <button class="mode-card" data-mode="campaign" aria-pressed="true">
-        <span class="mi">🏰</span><span><b>Campaign</b><small>Start at level 1 and work your way up through all six maps, from Easy to Hard.</small></span></button>
-      <button class="mode-card" data-mode="free" aria-pressed="false">
-        <span class="mi">🗺️</span><span><b>Free Play</b><small>Pick any map and the difficulty.</small></span></button>
+    <div class="seg td-modes" id="modeSeg" role="group" aria-label="Game mode">
+      <button data-mode="campaign" data-camp="0" aria-pressed="true">🏰 Campaign 1</button>
+      <button data-mode="campaign" data-camp="1" aria-pressed="false">🏰 Campaign 2</button>
+      <button data-mode="campaign" data-camp="2" aria-pressed="false">🏰 Campaign 3</button>
+      <button data-mode="free" aria-pressed="false">🗺️ Free Play</button>
     </div>
+    <p class="hint td-mode-about" id="campaignAbout">Start at level 1 and work your way up through all six maps, from Easy to Hard.</p>
+    <p class="hint td-mode-about hidden" id="freeAbout">Pick any map and the difficulty.</p>
     <div id="campaignOpts">
       <ol class="td-levels" id="campaignList"></ol>
     </div>
     <div id="freeOpts" class="hidden">
-      <div class="td-label">Map</div>
+      <div class="seg td-groups" id="groupSeg" role="group" aria-label="Maps">
+        <button data-group="0" aria-pressed="true">Maps 1-6</button>
+        <button data-group="1" aria-pressed="false">Maps 7-12</button>
+        <button data-group="2" aria-pressed="false">Maps 13-18</button>
+      </div>
       <div class="map-grid" id="mapSeg" role="group" aria-label="Map"></div>
       <p class="hint td-about" id="mapAbout"></p>
       <div class="td-label">Difficulty</div>

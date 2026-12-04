@@ -760,7 +760,7 @@ async function run() {
   console.log('\n-- tower defense --');
   const TD = require(path.join(ROOT, 'public/towers-engine.js'));
   const mapIds = Object.keys(TD.MAPS);
-  ok('there are six maps, every one 18 by 10', mapIds.length === 6 && mapIds.every(id => { const m = TD.parseMap(id); return m.cols === 18 && m.rows === 10 && m.tiles.length === 10; }));
+  ok('there are eighteen maps, every one 18 by 10', mapIds.length === 18 && mapIds.every(id => { const m = TD.parseMap(id); return m.cols === 18 && m.rows === 10 && m.tiles.length === 10; }));
   ok('the Campaign plays each map once, from Easy to Hard', TD.CAMPAIGN.length === 6 && new Set(TD.CAMPAIGN.map(c => c[0])).size === 6
     && TD.CAMPAIGN[0].join() === 'snail,easy' && TD.CAMPAIGN[5][1] === 'hard');
   let roadsOk = true, roadProblem = '';
@@ -781,7 +781,45 @@ async function run() {
   ok('every map\'s roads are drawn on its picture, with rounded corners all the way to the castle', roadsOk, roadProblem);
   ok('Snail Shell Garden\'s road ends in the middle of the map', TD.parseMap('snail').end.join() === '5,6');
   ok('the long road has the most waves', TD.MAPS.snail.waves === 30 && TD.parseMap('snail').routes[0].total > Math.max(...mapIds.filter(id => id !== 'snail').map(id => TD.parseMap(id).routes[0].total)));
-  ok('raised ground can be built on', mapIds.every(id => TD.MAPS[id].ground.join('').includes('^')));
+  ok('every map has raised ground or rooftops to build on', mapIds.every(id => /[\^P]/.test(TD.MAPS[id].ground.join(''))));
+  ok('three campaigns of six levels, every map in exactly one, each from Easy to Hard',
+    TD.CAMPAIGNS.length === 3 && TD.CAMPAIGNS.every(c => c.length === 6 && c[0][1] === 'easy' && c[5][1] === 'hard')
+      && new Set(TD.CAMPAIGNS.flat().map(l => l[0])).size === 18 && TD.CAMPAIGNS.flat().every(l => mapIds.includes(l[0])) && TD.CAMPAIGN === TD.CAMPAIGNS[0]);
+  ok('no new map takes the name of a retired leaderboard', ['meadow', 'lake', 'canyon', 'swamp', 'castle', 'volcano', 'all'].every(id => !mapIds.includes(id)));
+  ok('every campaign fits under its leaderboard limit', TD.CAMPAIGNS.every(c => c.reduce((n, [id, lv]) => n + TD.maxScore(id, lv), 0) <= 1000000));
+  {
+    // Fishhook Harbor: a dock over the water can be built on, the water beside it can't.
+    const g = TD.create({ map: 'harbor' });
+    ok('a dock can be built on, and the water around it cannot', TD.tileAt(g, 5, 3) === 'D' && TD.canBuild(g, 5, 3) && TD.tileAt(g, 4, 3) === '~' && !TD.canBuild(g, 4, 3));
+    const dock = TD.build(g, 'archer', 5, 3);
+    ok('a tower on a dock reaches as far as one on the ground', !dock.high && TD.reach(dock) === TD.stats(dock).range);
+  }
+  {
+    // Chimney Street: rooftops are high, and a footbridge over the road takes a tower.
+    const g = TD.create({ map: 'town' });
+    const roof = TD.build(g, 'archer', 3, 1);
+    ok('a tower on a rooftop reaches farther', TD.tileAt(g, 3, 1) === 'P' && roof.high && TD.reach(roof) === TD.stats(roof).range + TD.HIGH_REACH);
+    ok('a footbridge over the road can be built on, the road beside it cannot', TD.tileAt(g, 6, 5) === '#' && TD.canBuild(g, 6, 5) && !TD.canBuild(g, 6, 4));
+    TD.build(g, 'archer', 6, 5);
+    ok('and only once', !TD.canBuild(g, 6, 5));
+  }
+  {
+    // Tunnel Mountain: nothing reaches a monster inside the tunnel, a bat included, and it's hit again once it's out.
+    const g = TD.create({ map: 'mine' });
+    const h = g.map.routes[0].hidden;
+    ok('the road through the mountain has one tunnel', h.length === 1 && h[0][1] - h[0][0] > 3.5 && h[0][1] - h[0][0] < 4.5);
+    TD.build(g, 'archer', 8, 1);
+    g.wave = 1; g.phase = 'wave'; g.spawnQueue = ['slime']; g.spawnTimer = 99;
+    const inside = TD.pointAt(g, (h[0][0] + h[0][1]) / 2);
+    for (const type of ['slime', 'bat']) g.enemies.push({ id: 900 + g.enemies.length, type, hp: 500, maxHp: 500, d: (h[0][0] + h[0][1]) / 2, road: 0, face: 1, slowFor: 99, slow: 1, under: false, x: inside.x, y: inside.y });
+    for (let i = 0; i < 40; i++) TD.step(g, 0.05);
+    ok('nothing in the tunnel is hit, flying or not', g.enemies.filter(e => e.id >= 900).every(e => e.hp === 500 && e.under));
+  }
+  {
+    // Tall Timber Trail: the trees over the road are only looks.
+    const g = TD.create({ map: 'forest' });
+    ok('a road behind a tree is still in reach', g.map.covers.length > 0 && g.map.routes[0].hidden.length === 0 && g.map.routes[0].under.length === 0);
+  }
   ok('scenery can\'t be built on', (() => { const g = TD.create({ map: 'loop' }); return !TD.canBuild(g, 0, 0) && !TD.canBuild(g, 5, 4) && TD.canBuild(g, 3, 0); })());
   {
     const g = TD.create({ map: 'loop' });
