@@ -253,6 +253,29 @@ for (const game of GAMES.filter(g => g.setup)) {
   }
 }
 
+// An upright phone whose page gets wider than tall (the keyboard is up, or a split screen) is not a phone turned
+// sideways: it keeps the upright layout, and so does a small phone turned sideways get room for a name.
+test('a setup wider than tall but narrow keeps the upright layout', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+  for (const path of ['/trivia.html', '/partdeux.html']) {
+    const { ctx, page } = await openAt(browser, path, { width: 412, height: 340 }, 0);
+    await page.waitForTimeout(300);
+    expect(await page.locator('.steps-wide').count(), path).toBe(0);
+    await ctx.close();
+  }
+});
+test("Rambler's Pass & Play names have room on a small phone turned sideways", async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+  for (const viewport of [{ width: 667, height: 375 }, { width: 740, height: 360 }]) {
+    const { ctx, page } = await openAt(browser, '/rambler.html', viewport, 0);
+    await page.locator('#modeList .mode.no-tv[data-mode="turns"]').click();
+    await page.waitForTimeout(300);
+    const w = await page.locator('#playersEdit input').first().evaluate(el => el.getBoundingClientRect().width);
+    expect(w, `${viewport.width} wide`).toBeGreaterThanOrEqual(80);
+    await ctx.close();
+  }
+});
+
 // What's wrong with a setup screen as it is now: each of `need` whole on the screen, not covered and clear of the
 // bug-report button, and nothing scrolling sideways.
 function setupReport(page, need, covered) {

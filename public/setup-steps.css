@@ -41,7 +41,9 @@ html:not(.tv) .steps-on.steps-wide > * { grid-column: auto !important; grid-row:
 html:not(.tv) .steps-on.steps-wide > :not(.panel),
 html:not(.tv) .steps-on.steps-wide > .step-full { grid-column: 1 / -1 !important; }
 html:not(.tv) .steps-on.steps-wide > .panel { margin-bottom: 6px; padding: 6px 10px; }
-html:not(.tv) .steps-on.steps-wide > .steps-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; position: sticky; bottom: 0; z-index: 2; margin: 0 -8px; padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px)); background: rgba(16, 9, 32, 0.94); border-radius: 12px 12px 0 0; }
+html:not(.tv) .steps-on.steps-wide > .steps-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0; padding: 5px max(12px, env(safe-area-inset-right, 0px)) calc(5px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); background: rgba(16, 9, 32, 0.96); border-top: 1px solid rgba(255, 255, 255, 0.08); }
+/* The row is fixed to the bottom of the screen, so the step keeps that much room clear under itself. */
+html:not(.tv) .steps-on.steps-wide:not(.hidden) { padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px)) !important; }
 html:not(.tv) .steps-on.steps-wide > .steps-nav > .msg { flex: 0 0 100%; order: -2; }
 html:not(.tv) .steps-on.steps-wide .steps-dots { margin: 0 2px; flex: none; }
 html:not(.tv) .steps-on.steps-wide .steps-row { flex: 1 1 0; min-width: 0; }
@@ -49,6 +51,7 @@ html:not(.tv) .steps-on.steps-wide .steps-row > button { padding-block: 8px; min
 /* With the browser's bars showing (about 334 tall), the bottom row is as slim as a thumb allows. */
 @media (max-height: 340px) {
   html:not(.tv) .steps-on.steps-wide > .steps-nav { padding-block: 2px calc(2px + env(safe-area-inset-bottom, 0px)); }
+  html:not(.tv) .steps-on.steps-wide:not(.hidden) { padding-bottom: calc(42px + env(safe-area-inset-bottom, 0px)) !important; }
   html:not(.tv) .steps-on.steps-wide .steps-row > button { padding-block: 5px; min-height: 36px; }
   html:not(.tv) .steps-on.steps-wide > .panel { margin-bottom: 4px; padding-block: 5px; }
 }
@@ -60,7 +63,8 @@ html:not(.tv) body:has(.steps-wide:not(.hidden)) > header.top { display: none !i
 html:not(.tv) .steps-on.steps-wide .steps-title { display: block; flex: none; order: -1; font-weight: 800; font-size: 12px; letter-spacing: .12em; white-space: nowrap; }
 html:not(.tv) .steps-on.steps-wide .steps-title span { color: var(--accent); }
 /* The game mode buttons, the names and the host's name, a little tighter (never under 36px tall). */
-html:not(.tv) .fit-setup.steps-on.steps-wide .seg button { padding: 3px 4px; line-height: 1.15; min-height: 36px; }
+html:not(.tv) .fit-setup.steps-on.steps-wide .seg button { padding: 3px 4px; line-height: 1.15; min-height: 36px; overflow-wrap: anywhere; }
+@media (max-width: 760px) { html:not(.tv) .fit-setup.steps-on.steps-wide #modeSeg button { font-size: 11.5px; padding-inline: 2px; } }
 html:not(.tv) .fit-setup.steps-on.steps-wide .seg { margin-bottom: 4px; }
 html:not(.tv) .fit-setup.steps-on.steps-wide #hostSetup > label { display: flex; align-items: center; gap: 8px; margin: 2px 0 0 !important; white-space: nowrap; }
 html:not(.tv) .fit-setup.steps-on.steps-wide #hostSetup > label > input { flex: 1 1 0; min-width: 0; margin: 0; padding: 6px 10px; min-height: 36px; }
@@ -75,8 +79,8 @@ html:not(.tv) .steps-wide .toggle { margin-top: 6px; }
 /* A part can sit on step 2 sideways while it's on step 1 upright (data-step-wide="2", inside a step 1 panel): Spin &
    Solve's puzzle list goes with the rounds and the timer, so How spicy? fits beside the game mode. */
 html:not(.tv) .steps-on.steps-wide.on-step-1 [data-step-wide="2"] { display: none !important; }
-html:not(.tv) .steps-on.steps-wide.on-step-2 [data-step-wide="2"],
-html:not(.tv) .steps-on.steps-wide.on-step-2 .panel:has(> [data-step-wide="2"]) { display: block !important; }
+html:not(.tv) .steps-on.steps-wide.on-step-2 [data-step-wide="2"]:not(.hidden),
+html:not(.tv) .steps-on.steps-wide.on-step-2 .panel:has(> [data-step-wide="2"]):not(.hidden) { display: block !important; }
 html:not(.tv) .fit-setup.steps-on.steps-wide #suggestBtn { min-height: 36px; }
 html:not(.tv) .steps-on.steps-wide .panel h2 { margin-bottom: 4px; font-size: 14px; }
 html:not(.tv) .steps-on.steps-wide .hint { margin: 0 0 3px; line-height: 1.3; }

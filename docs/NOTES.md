@@ -54,6 +54,10 @@ maintainer picked "two steps, side by side" over one scrolling screen.
   someone on an empty step.
 - **Tests:** the setup check in `fit.spec.js` now runs at the three sideways sizes as well (`wideSteps` on a game
   says what's on each step sideways when that differs from upright).
+- **From the play-test:** the sideways rule needs a width of 560px or more, so an upright phone whose keyboard or
+  split screen makes the page wider than tall keeps its upright layout. The bottom row is fixed to the screen
+  (not sticky), so it's at the bottom on a short step too. Under 800 wide, Rambler's Add player goes under the
+  names. A rule that shows a `data-step-wide` part carries `:not(.hidden)`, so it can't un-hide anything.
 - **Known and left:** with three or more names on a shared device, or eight in Rambler's Pass & Play, a step gets
   taller than the shortest screen and scrolls under the bottom row. Chess's "Your game's settings" screen (after
   Create a game lobby) and Shuffle Scuffle's play screen aren't fitted to a sideways phone yet.

@@ -29,7 +29,8 @@
 window.SetupSteps = (() => {
   const PHONE = '(max-width: 759px)';
   // A phone turned sideways is wide but very short, so it takes the steps too, each laid out in two columns.
-  const SIDEWAYS = '(orientation: landscape) and (max-height: 500px)';
+  // The width keeps an upright phone out when its keyboard or a split screen makes the page wider than tall.
+  const SIDEWAYS = '(orientation: landscape) and (max-height: 500px) and (min-width: 560px)';
 
   function create(root, { start, msg = null, next = true, phone = true, single = false, backClass = 'ghost', nextClass = 'primary big' } = {}) {
     const mq = window.matchMedia(PHONE);
