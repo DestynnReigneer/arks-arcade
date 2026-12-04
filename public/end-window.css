@@ -60,6 +60,14 @@
 .ew-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ew-tabs button { flex: 1 1 auto; min-width: 72px; min-height: 40px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--ew-line); background: none; color: var(--ew-text); font-size: 13px; font-weight: 700; }
 .ew-tabs button.on { border-color: var(--ew-teal); color: var(--ew-teal); }
+/* A game with many leaderboards (Tower Defense shows nine tabs): three even columns, so no tab sits alone on a
+   row, and smaller on a short screen, so the scores under them stay on it. */
+.ew-tabs:has(button:nth-child(7)) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ew-tabs:has(button:nth-child(7)) button { min-width: 0; line-height: 1.15; }
+@media (max-height: 500px) {
+  .ew-tabs:has(button:nth-child(7)) { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .ew-tabs:has(button:nth-child(7)) button { min-height: 36px; padding: 3px 4px; font-size: 11.5px; }
+}
 .ew-list { list-style: none; margin: 8px 0 0; padding: 0; text-align: left; }
 .ew-list li { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-bottom: 1px solid var(--ew-line); font-size: 14px; }
 .ew-list li b { width: 30px; flex: 0 0 auto; color: var(--ew-teal); }

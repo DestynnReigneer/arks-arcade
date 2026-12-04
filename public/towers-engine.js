@@ -39,10 +39,19 @@
   //   '^' raised ground you can build on (a tower there reaches farther)
   //   '~' water, ice or lava   'T' a tree or cactus   'R' a rock
   //   'B' a building   'F' a tent or ride   (nothing can be built on those)
+  //   'D' a dock, a boardwalk or a stone bridge over the water: you can build on it
+  //   'P' a rooftop, a wall or a platform you can build on (a tower there reaches farther)
   // kind: 'one' road; 'fork' splits and joins again, and each wave takes one
   // way, picked at random; 'two' ways in, used in turn.
   // bridge: the square where the road crosses itself; monsters on their first
   // pass are under it, out of every tower's reach.
+  // decks: road squares with a footbridge over them. A tower can stand on one, and
+  // monsters walk under it (towers still hit them).
+  // tunnel: road squares inside a tunnel or under a roof. Nothing reaches a monster
+  // in there, flying ones included.
+  // covers: things the road passes behind, [x, y, what]. They're only looks: towers
+  // still hit a monster behind one.
+  // props: a little picture on a square, [x, y, emoji], only looks (the frozen ship's sail).
   const MAPS = {
     snail: {
       label: 'Snail Shell Garden', theme: 'garden', kind: 'one', waves: 30, gold: 190, hp: 0.85,
@@ -152,10 +161,243 @@
         '#######.~~.....^^.',
         '...T....~~..T.....'
       ]
+    },
+    harbor: {
+      label: 'Fishhook Harbor', theme: 'harbor', kind: 'one', waves: 25, gold: 190, hp: 1,
+      blurb: 'The road comes in from the top, runs all the way around the harbor and ends on the long pier in the middle. Build on the docks to get closer to the road.',
+      routes: [[[8, -1], [8, 2], [2, 2], [2, 7], [15, 7], [15, 2], [11, 2], [11, 5]]],
+      covers: [[4, 7, 'crane'], [5, 7, 'crane'], [15, 4, 'crane']],
+      ground: [
+        'BB..BB..#.......BB',
+        '........#.........',
+        '..#######..#####..',
+        '..#~~D~~~~~#~~~#..',
+        '..#~~D~~D~~#~D~#^^',
+        '..#~~DDDD~~#~D~#^^',
+        '..#~~~~~D~~~~D~#..',
+        '..##############..',
+        '..................',
+        'T.................'
+      ]
+    },
+    town: {
+      label: 'Chimney Street', theme: 'town', kind: 'one', waves: 25, gold: 180, hp: 1,
+      blurb: 'The road winds up and down four streets between rows of houses. Build on the rooftops for a farther reach, or on the three footbridges that cross right over the road.',
+      routes: [[[2, -1], [2, 8], [6, 8], [6, 1], [10, 1], [10, 8], [14, 8], [14, 1], [18, 1]]],
+      decks: [[6, 5], [10, 4], [14, 5]],
+      covers: [[2, 3, 'arch'], [10, 6, 'line'], [14, 3, 'line']],
+      ground: [
+        '..#...............',
+        '..#PPP#####PPP####',
+        'P.#PBP#...#PBP#...',
+        'P.#PBP#PPP#PBP#PPP',
+        'P.#PPP#PPP#PPP#PPP',
+        'P.#PPP#PBP#PPP#PBP',
+        'P.#PPP#PBP#PPP#PBP',
+        'P.#...#PPP#...#PBP',
+        '..#####PPP#####PPP',
+        'TT..............TT'
+      ]
+    },
+    forest: {
+      label: 'Tall Timber Trail', theme: 'forest', kind: 'one', waves: 25, gold: 200, hp: 1,
+      blurb: 'A short trail that climbs through the woods like a staircase. The big trees hang over it, so you see monsters, lose them behind the leaves, and see them again. Build on the tree houses for a farther reach.',
+      routes: [[[-1, 8], [3, 8], [3, 6], [7, 6], [7, 4], [11, 4], [11, 2], [15, 2], [15, -1]]],
+      covers: [[1, 8, 'tree'], [5, 6, 'tree'], [6, 6, 'tree'], [7, 5, 'tree'], [10, 4, 'tree'], [13, 2, 'tree'], [14, 2, 'tree']],
+      ground: [
+        'TTT...TT.......#..',
+        'TTT......T.....#..',
+        '...........#####..',
+        '.....P.....#......',
+        'T....P.#####.P....',
+        'T......#.....P....',
+        '...#####..........',
+        '...#.....PP.....TT',
+        '####........~~~.TT',
+        '....TT......~~~.TT'
+      ]
+    },
+    ropes: {
+      label: 'Rope Bridge Canyon', theme: 'canyon', kind: 'one', waves: 25, gold: 200, hp: 0.95,
+      blurb: 'The road drops in from the top, snakes between two deep gorges and leaves at the bottom. Rope bridges hang over the gorges and the road. Build on them to stand right over the monsters.',
+      routes: [[[3, -1], [3, 7], [8, 7], [8, 2], [13, 2], [13, 10]]],
+      decks: [[3, 3], [8, 5], [13, 6]],
+      ground: [
+        '^^.#.~~........^^.',
+        '^^.#.~~........^^.',
+        '...#.~~.######....',
+        '...#DDD.#....#....',
+        '...#.~~.#.~~.#..R.',
+        '^^.#.~~.#.~~.#....',
+        '^^.#....#.DDD#....',
+        '...######.~~.#....',
+        '..........~~.#..^^',
+        'RR........~~.#..^^'
+      ]
+    },
+    ruins: {
+      label: 'Twin Gate Ruins', theme: 'ruins', kind: 'one', waves: 30, gold: 190, hp: 1,
+      blurb: 'A long road through the old ruins, in and out of two gates. Build on the walls for a farther reach.',
+      routes: [[[-1, 8], [4, 8], [4, 5], [1, 5], [1, 1], [8, 1], [8, 4], [12, 4], [12, 1], [16, 1], [16, 8], [9, 8]]],
+      covers: [[4, 6, 'gate'], [10, 4, 'gate']],
+      ground: [
+        'T.........P.......',
+        '.########.P.#####.',
+        '.#......#.P.#...#.',
+        '.#...~~.#.P.#.^.#.',
+        '.#......#####.^.#T',
+        '.####.....P.....#T',
+        '..PP#PPPPPPPPPP.#.',
+        '....#...........#.',
+        '#####.BB.########.',
+        '......BB.........T'
+      ]
+    },
+    bog: {
+      label: 'Boardwalk Bog', theme: 'swamp', kind: 'fork', waves: 30, gold: 230, hp: 0.85,
+      blurb: 'The road splits and rejoins around the bog. Each wave picks a side, sometimes going faster. Build on the boardwalk to reach both paths.',
+      routes: [
+        [[-1, 2], [4, 2], [13, 2], [18, 2]],
+        [[-1, 2], [4, 2], [4, 7], [13, 7], [13, 2], [18, 2]]
+      ],
+      covers: [[10, 2, 'willow'], [11, 2, 'willow'], [6, 7, 'willow']],
+      ground: [
+        '.......T........~~',
+        '..................',
+        '##################',
+        '....#~~~DD~~~#....',
+        '....#~DDDDDD~#....',
+        '~~..#~~~DD~~~#.TT.',
+        '~~..#~~~DD~~~#....',
+        '~~..##########....',
+        '~~.............^^^',
+        '~~.............^^^'
+      ]
+    },
+    clock: {
+      label: 'Clock Tower Square', theme: 'town', kind: 'two', waves: 30, gold: 220, hp: 0.9,
+      blurb: 'Two roads, from the left and from the bottom, meet in the square and leave together. A covered market stands over the road after that, and nothing can reach a monster while it\'s inside.',
+      routes: [
+        [[-1, 1], [6, 1], [6, 5], [11, 5], [11, 8], [18, 8]],
+        [[2, 10], [2, 5], [6, 5], [11, 5], [11, 8], [18, 8]]
+      ],
+      tunnel: [[8, 5], [9, 5]],
+      covers: [[6, 3, 'clock']],
+      ground: [
+        '........BB.......T',
+        '#######......PPP.T',
+        '...PPP#PPP...PPP..',
+        'B..PPP#PPP........',
+        '......#.........^^',
+        '..##########PPP.^^',
+        '..#........#PPP...',
+        '..#BB..PPP.#......',
+        '..#BB..PPP.#######',
+        'T.#...............'
+      ]
+    },
+    mine: {
+      label: 'Tunnel Mountain', theme: 'mine', kind: 'one', waves: 25, gold: 210, hp: 0.9,
+      blurb: 'The road climbs to the mountain, goes through a tunnel and comes back down. Nothing reaches a monster inside the tunnel, so be ready where they come out. The ledges beside the tunnel are higher ground.',
+      routes: [[[-1, 7], [5, 7], [5, 2], [12, 2], [12, 7], [18, 7]]],
+      tunnel: [[7, 2], [8, 2], [9, 2], [10, 2]],
+      ground: [
+        'TT.....RRRR.....RR',
+        'TT.....PPPP.....RR',
+        '.....########.....',
+        '.....#.PPPP.#.....',
+        '.^^..#.RRRR.#..^^.',
+        '.^^..#.^^^^.#..^^.',
+        '.....#......#.....',
+        '######......######',
+        '.......~~~~.......',
+        'TT.....~~~~.......'
+      ]
+    },
+    ship: {
+      label: 'Frozen Ship Lake', theme: 'ice', kind: 'one', waves: 25, gold: 200, hp: 0.95,
+      blurb: 'The road loops around a frozen lake and crosses over itself on an ice bridge. Monsters under the bridge are safe. A ship is stuck in the ice, and you can build on its deck in the middle of the loop.',
+      routes: [[[-1, 3], [12, 3], [12, 7], [5, 7], [5, -1]]],
+      bridge: [5, 3],
+      covers: [[8, 3, 'pine'], [9, 7, 'pine']],
+      props: [[9, 4, '⛵']],
+      ground: [
+        'TT...#...T......TT',
+        '.....#..........TT',
+        '.....#............',
+        '#############.....',
+        '.....#~~~D~~#.^^..',
+        '.....#~~DDD~#.^^..',
+        '.^^..#~~~~~~#.....',
+        '.^^..########.....',
+        '..................',
+        '~~~............TTT'
+      ]
+    },
+    switchbacks: {
+      label: 'Volcano Switchbacks', theme: 'desert', kind: 'one', waves: 30, gold: 180, hp: 0.9,
+      blurb: 'The road zigzags up the side of the volcano with lava running between each stretch. Build on the old stone bridges to reach both sides.',
+      routes: [[[-1, 8], [16, 8], [16, 6], [1, 6], [1, 4], [16, 4], [16, 2], [8, 2], [8, -1]]],
+      ground: [
+        '...R..^^#........R',
+        '........#.........',
+        '........#########.',
+        '...~~D~~~~D~~~..#.',
+        '.################.',
+        '.#..~~~D~~~~D~~...',
+        '.################.',
+        '...~~D~~~~D~~~..#.',
+        '#################.',
+        '...........^^.....'
+      ]
+    },
+    ferris: {
+      label: 'Ferris Wheel Midway', theme: 'fair', kind: 'one', waves: 25, gold: 190, hp: 1,
+      blurb: 'Three long stretches across the fairground. The middle one runs behind the Ferris wheel. The roller coaster has three platforms right over the road.',
+      routes: [[[-1, 1], [16, 1], [16, 4], [2, 4], [2, 8], [18, 8]]],
+      decks: [[5, 1], [12, 8], [14, 4]],
+      covers: [[7, 4, 'wheel'], [8, 4, 'wheel'], [9, 4, 'wheel'], [10, 4, 'wheel']],
+      ground: [
+        '..................',
+        '#################.',
+        '....FF......FF..#F',
+        '................#F',
+        '..###############.',
+        '..#....FFFF......T',
+        '..#.^^.FFFF.^^....',
+        '..#...............',
+        '..################',
+        'F.......FF........'
+      ]
+    },
+    windmill: {
+      label: 'Windmill Farm', theme: 'farm', kind: 'one', waves: 25, gold: 185, hp: 1,
+      blurb: 'The road comes in from the right and winds in to the barn. The windmill\'s sails turn over one corner of it. Build on the barn roof for a farther reach, or on the two footbridges over the road.',
+      routes: [[[18, 1], [1, 1], [1, 8], [15, 8], [15, 4], [5, 4]]],
+      decks: [[10, 4], [10, 8]],
+      covers: [[1, 2, 'sails'], [1, 3, 'sails'], [2, 1, 'sails']],
+      ground: [
+        'T.................',
+        '.#################',
+        '.#......TT..BB....',
+        '.#.B..............',
+        '.#.B.###########.^',
+        '.#....PPP......#.^',
+        '.#.^^.PPP.~~~..#..',
+        '.#.............#..',
+        '.###############..',
+        'T................T'
+      ]
     }
   };
-  // The levels of a new game, in order: each map once, from Easy to Hard.
-  const CAMPAIGN = [['snail', 'easy'], ['creek', 'easy'], ['fair', 'medium'], ['loop', 'medium'], ['fork', 'hard'], ['lava', 'hard']];
+  // Three campaigns of six levels, each map once, each from Easy to Hard.
+  const CAMPAIGNS = [
+    [['snail', 'easy'], ['creek', 'easy'], ['fair', 'medium'], ['loop', 'medium'], ['fork', 'hard'], ['lava', 'hard']],
+    [['harbor', 'easy'], ['windmill', 'easy'], ['town', 'medium'], ['ferris', 'medium'], ['ropes', 'hard'], ['bog', 'hard']],
+    [['switchbacks', 'easy'], ['ruins', 'easy'], ['ship', 'medium'], ['mine', 'medium'], ['forest', 'hard'], ['clock', 'hard']]
+  ];
+  // The first campaign, under the name it had when there was only one.
+  const CAMPAIGN = CAMPAIGNS[0];
 
   // Each tower: cost to build, then each level's stats (and its upgrade cost).
   const TOWERS = {
@@ -282,10 +524,21 @@
     def.ground.forEach((row, y) => [...row].forEach((ch, x) => {
       if ((ch === '#') !== pathSet.has(`${x},${y}`)) throw fail(`Map ${id}: square ${x},${y} should ${ch === '#' ? 'not ' : ''}be road`);
     }));
+    for (const list of [def.decks, def.tunnel, def.covers]) for (const [x, y] of list || []) {
+      if (!pathSet.has(`${x},${y}`)) throw fail(`Map ${id}: square ${x},${y} should be road`);
+    }
     const lines = def.routes.map(smooth);
     // Under the bridge: the first time the road goes through that square.
     for (const line of lines) {
       line.under = def.bridge ? visits(line, def.bridge).slice(0, 1).map(([a, b]) => [a - 0.15, b + 0.15]) : [];
+      // Inside a tunnel: every stretch of this way through its squares, joined where they touch.
+      // (Sorted along the road first, so the squares can be listed in any order.)
+      line.hidden = [];
+      const inside = (def.tunnel || []).flatMap(sq => visits(line, sq)).sort((p, q) => p[0] - q[0]);
+      for (const [a, b] of inside) {
+        const last = line.hidden[line.hidden.length - 1];
+        if (last && a <= last[1] + 0.05) last[1] = Math.max(last[1], b); else line.hidden.push([a, b]);
+      }
     }
     // The part of each way that's its own (between the split and the join, or
     // from a way in to where the ways meet): the side that can rush.
@@ -305,7 +558,8 @@
     const uniq = list => list.filter((p, i) => list.findIndex(q => q[0] === p[0] && q[1] === p[1]) === i);
     cache[id] = {
       id, cols: COLS, rows: ROWS, tiles: def.ground, theme: def.theme, kind: def.kind, waves: def.waves,
-      routes: lines, squares: roadSquares, pathSet, starts: uniq(starts), end: ends[0], bridge: def.bridge || null
+      routes: lines, squares: roadSquares, pathSet, starts: uniq(starts), end: ends[0], bridge: def.bridge || null,
+      decks: new Set((def.decks || []).map(p => p.join())), tunnel: def.tunnel || [], covers: def.covers || [], props: def.props || []
     };
     return cache[id];
   }
@@ -355,11 +609,15 @@
   const tileAt = (g, x, y) => (g.map.tiles[y] || '')[x];
   const towerAt = (g, x, y) => g.towers.find(t => t.x === x && t.y === y);
   const over = g => g.phase === 'won' || g.phase === 'lost';
-  const isHigh = (g, x, y) => tileAt(g, x, y) === '^';
+  const isHigh = (g, x, y) => tileAt(g, x, y) === '^' || tileAt(g, x, y) === 'P';
+  // A square a tower can stand on: open ground, raised ground, a dock, a rooftop, or a footbridge over the road.
+  const isSpot = (map, x, y) => {
+    const t = (map.tiles[y] || '')[x];
+    return t === '.' || t === '^' || t === 'D' || t === 'P' || map.decks.has(`${x},${y}`);
+  };
 
   function canBuild(g, x, y) {
-    const t = tileAt(g, x, y);
-    return (t === '.' || t === '^') && !towerAt(g, x, y);
+    return isSpot(g.map, x, y) && !towerAt(g, x, y);
   }
 
   // The first wave's clock starts once there's something to defend with.
@@ -444,6 +702,7 @@
   }
 
   const underBridge = (g, e) => g.map.routes[e.road].under.some(([a, b]) => e.d >= a && e.d <= b);
+  const inTunnel = (g, e) => g.map.routes[e.road].hidden.some(([a, b]) => e.d >= a && e.d <= b);
   const reachable = (g, e) => e.hp > 0 && !e.under;
 
   function spawn(g, type) {
@@ -573,7 +832,9 @@
       if (Math.abs(p.x - e.x) > 1e-4) e.face = p.x > e.x ? 1 : -1;
       e.x = p.x; e.y = p.y;
       // Bats fly over the bridge, so they're never under it.
-      e.under = !def.flying && underBridge(g, e);
+      // Nothing flies over a tunnel, so a bat inside one is as safe as the rest.
+      e.inside = inTunnel(g, e);
+      e.under = e.inside || (!def.flying && underBridge(g, e));
       if (e.d >= end && e.hp > 0) {
         e.hp = 0;
         e.leaked = true;
@@ -651,7 +912,7 @@
   }
 
   return {
-    COLS, ROWS, WAVES, BREAK, FIRST_BREAK, HIGH_REACH, RUSH, DIFFICULTY, MAPS, CAMPAIGN, TOWERS, ENEMIES,
+    COLS, ROWS, WAVES, BREAK, FIRST_BREAK, HIGH_REACH, RUSH, DIFFICULTY, MAPS, CAMPAIGN, CAMPAIGNS, TOWERS, ENEMIES, isSpot,
     create, parseMap, canBuild, build, upgrade, sell, startWave, canCall, earlyBonus, armFirstWave, step,
     stats, reach, upgradeCost, sellValue, towerAt, tileAt, isHigh, waveList, pointAt, maxScore
   };

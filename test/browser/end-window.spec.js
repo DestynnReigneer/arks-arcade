@@ -222,7 +222,7 @@ test('Tower Defense: Next level is the one extra button, and Back to setup bring
   // Seven boards: the tabs wrap onto more rows and stay inside the card, and they and the back link are 40px tall.
   await card(page).getByRole('button', { name: '🏆 High scores' }).click();
   const tabs = card(page).locator('.ew-tabs');
-  await expect(tabs.locator('button')).toHaveCount(7);
+  await expect(tabs.locator('button')).toHaveCount(9);
   expect(await tabs.evaluate(t => t.scrollWidth <= t.clientWidth + 1), 'the tabs fit across the card').toBe(true);
   const box = await card(page).boundingBox();
   for (const b of await tabs.locator('button').all()) {

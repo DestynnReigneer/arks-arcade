@@ -25,9 +25,12 @@ const GameShell = (() => {
   }
 
   // format: how a score reads (a time, say); lowerIsBetter: the best score is the smallest (a race time).
-  function create({ game, boards, onAgain, onSetup, againLabel, format, lowerIsBetter = false }) {
+  // tabsFor: a game with many leaderboards shows only some of their tabs at a time: (board) => the ids to show,
+  // the one being looked at among them.
+  function create({ game, boards, onAgain, onSetup, againLabel, format, lowerIsBetter = false, tabsFor = null }) {
     const fmt = format || (n => n.toLocaleString('en-US'));
     const boardIds = Object.keys(boards);
+    const shown = board => (tabsFor ? tabsFor(board).filter(id => Object.hasOwn(boards, id)) : boardIds);
     const bestKey = board => `${game}.best.${board}`;
     const best = board => { try { return Number(localStorage.getItem(bestKey(board))) || 0; } catch { return 0; } };
 
@@ -40,7 +43,7 @@ const GameShell = (() => {
       score = Math.max(0, Math.round(score));
       const was = best(board), isBest = lowerIsBetter ? score > 0 && (!was || score < was) : score > was;
       if (isBest) { try { localStorage.setItem(bestKey(board), String(score)); } catch { /* private mode */ } }
-      const where = board === 'campaign' && boards.campaign ? 'on the Campaign leaderboard' : boardIds.length > 1 ? `on ${boards[board]}` : 'on the board';
+      const where = /^campaign/.test(board) && boards[board] ? `on the ${boards[board]} leaderboard` : boardIds.length > 1 ? `on ${boards[board]}` : 'on the board';
       const save = saving ? () => saving.then(r => ({ rank: r.rank, id: r.id, where }))
         : score > 0 ? async who => {
           const r = await ArcadeKit.saveScore(game, { ...who, score, board, detail: detail || '' });
@@ -50,7 +53,7 @@ const GameShell = (() => {
         title: title || (isBest && score > 0 ? 'New personal best! 🎉' : lost || 'Game over'),
         score: fmt(score), detail: cardDetail !== undefined ? cardDetail : detail, delay, save,
         noSave: 'Score... and well, get on the board.',
-        scores: ArcadeEnd.sharedBoard(game, boards, board, format),
+        scores: ArcadeEnd.sharedBoard(game, Object.fromEntries(shown(board).map(id => [id, boards[id]])), board, format),
         again: () => onAgain(), againLabel,
         setup: onSetup ? () => onSetup() : null,
         extra
@@ -77,7 +80,7 @@ const GameShell = (() => {
     if (boardIds.length < 2) tabs.remove();
     function openScores(board = boardIds[0], highlightId) {
       tabs.innerHTML = '';
-      for (const id of boardIds) {
+      for (const id of shown(board)) {
         const b = document.createElement('button');
         b.textContent = boards[id];
         b.setAttribute('aria-pressed', String(id === board));

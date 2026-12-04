@@ -159,6 +159,15 @@ async function run({ base, root }) {
     ok('a map\'s board doesn\'t take a run', (await post({ score: 60000, board: 'snail', run })).status === 400);
     ok('Campaign takes up to 1,000,000 (all six levels)', (await post({ score: 1000000, board: 'campaign', run })).status === 201);
     ok('…and no more', (await post({ score: 1000001, board: 'campaign', run })).status === 400);
+    // Campaign 2 and 3 are leaderboards of their own: a game there gets its own key, and one campaign's key opens no other.
+    const second = await post({ initials: 'TWO', score: 30000, board: 'campaign2', detail: 'Beat Level 1: Fishhook Harbor' });
+    ok('Campaign 2 takes a game and hands back a key of its own', second.status === 201 && second.data.board === 'campaign2' && /^[0-9a-f]{36}$/.test(second.data.runKey || '') && second.data.runKey !== run.key, JSON.stringify(second.data));
+    const run2 = { id: second.data.id, key: second.data.runKey };
+    ok('a Campaign 1 key opens nothing on Campaign 2', (await post({ score: 70000, board: 'campaign2', run })).status === 404);
+    ok('…and a Campaign 2 key opens nothing on Campaign 3', (await post({ score: 70000, board: 'campaign3', run: run2 })).status === 404);
+    ok('Campaign 2 takes up to 1,000,000 and no more', (await post({ score: 1000000, board: 'campaign2', run: run2 })).status === 201 && (await post({ score: 1000001, board: 'campaign2', run: run2 })).status === 400);
+    ok('a new map has a leaderboard, with the same limit as the others', (await post({ initials: 'NEW', score: 250000, board: 'harbor' })).status === 201 && (await post({ initials: 'NEW', score: 250001, board: 'bog' })).status === 400);
+    ok('the retired canyon, swamp and volcano are still refused', (await Promise.all(['canyon', 'swamp', 'volcano', 'castle'].map(b => post({ initials: 'OLD', score: 500, board: b })))).every(r => r.status === 400));
     const admin2 = (await admin('')).data.games.find(g => g.id === 'towers');
     ok('Campaign is one of Tower Defense\'s boards on the Boards tab', admin2 && admin2.boards.some(b => b.id === 'campaign'), JSON.stringify(admin2 && admin2.boards));
   }

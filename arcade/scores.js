@@ -36,15 +36,22 @@ const GAMES = {
   // at least about 38 seconds even on speed pads the whole way, and the clock never gives more than 80.
   racer: { label: 'ARKS Racer', boards: { sunset: 'Sunset Strip', neon: 'Neon Night', ocean: 'Ocean Drive', midnight: 'Midnight Run', golden: 'Golden Coast', teal: 'Crystal Cove', star: 'Star Road', forest: 'Laser Forest' }, lowerIsBetter: true, min: 30000, max: 85000 },
   // Tower Defense: one board per map for Free Play, and Campaign for a game played through every level in order,
-  // which is saved by itself as it goes. The most one map can give is about 224,000 (Snail Shell Garden, Frosty Fork
-  // and Lava Run on Hard: every monster of all 30 waves, every wave's clear bonus, the win and every life, at twice
-  // the points), so a map's board takes up to 250,000; the whole Campaign gives at most about 892,000, so it takes up
+  // which is saved by itself as it goes. The most one map can give is about 224,000 (a map of 30 waves on Hard, like
+  // Snail Shell Garden: every monster of all 30 waves, every wave's clear bonus, the win and every life, at twice
+  // the points), so a map's board takes up to 250,000; a whole campaign gives at most about 892,000, so each of the three takes up
   // to 1,000,000 (maxScore in public/towers-engine.js works these out). A run's score is kept up to date in place
   // (runBoards, below). The six maps from before 2026-11-29 (meadow, lake, canyon, swamp, castle, volcano and All
   // levels, `all`) were different roads, so their scores stay in the database but on no board.
   towers: {
-    label: 'Tower Defense', boards: { snail: 'Snail Shell Garden', creek: 'Wiggle Creek Meadow', fair: 'Figure-Eight Fair', loop: 'Lakeside Loop', fork: 'Frosty Fork', lava: 'Lava Run', campaign: 'Campaign' },
-    max: 250000, boardMax: { campaign: 1000000 }, runBoards: ['campaign'],
+    label: 'Tower Defense', boards: {
+      snail: 'Snail Shell Garden', creek: 'Wiggle Creek Meadow', fair: 'Figure-Eight Fair', loop: 'Lakeside Loop', fork: 'Frosty Fork', lava: 'Lava Run',
+      // The twelve maps of 2026-12. Three of them are near old maps in name only, so their ids are new ones
+      // (ropes, bog, switchbacks, ruins), never the retired canyon, swamp, volcano and castle below.
+      harbor: 'Fishhook Harbor', windmill: 'Windmill Farm', town: 'Chimney Street', ferris: 'Ferris Wheel Midway', ropes: 'Rope Bridge Canyon', bog: 'Boardwalk Bog',
+      switchbacks: 'Volcano Switchbacks', ruins: 'Twin Gate Ruins', ship: 'Frozen Ship Lake', mine: 'Tunnel Mountain', forest: 'Tall Timber Trail', clock: 'Clock Tower Square',
+      campaign: 'Campaign 1', campaign2: 'Campaign 2', campaign3: 'Campaign 3'
+    },
+    max: 250000, boardMax: { campaign: 1000000, campaign2: 1000000, campaign3: 1000000 }, runBoards: ['campaign', 'campaign2', 'campaign3'],
     // A page from before the new maps would still send these; refused rather than landing on the first board.
     retiredBoards: ['meadow', 'lake', 'canyon', 'swamp', 'castle', 'volcano', 'all']
   }
