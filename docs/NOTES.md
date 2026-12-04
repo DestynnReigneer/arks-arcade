@@ -22,7 +22,7 @@ order they were clicked, and keep the rest pinned here.
   the square that was picked. The tower's picture stays with the pointer over a red square, and the level's banner
   clears when a drag starts.
 - A tower you can't pay for isn't dragged: it gives the same message as a tap.
-- One new line while dragging, waiting on the maintainer's wording: "Let go on a lit square to build the Archer."
+- One new line while dragging, in the maintainer's wording: "Let go on a lit square to build."
 - Tests: three in `test/browser/towers-build.spec.js` (mouse, a finger with the lift, and the ways a drag ends).
 ## Dare Devil's game mode buttons and a setup in two steps on a phone (2026-12-03)
 

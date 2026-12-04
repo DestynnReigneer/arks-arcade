@@ -454,7 +454,7 @@
     }
     // On an upright phone the line is kept short enough for one line.
     const how = $('buildHow'), short = upright();
-    if (armed && drag && drag.on && !drag.dead) how.textContent = `Let go on a lit square to build the ${E.TOWERS[armed].label}.`;
+    if (armed && drag && drag.on && !drag.dead) how.textContent = 'Let go on a lit square to build.';
     else if (armed) {
       const name = E.TOWERS[armed].label;
       how.textContent = TvPlay.on ? `Now press OK on a lit square for the ${name}.`

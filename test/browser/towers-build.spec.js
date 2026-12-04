@@ -298,7 +298,7 @@ test('a tower dragged from the bar onto a lit square is built there, and let go 
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2, from.y - 20, { steps: 4 });
-  await expect(page.locator('#buildHow')).toHaveText('Let go on a lit square to build the Archer.');
+  await expect(page.locator('#buildHow')).toHaveText('Let go on a lit square to build.');
   await page.mouse.move(map.x + sq.fx * map.width, map.y + sq.fy * map.height, { steps: 6 });
   await page.mouse.up();
   let s = await state(page);
