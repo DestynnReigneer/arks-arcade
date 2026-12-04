@@ -1738,3 +1738,47 @@ html:not(.tv) #setupScreen.steps-on .steps-nav { margin-top: 12px; }
   html:not(.tv) #setupScreen.steps-on #nameInput { padding-top: 7px; padding-bottom: 7px; }
   html:not(.tv) #setupScreen.steps-on .steps-nav { margin-top: 8px; }
 }
+
+/* ---- The setup on a phone turned sideways (setup-steps.css's .steps-wide, 2026-12-03) ----
+   Step 1 is the ways to play as a grid of cards, three across, with today's board as the first card. Step 2 puts
+   each choice's name beside its buttons, with the board and the difficulty sharing a row. Rambler's own header
+   row stays (the profile, How to play, sound and the leaderboard are on it) and gets as short as it can. */
+html:not(.tv) body:has(#setupScreen.steps-wide:not(.hidden)) > header { max-width: none; padding: 2px 12px; box-sizing: border-box; }
+html:not(.tv) #setupScreen.steps-wide:not(.hidden) { max-width: none; width: 100%; box-sizing: border-box; padding-top: 6px; padding-bottom: 0; }
+html:not(.tv) #setupScreen.steps-wide.on-step-1 .setup-col[data-step="1"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: stretch; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="1"] > .field,
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="1"] .modes { display: contents; }
+html:not(.tv) #setupScreen.steps-wide .theme-banner { grid-column: 1 / -1; }
+html:not(.tv) #setupScreen.steps-wide .daily-card { margin: 0; padding: 6px 8px; gap: 8px; align-items: flex-start; }
+html:not(.tv) #setupScreen.steps-wide .mode { padding: 6px 8px; gap: 8px; align-items: flex-start; }
+html:not(.tv) #setupScreen.steps-wide .mode .desc,
+html:not(.tv) #setupScreen.steps-wide .daily-card .dc-sub { font-size: 11.5px; line-height: 1.3; }
+html:not(.tv) #setupScreen.steps-wide .mode[data-mode="marathon"] { grid-column: 1; grid-row: 2 / span 2; }
+html:not(.tv) #setupScreen.steps-wide .mode[data-mode="solo"] { grid-column: 2; grid-row: 2 / span 2; }
+html:not(.tv) #setupScreen.steps-wide .modes > .mode-label { grid-column: 3; grid-row: 2; margin: 0 2px; font-size: 10px; letter-spacing: .06em; line-height: 1.1; align-self: end; }
+html:not(.tv) #setupScreen.steps-wide .mode[data-mode="turns"] { grid-column: 3; grid-row: 3; }
+html:not(.tv) #setupScreen.steps-wide .steps-nav { margin-top: 4px; }
+html:not(.tv) #setupScreen.steps-wide.on-step-2 .setup-col[data-step="2"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; align-items: start; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > .field { grid-column: 1 / -1; margin: 0 !important; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > .field:has(> .seg) { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 8px; align-items: center; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > .field:has(> .seg) > label { margin: 0; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > .field:has(> .seg) > .note { grid-column: 2; margin-top: 2px !important; line-height: 1.3; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > .field:has(> #sizeSeg) { grid-column: 1; grid-row: 1; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > #difficultyField { grid-column: 2; grid-row: 1; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > .field:has(> #durationSeg) { grid-row: 2; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > .field:has(> #profileSeg) { grid-column: 1; grid-row: 3; }
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"]:not(:has(> :is(#playersField, #nameField):not(.hidden))) > .field:has(> #profileSeg) { grid-column: 1 / -1; }
+/* The names on a shared device, or the host's name, sit beside the dictionary, so the whole step fits. */
+html:not(.tv) #setupScreen.steps-wide .setup-col[data-step="2"] > :is(#playersField, #nameField) { grid-column: 2; grid-row: 3; }
+html:not(.tv) #setupScreen.steps-wide #playersField { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; column-gap: 8px; align-items: start; }
+html:not(.tv) #setupScreen.steps-wide #playersField.hidden { display: none; }
+html:not(.tv) #setupScreen.steps-wide #playersField > label { margin: 10px 0 0; }
+html:not(.tv) #setupScreen.steps-wide #playersField .players-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+html:not(.tv) #setupScreen.steps-wide #playersField .player-row input { padding-top: 6px; padding-bottom: 6px; min-height: 36px; }
+html:not(.tv) #setupScreen.steps-wide #playersField #addPlayerBtn { width: auto !important; margin: 0 !important; padding: 6px 10px; min-height: 36px; white-space: nowrap; }
+html:not(.tv) #setupScreen.steps-wide .seg button { padding: 4px 4px; min-height: 36px; min-width: 0; }
+html:not(.tv) #setupScreen.steps-wide #nameField.hidden { display: none; }
+html:not(.tv) #setupScreen.steps-wide #nameField { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 8px; align-items: center; }
+html:not(.tv) #setupScreen.steps-wide #nameField .note { grid-column: 1 / -1; margin-bottom: 2px !important; font-size: 11.5px; line-height: 1.25; }
+html:not(.tv) #setupScreen.steps-wide #nameField label { margin: 0; }
+html:not(.tv) #setupScreen.steps-wide #nameInput { padding-top: 6px; padding-bottom: 6px; min-height: 36px; }

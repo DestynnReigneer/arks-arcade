@@ -11,6 +11,8 @@
 //     start: startButton,     // moves under step 2 on a phone, and back again
 //     msg: messageLine,       // optional: errors show under either step
 //     next: true,             // false: no Next (something on step 1 goes to step 2 itself)
+//     phone: true,            // false: an upright phone keeps the one screen; only a sideways phone changes
+//     single: false,          // true: a short setup, so sideways it's one step with the start button at the bottom
 //     backClass: 'ghost', nextClass: 'primary big'
 //   });
 //   steps.active   true while the setup is in steps (a phone)
@@ -20,11 +22,18 @@
 // Moving between steps only hides and shows, so every choice made is kept. A part
 // can be moved up on the phone with style="--step-order:-1". Next shows only while
 // the start button does (a mode that has nothing to start hides both).
+//
+// A phone turned sideways (wide, but under 500px tall) takes the steps too, with the class
+// steps-wide: each step's parts sit in two columns, and the game's name, the dots and the
+// buttons share one row at the bottom of the screen (setup-steps.css).
 window.SetupSteps = (() => {
   const PHONE = '(max-width: 759px)';
+  // A phone turned sideways is wide but very short, so it takes the steps too, each laid out in two columns.
+  const SIDEWAYS = '(orientation: landscape) and (max-height: 500px)';
 
-  function create(root, { start, msg = null, next = true, backClass = 'ghost', nextClass = 'primary big' } = {}) {
+  function create(root, { start, msg = null, next = true, phone = true, single = false, backClass = 'ghost', nextClass = 'primary big' } = {}) {
     const mq = window.matchMedia(PHONE);
+    const wide = window.matchMedia(SIDEWAYS);
     const nav = document.createElement('div');
     nav.className = 'steps-nav';
     nav.innerHTML = '<div class="steps-dots" aria-hidden="true"><i></i><i></i></div><div class="steps-row"></div>';
@@ -38,6 +47,14 @@ window.SetupSteps = (() => {
     nextBtn.className = `${nextClass} steps-next`;
     nextBtn.textContent = 'Next';
     row.append(back, nextBtn);
+    // Sideways there's no room for the page's title row, so the game's name rides beside the dots instead.
+    const h1 = document.querySelector('body > header.top h1');
+    if (h1) {
+      const title = document.createElement('span');
+      title.className = 'steps-title';
+      for (const n of h1.childNodes) title.appendChild(n.cloneNode(true));
+      nav.insertBefore(title, nav.firstChild);
+    }
     root.appendChild(nav);
     start.classList.add('steps-start');
 
@@ -55,25 +72,27 @@ window.SetupSteps = (() => {
 
     function nextShown() {
       const nothingToStart = start.classList.contains('hidden');
-      nextBtn.classList.toggle('hidden', !next || nothingToStart);
+      nextBtn.classList.toggle('hidden', !next || single || nothingToStart);
       // With nothing to start there's no second step, so the dots don't promise one.
       nav.querySelector('.steps-dots').classList.toggle('hidden', nothingToStart);
     }
 
     function update() {
-      const want = mq.matches && !document.documentElement.classList.contains('tv');
+      const want = ((phone && mq.matches) || wide.matches) && !document.documentElement.classList.contains('tv');
       if (want !== on) {
         on = want;
         if (on) {
-          if (msg) nav.insertBefore(msg, nav.firstChild);
+          if (msg) nav.insertBefore(msg, nav.querySelector('.steps-dots'));
           row.appendChild(start);
         } else {
           for (const [el, mark] of homes) mark.after(el);
         }
       }
       root.classList.toggle('steps-on', on);
-      root.classList.toggle('on-step-1', on && step === 1);
-      root.classList.toggle('on-step-2', on && step === 2);
+      root.classList.toggle('steps-wide', on && wide.matches);
+      root.classList.toggle('steps-single', on && single);
+      root.classList.toggle('on-step-1', on && !single && step === 1);
+      root.classList.toggle('on-step-2', on && !single && step === 2);
       nextShown();
     }
 
@@ -89,7 +108,7 @@ window.SetupSteps = (() => {
     back.addEventListener('click', () => go(1));
     nextBtn.addEventListener('click', () => go(2));
     new MutationObserver(nextShown).observe(start, { attributes: true, attributeFilter: ['class'] });
-    if (mq.addEventListener) mq.addEventListener('change', update); else mq.addListener(update);
+    for (const q of [mq, wide]) { if (q.addEventListener) q.addEventListener('change', update); else q.addListener(update); }
     // The TV layout can switch on after the page has started.
     new MutationObserver(update).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     update();

@@ -31,6 +31,33 @@ order they were clicked, and keep the rest pinned here.
   guests named Twin with different hidden ids: both get a row, a second finish from the same id is still refused,
   and the leaderboard never carries the id.
 
+## Setup screens on a phone turned sideways (2026-12-03)
+
+A phone turned sideways is wide but only 334 to 390px tall, and seven setup screens ran 150 to 200px past it. The
+maintainer picked "two steps, side by side" over one scrolling screen.
+
+- **`setup-steps.js` turns on for a sideways phone too** (landscape and under 500px tall), with the class
+  `steps-wide` on the setup. In `setup-steps.css` that lays each step's parts out in two columns and puts the game's
+  name, the two dots and the buttons in one row that stays at the bottom of the screen. The page's own title row is
+  hidden meanwhile (its name is copied into that row), which gives the choices about 25px more.
+- **Two new options** for `SetupSteps.create`: `phone: false` leaves an upright phone alone, and `single: true`
+  makes the sideways setup one step with only the start button at the bottom. Chess, Uh-Oh: Part Deux and Shuffle
+  Scuffle use both, because their setups are short enough for one sideways screen.
+- **`.step-full`** on a part makes it take both columns, and the game's own CSS arranges the inside (Know-It-All's
+  What about?, Dare Devil's two panels).
+- **`data-step-wide="2"`** on a part inside a step 1 panel moves it to step 2 on a sideways phone only. Spin & Solve
+  uses it for the puzzle list and Suggest a theme or topic, so How spicy? fits beside the game mode.
+- **Rambler** keeps its own header row (the profile, How to play, sound and the leaderboard are on it). Step 1 is
+  its six ways to play as cards, three across; step 2 puts each choice's name beside its buttons, with the names
+  or the host's name beside the dictionary.
+- **Know-It-All's List Hosted Games goes back to step 1**, as Dare Devil's does, so turning the phone can't leave
+  someone on an empty step.
+- **Tests:** the setup check in `fit.spec.js` now runs at the three sideways sizes as well (`wideSteps` on a game
+  says what's on each step sideways when that differs from upright).
+- **Known and left:** with three or more names on a shared device, or eight in Rambler's Pass & Play, a step gets
+  taller than the shortest screen and scrolls under the bottom row. Chess's "Your game's settings" screen (after
+  Create a game lobby) and Shuffle Scuffle's play screen aren't fitted to a sideways phone yet.
+
 ## Tower Defense: six new maps, a setup screen, Campaign and Free Play (2026-11-29)
 
 From the maintainer's answers to the map mockup: every map turns on an upright phone, the maps are 18 by 10 with

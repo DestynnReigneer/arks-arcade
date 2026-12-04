@@ -888,6 +888,8 @@
   for (const b of $('scoreDict').children) b.onclick = () => openScores(scoreScope, undefined, b.dataset.dict);
   for (const b of $('dictSeg').children) b.onclick = () => pickDict(b.dataset.v);
   $('goBtn').onclick = go;
+  // A phone turned sideways: the choices in two columns and the start button at the bottom of the screen (setup-steps.js).
+  SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg'), phone: false, single: true });
   $('joinBtn').onclick = joinLobby;
   $('joinName').onkeydown = e => { if (e.key === 'Enter') joinLobby(); };
   $('detailsClose').onclick = closeDetails;

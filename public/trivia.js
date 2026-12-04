@@ -129,6 +129,8 @@
     }).catch(e => { toast(e.message); return false; });
   }
 
+  // The setup's two steps on a phone (setup-steps.js), made further down once the page is ready.
+  let steps = null;
   function setMode(mode) {
     S.mode = mode;
     for (const b of $('modeSeg').children) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
@@ -142,6 +144,8 @@
     for (const id of ['levelList', 'genreChips']) $(id).closest('.panel').classList.toggle('hidden', finding);
     $('goBtn').classList.toggle('hidden', finding);
     if (finding) startFinding(); else stopFinding();
+    // List Hosted Games has no second step, so nobody is left on an empty one after turning the phone.
+    if (finding && steps) steps.go(1);
     $('hostNameRow').classList.toggle('hidden', !!profileToken());
     $('countHint').textContent = ['local', 'tvpass', 'tvremote'].includes(mode) ? '(each)' : '';
     $('localSetup').querySelector('.hint').textContent = mode === 'tvremote'
@@ -830,7 +834,7 @@
 
   // On a phone the setup is two steps: Game mode and How spicy?, then What about?
   // with Let's play (setup-steps.js).
-  const steps = SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg') });
+  steps = SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg') });
   const onStep2 = () => steps.active && steps.step === 2 && !$('setup').classList.contains('hidden');
 
   // Back: from a game, its results or a room's lobby to the setup screen

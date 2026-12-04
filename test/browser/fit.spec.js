@@ -54,7 +54,10 @@ const GAMES = [
   { name: 'Spin & Solve', path: '/spinsolve.html', start: ['?.steps-next', '#goBtn'], board: null, need: ['#puzzleBoard', '#spinBtn', '#vowelBtn', '#solveBtn'],
     setup: ['#levelList', '#packSelect', '#suggestBtn', '#modeSeg', '#roundSeg', '#timerSeg', '#goBtn'],
     steps: { one: ['#modeSeg', '#levelList', '#packSelect', '#suggestBtn', '.steps-next'], next: '.steps-next',
-      two: ['#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] } },
+      two: ['#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] },
+    // Sideways, the puzzle list and Suggest move to step 2, so step 1 fits.
+    wideSteps: { one: ['#modeSeg', '#levelList', '.steps-next'], next: '.steps-next',
+      two: ['#packSelect', '#suggestBtn', '#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] } },
   { name: 'Chess', path: '/chess.html', start: ['#goBtn'], board: '#board', need: ['#board', '#statusLine', '#gameBtns'],
     setup: ['#modeSeg', '#levelSeg', '#colorSeg', '#goBtn'] },
   { name: 'Know-It-All', path: '/trivia.html', start: ['?.steps-next', '#goBtn'], board: null, need: ['#qText', '#answers'],
@@ -65,6 +68,10 @@ const GAMES = [
   { name: 'Rambler', path: '/rambler.html', start: ['#modeList .mode.no-tv[data-mode="solo"]', '#startBtn'], board: '#board', need: ['#board', '#traceBar', '#doneBtn'],
     setup: ['#dailyCard', '#modeList', '#sizeSeg', '#durationSeg', '#difficultySeg', '#profileSeg', '#startBtn'],
     steps: { one: ['#dailyCard', '#modeList'], next: '#modeList .mode.no-tv[data-mode="solo"]',
+      two: ['#sizeSeg', '#durationSeg', '#difficultySeg', '#profileSeg', '.steps-back', '#startBtn'] },
+    // Sideways the ways to play are cards in a grid with today's board, so each card is checked by itself.
+    wideSteps: { one: ['#dailyCard', '#modeList .mode.no-tv[data-mode="room"]', '#modeList .mode.no-tv[data-mode="find"]', '#modeList .mode.no-tv[data-mode="marathon"]',
+      '#modeList .mode.no-tv[data-mode="solo"]', '#modeList .mode.no-tv[data-mode="turns"]'], next: '#modeList .mode.no-tv[data-mode="solo"]',
       two: ['#sizeSeg', '#durationSeg', '#difficultySeg', '#profileSeg', '.steps-back', '#startBtn'] } },
   { name: 'Dare Devil', path: '/daredevil.html', start: ['?.steps-next', '#goBtn'], board: '#deckBtn', need: ['#scoreStrip', '#deckBtn'],
     setup: ['#levelList', '#lengthSeg', '#modeSeg', '#nameList .name-row:last-child', '#addPlayerBtn', '#goBtn'],
@@ -73,7 +80,7 @@ const GAMES = [
   { name: 'Uh-Oh: Part Deux', path: '/partdeux.html', start: ['#goBtn', '#passReady'], board: null, need: ['#drawPile', '#discard', '#hand', '#drawBtn'],
     setup: ['#levelList', '#modeSeg', '#nameList .name-row:last-child', '#addPlayerBtn', '#goBtn'] },
   { name: 'Shuffle Scuffle', path: '/scuffle.html', start: ['#goBtn'], board: null, need: ['#tiles', '#enterBtn'],
-    setup: ['#modeSeg', '#goBtn'] },
+    setup: ['#modeSeg', '#dictSeg', '#goBtn'] },
   // The 3D cabinet games draw in software in the test browser, slowly, so they get triple time.
   { name: 'Big Swing', path: '/bigswing.html', start: ['.cab-go'], board: '#stage', need: ['#stage', '.cab-pad'], slow: true },
   // Two more cabinet games: Bucket Drop's score row is the longest, and the Racer has three big buttons.
@@ -213,9 +220,10 @@ async function openAt(browser, path, viewport, covered, touch = true, mobile = t
 }
 
 // The setup screens: every choice and the Start button are whole on the screen without scrolling, not covered,
-// and clear of the bug-report button. Upright sizes only (a phone turned sideways comes later).
+// and clear of the bug-report button. A phone turned sideways too (2026-12-03): the long setups keep their two
+// steps there, each in two columns, the short ones are one screen, and the start button is at the bottom.
 for (const game of GAMES.filter(g => g.setup)) {
-  for (const [label, viewport, touch, covered = 0] of SIZES.filter(s => s[1].height > s[1].width || !s[2])) {
+  for (const [label, viewport, touch, covered = 0] of SIZES) {
     test(`${game.name}'s setup fits a ${label} (${viewport.width}×${viewport.height})`, async ({ browser }, info) => {
       test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
       const known = KNOWN[`${game.name}'s setup @ ${label}`];
@@ -223,8 +231,9 @@ for (const game of GAMES.filter(g => g.setup)) {
       else if (known) test.fail(true, known);
       const { ctx, page } = await openAt(browser, game.path, viewport, covered, touch, touch && viewport.width < 900);
       await page.waitForTimeout(600);
-      // An upright phone: the setup in two steps, each whole on the screen.
-      const steps = game.steps && viewport.width < 760 ? game.steps : null;
+      // An upright phone, or one turned sideways: the setup in two steps, each whole on the screen.
+      const sideways = viewport.width > viewport.height && viewport.height < 500;
+      const steps = game.steps && (viewport.width < 760 || sideways) ? (sideways && game.wideSteps) || game.steps : null;
       if (steps) {
         const one = await setupReport(page, steps.one, covered);
         await page.screenshot({ path: info.outputPath('setup-step1.png') });

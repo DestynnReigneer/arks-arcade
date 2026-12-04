@@ -269,6 +269,9 @@
   /* With the address bar showing (about 334 tall), the score row is shorter too, so a longer description fits. */
   @media (orientation: landscape) and (max-height: 350px) and (pointer: coarse) {
     html:not(.tv) .hud div { padding: 2px 8px; }
+    /* The setup's list of levels, a little tighter, so the last row is whole on the screen. */
+    html:not(.tv) .td-setup .td-levels { margin-top: 6px; gap: 4px 10px; }
+    html:not(.tv) .td-setup .td-levels li { padding-top: 5px; padding-bottom: 5px; }
     html:not(.tv) .hud small { line-height: 1.1; }
     html:not(.tv) .hud b { line-height: 1.15; }
     html:not(.tv) .td-play > .hud { margin: 1px 0 3px; }

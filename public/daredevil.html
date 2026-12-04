@@ -39,7 +39,7 @@
 
 <section id="setup" class="fit-setup">
   <!-- On a phone the setup is two steps (setup-steps.js): Game mode with the names, then How wild? and How long? -->
-  <div class="panel" data-step="2">
+  <div class="panel step-full" data-step="2">
     <h2>How wild?</h2>
     <div class="levels" id="levelList"></div>
     <label class="toggle hidden" id="drinkRow"><input type="checkbox" id="drinkingOpt"> <span>🍺 <b>Drinking</b>: chicken out and you drink</span></label>
@@ -50,7 +50,7 @@
       <button data-v="long" aria-pressed="false">Long, 50 cards</button>
     </div>
   </div>
-  <div class="panel" data-step="1" style="--step-order:-1">
+  <div class="panel step-full" data-step="1" style="--step-order:-1">
     <h2>Game mode</h2>
     <div class="seg seg-stack" id="modeSeg">
       <button data-mode="local" aria-pressed="true" class="no-tv">📱 Multiplayer-Shared device</button>
