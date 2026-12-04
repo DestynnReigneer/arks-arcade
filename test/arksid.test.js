@@ -83,7 +83,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
   ok('signing in goes to ARKS ID and back to the page it started on', signed.url === base + '/chess.html', signed.url);
   me = await milo.me();
   ok('…as the old profile with the same name, scores and all', me.signedIn && me.profile.id === 'abcdefabcdef0001');
-  ok('…wearing the character picked in ARKS ID', me.profile.avatar === 'toon:2', me.profile.avatar);
+  ok('…wearing the character picked in ARKS ID (a Toon from before shows as its 8-Bit character)', me.profile.avatar === 'bit:29', me.profile.avatar);
   ok('…and the boards show the initials chosen in ARKS ID', me.profile.boardShow === 'initials' && me.profile.initials === 'MIL');
   ok('…and the token works like any profile token', /^abcdefabcdef0001\./.test(me.token));
   ok('a role is reported, and a kid is not an adult', me.role === 'kid' && me.adult === false);
