@@ -85,6 +85,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
   ok('…as the old profile with the same name, scores and all', me.signedIn && me.profile.id === 'abcdefabcdef0001');
   ok('…wearing the character picked in ARKS ID (a Toon from before shows as its 8-Bit character)', me.profile.avatar === 'bit:29', me.profile.avatar);
   ok('…and the boards show the initials chosen in ARKS ID', me.profile.boardShow === 'initials' && me.profile.initials === 'MIL');
+  ok('…and avatars stay still for someone who turned Movement off in ARKS ID', me.still === true, JSON.stringify(me.still));
   ok('…and the token works like any profile token', /^abcdefabcdef0001\./.test(me.token));
   ok('a role is reported, and a kid is not an adult', me.role === 'kid' && me.adult === false);
   ok('nobody asks for an arcade profile anymore', (await milo.call('/api/profiles', { method: 'POST', body: { name: 'Sneaky' } })).status === 403);

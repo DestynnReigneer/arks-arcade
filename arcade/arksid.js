@@ -192,7 +192,9 @@ function cleanUser(u) {
     avatar: u.avatar && typeof u.avatar === 'object' ? Avatars.fromAccount(u.avatar) : null,
     // A photo or team picture, if they picked one. It's checked again
     // (photoPath) before the arcade ever fetches it.
-    image: u.avatar && typeof u.avatar.image === 'string' && u.avatar.image.length < 300 ? u.avatar.image : null
+    image: u.avatar && typeof u.avatar.image === 'string' && u.avatar.image.length < 300 ? u.avatar.image : null,
+    // The Movement switch on their account (contract v20): true = keep avatars that move still.
+    still: !!(u.avatar && u.avatar.still === true)
   };
 }
 
@@ -240,6 +242,8 @@ db.db.exec(`
   if (!acols.includes('image')) db.db.exec('ALTER TABLE arcade_id_accounts ADD COLUMN image TEXT');
   // 'tv' for a TV's own account (contract v14), 'person' for everyone else.
   if (!acols.includes('kind')) db.db.exec("ALTER TABLE arcade_id_accounts ADD COLUMN kind TEXT NOT NULL DEFAULT 'person'");
+  // Contract v20: the account's Movement switch, so the pages keep avatars still for someone who asked.
+  if (!acols.includes('still')) db.db.exec('ALTER TABLE arcade_id_accounts ADD COLUMN still INTEGER NOT NULL DEFAULT 0');
 }
 
 function createArksId({ client, now = Date.now, profiles }) {
@@ -258,9 +262,9 @@ function createArksId({ client, now = Date.now, profiles }) {
     const t = now();
     // A picture the arcade would never fetch (another site, an odd path) counts as none.
     const image = user.avatar && user.image && client && photoPath(user.image, client.url) ? user.image : null;
-    db.db.prepare(`INSERT INTO arcade_id_accounts (user_id, name, role, seen_at, image, kind) VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, role = excluded.role, seen_at = excluded.seen_at, image = excluded.image, kind = excluded.kind`)
-      .run(user.id, user.name, user.role, t, image, user.kind || 'person');
+    db.db.prepare(`INSERT INTO arcade_id_accounts (user_id, name, role, seen_at, image, kind, still) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, role = excluded.role, seen_at = excluded.seen_at, image = excluded.image, kind = excluded.kind, still = excluded.still`)
+      .run(user.id, user.name, user.role, t, image, user.kind || 'person', user.still ? 1 : 0);
     let p = db.db.prepare('SELECT * FROM arcade_profiles WHERE arksid_user = ?').get(user.id);
     if (!p) {
       // First sign-in: the approved profile with the same name that isn't
@@ -575,7 +579,7 @@ function createArksId({ client, now = Date.now, profiles }) {
       };
       if (me) {
         const p = profiles.pub(me.profile);
-        Object.assign(out, { profile: p, token: profiles.tokenFor(me.profile, me.key), role: me.account.role, adult: GROWN_UP.includes(me.account.role) });
+        Object.assign(out, { profile: p, token: profiles.tokenFor(me.profile, me.key), role: me.account.role, adult: GROWN_UP.includes(me.account.role), still: !!me.account.still });
         // A TV (contract v14) counts as an adult only during adults' night.
         if (me.tv) Object.assign(out, { tv: true, adult: !!me.adultMode, adultMode: me.adultMode });
       }

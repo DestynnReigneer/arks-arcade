@@ -46,9 +46,14 @@ const ArcadeProfile = (() => {
     } catch { return false; }
   })();
   Id.tv = onTv;
+  // The Movement switch on someone's ARKS ID account: avatars that move stay still for them (avatars.js looks for
+  // this class). The last answer is kept, so the first avatars drawn on the next page already follow it.
+  const stillNow = on => { document.documentElement.classList.toggle('avatars-still', on); try { localStorage.setItem('arcade.avatarsStill', on ? '1' : '0'); } catch { /* private mode */ } };
+  try { if (localStorage.getItem('arcade.avatarsStill') === '1') document.documentElement.classList.add('avatars-still'); } catch { /* private mode */ }
   Id.ready = fetch('/api/arksid/me', { cache: 'no-store' }).then(r => (r.ok ? r.json().then(me => ({ ...me, answered: true })) : { on: false }))
     .catch(() => ({ on: false })).then(me => {
     Id.on = !!me.on; Id.me = me;
+    if (me.answered) stillNow(!!(me.signedIn && me.still));
     if (!Id.on) {
       // No ARKS ID here, so no profiles: a profile picked on this device before
       // (from the old list) becomes a guest with the same name and avatar. Only

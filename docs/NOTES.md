@@ -48,6 +48,16 @@ order they were clicked, and keep the rest pinned here.
   guests named Twin with different hidden ids: both get a row, a second finish from the same id is still refused,
   and the leaderboard never carries the id.
 
+## Avatars: 8-Bit characters, and keeping them still (2026-12-04, contract v20)
+
+- **The 8-Bit characters replaced the Toons** in the shared `public/avatars.js` (a kit file): 32 pixel characters
+  that each loop a small move, drawn with SVG's own animation. A Toon someone still has is drawn as its 8-Bit one.
+- **The Movement switch:** the sign-in service's user now says whether the person wants avatars kept still. The
+  arcade keeps it with the account (`arcade_id_accounts.still`), `/api/arksid/me` hands it to the page as
+  `still`, and `public/profile.js` puts `avatars-still` on `<html>` (and remembers it on the device, so the next
+  page's first avatars already follow it). A guest's avatars move, unless the device asks for less motion.
+- Built against contract v20.
+
 ## Tower Defense: twelve more maps, with depth, and three campaigns (2026-12-04)
 
 The maintainer asked for about three times as many maps and for a "layered approach", and kept all twelve sketches.
