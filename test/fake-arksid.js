@@ -15,7 +15,7 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
   const users = {
     sam: { id: 'u_sam0000001', name: 'Sam', role: 'admin', boardName: 'Sam' },
     alex: { id: 'u_alex000001', name: 'Alex', role: 'adult', boardName: 'Alex', avatar: { icon: 'cat', color: 'teal', image: null, art: null } },
-    milo: { id: 'u_milo000001', name: 'Milo', role: 'kid', boardName: 'MIL', avatar: { icon: 'rocket', color: 's1', image: null, art: 'toon:2' } },
+    milo: { id: 'u_milo000001', name: 'Milo', role: 'kid', boardName: 'MIL', avatar: { icon: 'rocket', color: 's1', image: null, art: 'toon:2', still: true } },
     // A photo; its address is filled in once the fake knows where it lives.
     kim: { id: 'u_kim0000001', name: 'Kim', role: 'adult', boardName: 'Kim', avatar: { icon: 'star', color: 'pink', image: null, art: null } },
     // A TV's own account (v14): always the kid role.
