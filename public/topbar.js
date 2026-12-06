@@ -353,7 +353,9 @@ window.ArcadeBack = (() => {
       const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
       const done = ok => { root.remove(); document.removeEventListener('keydown', key, true); resolve(ok); };
       root.querySelector('[data-stay]').onclick = () => done(false);
-      root.querySelector('[data-leave]').onclick = () => done(true);
+      // The second click of a double click on whatever opened this card can land on this button (the card is
+      // centered, so the two can line up): only a click of its own says yes.
+      root.querySelector('[data-leave]').onclick = e => { if (e.detail > 1) return; done(true); };
       root.addEventListener('click', e => { if (e.target === root) done(false); });
       document.addEventListener('keydown', key, true);
       document.body.appendChild(root);

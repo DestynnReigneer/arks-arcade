@@ -144,6 +144,8 @@
     $('mapAbout').textContent = E.MAPS[mapId].blurb;
     const kept = mode === 'campaign' && keptRun();
     $('continueBtn').classList.toggle('hidden', !kept);
+    // On a TV the highlight may already be on Play (the save is read a moment after the page opens): it moves to Continue.
+    if (kept && document.documentElement.classList.contains('tv') && document.activeElement === $('playBtn')) $('continueBtn').focus();
     if (kept) $('continueBtn').textContent = `▶ Continue at level ${kept.step + 1}: ${E.MAPS[E.CAMPAIGNS[camp][kept.step][0]].label} (${kept.score.toLocaleString('en-US')} points)`;
     $('playBtn').textContent = kept ? '▶ Start over at level 1' : '▶ Play';
     // With a game to go back to, Continue is the bright button and Start over the quiet one.
@@ -186,7 +188,13 @@
     store('towers.level', level);
     paintSetup();
   });
-  $('playBtn').addEventListener('click', () => { Blip.unlock(); startGame(); });
+  // Play starts a game. With a saved Campaign it reads Start over, and that asks first, because it erases the save.
+  $('playBtn').addEventListener('click', async () => {
+    Blip.unlock();
+    const kept = mode === 'campaign' && keptRun();
+    if (kept && !(await ArcadeBack.ask('Start over? Your saved Campaign will be erased.', { yes: 'Start over', no: 'Keep it' }))) return;
+    startGame();
+  });
 
   function showSetup() {
     killDrag();
@@ -1618,7 +1626,8 @@
         T: theme === 'desert' || theme === 'canyon' ? 'There\'s a cactus here.' : 'There\'s a tree here.', R: 'There\'s a big rock here.', B: 'There\'s a building here.', F: 'The fair is using this spot.',
         '~': theme === 'desert' ? 'That\'s lava!' : theme === 'ice' ? 'That\'s thin ice!' : theme === 'canyon' ? 'That\'s the gorge!' : 'That\'s water!'
       }[tile];
-      toast(why ? `${why} Pick an empty square.` : 'That\'s the road! Build next to it.', 1500);
+      const tunnel = g.map.tunnel.some(([tx, ty]) => tx === x && ty === y);
+      toast(why ? `${why} Pick an empty square.` : tunnel ? 'You can\'t build on a tunnel.' : 'That\'s the road! Build next to it.', 1500);
     }
     renderInfo(true);
     renderBar();
@@ -1704,7 +1713,10 @@
     stage: $('stage'),
     steering: () => false,
     active: () => screen === 'play' && state === 'playing' && !paused,
-    start: () => (screen === 'setup' ? $('playBtn') : state !== 'over' ? $('stage') : null),
+    // On the setup the highlight starts on the bright button: Continue when a Campaign is saved, Play otherwise.
+    // (Both are marked data-tv-start in the markup, Continue first: tv.js gives the highlight to the first marked
+    // button that's showing, before this is ever asked.)
+    start: () => (screen === 'setup' ? ($('continueBtn').classList.contains('hidden') ? $('playBtn') : $('continueBtn')) : state !== 'over' ? $('stage') : null),
     navButtons: { 2: ' ', 3: 'u', 4: '-', 5: '+', 9: 'p' },
     goAfter: $('hud'),
     hint: 'Move around the map with the arrows and press OK on a square to build there, or on a tower to upgrade or sell it. Press OK on Start wave when you\'re ready. On a game controller, X calls the next wave, Y upgrades the picked tower, L1 and R1 change the speed, and Start pauses.'

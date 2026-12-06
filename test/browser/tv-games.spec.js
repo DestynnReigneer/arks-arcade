@@ -338,6 +338,18 @@ test('Tower Defense with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/towers.html');
   // The setup comes first, with the highlight on Play.
   await expect(page.locator('#playBtn')).toBeFocused({ timeout: 10000 });
+  // With a saved Campaign the highlight starts on Continue, the bright button, on a later visit too.
+  await page.evaluate(() => {
+    const w = ArcadeKit.boardWho();
+    const who = !w ? '' : w.profileToken ? 'p:' + (ArcadeProfile.get() || {}).id : 'g:' + (w.guestId || '') + ':' + String(w.name || '').toLowerCase();
+    localStorage.setItem('towers.campaign', JSON.stringify({ step: 2, score: 1200, kills: 10, who }));
+  });
+  await page.reload();
+  await expect(page.locator('#continueBtn')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#continueBtn')).toBeFocused({ timeout: 10000 });
+  await page.evaluate(() => localStorage.removeItem('towers.campaign'));
+  await page.reload();
+  await expect(page.locator('#playBtn')).toBeFocused({ timeout: 10000 });
   await page.keyboard.press('Enter');
   await expectTvLayout(page);
   // The map has the highlight; the arrows move around it and OK picks a

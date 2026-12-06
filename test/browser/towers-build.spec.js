@@ -250,6 +250,23 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   await page.evaluate(v => localStorage.setItem('towers.campaign', v), stored);
   await page.reload();
   await page.waitForFunction(() => window.TowersTest);
+  // Start over erases the saved Campaign, so it asks first. Keep it changes nothing.
+  await page.locator('#playBtn').click();
+  const asks = page.locator('.ab-confirm');
+  await expect(asks).toContainText('Start over? Your saved Campaign will be erased.');
+  await asks.getByRole('button', { name: 'Keep it' }).click();
+  await expect(asks).toHaveCount(0);
+  await expect(page.locator('#setup')).toBeVisible();
+  await expect(go).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBe(stored);
+  // A double click on Start over doesn't answer its own question, wherever the card's button lands.
+  await page.locator('#playBtn').click();
+  await asks.getByRole('button', { name: 'Start over' }).evaluate(b => b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })));
+  await expect(asks).toBeVisible();
+  await expect(page.locator('#setup')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBe(stored);
+  await asks.getByRole('button', { name: 'Keep it' }).click();
+  await expect(asks).toHaveCount(0);
   await go.click();
   s = await state(page);
   expect([s.map, s.score, s.run.step]).toEqual(['creek', won.score, 1]);

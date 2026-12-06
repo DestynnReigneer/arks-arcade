@@ -10,6 +10,9 @@
   const GROUPS = [['all', 'All Games'], ['mine', 'Only My Games'], ['word', 'Word and Puzzle Games'], ['cabinet', 'Cabinet Games'], ['classic', 'Classic Games'], ['party', 'Party Games']];
   let data = null;
   let group = 'all';
+  const groupOn = new Map();       // a game with many leaderboards shows its maps a group at a time: game -> group
+  // Tower Defense has 21 leaderboards: its campaigns always show, and its maps six at a time, like Free Play's groups.
+  const GROUPED = { towers: { first: b => /^campaign/.test(b.id), size: 6, label: (a, z) => `Maps ${a}-${z}` } };
   const open = new Set();          // boards opened, "game/board"
   const todayOn = new Set();       // daily games showing their Today boards
 
@@ -119,7 +122,31 @@
       const best = mine.map(b => (day && b.today ? b.today.you : b.you)).filter(Boolean).sort((a, b) => a.rank - b.rank)[0];
       head.append(el('span', 'mine', best ? `your best rank: #${best.rank}` : you ? 'not on the board yet' : ''));
       card.append(head);
-      for (const b of g.boards) card.append(boardRow(g, b, day));
+      const how = Object.hasOwn(GROUPED, g.id) ? GROUPED[g.id] : null;
+      if (how && g.boards.length > how.size * 2 && g.boards.some(b => !how.first(b))) {
+        const first = g.boards.filter(how.first), rest = g.boards.filter(b => !how.first(b));
+        const groups = [];
+        for (let i = 0; i < rest.length; i += how.size) groups.push(rest.slice(i, i + how.size));
+        // Starts on the group with the leaderboard you're highest on, so your own scores are in sight.
+        if (!groupOn.has(g.id)) {
+          const ranked = rest.filter(b => b.you).sort((a, b) => a.you.rank - b.you.rank)[0];
+          groupOn.set(g.id, ranked ? Math.floor(rest.indexOf(ranked) / how.size) : 0);
+        }
+        const on = Math.min(groupOn.get(g.id), groups.length - 1);
+        for (const b of first) card.append(boardRow(g, b, day));
+        const seg = el('div', 'tr-seg tr-groups');
+        seg.setAttribute('role', 'group');
+        seg.setAttribute('aria-label', `${g.label}: which maps`);
+        groups.forEach((list, i) => {
+          const b = el('button', '', how.label(i * how.size + 1, i * how.size + list.length));
+          b.type = 'button';
+          b.setAttribute('aria-pressed', String(i === on));
+          b.onclick = () => { groupOn.set(g.id, i); paint(); };
+          seg.append(b);
+        });
+        card.append(seg);
+        for (const b of groups[on]) card.append(boardRow(g, b, day));
+      } else for (const b of g.boards) card.append(boardRow(g, b, day));
       host.append(card);
     }
     if (!host.children.length) host.append(el('p', 'tr-note', group === 'mine' ? 'You\'re not on any leaderboards yet. Time to full send. Whatchu waitin\' on?' : 'No boards here.'));
