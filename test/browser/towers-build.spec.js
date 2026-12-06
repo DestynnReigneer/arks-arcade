@@ -222,6 +222,19 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   const go = page.locator('#continueBtn');
   await expect(go).toHaveText(`▶ Continue at level 2: Wiggle Creek Meadow (${won.score.toLocaleString('en-US')} points)`);
   await expect(page.locator('#playBtn')).toHaveText('▶ Start over at level 1');
+  // Continue is the bright button and Start over the quiet one, and on a sideways phone they share a row.
+  await expect(go).toHaveClass(/primary/);
+  await expect(page.locator('#playBtn')).toHaveClass(/ghost/);
+  await expect(page.locator('#playBtn')).not.toHaveClass(/primary/);
+  const upright = page.viewportSize();
+  await page.setViewportSize({ width: 740, height: 334 });
+  const row = await page.evaluate(() => {
+    const box = id => document.getElementById(id).getBoundingClientRect();
+    return { cont: box('continueBtn').top, play: box('playBtn').top, right: box('continueBtn').right, left: box('playBtn').left };
+  });
+  expect(Math.abs(row.cont - row.play)).toBeLessThan(2);
+  expect(row.right).toBeLessThanOrEqual(row.left);
+  await page.setViewportSize(upright);
   // It isn't offered to someone else on this device, or when what's stored makes no sense.
   const stored = await page.evaluate(() => localStorage.getItem('towers.campaign'));
   // A guest's Campaign is kept under the device's guest id and the guest's name.
@@ -232,6 +245,7 @@ test('a Campaign goes through all six levels with the score carrying on', async 
     await page.waitForFunction(() => window.TowersTest);
     await expect(page.locator('#playBtn')).toHaveText('▶ Play');
     await expect(go).toBeHidden();
+    await expect(page.locator('#playBtn')).toHaveClass(/primary/);
   }
   await page.evaluate(v => localStorage.setItem('towers.campaign', v), stored);
   await page.reload();

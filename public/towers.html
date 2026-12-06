@@ -67,6 +67,11 @@
   .td-go { position: sticky; bottom: max(0px, calc(100dvh - var(--app-h, 100dvh))); z-index: 3; display: grid; gap: 8px; padding: 8px 0 6px; margin-top: 8px;
     background: linear-gradient(to bottom, transparent, var(--card) 14px); }
   .td-go button.big { margin-top: 0; }
+  /* On a sideways phone, Continue and Start over sit side by side, so they cover one row of the setup, not two. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    html:not(.tv) .td-go { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    html:not(.tv) .td-go button.big { padding: 10px 8px; font-size: 14px; }
+  }
   html.tv .td-go { position: static; }
   @media (max-width: 560px) {
     .map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -345,7 +350,7 @@
       </div>
     </div>
     <div class="td-go">
-      <button class="big hidden" id="continueBtn">▶ Continue</button>
+      <button class="primary big hidden" id="continueBtn">▶ Continue</button>
       <button class="primary big" id="playBtn" data-tv-start>▶ Play</button>
     </div>
   </div>
