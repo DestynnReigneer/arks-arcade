@@ -92,6 +92,7 @@ async function run({ base }) {
   s = started.data;
   ok('the host starts the game', started.status === 200 && s.phase === 'playing' && s.game && s.game.players.length === 3 && s.game.players[0].name === 'Spin Sam');
   ok('the board hides its letters', /_/.test(s.game.board) && s.game.answer === undefined);
+  ok('a token with a letter that takes two bytes is just a wrong token', (await api(`${room(code)}?playerId=${milo.playerId}&token=${encodeURIComponent('é' + milo.token.slice(1))}`)).status === 403);
   ok('each device knows its own place', s.you === 0 && (await look(milo)).you === 1 && (await look(kim)).you === 2);
   ok('a game that\'s going is off the list', !(await api('/spinsolve/lobbies')).data.lobbies.some(l => l.code === code));
   ok('and takes nobody new', (await api(`${room(code)}/join`, 'POST', { name: 'Late' })).status === 409);
@@ -109,6 +110,13 @@ async function run({ base }) {
   const move = heard.filter(h => h.ev === 'move').pop();
   ok('the other devices are told where the wheel stopped', !!move && move.data.kind === 'spin' && move.data.by === c && move.data.result.wedge === spun.data.wedge && move.data.nonce === 'n-1' && move.data.room.you === 2);
   ok('and never the answer', !JSON.stringify(heard).includes(`"answer"`));
+  // The game inside the room has a name of its own on the server. No device is ever told it, and the
+  // routes for a game on one device don't know it, so the room is the only way to make a move.
+  const gameId = (await api(`/spinsolve/test/room-answer/${code}?id=1`)).data.id;
+  ok('no device is told the game\'s own id', /^[0-9a-f]{32}$/.test(gameId) && !JSON.stringify([heard, spun.data, await look(host), await look(kim)]).includes(gameId));
+  ok('and the routes for a game on one device refuse it', (await api(`/spinsolve/run/${gameId}`)).status === 404
+    && (await api(`/spinsolve/run/${gameId}/timeup`, 'POST', {})).status === 404 && (await api(`/spinsolve/run/${gameId}/spin`, 'POST', {})).status === 404
+    && (await api(`/spinsolve/run/${gameId}/solve`, 'POST', { guess: 'X' })).status === 404 && (await look(host)).seq === spun.data.seq);
 
   // A round: whoever's turn it is (after any letter that's owed) solves it.
   async function solveRound() {
@@ -146,7 +154,7 @@ async function run({ base }) {
   st = await solveRound();
   const last = await act(stays[1], 'next');
   s = await look(stays[0]);
-  ok('after the last round the game is over, with everyone\'s totals', last.status === 200 && s.phase === 'over' && s.game.phase === 'over' && s.game.players.length === 3 && s.game.canSave === false);
+  ok('after the last round the game is over, with everyone\'s totals', last.status === 200 && s.phase === 'over' && s.game.phase === 'over' && s.game.players.length === 3 && s.game.canSave === undefined && s.game.id === undefined);
   ok('a game on several devices never goes on the solo leaderboard', (await api(`/spinsolve/run/${'0'.repeat(32)}/save`, 'POST', {})).status === 404);
   const hostNow = stays.find((t, i) => s.seats[i] && s.seats.find(x => x.id === t.playerId).host);
   const guestNow = stays.find(t => t !== hostNow);

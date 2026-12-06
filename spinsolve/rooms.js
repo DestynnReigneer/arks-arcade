@@ -32,6 +32,7 @@ const TURN_SECS = [0, 30, 45, 60, 90];
 // is how much longer the server waits before it passes the turn itself, for a
 // device that went away (the wheel takes a few seconds to stop, too).
 const CLOCK_GRACE_MS = 12000;
+const MAX_STREAMS = 4;                // live connections one seat can hold; the oldest closes for a fifth
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -89,6 +90,8 @@ function restore() {
     // A game the arcade no longer has (it was over, or its row was lost): back to the lobby.
     if (r.phase === 'playing' && !game.games.has(r.gameId)) toLobby(r);
     rooms.set(code, r);
+    // A letter that was owed is owed again, with the full time.
+    if (r.phase === 'playing') armClock(r, game.games.get(r.gameId));
     return true;
   });
 }
@@ -119,6 +122,8 @@ function toLobby(r) {
 // profile: { id, name } when the host has one. ip: who's asking, for the per-address cap.
 function create({ name, settings, profile, ip = '', kid = false }) {
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of Spin & Solve games. Try again later.', 503);
+  // Counted the way the rate limiter counts a visitor (a whole IPv6 network is one), and only a fingerprint is kept.
+  ip = game.ownerOf(ip) || '';
   if (ip && [...rooms.values()].filter(r => r.ip === ip).length >= PER_ADDRESS) {
     throw fail('That\'s a lot of Spin & Solve games at once. Finish one first.', 429);
   }
@@ -139,7 +144,9 @@ function room(code) {
 }
 function authenticate(r, playerId, token) {
   const p = r.players.find(x => x.id === playerId);
-  if (!p || typeof token !== 'string' || p.token.length !== token.length || !crypto.timingSafeEqual(Buffer.from(p.token), Buffer.from(token))) throw fail('You are not in this game.', 403);
+  const given = Buffer.from(typeof token === 'string' ? token : '');
+  const real = Buffer.from(p ? p.token : '');
+  if (!p || given.length !== real.length || !crypto.timingSafeEqual(real, given)) throw fail('You are not in this game.', 403);
   return p;
 }
 function host(r, playerId, token) {
@@ -155,7 +162,7 @@ const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token });
 function join(code, name, profile, kid = false) {
   const r = room(code);
   const mine = seatOf(r, profile);
-  if (mine) return ticket(r, mine);
+  if (mine) { mine.kid = !!kid; return ticket(r, mine); }
   if (r.phase !== 'lobby') throw fail('That game has already started.', 409);
   if (r.players.length >= MAX_PLAYERS) throw fail(`That game already has ${MAX_PLAYERS} players.`, 409);
   const p = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, `Player ${r.players.length + 1}`), profileId: profile ? profile.id : null, ready: false, kid: !!kid, clients: 0 };
@@ -224,7 +231,7 @@ function start(code, playerId, token, pool) {
   if (r.players.some(p => p.id !== r.hostId && !p.ready)) throw fail('Wait until everyone is ready.', 409);
   // The game belongs to the room, not to one visitor: it isn't counted against anyone's share of games.
   const g = game.start({ pool: pool.pool, poolKey: pool.poolKey, names: r.players.map(p => p.name), rounds: r.settings.rounds,
-    level: pool.level, adult: r.settings.adult, packLabel: pool.packLabel, profileId: null, ip: null });
+    level: pool.level, adult: r.settings.adult, packLabel: pool.packLabel, profileId: null, ip: null, room: true });
   r.gameId = g.id;
   r.order = r.players.map(p => p.id);
   r.phase = 'playing';
@@ -257,6 +264,28 @@ function mute(code, playerId, token, target, on) {
 
 // ---- the game ------------------------------------------------------------------------
 const gameOf = r => (r.gameId && game.games.has(r.gameId) ? game.get(r.gameId) : null);
+// What a device may see of the room's game: game.js's own view, without the game's id (the room is
+// the only way to make a move in it, and nothing else needs its name) and without the solo save.
+function viewOf(g) {
+  const v = game.view(g);
+  delete v.id;
+  delete v.canSave;
+  return v;
+}
+// After a spin, with a turn timer: the server passes the turn itself if the letter never comes.
+function armClock(r, g) {
+  clearTimeout(r.timer);
+  r.timer = null;
+  if (!g || g.phase !== 'letter' || !r.settings.turnSecs) return;
+  const seq = r.seq;
+  r.timer = clock(r.settings.turnSecs * 1000 + CLOCK_GRACE_MS, () => {
+    const now = gameOf(r);
+    if (rooms.get(r.code) !== r || r.seq !== seq || !now || now.phase !== 'letter') return;
+    const who = now.cur;
+    publish(r, now, 'timeup', who, game.timeUp(now), '');
+  }, () => drop(r));
+  if (typeof r.timer.unref === 'function') r.timer.unref();
+}
 const seatIndex = (r, p) => r.order.indexOf(p.id);
 
 // Every move is numbered and sent to every device with what happened (where the
@@ -267,20 +296,11 @@ function publish(r, g, kind, by, result, nonce) {
   clearTimeout(r.timer);
   r.timer = null;
   r.seq++;
-  const v = game.view(g);
+  const v = viewOf(g);
   if (v.phase === 'over') {
     r.phase = 'over';
     r.final = v;
-  } else if (v.phase === 'letter' && r.settings.turnSecs) {
-    const seq = r.seq;
-    r.timer = clock(r.settings.turnSecs * 1000 + CLOCK_GRACE_MS, () => {
-      const now = gameOf(r);
-      if (rooms.get(r.code) !== r || r.seq !== seq || !now || now.phase !== 'letter') return;
-      const who = now.cur;
-      publish(r, now, 'timeup', who, game.timeUp(now), '');
-    }, () => drop(r));
-    if (typeof r.timer.unref === 'function') r.timer.unref();
-  }
+  } else armClock(r, g);
   r.lastActivity = Date.now();
   store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
   const move = { seq: r.seq, kind, by, nonce: nonce || '', result };
@@ -312,7 +332,7 @@ function act(code, playerId, token, body = {}) {
   const by = kind === 'next' ? seat : g.cur;
   const result = MOVES[kind](g, body);
   const move = publish(r, g, kind, by, result, typeof body.nonce === 'string' ? body.nonce.slice(0, 40) : '');
-  return { ...result, seq: move.seq, room: snapshot(r, p.id), state: game.view(g) };
+  return { ...result, seq: move.seq, room: snapshot(r, p.id), state: viewOf(g) };
 }
 
 // Someone is gone from a game that's going: their place and total stay, and the turn skips them.
@@ -328,7 +348,7 @@ function sitOut(r, p, note) {
     if (out.empty) { drop(r); return; }
     publish(r, g, 'left', seat, { name: p.name }, '');
   }
-  broadcast(r);
+  changed(r);
 }
 
 // The host taking someone out: from a seat in the lobby, or out of a game that's going.
@@ -392,7 +412,7 @@ function snapshot(r, viewerId) {
     muted: !!me && r.muted.has(me.id),
     chat: chat.list(r.code, viewerId),
     you: me ? r.order.indexOf(me.id) : -1,
-    game: g ? game.view(g) : r.final
+    game: g ? viewOf(g) : r.final
   };
 }
 
@@ -408,6 +428,9 @@ function subscribe(code, playerId, token, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 2000\n\n');
   const client = { playerId: p.id, res };
+  // One seat keeps a few connections at most (a couple of tabs, a reconnect on its way): the oldest closes.
+  const mine = [...r.clients].filter(c => c.playerId === p.id);
+  while (mine.length >= MAX_STREAMS) { try { mine.shift().res.end(); } catch { /* gone */ } }
   r.clients.add(client);
   p.clients++;
   const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);

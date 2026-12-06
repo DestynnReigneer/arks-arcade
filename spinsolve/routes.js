@@ -168,6 +168,8 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   // An adult game needs the adult pass on every move, so Back to family on a TV ends it at once.
   const run = req => {
     const g = game.get(req.params.id);
+    // A game in a lobby is played through its room, which knows whose turn it is. Here it doesn't exist.
+    if (g.room) throw fail('This game has ended. Start a new one.', 404);
     if (g.adult && !unlocked(req)) throw fail('Adult games aren\'t available on this device.', 403);
     return g;
   };
@@ -245,9 +247,11 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.adult);
     return rooms.join(req.params.code, b(req).name, profileOf(req), kid);
   }, 201));
-  router.post('/rooms/:code/seat', lobbyLimiter, wrap(req => {
+  router.post('/rooms/:code/seat', lobbyLimiter, wrap(async req => {
     const profile = profileOf(req);
     if (!profile) throw fail('Sign in to find your seat.', 401);
+    // A seat taken as an adult is no way in for a device that's a kid's now.
+    adultJoin.refuse(await adultJoin.kid(req), rooms.room(req.params.code).settings.adult);
     return rooms.seatFor(req.params.code, profile);
   }));
   router.post('/rooms/:code/settings', seatLimiter, wrap(req => rooms.setSettings(...auth(req), roomSettings(b(req), req))));
@@ -268,12 +272,12 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     const p = rooms.authenticate(r, req.query.playerId, req.query.token);
     return { ...rooms.snapshot(r, p.id), banter: banter.forLevel(r.settings.level), wedges: game.WEDGES };
   }));
-  router.get('/rooms/:code/events', (req, res, next) => {
+  router.get('/rooms/:code/events', seatLimiter, (req, res, next) => {
     try { rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res); } catch (e) { next(e); }
   });
   if (process.env.NODE_ENV === 'test') {
     router.get('/test/room-answer/:code', (req, res, next) => {
-      try { res.json({ answer: game.get(rooms.room(req.params.code).gameId).puzzle.answer }); } catch (e) { next(e); }
+      try { const g = game.get(rooms.room(req.params.code).gameId); res.json({ answer: g.puzzle.answer, ...(req.query.id ? { id: g.id } : {}) }); } catch (e) { next(e); }
     });
   }
 

@@ -104,6 +104,7 @@ function restore(listOf, now = Date.now()) {
       g.overAt = Number(g.overAt) || 0;
       g.moved = !!g.moved;
       g.out = Array.isArray(g.out) ? g.out : [];
+      g.room = g.room === true;
       g.saved = !!g.saved;
       games.set(id, g);
       back++;
@@ -144,7 +145,8 @@ function makeRoom(owner, profileId) {
 
 // pool: [{ category, answer, pack? }], already checked and allowed for this player.
 // poolKey: the name of that list ('level:kids', 'pack:12'), so it can be found again after a restart.
-function start({ pool, poolKey, names, rounds, level, adult, packLabel, profileId, ip }) {
+// room: the game belongs to a lobby on several devices (rooms.js), which is then the only way to make a move in it.
+function start({ pool, poolKey, names, rounds, level, adult, packLabel, profileId, ip, room }) {
   if (!pool.length) throw fail('No puzzles here yet.', 404);
   const owner = ownerOf(ip);
   sweep();
@@ -165,7 +167,8 @@ function start({ pool, poolKey, names, rounds, level, adult, packLabel, profileI
     players: list.map((n, i) => ({ name: String(n || '').trim().slice(0, 16) || `Player ${i + 1}`, round: 0, total: 0 })),
     round: 0, cur: 0, puzzle: null, revealed: new Set(), used: new Set(), strikes: 0,
     wedge: null, phase: 'turn', usedPuzzles: new Set(), saved: false, touched: Date.now(),
-    out: []   // players who left a game on several devices (rooms.js): the turn skips them
+    out: [],   // players who left a game on several devices (rooms.js): the turn skips them
+    room: !!room
   };
   games.set(g.id, g);
   nextRound(g);
@@ -350,6 +353,6 @@ const moving = fn => (g, ...rest) => {
 
 module.exports = {
   start, get, view, spin: moving(spin), call: moving(call), solve: moving(solve), timeUp: moving(timeUp), nextRound: moving(nextRound), sitOut: moving(sitOut),
-  sweep, drop, mine, useStore, restore, games,
+  sweep, drop, mine, useStore, restore, games, ownerOf,
   WEDGES, VOWEL_COST, SOLVE_MIN, MAX_STRIKES, MAX_PLAYERS, MAX_PER_OWNER, MAX_GAMES, KEEP_MS, KEEP_PLAYED_MS
 };
