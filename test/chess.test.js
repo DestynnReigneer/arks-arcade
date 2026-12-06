@@ -165,7 +165,6 @@ async function run({ base }) {
   ok('a new color puts Ready back to Not ready', s.allReady === false && s.seats.find(x => !x.host).ready === false);
   await api(`${room(later.code)}/leave`, 'POST', seat(later));
 
-  console.log(`\n  ${pass} passed, ${fail} failed`);
   console.log('\n-- live updates: a few connections per seat, and no address kept --');
   // The limit is one shared piece (arcade/live-cap.js) that every game with rooms uses; Chess stands in for them.
   const cap = (await api('/chess/rooms', 'POST', { name: 'Cap Host', color: 'w' })).data;
@@ -189,6 +188,7 @@ async function run({ base }) {
   ok('a visitor is counted by a fingerprint, the same for a whole IPv6 network', /^[0-9a-f]{24}$/.test(a) && a === b && a !== live.fingerprint('2001:db9::1', 'chess') && a !== live.fingerprint('2001:db8:1:2:aaaa::1', 'other'));
   ok('a fingerprint is never mistaken for an address, and an address always is', !live.isAddress(a) && live.isAddress('192.0.2.7') && live.isAddress('::1') && live.fingerprint('') === '');
 
+  console.log(`\n  ${pass} passed, ${fail} failed`);
   return { pass, fail };
 }
 

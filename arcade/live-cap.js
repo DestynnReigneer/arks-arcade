@@ -14,7 +14,10 @@
 //   fingerprint(ip, salt)           a visitor the way the rate limiter counts
 //                                   one (a whole IPv6 network is one visitor),
 //                                   as a short hash: what a room keeps to
-//                                   count its host's rooms, never the address.
+//                                   count its host's rooms, in place of the
+//                                   address itself. (It's a label, not a
+//                                   secret: the address could be worked back
+//                                   out by trying them all.)
 
 const crypto = require('node:crypto');
 const rateLimit = require('express-rate-limit');
