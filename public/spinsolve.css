@@ -159,6 +159,37 @@ body::before {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
   border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(6px);
 }
+/* Game mode: Solo and the shared device side by side, then the heading for several devices over its two buttons. */
+html:not(.tv) .fit-setup #modeSeg.spin-modes:has(> .mode-label), #modeSeg.spin-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; align-items: stretch; }
+html:not(.tv) .fit-setup #modeSeg.spin-modes > .mode-label, #modeSeg.spin-modes > .mode-label { grid-row: 2; grid-column: 1 / -1; margin: 2px 2px 0; }
+html:not(.tv) .fit-setup #modeSeg.spin-modes > button[data-mode="solo"], html:not(.tv) .fit-setup #modeSeg.spin-modes > button[data-mode="local"] { grid-row: 1; }
+html:not(.tv) .fit-setup #modeSeg.spin-modes > button[data-mode="host"], html:not(.tv) .fit-setup #modeSeg.spin-modes > button[data-mode="find"] { grid-row: 3; }
+#modeSeg.spin-modes > button { min-width: 0; min-height: 40px; line-height: 1.15; }
+/* The host's Remove Player on a player's tile, in a game on several devices. */
+.players li .p-remove { display: block; margin: 4px auto 0; padding: 4px 8px; min-height: 28px; border-radius: 8px; font-size: 11px; font-weight: 700;
+  background: transparent; color: var(--dim); border: 1px solid var(--border); cursor: pointer; }
+/* The card for joining a lobby on a phone turned sideways: the facts two across, so Join lobby is on the screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html:not(.tv) #detailsView .card-panel { max-width: 640px; padding-top: 10px; padding-bottom: 10px; }
+  html:not(.tv) #detailsView h2 { margin-bottom: 4px; }
+  html:not(.tv) #detailsView .lb-facts { grid-template-columns: 1fr 1fr; gap: 4px 14px; margin: 4px 0; }
+  html:not(.tv) #detailsView .lb-facts div span { font-size: 13px; }
+  html:not(.tv) #detailsView #dGuest { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: center; }
+  html:not(.tv) #detailsView #dGuest.hidden { display: none; }
+  html:not(.tv) #detailsView #dGuest .hint, html:not(.tv) #detailsView #dGuest label { margin: 2px 0; }
+  html:not(.tv) #detailsView .stack { flex-direction: row; margin-top: 6px; }
+  html:not(.tv) #detailsView .stack > button { flex: 1; }
+}
+@media (max-width: 420px) { #modeSeg.spin-modes > button { font-size: 12.5px; padding-inline: 3px; } }
+@media (max-width: 340px) { #modeSeg.spin-modes > button { font-size: 11px; padding-inline: 2px; } #modeSeg.spin-modes > button svg { margin-right: 2px !important; } }
+/* On an upright phone too, the puzzle list goes to step 2 with the rounds and the timer (as it does sideways,
+   setup-steps.css), so the game mode's two rows of buttons and How spicy? fit step 1. */
+html:not(.tv) #setup.steps-on.on-step-1 [data-step-wide="2"] { display: none !important; }
+html:not(.tv) #setup.steps-on.on-step-2 [data-step-wide="2"]:not(.hidden),
+html:not(.tv) #setup.steps-on.on-step-2 .panel:has(> [data-step-wide="2"]):not(.hidden) { display: block !important; }
+/* Someone who left a game on several devices: their place and total stay, dimmed. */
+.players li.out { opacity: 0.45; }
+.players li.out .pn { text-decoration: line-through; }
 .players li.now { border-color: var(--accent); box-shadow: 0 0 16px rgba(255, 79, 163, 0.5), inset 0 0 12px rgba(255, 79, 163, 0.18); }
 .players .pn { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .players .pr { font-family: var(--show-font); font-size: 17px; font-weight: 900; color: var(--gold); text-shadow: 0 0 10px rgba(255, 210, 63, 0.55); }

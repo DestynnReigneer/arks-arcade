@@ -1,0 +1,493 @@
+'use strict';
+
+// Spin & Solve on several devices: a host opens a lobby, up to four players
+// join it from the lists or a QR code, and each plays from their own device.
+//
+// A room is the lobby and the seats. The game itself is the same one a single
+// device plays (game.js), run on the server: a room only adds who may make
+// which move. Whoever's turn it is spins, calls letters and solves; everyone
+// else's device is told each move as it happens and shows the same wheel and
+// the same board.
+//
+// Rooms are written down (arcade/room-store.js) and read back when the arcade
+// starts, like the games they hold.
+
+const crypto = require('node:crypto');
+const game = require('./game');
+const chat = require('../arcade/room-chat').create('spinsolve');
+const store = require('../arcade/room-store')('spinsolve');
+const clock = require('../arcade/room-clock');
+
+const rooms = new Map();
+const MAX_ROOMS = 300;
+const MAX_PLAYERS = game.MAX_PLAYERS;
+const TTL_MS = 24 * 60 * 60 * 1000;   // a room nobody has touched for a day is closed
+const PER_ADDRESS = 10;               // lobbies and games one address can host at once
+const SWEEP_MS = 10 * 60 * 1000;
+const HEARTBEAT_MS = 25000;
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ROUNDS = [1, 3, 5];
+const TURN_SECS = [0, 30, 45, 60, 90];
+// After a spin the player owes a letter. Their own device counts the time; this
+// is how much longer the server waits before it passes the turn itself, for a
+// device that went away (the wheel takes a few seconds to stop, too).
+const CLOCK_GRACE_MS = 12000;
+const MAX_STREAMS = 4;                // live connections one seat can hold; the oldest closes for a fifth
+
+function fail(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
+const makeToken = () => crypto.randomBytes(24).toString('hex');
+const makeId = () => crypto.randomBytes(8).toString('hex');
+const cleanName = (raw, fallback) => String(raw || '').trim().replace(/\s+/g, ' ').slice(0, 16) || fallback;
+function makeCode() {
+  let code;
+  do {
+    code = Array.from({ length: 4 }, () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]).join('');
+  } while (rooms.has(code));
+  return code;
+}
+
+// ---- kept between restarts ---------------------------------------------------------
+// A room as plain data: everything but who's connected and its running clock.
+// It holds the seats' tokens, so it never leaves the server.
+function pack(r) {
+  return {
+    code: r.code, phase: r.phase, hostId: r.hostId, settings: r.settings, lastActivity: r.lastActivity, ip: r.ip,
+    players: r.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId, ready: p.ready, kid: !!p.kid })),
+    muted: [...r.muted], order: r.order, gameId: r.gameId, seq: r.seq, final: r.final
+  };
+}
+function changed(r) {
+  r.lastActivity = Date.now();
+  store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
+  broadcast(r);
+}
+function drop(r, event = 'closed') {
+  clearTimeout(r.timer);
+  for (const c of r.clients) {
+    try { c.res.write(`event: ${event}\ndata: {}\n\n`); c.res.end(); } catch { /* gone */ }
+  }
+  r.clients.clear();
+  rooms.delete(r.code);
+  store.remove(r.code);
+  chat.clear(r.code);
+  if (r.gameId) game.drop(r.gameId);
+}
+const isText = v => typeof v === 'string';
+function restore() {
+  return store.restoreEach(({ code, data }) => {
+    if (!/^[A-Z2-9]{4}$/.test(code) || data.code !== code || !Array.isArray(data.players) || !data.players.length || data.players.length > MAX_PLAYERS) return false;
+    if (!data.players.every(p => p && isText(p.id) && isText(p.token) && p.token.length >= 32 && isText(p.name))) return false;
+    if (!data.players.some(p => p.id === data.hostId) || !data.settings || !['lobby', 'playing', 'over'].includes(data.phase)) return false;
+    const r = {
+      code, phase: data.phase, hostId: data.hostId, settings: cleanSettings(data.settings), lastActivity: Number(data.lastActivity) || Date.now(), ip: isText(data.ip) ? data.ip : '',
+      players: data.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid, clients: 0 })),
+      muted: new Set(Array.isArray(data.muted) ? data.muted : []), order: Array.isArray(data.order) ? data.order.filter(isText) : [],
+      gameId: isText(data.gameId) ? data.gameId : null, seq: Number.isInteger(data.seq) ? data.seq : 0, final: data.final || null,
+      clients: new Set(), timer: null
+    };
+    // A game the arcade no longer has (it was over, or its row was lost): back to the lobby.
+    if (r.phase === 'playing' && !game.games.has(r.gameId)) toLobby(r);
+    rooms.set(code, r);
+    // A letter that was owed is owed again, with the full time.
+    if (r.phase === 'playing') armClock(r, game.games.get(r.gameId));
+    return true;
+  });
+}
+
+// ---- the room ------------------------------------------------------------------------
+// What the host chooses: the puzzles (a level, or one pack), how many rounds,
+// and the turn timer. level and adult are worked out by routes.js from the
+// puzzles picked, which also checks the host may play them.
+function cleanSettings(s) {
+  return {
+    level: isText(s.level) ? s.level.slice(0, 20) : 'kids', adult: !!s.adult, pack: Number.isInteger(s.pack) && s.pack > 0 ? s.pack : 0,
+    packLabel: isText(s.packLabel) ? s.packLabel.slice(0, 40) : '', levelLabel: isText(s.levelLabel) ? s.levelLabel.slice(0, 40) : '',
+    rounds: ROUNDS.includes(Number(s.rounds)) ? Number(s.rounds) : 3,
+    turnSecs: TURN_SECS.includes(Number(s.turnSecs)) ? Number(s.turnSecs) : 45
+  };
+}
+
+function toLobby(r) {
+  clearTimeout(r.timer);
+  if (r.gameId) game.drop(r.gameId);
+  r.phase = 'lobby';
+  r.gameId = null;
+  r.order = [];
+  r.final = null;
+  for (const p of r.players) p.ready = p.id === r.hostId;
+}
+
+// profile: { id, name } when the host has one. ip: who's asking, for the per-address cap.
+function create({ name, settings, profile, ip = '', kid = false }) {
+  if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of Spin & Solve games. Try again later.', 503);
+  // Counted the way the rate limiter counts a visitor (a whole IPv6 network is one), and only a fingerprint is kept.
+  ip = game.ownerOf(ip) || '';
+  if (ip && [...rooms.values()].filter(r => r.ip === ip).length >= PER_ADDRESS) {
+    throw fail('That\'s a lot of Spin & Solve games at once. Finish one first.', 429);
+  }
+  const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), profileId: profile ? profile.id : null, ready: true, kid: !!kid, clients: 0 };
+  const r = {
+    code: makeCode(), phase: 'lobby', hostId: host.id, settings: cleanSettings(settings || {}), players: [host], muted: new Set(),
+    order: [], gameId: null, seq: 0, final: null, clients: new Set(), timer: null, lastActivity: Date.now(), ip
+  };
+  rooms.set(r.code, r);
+  store.saveNow(r.code, pack(r));
+  return ticket(r, host);
+}
+
+function room(code) {
+  const r = rooms.get(String(code || '').toUpperCase());
+  if (!r) throw fail('This game isn\'t available.', 404);
+  return r;
+}
+function authenticate(r, playerId, token) {
+  const p = r.players.find(x => x.id === playerId);
+  const given = Buffer.from(typeof token === 'string' ? token : '');
+  const real = Buffer.from(p ? p.token : '');
+  if (!p || given.length !== real.length || !crypto.timingSafeEqual(real, given)) throw fail('You are not in this game.', 403);
+  return p;
+}
+function host(r, playerId, token) {
+  const p = authenticate(r, playerId, token);
+  if (p.id !== r.hostId) throw fail('Only the host can do that.', 403);
+  return p;
+}
+const seatOf = (r, profile) => (profile ? r.players.find(p => p.profileId && p.profileId === profile.id) : null);
+const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token });
+
+// Joining from a list or a QR code. Someone already in it with this profile
+// gets their own seat back, on any device.
+function join(code, name, profile, kid = false) {
+  const r = room(code);
+  const mine = seatOf(r, profile);
+  if (mine) {
+    if (mine.kid !== !!kid) { mine.kid = !!kid; store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null)); }
+    return ticket(r, mine);
+  }
+  if (r.phase !== 'lobby') throw fail('That game has already started.', 409);
+  if (r.players.length >= MAX_PLAYERS) throw fail(`That game already has ${MAX_PLAYERS} players.`, 409);
+  const p = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, `Player ${r.players.length + 1}`), profileId: profile ? profile.id : null, ready: false, kid: !!kid, clients: 0 };
+  r.players.push(p);
+  chat.note(r.code, `${p.name} joined`);
+  changed(r);
+  return ticket(r, p);
+}
+function seatFor(code, profile) {
+  const r = room(code);
+  const mine = seatOf(r, profile);
+  if (!mine) throw fail('You don\'t have a seat in this game.', 404);
+  return ticket(r, mine);
+}
+
+function tell(r, p, event, data = {}) {
+  for (const c of [...r.clients]) {
+    if (c.playerId !== p.id) continue;
+    try { c.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); c.res.end(); } catch { /* gone */ }
+  }
+}
+function unseat(r, p) {
+  r.players = r.players.filter(x => x.id !== p.id);
+  r.muted.delete(p.id);
+}
+
+// The lobby just turned adult: a kid's or a teen's device leaves, and its page is told why.
+function moveOutForAdultLevel(r) {
+  const going = r.players.filter(p => p.id !== r.hostId && p.kid);
+  for (const p of going) { unseat(r, p); tell(r, p, 'moved', { why: 'adult' }); }
+  if (!going.length) return;
+  const names = going.map(p => p.name);
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  chat.note(r.code, `${who} ${names.length === 1 ? 'was' : 'were'} removed, the host switched game mode to adult.`);
+}
+
+// settings: already checked by routes.js (the puzzles exist and the host may play them).
+function setSettings(code, playerId, token, settings) {
+  const r = room(code);
+  host(r, playerId, token);
+  if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
+  const next = cleanSettings(settings);
+  // New settings mean everyone agrees again: Ready goes back to Not ready.
+  if (JSON.stringify(next) !== JSON.stringify(r.settings)) for (const p of r.players) if (p.id !== r.hostId) p.ready = false;
+  const turnedAdult = next.adult && !r.settings.adult;
+  r.settings = next;
+  if (turnedAdult) moveOutForAdultLevel(r);
+  changed(r);
+  return snapshot(r, playerId);
+}
+
+function ready(code, playerId, token, on) {
+  const r = room(code);
+  const p = authenticate(r, playerId, token);
+  if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
+  if (p.id !== r.hostId) { p.ready = !!on; changed(r); }
+  return snapshot(r, playerId);
+}
+
+// pool: the puzzles for the room's settings, from routes.js -> { pool, poolKey, level, packLabel }.
+function start(code, playerId, token, pool) {
+  const r = room(code);
+  host(r, playerId, token);
+  if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
+  if (r.players.length < 2) throw fail('Wait for someone to join first.', 409);
+  if (r.players.some(p => p.id !== r.hostId && !p.ready)) throw fail('Wait until everyone is ready.', 409);
+  // The game belongs to the room, not to one visitor: it isn't counted against anyone's share of games.
+  const g = game.start({ pool: pool.pool, poolKey: pool.poolKey, names: r.players.map(p => p.name), rounds: r.settings.rounds,
+    level: pool.level, adult: r.settings.adult, packLabel: pool.packLabel, profileId: null, ip: null, room: true });
+  r.gameId = g.id;
+  r.order = r.players.map(p => p.id);
+  r.phase = 'playing';
+  r.final = null;
+  r.seq++;
+  chat.note(r.code, 'The game started');
+  changed(r);
+  return snapshot(r, playerId);
+}
+
+function say(code, playerId, token, text) {
+  const r = room(code);
+  const p = authenticate(r, playerId, token);
+  chat.say(r.code, { seat: p.id, name: p.name, muted: r.muted.has(p.id), family: !r.settings.adult,
+    tell: { to: r.players.filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Spin & Solve', url: `spinsolve.html?room=${r.code}` } }, text);
+  r.lastActivity = Date.now();
+  broadcast(r);
+  return { ok: true };
+}
+
+function mute(code, playerId, token, target, on) {
+  const r = room(code);
+  host(r, playerId, token);
+  const t = r.players.find(p => p.id === target);
+  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  if (on) r.muted.add(t.id); else r.muted.delete(t.id);
+  changed(r);
+  return snapshot(r, playerId);
+}
+
+// ---- the game ------------------------------------------------------------------------
+const gameOf = r => (r.gameId && game.games.has(r.gameId) ? game.get(r.gameId) : null);
+// What a device may see of the room's game: game.js's own view, without the game's id (the room is
+// the only way to make a move in it, and nothing else needs its name) and without the solo save.
+function viewOf(g) {
+  const v = game.view(g);
+  delete v.id;
+  delete v.canSave;
+  return v;
+}
+// After a spin, with a turn timer: the server passes the turn itself if the letter never comes.
+function armClock(r, g) {
+  clearTimeout(r.timer);
+  r.timer = null;
+  if (!g || g.phase !== 'letter' || !r.settings.turnSecs) return;
+  const seq = r.seq;
+  r.timer = clock(r.settings.turnSecs * 1000 + CLOCK_GRACE_MS, () => {
+    const now = gameOf(r);
+    if (rooms.get(r.code) !== r || r.seq !== seq || !now || now.phase !== 'letter') return;
+    const who = now.cur;
+    publish(r, now, 'timeup', who, game.timeUp(now), '');
+  }, () => drop(r));
+  if (typeof r.timer.unref === 'function') r.timer.unref();
+}
+const seatIndex = (r, p) => r.order.indexOf(p.id);
+
+// Every move is numbered and sent to every device with what happened (where the
+// wheel stopped, where the letters are), so each one can show it the way the
+// device that made the move does. nonce: the mover's own mark, so its page can
+// tell its own move from someone else's.
+function publish(r, g, kind, by, result, nonce) {
+  clearTimeout(r.timer);
+  r.timer = null;
+  r.seq++;
+  const v = viewOf(g);
+  if (v.phase === 'over') {
+    r.phase = 'over';
+    r.final = v;
+  } else armClock(r, g);
+  r.lastActivity = Date.now();
+  store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
+  const move = { seq: r.seq, kind, by, nonce: nonce || '', result };
+  for (const c of r.clients) {
+    try { c.res.write(`event: move\ndata: ${JSON.stringify({ ...move, room: snapshot(r, c.playerId) })}\n\n`); } catch { /* closed */ }
+  }
+  return move;
+}
+
+const MOVES = {
+  spin: g => game.spin(g),
+  letter: (g, b) => game.call(g, b.letter, b.vowel === true),
+  solve: (g, b) => game.solve(g, b.guess),
+  timeup: g => game.timeUp(g),
+  next: g => { game.nextRound(g); return {}; }
+};
+// A move from a device: only whoever's turn it is may spin, call a letter, solve
+// or run out of time. Anyone playing may go on to the next round.
+function act(code, playerId, token, body = {}) {
+  const r = room(code);
+  const p = authenticate(r, playerId, token);
+  const g = r.phase === 'playing' ? gameOf(r) : null;
+  if (!g) throw fail(r.phase === 'lobby' ? 'The game hasn\'t started yet.' : 'This game is over.', 409);
+  const kind = String(body.kind || '');
+  if (!Object.hasOwn(MOVES, kind)) throw fail('That isn\'t a move in this game.');
+  const seat = seatIndex(r, p);
+  if (seat < 0 || g.out.includes(seat)) throw fail('You are not playing in this game.', 403);
+  if (kind !== 'next' && g.cur !== seat) throw fail('It is not your turn.', 409);
+  const by = kind === 'next' ? seat : g.cur;
+  const result = MOVES[kind](g, body);
+  const move = publish(r, g, kind, by, result, typeof body.nonce === 'string' ? body.nonce.slice(0, 40) : '');
+  return { ...result, seq: move.seq, room: snapshot(r, p.id), state: viewOf(g) };
+}
+
+// Whoever's turn it is opened the vowels or the answer box (or closed it again): the other devices are
+// told, so they see what the wait is for. Nothing in the game changes, and nothing is kept.
+function doing(code, playerId, token, what) {
+  const r = room(code);
+  const p = authenticate(r, playerId, token);
+  const g = r.phase === 'playing' ? gameOf(r) : null;
+  if (!g || g.phase !== 'turn' || g.cur !== seatIndex(r, p)) return { ok: false };
+  const data = JSON.stringify({ by: g.cur, what: ['vowel', 'solve'].includes(what) ? what : '' });
+  for (const c of r.clients) {
+    if (c.playerId === p.id) continue;
+    try { c.res.write(`event: doing\ndata: ${data}\n\n`); } catch { /* closed */ }
+  }
+  return { ok: true };
+}
+
+// Someone is gone from a game that's going: their place and total stay, and the turn skips them.
+function sitOut(r, p, note, removed = false) {
+  const g = gameOf(r);
+  const seat = seatIndex(r, p);
+  unseat(r, p);
+  if (r.hostId === p.id && r.players.length) r.hostId = r.players[0].id;
+  if (!r.players.length) { drop(r); return; }
+  chat.note(r.code, note);
+  if (g && seat >= 0 && r.phase === 'playing') {
+    const out = game.sitOut(g, seat);
+    if (out.empty) { drop(r); return; }
+    publish(r, g, 'left', seat, { name: p.name, removed }, '');
+  }
+  changed(r);
+}
+
+// The host taking someone out: from a seat in the lobby, or out of a game that's going.
+function remove(code, playerId, token, target) {
+  const r = room(code);
+  host(r, playerId, token);
+  const t = r.players.find(p => p.id === target);
+  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  tell(r, t, 'removed');
+  if (r.phase === 'lobby') {
+    unseat(r, t);
+    chat.note(r.code, `${t.name} was removed.`);
+    changed(r);
+  } else sitOut(r, t, `${t.name} was removed.`, true);
+  return snapshot(r, playerId);
+}
+
+// Leaving. In the lobby the host leaving closes it and anyone else gives up
+// their seat. In a game, the one leaving sits out and the game goes on; if it
+// was the host, the next player becomes the host.
+function leave(code, playerId, token) {
+  const r = room(code);
+  const p = authenticate(r, playerId, token);
+  if (r.phase === 'lobby') {
+    if (p.id === r.hostId) { drop(r); return { ok: true, closed: true }; }
+    unseat(r, p);
+    chat.note(r.code, `${p.name} left`);
+    changed(r);
+    return { ok: true };
+  }
+  tell(r, p, 'left');
+  sitOut(r, p, `${p.name} left`);
+  return { ok: true };
+}
+
+// After the results: the host takes everyone still here back to the lobby for another game.
+function again(code, playerId, token) {
+  const r = room(code);
+  host(r, playerId, token);
+  if (r.phase !== 'over') throw fail('This game isn\'t over yet.', 409);
+  toLobby(r);
+  r.seq++;
+  changed(r);
+  return snapshot(r, playerId);
+}
+
+// What one device may see. The game inside it is game.js's own view: the board
+// with every hidden letter as _, and the answer only once the round is over.
+function snapshot(r, viewerId) {
+  const me = r.players.find(p => p.id === viewerId);
+  const hostP = r.players.find(p => p.id === r.hostId);
+  const g = r.phase === 'playing' ? gameOf(r) : null;
+  return {
+    code: r.code, phase: r.phase, seq: r.seq,
+    host: !!me && me.id === r.hostId, hostName: hostP ? hostP.name : '',
+    settings: { ...r.settings },
+    // seat: the player's place in the game's list of players (-1 in the lobby).
+    seats: r.players.map(p => ({ id: p.id, name: p.name, seat: r.order.indexOf(p.id), online: p.clients > 0, host: p.id === r.hostId,
+      ready: p.id === r.hostId || !!p.ready, muted: r.muted.has(p.id), you: p.id === viewerId })),
+    max: MAX_PLAYERS,
+    allReady: r.players.length >= 2 && r.players.every(p => p.id === r.hostId || p.ready),
+    muted: !!me && r.muted.has(me.id),
+    chat: chat.list(r.code, viewerId),
+    you: me ? r.order.indexOf(me.id) : -1,
+    game: g ? viewOf(g) : r.final
+  };
+}
+
+// ---- live updates --------------------------------------------------------------------
+function broadcast(r) {
+  for (const c of r.clients) {
+    try { c.res.write(`event: state\ndata: ${JSON.stringify(snapshot(r, c.playerId))}\n\n`); } catch { /* closed */ }
+  }
+}
+function subscribe(code, playerId, token, res) {
+  const r = room(code);
+  const p = authenticate(r, playerId, token);
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.write('retry: 2000\n\n');
+  const client = { playerId: p.id, res };
+  // One seat keeps a few connections at most (a couple of tabs, a reconnect on its way): the oldest closes.
+  const mine = [...r.clients].filter(c => c.playerId === p.id);
+  while (mine.length >= MAX_STREAMS) { try { mine.shift().res.end(); } catch { /* gone */ } }
+  r.clients.add(client);
+  p.clients++;
+  const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);
+  broadcast(r);
+  const close = () => {
+    clearInterval(heartbeat);
+    if (r.clients.delete(client)) {
+      p.clients = Math.max(0, p.clients - 1);
+      if (rooms.get(r.code) === r) broadcast(r);
+    }
+  };
+  res.on('close', close);
+  res.on('error', close);
+}
+
+// ---- other parts of the arcade -------------------------------------------------------
+// Every lobby, for everyone (List Hosted Games, and the home page's list).
+function lobbies(profile) {
+  const out = [];
+  for (const r of rooms.values()) {
+    if (r.phase !== 'lobby') continue;
+    const h = r.players.find(p => p.id === r.hostId) || r.players[0] || {};
+    out.push({ code: r.code, host: h.name || '', players: r.players.map(p => p.name), count: r.players.length, max: MAX_PLAYERS,
+      status: r.players.length >= MAX_PLAYERS ? 'full' : 'open', adult: r.settings.adult, settings: { ...r.settings },
+      mine: !!profile && r.players.some(p => p.profileId === profile.id) });
+  }
+  return out;
+}
+
+function sweep(now = Date.now()) {
+  for (const r of [...rooms.values()]) {
+    if (now - r.lastActivity >= TTL_MS) drop(r);
+    // A game that was swept from under its room (nobody moved for a day): the room goes with it.
+    else if (r.phase === 'playing' && !game.games.has(r.gameId)) drop(r);
+  }
+}
+const sweeper = setInterval(sweep, SWEEP_MS);
+if (typeof sweeper.unref === 'function') sweeper.unref();
+
+module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, again, act, doing, snapshot, room,
+  authenticate, subscribe, lobbies, sweep, restore, MAX_PLAYERS, ROUNDS, TURN_SECS, CLOCK_GRACE_MS, _rooms: rooms };

@@ -543,7 +543,7 @@
     sudoku: { row: "Jump to today's puzzle", levels: [['family', 'Family'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] },
     clueless: { row: "Jump to today's crossword", levels: [['mini', 'Mini'], ['big', 'Big']] }
   };
-  const LOBBIES = ['chess', 'rambler', 'crisscross', 'daredevil', 'partdeux', 'scuffle', 'trivia'];
+  const LOBBIES = ['chess', 'rambler', 'crisscross', 'daredevil', 'partdeux', 'scuffle', 'spinsolve', 'trivia'];
   function cardMenu(card) {
     const id = cardId(card);
     const href = card.getAttribute('href');
