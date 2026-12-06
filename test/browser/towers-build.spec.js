@@ -250,6 +250,15 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   await page.evaluate(v => localStorage.setItem('towers.campaign', v), stored);
   await page.reload();
   await page.waitForFunction(() => window.TowersTest);
+  // Start over erases the saved Campaign, so it asks first. Keep it changes nothing.
+  await page.locator('#playBtn').click();
+  const asks = page.locator('.ab-confirm');
+  await expect(asks).toContainText('Start over at level 1? Your saved Campaign at level 2 will be erased.');
+  await asks.getByRole('button', { name: 'Keep it' }).click();
+  await expect(asks).toHaveCount(0);
+  await expect(page.locator('#setup')).toBeVisible();
+  await expect(go).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBe(stored);
   await go.click();
   s = await state(page);
   expect([s.map, s.score, s.run.step]).toEqual(['creek', won.score, 1]);

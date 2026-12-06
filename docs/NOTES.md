@@ -7,6 +7,21 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Tower Defense's leftovers from the play-tests (2026-12-05)
+
+The maintainer picked all four from a list.
+
+- **On a TV, the setup's highlight starts on Continue** when a Campaign is saved (`start` in `TvPlay.setup`), since
+  Continue is the bright button. Without one it starts on Play, as before.
+- **Start over asks first:** with a saved Campaign, the Play button reads Start over, and a tap asks before the
+  save is erased (`ArcadeBack.ask`, Start over or Keep it). On a TV it's the TV's own card.
+- **A tap on a tunnel's roof** says it's a tunnel, not the road.
+- **The trophy page's Tower Defense card** shows the three campaigns and then the maps six at a time, under the
+  same three group buttons as Free Play (`GROUPED` in `public/trophies.js`; any game with many leaderboards can
+  be added there). It opens on the group with the leaderboard you're highest on, and a group's button counts the
+  ones you're on. The card is about half as tall on a phone.
+- **Tests:** the Start over question in `towers-build.spec.js`, and the card's groups in `trophies.spec.js`.
+
 ## Tower Defense: drag a tower onto the map (2026-12-03)
 
 - Press a tower in the bar and move: it follows the pointer, the squares you can build on light up, and the square
