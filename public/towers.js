@@ -146,6 +146,9 @@
     $('continueBtn').classList.toggle('hidden', !kept);
     if (kept) $('continueBtn').textContent = `▶ Continue at level ${kept.step + 1}: ${E.MAPS[E.CAMPAIGNS[camp][kept.step][0]].label} (${kept.score.toLocaleString('en-US')} points)`;
     $('playBtn').textContent = kept ? '▶ Start over at level 1' : '▶ Play';
+    // With a game to go back to, Continue is the bright button and Start over the quiet one.
+    $('playBtn').classList.toggle('primary', !kept);
+    $('playBtn').classList.toggle('ghost', !!kept);
   }
   // A small picture of each map on its button.
   function paintPreviews() {
