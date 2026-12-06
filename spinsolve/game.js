@@ -73,6 +73,7 @@ function sound(g, id) {
   if (!isCount(g.cur) || g.cur >= g.players.length || !isCount(g.strikes) || !Number.isFinite(g.touched)) return false;
   if (!isTexts(g.revealed) || !isTexts(g.used) || !isTexts(g.usedPuzzles) || !isTexts([g.level, g.poolKey, g.packLabel])) return false;
   if (typeof g.adult !== 'boolean' || (g.phase === 'letter' && !Number.isFinite(g.wedge))) return false;
+  if (g.out !== undefined && !(Array.isArray(g.out) && g.out.every(i => isCount(i) && i < g.players.length))) return false;
   if (g.phase === 'over') return true;
   return !!g.puzzle && typeof g.puzzle.answer === 'string' && !!letters(g.puzzle.answer) && typeof g.puzzle.category === 'string';
 }
@@ -102,6 +103,7 @@ function restore(listOf, now = Date.now()) {
       g.wedge = g.phase === 'letter' ? g.wedge : null;
       g.overAt = Number(g.overAt) || 0;
       g.moved = !!g.moved;
+      g.out = Array.isArray(g.out) ? g.out : [];
       g.saved = !!g.saved;
       games.set(id, g);
       back++;
@@ -162,7 +164,8 @@ function start({ pool, poolKey, names, rounds, level, adult, packLabel, profileI
     rounds: ROUNDS.includes(Number(rounds)) ? Number(rounds) : 3,
     players: list.map((n, i) => ({ name: String(n || '').trim().slice(0, 16) || `Player ${i + 1}`, round: 0, total: 0 })),
     round: 0, cur: 0, puzzle: null, revealed: new Set(), used: new Set(), strikes: 0,
-    wedge: null, phase: 'turn', usedPuzzles: new Set(), saved: false, touched: Date.now()
+    wedge: null, phase: 'turn', usedPuzzles: new Set(), saved: false, touched: Date.now(),
+    out: []   // players who left a game on several devices (rooms.js): the turn skips them
   };
   games.set(g.id, g);
   nextRound(g);
@@ -178,6 +181,15 @@ function get(id) {
 }
 
 const solo = g => g.players.length === 1;
+// Someone who left a game on several devices keeps their place in the list (and their total), and the
+// turn goes past them.
+const playing = (g, i) => !(g.out || []).includes(i);
+function pass(g) {
+  for (let k = 0; k < g.players.length; k++) {
+    g.cur = (g.cur + 1) % g.players.length;
+    if (playing(g, g.cur)) return;
+  }
+}
 const remaining = (g, set) => [...new Set(letters(g.puzzle.answer))].filter(ch => set.includes(ch) && !g.revealed.has(ch));
 
 function nextRound(g) {
@@ -195,6 +207,7 @@ function nextRound(g) {
   g.wedge = null;
   g.players.forEach(p => { p.round = 0; });
   g.cur = (g.round - 1) % g.players.length;
+  if (!playing(g, g.cur)) pass(g);
   g.phase = 'turn';
 }
 
@@ -208,8 +221,23 @@ function endTurn(g) {
       g.phase = 'roundover';
       return { lost: true };
     }
-  } else g.cur = (g.cur + 1) % g.players.length;
+  } else pass(g);
   g.phase = 'turn';
+  return {};
+}
+
+// Player i left for good. If it was their turn (or they owed a letter), it passes on.
+// -> { empty: true } when nobody is left playing.
+function sitOut(g, i) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.players.length) throw fail('Choose someone in the game.');
+  if (!playing(g, i)) return {};
+  g.out = [...(g.out || []), i];
+  if (g.out.length >= g.players.length) return { empty: true };
+  if (g.cur === i && (g.phase === 'turn' || g.phase === 'letter')) {
+    g.wedge = null;
+    g.phase = 'turn';
+    pass(g);
+  }
   return {};
 }
 
@@ -288,7 +316,7 @@ function view(g) {
   const out = {
     id: g.id, phase: g.phase, round: g.round, rounds: g.rounds, cur: g.cur, strikes: g.strikes, solo: solo(g),
     players: g.players.map(p => ({ name: p.name, round: p.round, total: p.total })),
-    used: [...g.used].sort(), wedge: g.wedge, adult: g.adult, canSave: solo(g) && g.phase === 'over' && !g.saved && g.players[0].total > 0
+    used: [...g.used].sort(), wedge: g.wedge, adult: g.adult, out: [...(g.out || [])], canSave: solo(g) && g.phase === 'over' && !g.saved && g.players[0].total > 0
   };
   if (g.puzzle) {
     const answer = g.puzzle.answer;
@@ -321,7 +349,7 @@ const moving = fn => (g, ...rest) => {
 };
 
 module.exports = {
-  start, get, view, spin: moving(spin), call: moving(call), solve: moving(solve), timeUp: moving(timeUp), nextRound: moving(nextRound),
+  start, get, view, spin: moving(spin), call: moving(call), solve: moving(solve), timeUp: moving(timeUp), nextRound: moving(nextRound), sitOut: moving(sitOut),
   sweep, drop, mine, useStore, restore, games,
   WEDGES, VOWEL_COST, SOLVE_MIN, MAX_STRIKES, MAX_PLAYERS, MAX_PER_OWNER, MAX_GAMES, KEEP_MS, KEEP_PLAYED_MS
 };

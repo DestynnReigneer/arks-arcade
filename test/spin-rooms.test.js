@@ -1,0 +1,177 @@
+'use strict';
+
+// Spin & Solve on several devices: the lobby (create, list, join, ready,
+// start), whose turn a move belongs to, every device being told each move,
+// someone leaving or being removed mid-game, the end, and another game.
+
+async function run({ base }) {
+  let pass = 0, fail = 0;
+  const ok = (label, cond, extra = '') => {
+    if (cond) { pass++; console.log('  PASS  ' + label); }
+    else { fail++; console.log('  FAIL  ' + label + (extra ? '  ' + extra : '')); }
+  };
+  async function api(p, method = 'GET', body, headers = {}) {
+    const res = await fetch(base + '/api' + p, {
+      method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch { data = text; }
+    return { status: res.status, data };
+  }
+  const asked = await api('/profiles/test/signin', 'POST', { name: 'Spin Sam', avatar: 'shiba:1' });
+  const Sam = { h: { 'X-Profile-Token': asked.data.token } };
+  const seat = t => ({ playerId: t.playerId, token: t.token });
+  const room = code => `/spinsolve/rooms/${code}`;
+  const look = async t => (await api(`${room(t.code)}?playerId=${t.playerId}&token=${t.token}`)).data;
+  const act = (t, kind, more = {}) => api(`${room(t.code)}/act`, 'POST', { ...seat(t), kind, ...more });
+  const answer = async code => (await api(`/spinsolve/test/room-answer/${code}`)).data.answer;
+
+  console.log('\n-- spin & solve on several devices: the lobby --');
+  const made = await api('/spinsolve/rooms', 'POST', { level: 'kids', rounds: 1, turnSecs: 30 }, Sam.h);
+  const host = made.data;
+  const code = host.code;
+  ok('a host opens a lobby', made.status === 201 && /^[A-Z2-9]{4}$/.test(code) && !!host.token);
+  let s = await look(host);
+  ok('it waits in its lobby with the host in it', s.phase === 'lobby' && s.host && s.seats.length === 1 && s.seats[0].name === 'Spin Sam' && s.max === 4);
+  ok('the settings are the ones chosen', s.settings.level === 'kids' && s.settings.rounds === 1 && s.settings.turnSecs === 30 && s.settings.adult === false);
+  ok('the host can\'t start alone', (await api(`${room(code)}/start`, 'POST', seat(host))).status === 409);
+  const listed = (await api('/spinsolve/lobbies')).data.lobbies.find(l => l.code === code);
+  ok('List Hosted Games shows it as open', !!listed && listed.status === 'open' && listed.host === 'Spin Sam' && listed.count === 1 && listed.max === 4);
+  ok('the list hands out no seat tokens', !JSON.stringify(listed).includes(host.token));
+  const home = (await api('/lobby')).data.rooms.find(r => r.game === 'spinsolve' && r.code === code);
+  ok('the home page\'s list has it too', !!home && home.href === `spinsolve.html?join=${code}` && /1 round/.test(home.detail));
+  ok('the same profile gets its own seat back', (await api(`${room(code)}/join`, 'POST', {}, Sam.h)).data.playerId === host.playerId);
+  ok('and finds it from another device', (await api(`${room(code)}/seat`, 'POST', {}, Sam.h)).data.token === host.token);
+
+  const milo = (await api(`${room(code)}/join`, 'POST', { name: 'Milo' })).data;
+  const kim = (await api(`${room(code)}/join`, 'POST', { name: 'Kim' })).data;
+  const ana = (await api(`${room(code)}/join`, 'POST', { name: 'Ana' })).data;
+  ok('three guests join', !!milo.token && !!kim.token && !!ana.token);
+  ok('a fifth player is turned away', (await api(`${room(code)}/join`, 'POST', { name: 'Five' })).status === 409);
+  ok('a full lobby is listed as full', (await api('/spinsolve/lobbies')).data.lobbies.find(l => l.code === code).status === 'full');
+  ok('someone with a wrong token is not in the game', (await api(`${room(code)}?playerId=${milo.playerId}&token=nope`)).status === 403);
+  ok('only the host changes the settings', (await api(`${room(code)}/settings`, 'POST', { ...seat(milo), level: 'kids', rounds: 3 })).status === 403);
+  ok('the host can\'t start until everyone is ready', (await api(`${room(code)}/start`, 'POST', seat(host))).status === 409);
+  for (const t of [milo, kim, ana]) await api(`${room(code)}/ready`, 'POST', { ...seat(t), ready: true });
+  s = await look(host);
+  ok('everyone is ready', s.allReady === true);
+  await api(`${room(code)}/settings`, 'POST', { ...seat(host), level: 'kids', rounds: 3, turnSecs: 0 });
+  s = await look(host);
+  ok('a changed setting asks everyone to be ready again', s.settings.rounds === 3 && s.settings.turnSecs === 0 && s.allReady === false);
+  ok('the host removes a player from the lobby', (await api(`${room(code)}/remove`, 'POST', { ...seat(host), seat: ana.playerId })).status === 200 && (await look(ana)).error !== undefined);
+  for (const t of [milo, kim]) await api(`${room(code)}/ready`, 'POST', { ...seat(t), ready: true });
+  ok('a move before the start is refused', (await act(host, 'spin')).status === 409);
+  ok('a guest can\'t start it', (await api(`${room(code)}/start`, 'POST', seat(milo))).status === 403);
+
+  // Every device hears each move: Kim's listens while the game is played.
+  const heard = [];
+  const stream = await fetch(`${base}/api${room(code)}/events?playerId=${kim.playerId}&token=${kim.token}`);
+  const reader = stream.body.getReader();
+  (async () => {
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => ({ done: true }));
+      if (done) return;
+      buf += dec.decode(value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf('\n\n')) >= 0) {
+        const block = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        const ev = (block.match(/^event: (.+)$/m) || [])[1];
+        const data = (block.match(/^data: (.+)$/m) || [])[1];
+        if (ev) heard.push({ ev, data: data ? JSON.parse(data) : null });
+      }
+    }
+  })();
+
+  console.log('\n-- spin & solve on several devices: the game --');
+  const started = await api(`${room(code)}/start`, 'POST', seat(host));
+  s = started.data;
+  ok('the host starts the game', started.status === 200 && s.phase === 'playing' && s.game && s.game.players.length === 3 && s.game.players[0].name === 'Spin Sam');
+  ok('the board hides its letters', /_/.test(s.game.board) && s.game.answer === undefined);
+  ok('each device knows its own place', s.you === 0 && (await look(milo)).you === 1 && (await look(kim)).you === 2);
+  ok('a game that\'s going is off the list', !(await api('/spinsolve/lobbies')).data.lobbies.some(l => l.code === code));
+  ok('and takes nobody new', (await api(`${room(code)}/join`, 'POST', { name: 'Late' })).status === 409);
+  const tickets = [host, milo, kim];
+  const cur = async () => (await look(host)).game.cur;
+  let c = await cur();
+  const other = tickets[(c + 1) % 3];
+  ok('spinning out of turn is refused', (await act(other, 'spin')).status === 409);
+  ok('so is solving out of turn', (await act(other, 'solve', { guess: await answer(code) })).status === 409);
+  ok('someone who isn\'t in the game can\'t move', (await act({ code, playerId: ana.playerId, token: ana.token }, 'spin')).status === 403);
+  ok('a move that isn\'t one is refused', (await act(tickets[c], 'constructor')).status === 400);
+  const spun = await act(tickets[c], 'spin', { nonce: 'n-1' });
+  ok('whoever\'s turn it is spins', spun.status === 200 && Number.isInteger(spun.data.wedge) && spun.data.seq > 0 && spun.data.room.game !== undefined);
+  await new Promise(r => setTimeout(r, 150));
+  const move = heard.filter(h => h.ev === 'move').pop();
+  ok('the other devices are told where the wheel stopped', !!move && move.data.kind === 'spin' && move.data.by === c && move.data.result.wedge === spun.data.wedge && move.data.nonce === 'n-1' && move.data.room.you === 2);
+  ok('and never the answer', !JSON.stringify(heard).includes(`"answer"`));
+
+  // A round: whoever's turn it is (after any letter that's owed) solves it.
+  async function solveRound() {
+    let st = (await look(host)).game;
+    if (st.phase === 'letter') {
+      const ans = await answer(code);
+      const hit = [...'BCDFGHJKLMNPQRSTVWXYZ'].find(ch => ans.includes(ch) && !st.used.includes(ch));
+      await act(tickets[st.cur], 'letter', { letter: hit });
+      st = (await look(host)).game;
+    }
+    if (st.phase === 'roundover') return st;
+    const r = await act(tickets[st.cur], 'solve', { guess: await answer(code) });
+    return r.data.state;
+  }
+  let st = await solveRound();
+  ok('a right answer ends the round and shows it to everyone', st.phase === 'roundover' && typeof st.answer === 'string' && (await look(kim)).game.answer === st.answer);
+  const solver = st.players.findIndex(p => p.total > 0);
+  ok('the solver banks at least $1,000', solver >= 0 && st.players[solver].total >= 1000);
+  ok('anyone playing goes on to the next round', (await act(kim, 'next')).status === 200 && (await look(host)).game.round === 2);
+  ok('a second tap on Next round does nothing more', (await act(milo, 'next')).status === 409 && (await look(host)).game.round === 2);
+
+  console.log('\n-- spin & solve on several devices: leaving --');
+  c = await cur();
+  const leaver = tickets[c];
+  const stays = tickets.filter(t => t !== leaver);
+  ok('whoever\'s turn it is leaves', (await api(`${room(code)}/leave`, 'POST', seat(leaver))).status === 200);
+  s = await look(stays[0]);
+  ok('the game goes on, the turn skips them, and their total stays', s.phase === 'playing' && s.game.out.includes(c) && s.game.cur !== c && s.game.players.length === 3 && s.seats.length === 2);
+  ok('exactly one of the two left is the host', s.seats.filter(x => x.host).length === 1);
+  ok('the one who left can\'t move anymore', (await act(leaver, 'spin')).status === 403);
+  st = await solveRound();
+  await act(stays[0], 'next');
+  s = await look(stays[0]);
+  ok('the next round starts with someone still playing', s.game.round === 3 && !s.game.out.includes(s.game.cur));
+  st = await solveRound();
+  const last = await act(stays[1], 'next');
+  s = await look(stays[0]);
+  ok('after the last round the game is over, with everyone\'s totals', last.status === 200 && s.phase === 'over' && s.game.phase === 'over' && s.game.players.length === 3 && s.game.canSave === false);
+  ok('a game on several devices never goes on the solo leaderboard', (await api(`/spinsolve/run/${'0'.repeat(32)}/save`, 'POST', {})).status === 404);
+  const hostNow = stays.find((t, i) => s.seats[i] && s.seats.find(x => x.id === t.playerId).host);
+  const guestNow = stays.find(t => t !== hostNow);
+  ok('only the host takes everyone back to the lobby', (await api(`${room(code)}/again`, 'POST', seat(guestNow))).status === 403);
+  const back = await api(`${room(code)}/again`, 'POST', seat(hostNow));
+  ok('and it\'s a lobby again, listed, waiting on Ready', back.status === 200 && back.data.phase === 'lobby' && back.data.game === null && back.data.allReady === false
+    && (await api('/spinsolve/lobbies')).data.lobbies.some(l => l.code === code));
+  await api(`${room(code)}/ready`, 'POST', { ...seat(guestNow), ready: true });
+  s = (await api(`${room(code)}/start`, 'POST', seat(hostNow))).data;
+  ok('a second game starts with the two who stayed', s.phase === 'playing' && s.game.players.length === 2 && s.game.round === 1);
+  ok('the host removes the other player mid-game', (await api(`${room(code)}/remove`, 'POST', { ...seat(hostNow), seat: guestNow.playerId })).status === 200);
+  s = await look(hostNow);
+  ok('and plays on alone', s.phase === 'playing' && s.game.out.length === 1 && s.game.cur === s.you);
+  ok('the last one leaving closes the game', (await api(`${room(code)}/leave`, 'POST', seat(hostNow))).status === 200 && (await api(`${room(code)}?playerId=${hostNow.playerId}&token=${hostNow.token}`)).status === 404);
+  await reader.cancel().catch(() => {});
+
+  console.log('\n-- spin & solve on several devices: a lobby the host leaves --');
+  const two = (await api('/spinsolve/rooms', 'POST', { name: 'Guest Host', level: 'kids' })).data;
+  const joiner = (await api(`${room(two.code)}/join`, 'POST', { name: 'Joiner' })).data;
+  ok('a guest hosts too, with three rounds and a 45 second timer unless told otherwise', (await look(two)).settings.rounds === 3 && (await look(two)).settings.turnSecs === 45);
+  ok('a level that doesn\'t exist falls back to the family puzzles', (await api('/spinsolve/rooms', 'POST', { name: 'X', level: 'constructor' })).status === 201);
+  ok('an adult lobby needs a device that may play adult games', (await api('/spinsolve/rooms', 'POST', { name: 'X', level: 'filthy' })).status === 403);
+  ok('the host leaving closes the lobby for everyone', (await api(`${room(two.code)}/leave`, 'POST', seat(two))).data.closed === true && (await api(`${room(two.code)}?playerId=${joiner.playerId}&token=${joiner.token}`)).status === 404);
+
+  return { pass, fail };
+}
+
+module.exports = { run };

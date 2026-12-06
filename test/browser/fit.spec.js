@@ -53,8 +53,8 @@ const GAMES = [
   { name: 'Words with Family', path: '/crisscross.html', start: ['#newBotBtn', { fill: '#localPlayers input', text: 'Tester' }, '#localGo'], board: '#board', need: ['#board', '#rack', '#playBtn'] },
   { name: 'Spin & Solve', path: '/spinsolve.html', start: ['?.steps-next', '#goBtn'], board: null, need: ['#puzzleBoard', '#spinBtn', '#vowelBtn', '#solveBtn'],
     setup: ['#levelList', '#packSelect', '#suggestBtn', '#modeSeg', '#roundSeg', '#timerSeg', '#goBtn'],
-    steps: { one: ['#modeSeg', '#levelList', '#packSelect', '#suggestBtn', '.steps-next'], next: '.steps-next',
-      two: ['#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] },
+    steps: { one: ['#modeSeg', '#levelList', '.steps-next'], next: '.steps-next',
+      two: ['#packSelect', '#suggestBtn', '#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] },
     // Sideways, the puzzle list and Suggest move to step 2, so step 1 fits.
     wideSteps: { one: ['#modeSeg', '#levelList', '.steps-next'], next: '.steps-next',
       two: ['#packSelect', '#suggestBtn', '#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] } },

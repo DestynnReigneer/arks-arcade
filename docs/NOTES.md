@@ -7,6 +7,44 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Spin & Solve on several devices (2026-12-05, in review)
+
+The last game without a lobby got one. Built on a branch; it waits for the maintainer before it's merged.
+
+- **Setup:** Game mode has two rows now: Solo and Multiplayer-Shared device, then a Multiplayer-Multiple devices
+  heading over Create a game lobby and List Hosted Games (`#modeSeg.spin-modes` in `spinsolve.css`). Create a game
+  lobby keeps the setup's own choices (puzzles, rounds, turn timer), shows a name box for a guest, and turns Let's
+  play into Create lobby. List Hosted Games is a screen of its own (`#find`). To make room for the second row, the
+  puzzle list and Suggest a theme or topic are on step 2 on an upright phone too (they already were sideways).
+- **Server** (`spinsolve/rooms.js`, routes in `spinsolve/routes.js` under `/rooms` and `/lobbies`): a room is the
+  lobby and its seats (Chess's pattern: a seat's `playerId` and token, a profile gets its seat back on any device,
+  Ready, chat, Mute and Remove Player, kept in `room-store`). Start makes an ordinary `game.js` game for the room;
+  `act` lets only the seat whose turn it is spin, call a letter, solve or run out of time, and anyone playing go on
+  to the next round. Up to four players.
+- **Every device shows each move:** a move is numbered (`seq`) and sent to every device as a `move` event with what
+  happened (the wedge, the letter's positions) and the room after it. The device that made the move shows it from
+  its own answer and skips its own event (a `nonce` it made up); the others play them in order (`gotMove`,
+  `showMoves` in `spinsolve.js`). A device that slept through moves catches up from the room's state (`catchUp`).
+  To share the screens, `spin()`, `callLetter()`, `trySolve()` and `timeUp()` were each split into the request and
+  the part that shows it (`spinWheel`, `showLetter`, `showSolve`, `timeUpShow`).
+- **The turn timer** is still the page's: only the device whose turn it is says time's up, and the others' clocks
+  only show it. If that device is gone after a spin (a letter is owed and nothing else can happen), the server
+  passes the turn itself 12 seconds after the time is up (`CLOCK_GRACE_MS`). With the timer off, or before a spin,
+  nothing passes by itself: the host can remove the player.
+- **Leaving:** someone who leaves a game, or is removed by the host, sits out (`game.sitOut`, `out` in the game's
+  view): their place and total stay, dimmed, and the turn skips them. If it was the host, the next player becomes
+  the host. The last one leaving closes the room. In the lobby the host leaving closes it, as in Chess.
+- **The end:** the end window says who won. The host's first button is Back to the lobby (everyone still there
+  goes with them, and taps Ready for another game); anyone can leave. Nothing is saved to a leaderboard.
+- **Adult levels:** the host needs a device that may play them, a kid's or a teen's device can't join, and a lobby
+  switched to an adult level moves those devices out (the same lines as the other lobbies). There's no button to
+  change the settings inside the lobby yet; the server takes it.
+- **Tests:** `test/spin-rooms.test.js` (53 checks: the lobby, turns, every device being told, leaving, removing,
+  the end and another game), `test/restart.test.js` (a lobby and a game in progress come back),
+  `test/browser/spin-lobby.spec.js` (two devices through a whole game) and the fit test's step lists.
+- **Known and left:** a game on several devices isn't in the Continue row; the host can't change the settings
+  from inside the lobby; a TV can't host one (the TV keeps passing the remote).
+
 ## Tower Defense: drag a tower onto the map (2026-12-03)
 
 - Press a tower in the bar and move: it follows the pointer, the squares you can build on light up, and the square
@@ -92,8 +130,9 @@ The maintainer asked for about three times as many maps and for a "layered appro
   road crosses itself has gray stone rails, because gold edges now mean "a tower can stand here"; a tower being
   placed on a footbridge is drawn again over the footbridge; a building outside the city is a hut, an old temple
   or a shed (`B` in a theme); a tunnel's squares can be listed in any order.
-- **Known and left, from the play-test:** with a kept campaign on a sideways phone, Continue and Start over cover
-  the last two levels of the list until you scroll; a tap on a tunnel's roof says it's the road; the trophy
+- **Fixed 2026-12-05:** with a kept campaign, Continue is the bright button and Start over the quiet one, and on a
+  sideways phone they share a row, so the six levels show above them.
+- **Known and left, from the play-test:** a tap on a tunnel's roof says it's the road; the trophy
   page's Tower Defense card lists all 21 leaderboards; the tree houses read as brown slabs.
 - **Known and left:** Free Play's setup doesn't fit a short or sideways phone without scrolling (it didn't before
   either; Play stays on the screen). The covers don't move (the Ferris wheel and the sails are still pictures).

@@ -54,6 +54,7 @@ const SUITES = [
   ['scuffle', require('./scuffle.test.js')],
   ['crisscross', require('./crisscross.test.js')],
   ['chess', require('./chess.test.js')],
+  ['spin-rooms', require('./spin-rooms.test.js')],
   ['clueless', require('./clueless.test.js')],
   ['tumbler', require('./tumbler.test.js')],
   ['continue', require('./continue.test.js')],

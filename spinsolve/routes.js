@@ -208,6 +208,75 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     router.get('/test/answer/:id', (req, res, next) => { try { res.json({ answer: game.get(req.params.id).puzzle.answer }); } catch (e) { next(e); } });
   }
 
+  // ---- on several devices: lobbies and their games (rooms.js) ---------------------------
+  const rooms = require('./rooms');
+  const adultJoin = require('../arcade/adult-join');
+  const cameBackRooms = rooms.restore();
+  if (cameBackRooms) console.log(`Spin & Solve picked ${cameBackRooms} lobb${cameBackRooms === 1 ? 'y' : 'ies'} back up.`);
+  const lobbyLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 600 : 40, standardHeaders: true, legacyHeaders: false,
+    message: { error: 'Lots of lobbies at once. Take a breather, then try again.' }
+  });
+  // List Hosted Games asks every 5 seconds while it's open.
+  const listLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
+  const seatLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
+  const chatLimiter = rateLimit({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
+  const b = req => req.body || {};
+  const auth = req => [req.params.code, b(req).playerId, b(req).token];
+  const wrap = (fn, status = 200) => async (req, res, next) => { try { res.status(status).json(await fn(req)); } catch (e) { next(e); } };
+  // What a host chose, checked: the puzzles exist, and this device may play them.
+  function roomSettings(body, req) {
+    const list = poolFor(body, req);
+    return {
+      level: list.level, adult: P.LEVELS[list.level].adult, levelLabel: P.LEVELS[list.level].label,
+      pack: list.poolKey.startsWith('pack:') ? Number(list.poolKey.slice(5)) : 0, packLabel: list.packLabel,
+      rounds: body.rounds, turnSecs: body.turnSecs
+    };
+  }
+  router.use('/rooms', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profileOf(req)) })));
+  router.post('/rooms', lobbyLimiter, wrap(async req => rooms.create({
+    name: b(req).name, settings: roomSettings(b(req), req), profile: profileOf(req), ip: req.ip, kid: await adultJoin.kid(req)
+  }), 201));
+  // Guests get into an adult lobby; a kid's or a teen's device doesn't. Who this device is gets looked
+  // up once, then the check and the join happen together, so the lobby can't turn adult in between.
+  router.post('/rooms/:code/join', lobbyLimiter, wrap(async req => {
+    const kid = await adultJoin.kid(req);
+    adultJoin.refuse(kid, rooms.room(req.params.code).settings.adult);
+    return rooms.join(req.params.code, b(req).name, profileOf(req), kid);
+  }, 201));
+  router.post('/rooms/:code/seat', lobbyLimiter, wrap(req => {
+    const profile = profileOf(req);
+    if (!profile) throw fail('Sign in to find your seat.', 401);
+    return rooms.seatFor(req.params.code, profile);
+  }));
+  router.post('/rooms/:code/settings', seatLimiter, wrap(req => rooms.setSettings(...auth(req), roomSettings(b(req), req))));
+  router.post('/rooms/:code/ready', seatLimiter, wrap(req => rooms.ready(...auth(req), b(req).ready !== false)));
+  router.post('/rooms/:code/start', seatLimiter, wrap(req => {
+    const s = rooms.room(req.params.code).settings;
+    return rooms.start(...auth(req), poolFor(s.pack ? { pack: s.pack } : { level: s.level }, req));
+  }));
+  router.post('/rooms/:code/chat', chatLimiter, wrap(req => rooms.say(...auth(req), b(req).text)));
+  router.post('/rooms/:code/mute', seatLimiter, wrap(req => rooms.mute(...auth(req), b(req).seat, !!b(req).on)));
+  router.post('/rooms/:code/remove', seatLimiter, wrap(req => rooms.remove(...auth(req), b(req).seat)));
+  router.post('/rooms/:code/leave', seatLimiter, wrap(req => rooms.leave(...auth(req))));
+  router.post('/rooms/:code/again', seatLimiter, wrap(req => rooms.again(...auth(req))));
+  router.post('/rooms/:code/act', moveLimiter, wrap(req => rooms.act(...auth(req), b(req))));
+  // The room as it stands, with its level's jokes: what a page needs when the game starts or after a reload.
+  router.get('/rooms/:code', moveLimiter, wrap(req => {
+    const r = rooms.room(req.params.code);
+    const p = rooms.authenticate(r, req.query.playerId, req.query.token);
+    return { ...rooms.snapshot(r, p.id), banter: banter.forLevel(r.settings.level), wedges: game.WEDGES };
+  }));
+  router.get('/rooms/:code/events', (req, res, next) => {
+    try { rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res); } catch (e) { next(e); }
+  });
+  if (process.env.NODE_ENV === 'test') {
+    router.get('/test/room-answer/:code', (req, res, next) => {
+      try { res.json({ answer: game.get(rooms.room(req.params.code).gameId).puzzle.answer }); } catch (e) { next(e); }
+    });
+  }
+
   const requestLimiter = rateLimit({
     windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false,
     message: { error: 'Too many theme requests. Try again later.' }
