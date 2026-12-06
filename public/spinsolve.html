@@ -114,9 +114,9 @@
 <section id="lobby" class="hidden">
   <div class="panel">
     <div class="lb-head"><span class="lb-ic">🎡</span><div><b id="lobbyTitle">Your Spin &amp; Solve lobby</b><p class="lb-count-line" id="lobbyCount"></p></div></div>
-    <div class="lb-seats" id="lobbySeats"></div>
     <p class="hint" id="lobbySettings"></p>
 
+    <!-- The one button the screen is for comes first, so it's on a short screen without scrolling. -->
     <!-- what the host sees -->
     <div id="lobbyHost" class="hidden">
       <button class="primary big" id="lobbyStart" disabled>Waiting on players to join...</button>
@@ -128,6 +128,7 @@
       <button class="primary big" id="readyBtn">Ready!</button>
       <div class="lb-wait hidden" id="lobbyWait"></div>
     </div>
+    <div class="lb-seats" id="lobbySeats"></div>
 
     <div class="lb-section-label">Chat</div>
     <div id="lobbyChat"></div>

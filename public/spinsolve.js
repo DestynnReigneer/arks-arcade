@@ -361,7 +361,7 @@
       if (!myTurn()) { say(`${money(st.wedge)}! ${p.name} is picking a letter.`); return startClock('letter'); }
       return openLetters('consonant');
     }
-    say(consonantsLeft() ? `${p.name}, your turn!` : 'No consonants left! Buy a vowel or solve.');
+    say(consonantsLeft() ? `${p.name}, your turn!` : noConsonants());
     resetTurn();
   }
 
@@ -476,11 +476,26 @@
       li.querySelector('.pn').textContent = p.name;
       li.querySelector('.pr').textContent = money(p.round);
       li.querySelector('.pt').textContent = `Total ${money(p.total)}`;
+      // On several devices the host can take a player out of the game from their tile (someone who walked away).
+      const seat = S.room && S.snap && S.snap.host ? S.snap.seats.find(x => x.seat === i && !x.you) : null;
+      if (seat) {
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'p-remove';
+        x.textContent = 'Remove Player';
+        x.addEventListener('click', async () => {
+          if (!(await ArcadeBack.ask(`Remove ${p.name} from the game?`, { yes: 'Remove Player', no: 'Not now' }))) return;
+          roomCall('remove', { seat: seat.id }).catch(e => toast(e.message));
+        });
+        li.appendChild(x);
+      }
       list.appendChild(li);
     });
   }
 
   const consonantsLeft = () => !!(S.state && S.state.consonantsLeft);
+  // On someone else's device the line names who has to do it.
+  const noConsonants = () => (myTurn() ? 'No consonants left! Buy a vowel or solve.' : `No consonants left! ${S.players[S.cur].name} has to buy a vowel or solve.`);
   const vowelsLeft = () => !!(S.state && S.state.vowelsLeft);
 
   function render(flash) {
@@ -577,7 +592,9 @@
     // A new robot each round, never the same one twice in a row.
     function rotate() {
       const ids = Object.keys(SPIN_HOSTS).filter(id => !current || SPIN_HOSTS[id] !== current);
-      setHost(pick(ids));
+      // On several devices every screen gets the same host: the round decides, not a roll on each page.
+      const all = Object.keys(SPIN_HOSTS);
+      setHost(S.room ? all[(Math.max(1, S.round) - 1) % all.length] : pick(ids));
       return current;
     }
     return { walkTo, pose, talk, home, rotate, line, setHost };
@@ -860,7 +877,7 @@
     apply(res.state);
     showLanded(money(w));
     Blip.tune([[880, 0.08], [1320, 0.14]], { type: 'triangle' });
-    Host.talk(`${money(w)}! Pick a letter.`, 1600);
+    Host.talk(myTurn() ? `${money(w)}! Pick a letter.` : `${money(w)}!`, 1600);
     S.wedge = w;
     setTimeout(() => {
       S.busy = false;
@@ -892,6 +909,7 @@
       grid.appendChild(b);
     }
     $('letterView').classList.remove('hidden');
+    if (mode === 'vowel') tellDoing('vowel');
     startClock(mode === 'vowel' ? 'vowel' : 'letter');
   }
 
@@ -933,7 +951,7 @@
     Host.talk(Host.line('hit', count), 1500);
     render();
     say(`${count} ${ch}${count > 1 ? '\'s' : ''}! ${p.name}, go again: spin, buy a vowel, or solve.`);
-    if (!consonantsLeft()) say('No consonants left! Buy a vowel or solve.');
+    if (!consonantsLeft()) say(noConsonants());
     resetTurn();
   }
 
@@ -1153,6 +1171,7 @@
     $('solveInput').value = '';
     $('solveMsg').textContent = '';
     $('solveView').classList.remove('hidden');
+    tellDoing('solve');
     startClock('solve');
     // On a TV the answer is typed on the keyboard on the screen, with the remote.
     if (TV) { const first = $('solveKeys').querySelector('button'); if (first) first.focus(); } else $('solveInput').focus();
@@ -1243,9 +1262,9 @@
       return ArcadeEnd.show({
         title: `${ranked[0].name} wins!`, score: money(ranked[0].total),
         detail: ranked.map(p => `${p.name} ${money(p.total)}`).join(' · '),
-        save: null, noSave: '',
+        save: null, noSave: host ? '' : `Waiting for ${S.snap.hostName} to head back to the lobby…`,
         ...(host ? { again: () => roomCall('again').then(applySnap, e => toast(e.message)), againLabel: '▶ Back to the lobby' } : {}),
-        setup: leaveRoom
+        setup: leaveRoom, setupLabel: 'Leave lobby'
       });
     }
     const canSave = !!S.state.canSave;
@@ -1355,7 +1374,16 @@
     const { code, playerId, token } = S.room;
     return api(`/api/spinsolve/rooms/${code}/${path}`, { playerId, token, ...body }, pinHeaders());
   };
-  const settingsLine = s => `${s.rounds} round${s.rounds === 1 ? '' : 's'} · ${s.packLabel || s.levelLabel} · ${s.turnSecs ? `${s.turnSecs} second turn timer` : 'No turn timer'}`;
+  const tellDoing = what => { if (S.room && S.playing) roomCall('doing', { what }).catch(() => { /* only a courtesy */ }); };
+  // Whoever's turn it is opened the vowels or the answer box: this device says so and shows their clock.
+  function showDoing(d) {
+    if (!S.playing || S.showing || S.entering || !S.puzzle || d.by !== S.cur || myTurn()) return;
+    const name = S.players[S.cur].name;
+    if (d.what === 'vowel') { say(`${name} is buying a vowel.`); startClock('vowel'); }
+    else if (d.what === 'solve') { say(`${name} is solving the puzzle.`); startClock('solve'); }
+    else { stopClock(); say(consonantsLeft() ? `${name}, your turn!` : noConsonants()); }
+  }
+  const settingsLine = s => `${s.rounds} round${s.rounds === 1 ? '' : 's'} · ${s.packLabel || s.levelLabel} · ${s.turnSecs ? `${s.turnSecs}-second turn timer` : 'No turn timer'}`;
 
   async function createLobby() {
     if (window.ArcadeStats) ArcadeStats.play();
@@ -1495,8 +1523,9 @@
     const gone = text => { exitRoom(); toast(text, 5000); };
     es.addEventListener('state', e => { if (S.es === es) applySnap(JSON.parse(e.data)); });
     es.addEventListener('move', e => { if (S.es === es) gotMove(JSON.parse(e.data)); });
+    es.addEventListener('doing', e => { if (S.es === es) showDoing(JSON.parse(e.data)); });
     es.addEventListener('closed', () => { if (S.es === es) gone('The host closed the lobby.'); });
-    es.addEventListener('removed', () => { if (S.es === es) gone('The host removed you from the lobby.'); });
+    es.addEventListener('removed', () => { if (S.es === es) gone(S.playing ? 'The host removed you from the game.' : 'The host removed you from the lobby.'); });
     es.addEventListener('moved', () => { if (S.es === es) gone('The host switched the game mode to adult, you have been removed. Only Adults can join.'); });
     es.addEventListener('left', () => { if (S.es === es) exitRoom(); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
@@ -1609,6 +1638,24 @@
   }
   async function showMove(m, res) {
     if (!res.state) return;
+    if (m.kind === 'left') {
+      const gone = res.removed ? `${res.name} was removed from the game.` : `${res.name} left the game.`;
+      // The turn didn't move (someone else left): whatever this turn was in the middle of carries on.
+      if (res.state.cur === S.cur && res.state.phase === S.state.phase) {
+        apply(res.state);
+        renderPlayers();
+        return toast(gone, 4000);
+      }
+      $('letterView').classList.add('hidden');
+      $('solveView').classList.add('hidden');
+      apply(res.state);
+      stopClock();
+      S.wedge = null;
+      $('landed').classList.add('hidden');
+      render();
+      say(`${gone} ${S.players[S.cur].name}, your turn!`);
+      return resetTurn();
+    }
     $('letterView').classList.add('hidden');
     $('solveView').classList.add('hidden');
     if (m.kind === 'spin') { S.busy = true; render(); return spinWheel(res); }
@@ -1616,14 +1663,6 @@
     if (m.kind === 'solve') return showSolve(res);
     if (m.kind === 'timeup') { timeUpShow(); apply(res.state); return endTurn('⏰ Time\'s up!', res); }
     if (m.kind === 'next') { $('roundView').classList.add('hidden'); apply(res.state); return beginRound(); }
-    if (m.kind === 'left') {
-      apply(res.state);
-      stopClock();
-      S.wedge = null;
-      render();
-      say(`${res.name} left the game. ${S.players[S.cur].name}, your turn!`);
-      return resetTurn();
-    }
   }
 
   // A room this tab was in (a reload), or one named in the address. -> true when there was one to open.
@@ -1657,7 +1696,10 @@
   // from there to the arcade.
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden') && !onStep2(),
-    back: () => { if (onStep2()) steps.go(1); else if (S.room) leaveRoom(); else if (!$('find').classList.contains('hidden')) toSetup(); else backToSetup(); },
+    back: async () => {
+      if (S.room && S.playing && !ArcadeEnd.has) { if (await ArcadeBack.ask('Leave this game?')) leaveRoom(); return; }
+      if (onStep2()) steps.go(1); else if (S.room) leaveRoom(); else if (!$('find').classList.contains('hidden')) toSetup(); else backToSetup();
+    },
     busy: () => !$('game').classList.contains('hidden') && !ArcadeEnd.has
   });
 
@@ -1735,10 +1777,10 @@
   $('spinBtn').addEventListener('click', spin);
   $('vowelBtn').addEventListener('click', () => openLetters('vowel'));
   $('solveBtn').addEventListener('click', openSolve);
-  $('letterCancel').addEventListener('click', () => { $('letterView').classList.add('hidden'); stopClock(); });
+  $('letterCancel').addEventListener('click', () => { $('letterView').classList.add('hidden'); stopClock(); tellDoing(''); });
   $('solveOk').addEventListener('click', trySolve);
   $('solveInput').addEventListener('keydown', e => { if (e.key === 'Enter') trySolve(); });
-  $('solveCancel').addEventListener('click', () => { $('solveView').classList.add('hidden'); stopClock(); });
+  $('solveCancel').addEventListener('click', () => { $('solveView').classList.add('hidden'); stopClock(); tellDoing(''); });
   $('nextRoundBtn').addEventListener('click', nextRound);
   $('quitBtn').addEventListener('click', async () => { if (await ArcadeBack.ask('Leave this game?')) { if (S.room) leaveRoom(); else backToSetup(); } });
   $('findBack').addEventListener('click', toSetup);

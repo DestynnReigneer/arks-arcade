@@ -243,7 +243,7 @@ window.ArcadeEnd = (() => {
     if (cfg.extra && !extraFirst) right.appendChild(button('ew-extra', cfg.extra.label, runExtra));
     const row = el('div', 'ew-row');
     if (cfg.scores) row.appendChild(button('ew-hs', '🏆 High scores', () => { view = 'scores'; render(); focusStart(); }));
-    if (cfg.setup) row.appendChild(button('ew-setup', '⚙️ Back to setup', () => { const fn = cfg.setup; clear(); fn(); }));
+    if (cfg.setup) row.appendChild(button('ew-setup', cfg.setupLabel || '⚙️ Back to setup', () => { const fn = cfg.setup; clear(); fn(); }));
     if (row.children.length) right.appendChild(row);
     card.append(left, right);
   }

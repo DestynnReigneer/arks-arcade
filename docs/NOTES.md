@@ -42,8 +42,32 @@ The last game without a lobby got one. Built on a branch; it waits for the maint
 - **Tests:** `test/spin-rooms.test.js` (53 checks: the lobby, turns, every device being told, leaving, removing,
   the end and another game), `test/restart.test.js` (a lobby and a game in progress come back),
   `test/browser/spin-lobby.spec.js` (two devices through a whole game) and the fit test's step lists.
+- **From the security read:** no device is ever told the game's own id (`viewOf` in `rooms.js`), and the routes
+  for a game on one device answer 404 for a lobby's game (`room: true` on the game), so the room is the only way
+  to make a move. A seat's token is compared by bytes. One seat keeps four live connections. The lobby cap counts
+  a visitor the way the rate limiter does and keeps only a fingerprint (`game.ownerOf`). Leaving on the results is
+  saved, the letter timer starts again after a restart, and finding your seat asks again whether the device is a
+  kid's.
+- **From the play-test and the wording check:**
+  - The host has Remove Player on each other player's tile during a game (it asks first), for someone who walked
+    away on their turn.
+  - The top bar's Back and the device's Back ask "Leave this game?" in a game on several devices, because leaving
+    gives up the seat for good. Everywhere else Back still doesn't ask.
+  - The other devices are told when the player opens the vowels or the answer box (`doing` in `rooms.js`, an event
+    that changes nothing): "Sam is buying a vowel." / "Sam is solving the puzzle.", with their clock.
+  - When someone leaves and the turn doesn't change, a letter picker or answer box that's open stays open.
+  - Every device has the same robot host for a round (the round number picks it).
+  - In the lobby, Ready and the start button come right under the title, so they're on a short screen. The card
+    for joining is two columns on a sideways phone.
+  - Someone who isn't the host reads "Waiting for Sam to head back to the lobby…" on the results, and the last
+    button says Leave lobby (`setupLabel`, a new option of the end window).
 - **Known and left:** a game on several devices isn't in the Continue row; the host can't change the settings
-  from inside the lobby; a TV can't host one (the TV keeps passing the remote).
+  from inside the lobby; a TV can't host one (the TV keeps passing the remote); before a spin, or with the timer
+  off, nothing passes a turn by itself (the host removes the player); a tie names one winner; someone who left
+  can't get back into a game that's going; on a 320x568 phone step 1's Next is below the screen with Create a
+  game lobby picked; with a solo game kept on the device, the home page's quick menu opens that game first; the
+  same live-connection cap and address fingerprint are still to do in Chess and the other lobbies; no test yet
+  with a kid's or a teen's device in this lobby.
 
 ## Tower Defense: drag a tower onto the map (2026-12-03)
 

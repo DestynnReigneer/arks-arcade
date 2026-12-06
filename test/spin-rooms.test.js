@@ -94,6 +94,7 @@ async function run({ base }) {
   ok('the board hides its letters', /_/.test(s.game.board) && s.game.answer === undefined);
   ok('a token with a letter that takes two bytes is just a wrong token', (await api(`${room(code)}?playerId=${milo.playerId}&token=${encodeURIComponent('é' + milo.token.slice(1))}`)).status === 403);
   ok('each device knows its own place', s.you === 0 && (await look(milo)).you === 1 && (await look(kim)).you === 2);
+  ok('and each seat says which player in the game it is', s.seats.map(x => x.seat).join() === '0,1,2');
   ok('a game that\'s going is off the list', !(await api('/spinsolve/lobbies')).data.lobbies.some(l => l.code === code));
   ok('and takes nobody new', (await api(`${room(code)}/join`, 'POST', { name: 'Late' })).status === 409);
   const tickets = [host, milo, kim];
@@ -104,6 +105,14 @@ async function run({ base }) {
   ok('so is solving out of turn', (await act(other, 'solve', { guess: await answer(code) })).status === 409);
   ok('someone who isn\'t in the game can\'t move', (await act({ code, playerId: ana.playerId, token: ana.token }, 'spin')).status === 403);
   ok('a move that isn\'t one is refused', (await act(tickets[c], 'constructor')).status === 400);
+  // Opening the vowels or the answer box is told to the other devices, and changes nothing.
+  const doing = (t, what) => api(`${room(code)}/doing`, 'POST', { ...seat(t), what });
+  const seqBefore = (await look(host)).seq;
+  ok('whoever\'s turn it is says they\'re solving', (await doing(tickets[c], 'solve')).data.ok === true);
+  ok('someone else saying so is ignored', (await doing(other, 'solve')).data.ok === false);
+  await new Promise(r => setTimeout(r, 150));
+  const told = heard.filter(h => h.ev === 'doing');
+  ok('the other devices are told, once, and the game hasn\'t moved', (c === 2 ? told.length === 0 : told.length === 1 && told[0].data.by === c && told[0].data.what === 'solve') && (await look(host)).seq === seqBefore);
   const spun = await act(tickets[c], 'spin', { nonce: 'n-1' });
   ok('whoever\'s turn it is spins', spun.status === 200 && Number.isInteger(spun.data.wedge) && spun.data.seq > 0 && spun.data.room.game !== undefined);
   await new Promise(r => setTimeout(r, 150));
@@ -144,6 +153,9 @@ async function run({ base }) {
   const stays = tickets.filter(t => t !== leaver);
   ok('whoever\'s turn it is leaves', (await api(`${room(code)}/leave`, 'POST', seat(leaver))).status === 200);
   s = await look(stays[0]);
+  await new Promise(r => setTimeout(r, 150));
+  const leftMove = heard.filter(h => h.ev === 'move' && h.data.kind === 'left').pop();
+  ok('the devices still there are told who left, and that nobody removed them', leaver === kim || (!!leftMove && leftMove.data.result.removed === false && typeof leftMove.data.result.name === 'string'));
   ok('the game goes on, the turn skips them, and their total stays', s.phase === 'playing' && s.game.out.includes(c) && s.game.cur !== c && s.game.players.length === 3 && s.seats.length === 2);
   ok('exactly one of the two left is the host', s.seats.filter(x => x.host).length === 1);
   ok('the one who left can\'t move anymore', (await act(leaver, 'spin')).status === 403);

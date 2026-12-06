@@ -217,7 +217,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   if (cameBackRooms) console.log(`Spin & Solve picked ${cameBackRooms} lobb${cameBackRooms === 1 ? 'y' : 'ies'} back up.`);
   const lobbyLimiter = rateLimit({
     windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 600 : 40, standardHeaders: true, legacyHeaders: false,
-    message: { error: 'Lots of lobbies at once. Take a breather, then try again.' }
+    message: { error: 'Too many tries, wait a few minutes, then try again.' }
   });
   // List Hosted Games asks every 5 seconds while it's open.
   const listLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
@@ -266,6 +266,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   router.post('/rooms/:code/leave', seatLimiter, wrap(req => rooms.leave(...auth(req))));
   router.post('/rooms/:code/again', seatLimiter, wrap(req => rooms.again(...auth(req))));
   router.post('/rooms/:code/act', moveLimiter, wrap(req => rooms.act(...auth(req), b(req))));
+  router.post('/rooms/:code/doing', moveLimiter, wrap(req => rooms.doing(...auth(req), b(req).what)));
   // The room as it stands, with its level's jokes: what a page needs when the game starts or after a reload.
   router.get('/rooms/:code', moveLimiter, wrap(req => {
     const r = rooms.room(req.params.code);

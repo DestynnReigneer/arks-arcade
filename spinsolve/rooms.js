@@ -335,8 +335,23 @@ function act(code, playerId, token, body = {}) {
   return { ...result, seq: move.seq, room: snapshot(r, p.id), state: viewOf(g) };
 }
 
+// Whoever's turn it is opened the vowels or the answer box (or closed it again): the other devices are
+// told, so they see what the wait is for. Nothing in the game changes, and nothing is kept.
+function doing(code, playerId, token, what) {
+  const r = room(code);
+  const p = authenticate(r, playerId, token);
+  const g = r.phase === 'playing' ? gameOf(r) : null;
+  if (!g || g.phase !== 'turn' || g.cur !== seatIndex(r, p)) return { ok: false };
+  const data = JSON.stringify({ by: g.cur, what: ['vowel', 'solve'].includes(what) ? what : '' });
+  for (const c of r.clients) {
+    if (c.playerId === p.id) continue;
+    try { c.res.write(`event: doing\ndata: ${data}\n\n`); } catch { /* closed */ }
+  }
+  return { ok: true };
+}
+
 // Someone is gone from a game that's going: their place and total stay, and the turn skips them.
-function sitOut(r, p, note) {
+function sitOut(r, p, note, removed = false) {
   const g = gameOf(r);
   const seat = seatIndex(r, p);
   unseat(r, p);
@@ -346,7 +361,7 @@ function sitOut(r, p, note) {
   if (g && seat >= 0 && r.phase === 'playing') {
     const out = game.sitOut(g, seat);
     if (out.empty) { drop(r); return; }
-    publish(r, g, 'left', seat, { name: p.name }, '');
+    publish(r, g, 'left', seat, { name: p.name, removed }, '');
   }
   changed(r);
 }
@@ -362,7 +377,7 @@ function remove(code, playerId, token, target) {
     unseat(r, t);
     chat.note(r.code, `${t.name} was removed.`);
     changed(r);
-  } else sitOut(r, t, `${t.name} was removed.`);
+  } else sitOut(r, t, `${t.name} was removed.`, true);
   return snapshot(r, playerId);
 }
 
@@ -405,7 +420,8 @@ function snapshot(r, viewerId) {
     code: r.code, phase: r.phase, seq: r.seq,
     host: !!me && me.id === r.hostId, hostName: hostP ? hostP.name : '',
     settings: { ...r.settings },
-    seats: r.players.map(p => ({ id: p.id, name: p.name, online: p.clients > 0, host: p.id === r.hostId,
+    // seat: the player's place in the game's list of players (-1 in the lobby).
+    seats: r.players.map(p => ({ id: p.id, name: p.name, seat: r.order.indexOf(p.id), online: p.clients > 0, host: p.id === r.hostId,
       ready: p.id === r.hostId || !!p.ready, muted: r.muted.has(p.id), you: p.id === viewerId })),
     max: MAX_PLAYERS,
     allReady: r.players.length >= 2 && r.players.every(p => p.id === r.hostId || p.ready),
@@ -470,5 +486,5 @@ function sweep(now = Date.now()) {
 const sweeper = setInterval(sweep, SWEEP_MS);
 if (typeof sweeper.unref === 'function') sweeper.unref();
 
-module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, again, act, snapshot, room,
+module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, again, act, doing, snapshot, room,
   authenticate, subscribe, lobbies, sweep, restore, MAX_PLAYERS, ROUNDS, TURN_SECS, CLOCK_GRACE_MS, _rooms: rooms };

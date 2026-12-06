@@ -65,6 +65,8 @@ test('Spin & Solve: a lobby, a game on two devices, and back to the lobby', asyn
 
   await expect(host.locator('#lobbySeats')).toContainText('Milo');
   await expect(host.locator('#lobbyStart')).toHaveText('Waiting on players to be ready...');
+  // Ready is on the screen without scrolling, at every size.
+  await expect(joiner.locator('#readyBtn')).toBeInViewport({ ratio: 1 });
   await joiner.locator('#readyBtn').click();
   await expect(joiner.locator('#lobbyWait')).toHaveText('Waiting for Sam to start the game…');
   await expect(host.locator('#lobbyStart')).toHaveText('Players Ready, Start Game!');
@@ -79,6 +81,11 @@ test('Spin & Solve: a lobby, a game on two devices, and back to the lobby', asyn
   }
   await expect(host.locator('#spinBtn')).toBeEnabled();
   await expect(host.locator('#solveBtn')).toBeEnabled();
+  // The host can take the other player out from their tile; nobody else has that button.
+  await expect(host.locator('#playerList .p-remove')).toHaveCount(1);
+  await expect(joiner.locator('#playerList .p-remove')).toHaveCount(0);
+  // Both devices have the same robot host for the round.
+  expect(await host.locator('#hostArt').innerHTML()).toBe(await joiner.locator('#hostArt').innerHTML());
   await expect(joiner.locator('#spinBtn')).toBeDisabled();
   await expect(joiner.locator('#solveBtn')).toBeDisabled();
 
@@ -114,6 +121,9 @@ test('Spin & Solve: a lobby, a game on two devices, and back to the lobby', asyn
   await expect(pages[solver].locator('#solveBtn')).toBeEnabled({ timeout: 15000 });
   await expect(pages[other].locator('#solveBtn')).toBeDisabled();
   await pages[solver].locator('#solveBtn').click();
+  // The other device says what the wait is for, and never shows the answer box.
+  await expect(pages[other].locator('#turnLine')).toHaveText(`${solver} is solving the puzzle.`);
+  await expect(pages[other].locator('#solveView')).toBeHidden();
   await pages[solver].locator('#solveInput').fill(await answer());
   await pages[solver].locator('#solveOk').click();
   for (const p of [host, joiner]) {
@@ -146,6 +156,9 @@ test('Spin & Solve: a lobby, a game on two devices, and back to the lobby', asyn
     await expect(p.locator('.ew-card')).toContainText('wins!');
   }
   await expect(joiner.locator('.ew-card')).not.toContainText('Back to the lobby');
+  await expect(joiner.locator('.ew-card')).toContainText('Waiting for Sam to head back to the lobby…');
+  await expect(joiner.locator('.ew-card')).toContainText('Leave lobby');
+  await expect(joiner.locator('.ew-card')).not.toContainText('Back to setup');
   await host.locator('.ew-card button', { hasText: 'Back to the lobby' }).click();
   for (const p of [host, joiner]) {
     await expect(p.locator('#lobby')).toBeVisible();
