@@ -510,6 +510,7 @@ function subscribe(code, id, suppliedToken, res) {
   res.write('retry: 2000\n\n');
 
   const client = { playerId: player.id, res };
+  require('../arcade/live-cap').capStreams(room.clients, player.id);   // one seat keeps a few connections; the oldest closes
   room.clients.add(client);
   player.clients++;
 

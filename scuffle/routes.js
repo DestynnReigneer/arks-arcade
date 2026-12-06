@@ -102,7 +102,7 @@ router.get('/rooms/:code', wrap(req => {
   const r = rooms.room(req.params.code);
   return rooms.snapshot(r, rooms.authenticate(r, req.query.playerId, req.query.token).id);
 }));
-router.get('/rooms/:code/events', (req, res, next) => {
+router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, res, next) => {
   try { rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res); } catch (e) { next(e); }
 });
 

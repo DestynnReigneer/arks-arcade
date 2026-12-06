@@ -128,7 +128,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
       res.json(rooms.snapshot(r, p.id));
     } catch (e) { next(e); }
   });
-  router.get('/rooms/:code/events', (req, res, next) => {
+  router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, res, next) => {
     try { rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res); } catch (e) { next(e); }
   });
 

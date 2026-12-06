@@ -435,6 +435,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write('retry: 2000\n\n');
     const client = { playerId: p.id, res };
+    require('./live-cap').capStreams(t.clients, p.id);   // one seat keeps a few connections; the oldest closes
     t.clients.add(client);
     p.clients++;
     const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);

@@ -165,6 +165,29 @@ async function run({ base }) {
   ok('a new color puts Ready back to Not ready', s.allReady === false && s.seats.find(x => !x.host).ready === false);
   await api(`${room(later.code)}/leave`, 'POST', seat(later));
 
+  console.log('\n-- live updates: a few connections per seat, and no address kept --');
+  // The limit is one shared piece (arcade/live-cap.js) that every game with rooms uses; Chess stands in for them.
+  const cap = (await api('/chess/rooms', 'POST', { name: 'Cap Host', color: 'w' })).data;
+  const streams = [];
+  for (let i = 0; i < 6; i++) {
+    const res = await fetch(`${base}/api/chess/rooms/${cap.code}/events?playerId=${cap.playerId}&token=${cap.token}`);
+    const rd = res.body.getReader();
+    const st = { ended: false };
+    (async () => { for (;;) { const { done } = await rd.read().catch(() => ({ done: true })); if (done) { st.ended = true; return; } } })();
+    streams.push({ st, rd });
+    await new Promise(r => setTimeout(r, 40));
+  }
+  await new Promise(r => setTimeout(r, 200));
+  ok('a seat keeps four live connections, and the oldest two were closed', streams.map(x => x.st.ended).join() === 'true,true,false,false,false,false', streams.map(x => x.st.ended).join());
+  const still = (await api(`/chess/rooms/${cap.code}?playerId=${cap.playerId}&token=${cap.token}`)).data;
+  ok('and the seat still shows as here', still.seats[0].online === true);
+  for (const x of streams) await x.rd.cancel().catch(() => {});
+  await api(`/chess/rooms/${cap.code}/leave`, 'POST', { playerId: cap.playerId, token: cap.token });
+  const live = require('../arcade/live-cap');
+  const a = live.fingerprint('2001:db8:1:2:aaaa::1', 'chess'), b = live.fingerprint('2001:db8:1:2:bbbb::9', 'chess');
+  ok('a visitor is counted by a fingerprint, the same for a whole IPv6 network', /^[0-9a-f]{24}$/.test(a) && a === b && a !== live.fingerprint('2001:db9::1', 'chess') && a !== live.fingerprint('2001:db8:1:2:aaaa::1', 'other'));
+  ok('a fingerprint is never mistaken for an address, and an address always is', !live.isAddress(a) && live.isAddress('192.0.2.7') && live.isAddress('::1') && live.fingerprint('') === '');
+
   console.log(`\n  ${pass} passed, ${fail} failed`);
   return { pass, fail };
 }
