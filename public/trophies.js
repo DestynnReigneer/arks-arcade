@@ -122,8 +122,8 @@
       const best = mine.map(b => (day && b.today ? b.today.you : b.you)).filter(Boolean).sort((a, b) => a.rank - b.rank)[0];
       head.append(el('span', 'mine', best ? `your best rank: #${best.rank}` : you ? 'not on the board yet' : ''));
       card.append(head);
-      const how = GROUPED[g.id];
-      if (how && g.boards.length > how.size * 2) {
+      const how = Object.hasOwn(GROUPED, g.id) ? GROUPED[g.id] : null;
+      if (how && g.boards.length > how.size * 2 && g.boards.some(b => !how.first(b))) {
         const first = g.boards.filter(how.first), rest = g.boards.filter(b => !how.first(b));
         const groups = [];
         for (let i = 0; i < rest.length; i += how.size) groups.push(rest.slice(i, i + how.size));
@@ -138,11 +138,9 @@
         seg.setAttribute('role', 'group');
         seg.setAttribute('aria-label', `${g.label}: which maps`);
         groups.forEach((list, i) => {
-          const mineHere = list.filter(b => b.you).length;
-          const b = el('button', '', how.label(i * how.size + 1, i * how.size + list.length) + (mineHere ? ` · ${mineHere}` : ''));
+          const b = el('button', '', how.label(i * how.size + 1, i * how.size + list.length));
           b.type = 'button';
           b.setAttribute('aria-pressed', String(i === on));
-          if (mineHere) b.title = `You're on ${mineHere} of these`;
           b.onclick = () => { groupOn.set(g.id, i); paint(); };
           seg.append(b);
         });
