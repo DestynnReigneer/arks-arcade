@@ -338,6 +338,7 @@ function subscribe(code, playerId, token, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 2000\n\n');
   const client = { playerId: p.id, res };
+  require('../arcade/live-cap').capStreams(r.clients, p.id);   // one seat keeps a few connections; the oldest closes
   r.clients.add(client);
   p.clients++;
   const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);

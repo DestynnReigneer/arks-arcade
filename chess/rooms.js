@@ -81,10 +81,15 @@ function load() {
   for (const row of db.db.prepare('SELECT data FROM chess_rooms').all()) {
     try {
       const d = JSON.parse(row.data);
+      // A room saved before fingerprints still has its host's address: it's swapped for the fingerprint, and saved so.
+      const live = require('../arcade/live-cap');
+      const old = live.isAddress(d.ip);
+      if (old) d.ip = live.fingerprint(d.ip, 'chess');
       rooms.set(d.code, {
         ...d, muted: new Set(d.muted || []), rematch: new Set(d.rematch || []), clients: new Set(),
         players: d.players.map(p => ({ ...p, clients: 0 }))
       });
+      if (old) save(rooms.get(d.code));
     } catch { /* a broken row is skipped */ }
   }
 }
@@ -126,6 +131,8 @@ function roomForProfile(profile) {
 // ip: who's asking, for the per-address cap.
 function create({ name, color, profile, ip = '' }) {
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of chess games. Try again later.', 503);
+  // Counted the way the rate limiter counts a visitor, and only a fingerprint of the address is kept.
+  ip = require('../arcade/live-cap').fingerprint(ip, 'chess');
   if (ip && [...rooms.values()].filter(r => r.ip === ip && !r.ended).length >= PER_ADDRESS) {
     throw fail('That\'s a lot of chess games at once. Finish one first.', 429);
   }
@@ -401,6 +408,7 @@ function subscribe(code, playerId, token, res) {
   });
   res.write('retry: 2000\n\n');
   const client = { playerId: p.id, res };
+  require('../arcade/live-cap').capStreams(r.clients, p.id);   // one seat keeps a few connections; the oldest closes
   r.clients.add(client);
   p.clients++;
   const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);

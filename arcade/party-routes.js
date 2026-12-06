@@ -99,7 +99,7 @@ function makeRoutes({ tables, config }) {
       res.json(tables.roomSnapshot(t, p.id));
     } catch (e) { next(e); }
   });
-  router.get('/rooms/:code/events', (req, res, next) => {
+  router.get('/rooms/:code/events', require('./live-cap').limiter, (req, res, next) => {
     try { tables.subscribe(req.params.code, req.query.playerId, req.query.token, res); } catch (e) { next(e); }
   });
 

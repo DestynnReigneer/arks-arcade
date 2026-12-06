@@ -7,6 +7,22 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Live updates: a few connections per seat (2026-12-05)
+
+From a security read of the lobbies. Every game with rooms shares `arcade/live-cap.js`:
+
+- **One seat keeps four live connections** (`capStreams`, called in each game's `subscribe`): a fifth closes the
+  oldest. Chess, Know-It-All, Rambler, Shuffle Scuffle and the card games all had no limit, so one seat could hold
+  any number open, each sent every change.
+- **Opening a stream has a limit** (300 a minute from one visitor, on every `/rooms/:code/events`). A page that
+  lost its connection tries again every two seconds, so several tabs doing that still fit.
+- **Chess keeps a fingerprint of its host's address, never the address** (`fingerprint`), counted the way the rate
+  limiter counts a visitor, so a whole IPv6 network shares the ten-games share. A room saved from before is
+  switched over when the arcade starts.
+- **Known and left:** a connection the limit closed isn't told why, so a fifth tab on one seat and the first take
+  turns reconnecting. A line for that tab is new wording.
+- **Tests:** `test/chess.test.js` (six streams on one seat, and the fingerprint).
+
 ## Tower Defense's leftovers from the play-tests (2026-12-05)
 
 The maintainer picked all four from a list.

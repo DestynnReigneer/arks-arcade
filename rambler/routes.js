@@ -517,7 +517,7 @@ router.get('/rooms/:code', (req, res, next) => {
   }
 });
 
-router.get('/rooms/:code/events', (req, res, next) => {
+router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, res, next) => {
   try {
     rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res);
   } catch (e) {
