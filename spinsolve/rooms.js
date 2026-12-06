@@ -162,7 +162,10 @@ const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token });
 function join(code, name, profile, kid = false) {
   const r = room(code);
   const mine = seatOf(r, profile);
-  if (mine) { mine.kid = !!kid; return ticket(r, mine); }
+  if (mine) {
+    if (mine.kid !== !!kid) { mine.kid = !!kid; store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null)); }
+    return ticket(r, mine);
+  }
   if (r.phase !== 'lobby') throw fail('That game has already started.', 409);
   if (r.players.length >= MAX_PLAYERS) throw fail(`That game already has ${MAX_PLAYERS} players.`, 409);
   const p = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, `Player ${r.players.length + 1}`), profileId: profile ? profile.id : null, ready: false, kid: !!kid, clients: 0 };

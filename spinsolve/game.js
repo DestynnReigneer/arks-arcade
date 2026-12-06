@@ -135,7 +135,8 @@ function sweep(now = Date.now()) {
 const ownerOf = ip => (ip ? crypto.createHash('sha256').update(`spin:${ipKeyGenerator(String(ip))}`).digest('hex').slice(0, 24) : null);
 // Which game makes room first: one nobody has made a move in, then a guest's,
 // and a profile's played game last. Among equals, the quietest goes.
-const keptFor = g => (!g.moved ? 0 : g.profileId ? 2 : 1);
+// A lobby's game goes last too: several people are in it.
+const keptFor = g => (g.room ? 2 : !g.moved ? 0 : g.profileId ? 2 : 1);
 const firstToGo = (a, b) => (keptFor(a) - keptFor(b)) || (a.touched - b.touched);
 function makeRoom(owner, profileId) {
   if (!profileId && !owner) return;

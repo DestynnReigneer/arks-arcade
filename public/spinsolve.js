@@ -985,6 +985,7 @@
 
   const thinking = Blip.thinker();
   function resetTurn() {
+    S.doing = '';
     stopClock();
     S.idleSince = Date.now();
     S.jokedThisTurn = false;
@@ -1378,6 +1379,9 @@
   // Whoever's turn it is opened the vowels or the answer box: this device says so and shows their clock.
   function showDoing(d) {
     if (!S.playing || S.showing || S.entering || !S.puzzle || d.by !== S.cur || myTurn()) return;
+    // Said again for the same thing: the clock on this device keeps running, it doesn't start over.
+    if (d.what === S.doing) return;
+    S.doing = d.what;
     const name = S.players[S.cur].name;
     if (d.what === 'vowel') { say(`${name} is buying a vowel.`); startClock('vowel'); }
     else if (d.what === 'solve') { say(`${name} is solving the puzzle.`); startClock('solve'); }

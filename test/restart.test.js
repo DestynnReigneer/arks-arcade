@@ -252,6 +252,9 @@ async function run({ base, root, restart }) {
     JSON.stringify(srAfter).slice(0, 300));
   ok('…and whoever\'s turn it was plays on, while the other still can\'t',
     (await sr(`/${srHost.code}/act`, { ...srSeat(srHost), kind: 'spin' })).status === 409 && (await sr(`/${srHost.code}/act`, { ...srSeat(srGuest), kind: 'spin' })).status === 200);
+  const srGameId = (await api(`/api/spinsolve/test/room-answer/${srHost.code}?id=1`)).data.id;
+  ok('…and the routes for a game on one device still refuse a lobby\'s game',
+    /^[0-9a-f]{32}$/.test(srGameId) && (await look(srGameId)).status === 404 && (await spin(`/${srGameId}/timeup`)).status === 404);
   const srLobbyAfter = (await srLook(srLobby)).data;
   ok('a lobby that was waiting is still waiting, and still listed',
     srLobbyAfter.phase === 'lobby' && srLobbyAfter.settings.rounds === 5 && (await api('/api/spinsolve/lobbies')).data.lobbies.some(l => l.code === srLobby.code));

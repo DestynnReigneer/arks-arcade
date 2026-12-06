@@ -189,6 +189,19 @@ async function run({ base }) {
   ok('a guest hosts too, with three rounds and a 45 second timer unless told otherwise', (await look(two)).settings.rounds === 3 && (await look(two)).settings.turnSecs === 45);
   ok('a level that doesn\'t exist falls back to the family puzzles', (await api('/spinsolve/rooms', 'POST', { name: 'X', level: 'constructor' })).status === 201);
   ok('an adult lobby needs a device that may play adult games', (await api('/spinsolve/rooms', 'POST', { name: 'X', level: 'filthy' })).status === 403);
+  // One seat keeps four live connections: a fifth and a sixth close the two oldest.
+  const streams = [];
+  for (let i = 0; i < 6; i++) {
+    const res = await fetch(`${base}/api${room(two.code)}/events?playerId=${joiner.playerId}&token=${joiner.token}`);
+    const rd = res.body.getReader();
+    const st = { ended: false };
+    (async () => { for (;;) { const { done } = await rd.read().catch(() => ({ done: true })); if (done) { st.ended = true; return; } } })();
+    streams.push({ st, rd });
+    await new Promise(r => setTimeout(r, 40));
+  }
+  await new Promise(r => setTimeout(r, 200));
+  ok('a seat keeps four live connections, and the oldest two were closed', streams.map(x => x.st.ended).join() === 'true,true,false,false,false,false', streams.map(x => x.st.ended).join());
+  for (const x of streams) await x.rd.cancel().catch(() => {});
   ok('the host leaving closes the lobby for everyone', (await api(`${room(two.code)}/leave`, 'POST', seat(two))).data.closed === true && (await api(`${room(two.code)}?playerId=${joiner.playerId}&token=${joiner.token}`)).status === 404);
 
   return { pass, fail };
