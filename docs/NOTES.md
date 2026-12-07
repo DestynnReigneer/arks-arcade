@@ -1,11 +1,41 @@
 # Status and to-dos
 
-Last updated 2026-12-05. Update this file whenever a piece of work lands or
+Last updated 2026-12-07. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Space Sharks, a new game (2026-12-07)
+
+The maintainer asked for a space shooter with no last stage and a leaderboard, and picked the name. It's our own
+game: the sharks, the formations, the paths, the music and the look are made here.
+
+- **The rules** are in `public/sharks-engine.js` (its comment at the top tells the whole game): sharks swim in on
+  curves a squad at a time, settle into one of six formations, then dive at the ship and shoot. Reef sharks, tiger
+  sharks, and hammerheads that take two hits. A hammerhead's tow beam carries a ship off; shooting that hammerhead
+  brings it back to fly beside the one you have (two ships, two shots, and a hit costs one of them). Every fifth
+  stage is a swim-by: 40 sharks, nothing can hurt the ship, 100 each or 10,000 for all of them. An extra ship at
+  20,000 and every 60,000 after, nine at most.
+- **No last stage:** `tune(stage)` sets the speeds, how often they dive and how much they shoot, and levels off at
+  stage 30, so stage 300 is stage 30 with a bigger number.
+- **Everything random comes from a seed kept in the game,** so the tests replay a game exactly. One step is never
+  longer than a tenth of a second and is taken in pieces of 1/80 of a second, so a shot can't pass through a shark.
+- **The page** (`public/sharks.js`, `sharks.html`) is built like Brick Breaker's on GameShell: one Classic
+  leaderboard on the shared board (`/api/scores/sharks`, up to 9,999,999), the end window with "Reached stage 7 ·
+  212 sharks · 41% of your shots hit", How to play in three pages, and music of its own (`sharks` in `blip.js`).
+- **Controls:** a finger or the mouse moves the ship and it shoots while you touch or hold; arrows and Space on a
+  keyboard. **On a TV the ship shoots by itself,** because a remote can't hold an arrow and OK at once; a
+  controller's stick moves and Start pauses.
+- **Listed everywhere a game is listed** (the home card and QR picker, `arcade/home-games.js`, the Comm Center's
+  list, `arcade/switches.js`, `arcade/scores.js`, the trophy page, feedback, the dust sign, the admin's lists).
+- **Tests:** `test/unit.test.js` ("space sharks": the formations, a whole stage, the beam and the rescue, two
+  ships, a swim-by, the last ship, stage 298 into the 300s), `end-window.spec.js` (a played game ends in the window
+  and saves), `tv-games.spec.js` (the remote and a controller) and `fit.spec.js`. `window.SharksTest` only exists
+  when `navigator.webdriver` is true.
+- **Known and left:** the game isn't kept if the page reloads (none of the action games are yet); there's one
+  leaderboard and no choice of difficulty.
 
 ## Live updates: a few connections per seat (2026-12-05)
 

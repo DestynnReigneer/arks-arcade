@@ -155,6 +155,10 @@ An endless runner: jump cactuses, duck birds, and it gets faster (and then dark)
 
 Classic Snake on a 24x24 board, gliding smoothly between squares: Classic (walls end it) or Wrap-around, three speeds that score ×1/×2/×3, and a golden star every fifth apple that vanishes if you're slow. Swipe, the on-screen arrows, or arrow keys/WASD. Rules in `public/snake-engine.js`.
 
+### Space Sharks (`/sharks.html`)
+
+A space shooter with no last stage. Sharks swim in along curving paths, line up at the top, then peel off and dive at your ship, shooting on the way down. There are three kinds (reef sharks, tiger sharks and hammerheads, which take two hits), six formations that take turns, and a diving shark is worth twice one sitting in line. A hammerhead sometimes stops over the ship and opens a tow beam: a ship caught in it is carried off, and shooting that hammerhead brings it back to fly beside the ship you have, two ships with double the shots. Every fifth stage is a swim-by, where nothing can hurt the ship and hitting all 40 sharks pays 10,000. An extra ship comes at 20,000 points and every 60,000 after. The stages get faster until about stage 30 and then keep coming. A finger or the mouse moves the ship, and it shoots while you touch or hold; the end of a game shows how far you got and how many of your shots hit. The rules are in `public/sharks-engine.js`, and the leaderboard is the shared one (`/api/scores/sharks`).
+
 ### Brick Breaker (`/bricks.html`)
 
 Paddle-and-ball brick smashing: eight hand-made levels (looping faster), bricks that take one to three hits plus unbreakable gold, and power-ups (wide paddle, three balls, slow ball, fireball, extra life). A finger or mouse moves the paddle. The ball moves in small steps so it can't tunnel through bricks; the tests let an autopilot clear every level. Rules and physics in `public/bricks-engine.js`.
@@ -484,7 +488,7 @@ A solo score made on the TV in these games doesn't go on a board, because the TV
 
 #### The cabinet games and the classics on a TV
 
-Tumbler Rumble, Snake, Dino Dash, Block Drop, Brick Breaker, Tower Defense, Sudoku and Chess are played right on the TV, with the remote or a game controller. The game fills the right side of the screen, as big as it fits, and everything else (the score, the options, a big Play button, and the game-over panel) sits in a column on the left. In the menus the remote's arrows move the highlight and OK presses; once a game is going, the arrows and OK belong to the game until it's over. When a run ends, the initials are picked like an arcade cabinet: up and down change a letter, left and right move between the three, and OK saves. On a TV the score goes on the board under those initials, not under the TV's own name.
+Tumbler Rumble, Snake, Dino Dash, Block Drop, Brick Breaker, Space Sharks, Tower Defense, Sudoku and Chess are played right on the TV, with the remote or a game controller. The game fills the right side of the screen, as big as it fits, and everything else (the score, the options, a big Play button, and the game-over panel) sits in a column on the left. In the menus the remote's arrows move the highlight and OK presses; once a game is going, the arrows and OK belong to the game until it's over. When a run ends, the initials are picked like an arcade cabinet: up and down change a letter, left and right move between the three, and OK saves. On a TV the score goes on the board under those initials, not under the TV's own name.
 
 | Game | With the remote | Extra on a game controller |
 |---|---|---|
@@ -493,6 +497,7 @@ Tumbler Rumble, Snake, Dino Dash, Block Drop, Brick Breaker, Tower Defense, Sudo
 | Dino Dash | OK or up jumps (hold it for a big jump), down ducks. | A, X, R1 or the right trigger jumps; the D-pad or left stick ducks. |
 | Block Drop | Left and right move, up turns, down speeds the piece up (hold it to drop), OK drops it the rest of the way. | A or the right trigger drops, X or R1 turns, L1 turns back, Y or the left trigger holds the piece, Start pauses. |
 | Brick Breaker | The arrows move the paddle, OK launches the ball. | A, X, R1 or the right trigger launches; Start pauses. |
+| Space Sharks | The arrows move the ship, and it shoots by itself. | The D-pad or left stick moves; Start pauses. |
 | Tower Defense | The arrows move a cursor around the map, OK picks the square (to build, or to upgrade or sell a tower), and the highlight goes to the towers to choose from. | X calls the next wave, Y upgrades, L1 and R1 change the speed, Start pauses. |
 | Sudoku | The arrows move around the board, and OK opens the numbers for that square, with Erase, Notes, Undo, Hint and Check. | X erases, Y turns notes on and off, Start pauses. |
 | Chess | Against the computer, or two players sharing the remote: the arrows move square by square, OK picks a piece and then where it goes. The games on two devices stay on those devices. | |
@@ -667,7 +672,7 @@ public/rambler.html/.js    Rambler
 public/spinsolve.*        Spin & Solve (the game and puzzles live in spinsolve/)
 public/chess.*            Chess (chess-engine.js, chess-worker.js)
 public/dino.*             Dino Dash
-public/snake*, bricks*, blocks*, towers*   Snake, Brick Breaker, Block Drop, Tower Defense (each with an -engine.js for its rules)
+public/snake*, bricks*, sharks*, blocks*, towers*   Snake, Brick Breaker, Space Sharks, Block Drop, Tower Defense (each with an -engine.js for its rules)
 public/sudoku.*           Sudoku
 public/scuffle.*          Shuffle Scuffle
 public/crisscross.*       Words with Family (and words-with-family-logo.svg)

@@ -2,7 +2,7 @@
 
 // The games played on the TV itself (public/tv-play.js), at 1920 by 1080 with
 // the ARKS TV app's user agent: the cabinet game (Tumbler Rumble) and the classics (Snake, Dino Dash, Block Drop, Brick
-// Breaker, Tower Defense, Sudoku, Chess). Each one is opened, started and
+// Breaker, Space Sharks, Tower Defense, Sudoku, Chess). Each one is opened, started and
 // played a little with only the remote's arrows and OK (arrow keys and
 // Enter), and a pretend game controller (navigator.getGamepads, the way the
 // TV app's controller reaches the page) presses the buttons that aren't the
@@ -331,6 +331,28 @@ test('Brick Breaker with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#stageMsg')).toBeHidden();
   await stick(page, 1, 0);
   expect(await keysSeen(page)).toEqual(expect.arrayContaining(['p', 'ArrowRight', 'up:ArrowRight']));
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Space Sharks with the remote and a controller', async ({ page }) => {
+  const problems = await openTv(page, '/sharks.html');
+  await expectTvLayout(page);
+  await expect(page.locator('.tv-go')).toBeFocused();
+  // OK on Play starts it, the arrows move the ship, and it shoots by itself.
+  await page.keyboard.press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+  const before = await page.evaluate(() => SharksTest.game().player.x);
+  await page.keyboard.down('ArrowLeft');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('ArrowLeft');
+  expect(await page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(before);
+  await expect.poll(() => page.evaluate(() => SharksTest.game().shots), { timeout: 15000 }).toBeGreaterThan(0);
+  // The controller's Start pauses, and OK carries on.
+  await plugInPad(page);
+  await padPress(page, 9);
+  await expect(page.locator('#stageMsg')).toContainText('Paused');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#stageMsg')).toBeHidden();
   expect(problems, problems.join('\n')).toEqual([]);
 });
 

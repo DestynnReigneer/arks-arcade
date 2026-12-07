@@ -1,0 +1,430 @@
+'use strict';
+
+// Space Sharks: the page. The rules are in sharks-engine.js; this steers the
+// ship with a finger, mouse, keys, the TV remote or a controller, draws, and
+// makes noise.
+
+(() => {
+  const { $ } = ArcadeKit;
+  const E = SharksEngine;
+  const COLORS = { reef: '#2de2e6', tiger: '#ff9f2c', hammer: '#c86bff' };
+  const fmt = n => n.toLocaleString('en-US');
+
+  let g = null;
+  const START = TvPlay.on ? 'Press OK to start' : 'Tap to start';
+  let state = 'ready';     // ready | playing | paused | over
+  let pointerX = null;     // where a finger or mouse wants the ship (world units)
+  let keys = { left: false, right: false };
+  let fireQueued = false, fireHeld = false, touching = false;
+  let counted = false;
+  let last = performance.now(), particles = [], floats = [], flash = 0, shake = 0, banner = null, scroll = 0;
+
+  const shell = GameShell.create({ game: 'sharks', boards: { classic: 'Classic' }, mount: $('stage'), onAgain: () => newGame(), onSetup: () => newGame() });
+  const view = GameShell.fitCanvas($('canvas'), { aspect: E.W / E.H, maxHeight: () => Math.max(320, window.innerHeight * 0.68) });
+  const scale = () => view.size.w / E.W;
+
+  function newGame() {
+    g = E.create();
+    state = 'ready';
+    counted = false;
+    particles = []; floats = []; flash = 0; banner = null;
+    fireQueued = false;
+    shell.hideOver();
+    document.body.dataset.state = 'ready';
+    message('Space Sharks', START);
+    hud();
+  }
+
+  function message(title, text) {
+    $('stageMsg').classList.toggle('hidden', !title);
+    if (title) { $('stageMsg').firstElementChild.textContent = title; $('stageMsg').lastElementChild.textContent = text || ''; }
+  }
+  function hud() {
+    $('score').textContent = fmt(g.score);
+    $('stageNo').textContent = g.stage;
+    $('ships').textContent = g.ships > 4 ? `🚀×${g.ships}` : '🚀'.repeat(Math.max(0, g.ships)) || '–';
+    $('best').textContent = fmt(shell.best('classic'));
+  }
+  function say(title, text, secs = 1.6) { banner = { title, text, t: secs, dur: secs }; }
+
+  function wantStart() {
+    if (state === 'paused') { pause(false); return; }
+    if (state !== 'ready') return;
+    Blip.unlock();
+    state = 'playing';
+    document.body.dataset.state = 'playing';
+    message(null);
+    if (!counted) { counted = true; if (window.ArcadeStats) ArcadeStats.play(); }
+    say(`Stage ${g.stage}`, E.stageName(g.stage));
+    last = performance.now();
+  }
+  function pause(on = state === 'playing') {
+    if (on && state === 'playing') { state = 'paused'; message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.'); }
+    else if (!on && state === 'paused') { state = 'playing'; message(null); last = performance.now(); }
+    $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
+  }
+
+  // ---- loop -------------------------------------------------------------------------------
+  function frame(now) {
+    Blip.musicPlaying(state === 'playing');
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (state === 'playing' && !help.isOpen) {
+      const input = { fire: fireQueued, hold: fireHeld || touching || (TvPlay.on && tvPlaying) };
+      fireQueued = false;
+      if (pointerX != null) input.x = pointerX;
+      else input.move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      E.step(g, dt, input);
+      react();
+      scroll += dt;
+    }
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+    particles = particles.filter(p => p.life > 0);
+    for (const f of floats) { f.y -= 22 * dt; f.life -= dt; }
+    floats = floats.filter(f => f.life > 0);
+    if (banner && state === 'playing') { banner.t -= dt; if (banner.t <= 0) banner = null; }
+    flash = Math.max(0, flash - dt * 2);
+    shake = Math.max(0, shake - dt * 40);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  function react() {
+    for (const ev of g.events) {
+      if (ev.t === 'shot') Blip.tone([1250, 620], 0.07, { type: 'square', volume: 0.03 });
+      else if (ev.t === 'bullet') Blip.tone([420, 300], 0.06, { type: 'triangle', volume: 0.025 });
+      else if (ev.t === 'hurt') { Blip.tone(300, 0.06, { type: 'square', volume: 0.05 }); burst(ev.x, ev.y, '#ffffff', 6); }
+      else if (ev.t === 'kill') {
+        Blip.tone(ev.kind === 'hammer' ? [520, 130] : [760, 240], ev.kind === 'hammer' ? 0.22 : 0.1, { type: 'sawtooth', volume: 0.05 });
+        burst(ev.x, ev.y, COLORS[ev.kind], ev.kind === 'hammer' ? 26 : 14);
+        if (ev.moving && !g.bonus) floats.push({ x: ev.x, y: ev.y, text: `+${ev.points}`, life: 0.9, color: COLORS[ev.kind] });
+      } else if (ev.t === 'dive') Blip.tone([900, 380], 0.28, { type: 'triangle', volume: 0.025 });
+      else if (ev.t === 'beam') Blip.tone([180, 520], 0.6, { type: 'sawtooth', volume: 0.04 });
+      else if (ev.t === 'died') {
+        flash = 1; shake = 10;
+        Blip.noise(0.35, 0.16);
+        burst(ev.x, ev.y, '#ffffff', 30);
+        burst(ev.x, ev.y, '#ff4f7a', 18);
+      } else if (ev.t === 'captured') {
+        Blip.tune([[660, 0.12], [520, 0.12], [390, 0.12], [260, 0.3]], { type: 'triangle', volume: 0.06 });
+        say('Ship captured!', 'Shoot that hammerhead to get it back.', 2.2);
+      } else if (ev.t === 'rescue') Blip.tune([[392, 0.08], [523, 0.08], [659, 0.08], [784, 0.2]], { type: 'square', volume: 0.05 });
+      else if (ev.t === 'twin') { Blip.tune([[523, 0.08], [784, 0.08], [1047, 0.22]], { type: 'square', volume: 0.06 }); say('Two ships!', 'Double the shots.', 1.6); }
+      else if (ev.t === 'extra') { Blip.tune([[784, 0.07], [988, 0.07], [1319, 0.2]], { type: 'square', volume: 0.06 }); ArcadeKit.toast('🚀 Extra ship!', 1400); }
+      else if (ev.t === 'stage') say(`Stage ${ev.stage}`, ev.bonus ? 'Swim-by: nothing can hurt you. Hit all 40!' : ev.name, ev.bonus ? 2.2 : 1.6);
+      else if (ev.t === 'cleared') Blip.tune([[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.25]], { type: 'square', volume: 0.06 });
+      else if (ev.t === 'tally') {
+        Blip.tune(ev.perfect ? [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.1], [1319, 0.3]] : [[523, 0.1], [659, 0.2]], { type: 'square', volume: 0.06 });
+        say(ev.perfect ? 'Perfect! All 40!' : `You hit ${ev.hits} of ${ev.total}`, `+${fmt(ev.bonus)} bonus`, 3);
+      } else if (ev.t === 'over') {
+        state = 'over';
+        document.body.dataset.state = 'over';
+        banner = null;
+        shell.over({
+          score: g.score, board: 'classic',
+          detail: `Reached stage ${g.stage} · ${fmt(g.kills)} sharks · ${E.hitRate(g)}% of your shots hit`,
+          lost: 'The sharks got your last ship!', delay: 500
+        });
+      }
+    }
+    if (g.events.length) hud();
+  }
+
+  function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 40 + Math.random() * 170;
+      particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, color });
+    }
+  }
+
+  // ---- drawing -----------------------------------------------------------------------------
+  // Stars in three layers that drift down at different speeds, the same every time.
+  const STARS = (() => {
+    let s = 11;
+    const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    return Array.from({ length: 90 }, (_, i) => ({ x: r() * E.W, y: r() * E.H, r: 0.4 + r() * 1.1, tw: r() * 6, v: 8 + (i % 3) * 14, c: ['#ffffff', '#9ff6ff', '#ffb3e6'][i % 3] }));
+  })();
+  const TINTS = ['#0b1030', '#1a0d33', '#06202b', '#200c26', '#0c1a36', '#190f2c'];
+
+  // A shark seen from above, nose toward +x, about 2.6 r long.
+  function shark(ctx, e, now) {
+    const r = e.r, color = e.kind === 'hammer' && e.hp < 2 ? '#ff4f7a' : COLORS[e.kind];
+    const swish = Math.sin(now * (e.state === 'slot' ? 5 : 11) + e.id) * 0.35;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e.ang);
+    // tail
+    ctx.save();
+    ctx.translate(-r * 0.85, 0);
+    ctx.rotate(swish);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(-r * 0.85, -r * 0.62); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r * 0.85, r * 0.62);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // side fins
+    ctx.fillStyle = color;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(r * 0.3, s * r * 0.4); ctx.lineTo(-r * 0.45, s * r * 1.05); ctx.lineTo(-r * 0.2, s * r * 0.4);
+      ctx.closePath(); ctx.fill();
+    }
+    // body
+    const body = ctx.createLinearGradient(0, -r * 0.6, 0, r * 0.6);
+    body.addColorStop(0, '#0a0a16'); body.addColorStop(0.5, color); body.addColorStop(1, '#0a0a16');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.3, 0);
+    ctx.quadraticCurveTo(r * 0.5, -r * 0.72, -r * 0.9, 0);
+    ctx.quadraticCurveTo(r * 0.5, r * 0.72, r * 1.3, 0);
+    ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.stroke();
+    if (e.kind === 'tiger') {
+      ctx.strokeStyle = 'rgba(10,10,22,0.75)'; ctx.lineWidth = 1.6;
+      for (const x of [0.35, 0, -0.35]) { ctx.beginPath(); ctx.moveTo(r * x, -r * 0.34); ctx.lineTo(r * (x - 0.12), r * 0.34); ctx.stroke(); }
+    }
+    if (e.kind === 'hammer') {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.95, -r * 0.95); ctx.quadraticCurveTo(r * 1.5, 0, r * 0.95, r * 0.95);
+      ctx.lineTo(r * 0.72, r * 0.95); ctx.quadraticCurveTo(r * 1.05, 0, r * 0.72, -r * 0.95);
+      ctx.closePath(); ctx.fill();
+    }
+    // back fin and eyes
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.moveTo(r * 0.25, 0); ctx.lineTo(-r * 0.35, -r * 0.12); ctx.lineTo(-r * 0.35, r * 0.12); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    const ex = e.kind === 'hammer' ? r * 0.92 : r * 0.82, ey = e.kind === 'hammer' ? r * 0.86 : r * 0.26;
+    ctx.fillRect(ex - 1.2, -ey - 1.2, 2.4, 2.4); ctx.fillRect(ex - 1.2, ey - 1.2, 2.4, 2.4);
+    ctx.restore();
+  }
+
+  // The ship, nose up. tint: its glow color.
+  function ship(ctx, x, y, now, tint = '#2de2e6', spin = 0, flame = true) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (spin) ctx.rotate(spin);
+    if (flame) {
+      const f = 5 + Math.sin(now * 40) * 2;
+      ctx.fillStyle = '#ffb347';
+      ctx.beginPath(); ctx.moveTo(-3.5, 9); ctx.lineTo(0, 9 + f); ctx.lineTo(3.5, 9); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#ff2ec4';
+    ctx.beginPath(); ctx.moveTo(-4, 2); ctx.lineTo(-11, 10); ctx.lineTo(-4, 8); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(4, 2); ctx.lineTo(11, 10); ctx.lineTo(4, 8); ctx.closePath(); ctx.fill();
+    const hull = ctx.createLinearGradient(-6, 0, 6, 0);
+    hull.addColorStop(0, '#8d97ad'); hull.addColorStop(0.5, '#ffffff'); hull.addColorStop(1, '#8d97ad');
+    ctx.fillStyle = hull;
+    ctx.beginPath();
+    ctx.moveTo(0, -13); ctx.quadraticCurveTo(7, -3, 5, 9); ctx.lineTo(-5, 9); ctx.quadraticCurveTo(-7, -3, 0, -13);
+    ctx.fill();
+    ctx.fillStyle = tint;
+    ctx.beginPath(); ctx.ellipse(0, -2.5, 2.6, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function draw() {
+    const { ctx } = view;
+    const k = scale();
+    const now = performance.now() / 1000;
+    ctx.save();
+    ctx.scale(k, k);
+    if (shake) ctx.translate((Math.random() - 0.5) * shake / k, (Math.random() - 0.5) * shake / k);
+    const bg = ctx.createLinearGradient(0, 0, 0, E.H);
+    bg.addColorStop(0, TINTS[(g.stage - 1) % TINTS.length]); bg.addColorStop(1, '#05050b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(-10, -10, E.W + 20, E.H + 20);
+    for (const s of STARS) {
+      ctx.globalAlpha = 0.35 + Math.sin(now * 1.5 + s.tw) * 0.25;
+      ctx.fillStyle = s.c;
+      const y = (s.y + scroll * s.v) % E.H;
+      ctx.fillRect(s.x, y, s.r * 1.4, s.r * 1.4);
+    }
+    ctx.globalAlpha = 1;
+
+    // tow beams, under everything else
+    for (const e of g.enemies) {
+      if (e.state !== 'beam' && e.state !== 'haul') continue;
+      const open = e.state === 'haul' || (e.t > E.BEAM_WARM && e.t < E.BEAM_WARM + E.BEAM_OPEN);
+      const top = e.y + e.r, bottom = E.SHIP_Y + 16;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(e.x - 6, top); ctx.lineTo(e.x + 6, top); ctx.lineTo(e.x + E.BEAM_HALF, bottom); ctx.lineTo(e.x - E.BEAM_HALF, bottom);
+      ctx.closePath();
+      if (open) {
+        ctx.clip();
+        for (let y = top - 20 + ((now * 90) % 20); y < bottom; y += 20) {
+          ctx.fillStyle = 'rgba(45,226,230,0.5)'; ctx.fillRect(e.x - E.BEAM_HALF, y, E.BEAM_HALF * 2, 9);
+          ctx.fillStyle = 'rgba(255,46,196,0.4)'; ctx.fillRect(e.x - E.BEAM_HALF, y + 10, E.BEAM_HALF * 2, 9);
+        }
+      } else {
+        ctx.setLineDash([5, 6]);
+        ctx.strokeStyle = `rgba(45,226,230,${0.35 + Math.sin(now * 24) * 0.25})`;
+        ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // sharks, and a captured ship riding behind its hammerhead
+    for (const e of g.enemies) {
+      if (e.state === 'dead' || e.state === 'wait') continue;
+      if (e.captive) ship(ctx, e.x - Math.cos(e.ang) * 24, e.y - Math.sin(e.ang) * 24, now, '#ff4f7a', e.ang + Math.PI / 2, false);
+      shark(ctx, e, now);
+    }
+    if (g.haul) {
+      const e = g.enemies.find(x => x.id === g.haul.id), q = Math.min(1, g.haul.t / g.haul.dur);
+      if (e) ship(ctx, g.haul.x + (e.x - g.haul.x) * q, E.SHIP_Y + (e.y + 24 - E.SHIP_Y) * q, now, '#ff4f7a', q * Math.PI * 4, false);
+    }
+    if (g.rescue) ship(ctx, g.rescue.x, g.rescue.y, now, '#3ddc84', (1 - Math.min(1, g.rescue.t / g.rescue.dur)) * Math.PI * 4, false);
+
+    // shark bullets: little teeth
+    ctx.fillStyle = '#ff8fb5';
+    for (const b of g.bullets) {
+      ctx.beginPath(); ctx.moveTo(b.x - 3, b.y - 5); ctx.lineTo(b.x + 3, b.y - 5); ctx.lineTo(b.x, b.y + 5); ctx.closePath(); ctx.fill();
+    }
+    // the ship's shots
+    for (const s of g.pshots) {
+      ctx.fillStyle = '#fff36b'; ctx.fillRect(s.x - 1.5, s.y - 7, 3, 12);
+      ctx.fillStyle = 'rgba(255,243,107,0.35)'; ctx.fillRect(s.x - 3, s.y - 5, 6, 12);
+    }
+
+    // the ship, or both
+    const p = g.player;
+    if (p.alive && (p.inv <= 0 || Math.floor(now * 12) % 2)) for (const x of E.fleet(g)) ship(ctx, x, E.SHIP_Y, now);
+
+    for (const q of particles) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2.5));
+      ctx.fillStyle = q.color;
+      ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const f of floats) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }
+    ctx.globalAlpha = 1;
+
+    // ships waiting their turn, bottom left; the swim-by's count, top right
+    for (let i = 0; i < Math.min(g.ships - (p.alive ? 1 : 0), 6); i++) {
+      ctx.save(); ctx.translate(14 + i * 15, E.H - 12); ctx.scale(0.5, 0.5); ship(ctx, 0, 0, now, '#2de2e6', 0, false); ctx.restore();
+    }
+    if (g.bonus && g.phase === 'bonus') {
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ffd23f'; ctx.font = '700 12px system-ui, sans-serif';
+      ctx.fillText(`${g.bonusHits} of ${E.BONUS_COUNT}`, E.W - 10, 16);
+    }
+
+    if (banner && state !== 'over') {
+      const a = Math.min(1, banner.t * 3, (banner.dur - banner.t) * 5 + 0.2);
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff'; ctx.font = '800 22px system-ui, sans-serif';
+      ctx.fillText(banner.title, E.W / 2, E.H * 0.44);
+      if (banner.text) { ctx.fillStyle = '#9ff6ff'; ctx.font = '600 13px system-ui, sans-serif'; ctx.fillText(banner.text, E.W / 2, E.H * 0.44 + 24); }
+      ctx.globalAlpha = 1;
+    }
+    ctx.textAlign = 'left';
+    if (flash) { ctx.fillStyle = `rgba(255,60,60,${flash * 0.3})`; ctx.fillRect(0, 0, E.W, E.H); }
+    ctx.restore();
+  }
+
+  // ---- controls -------------------------------------------------------------------------------
+  const stage = $('stage');
+  function toWorld(e) {
+    const r = $('canvas').getBoundingClientRect();
+    return ((e.clientX - r.left) / r.width) * E.W;
+  }
+  stage.addEventListener('pointerdown', e => {
+    touching = true;
+    pointerX = toWorld(e);
+    fireQueued = true;
+    wantStart();
+    try { stage.setPointerCapture(e.pointerId); } catch { /* fine */ }
+  });
+  stage.addEventListener('pointermove', e => {
+    // A mouse steers just by moving; a finger only while touching.
+    if (e.pointerType === 'mouse' || touching) pointerX = toWorld(e);
+  });
+  const lift = e => { touching = false; if (e.pointerType !== 'mouse') pointerX = null; };
+  stage.addEventListener('pointerup', lift);
+  stage.addEventListener('pointercancel', lift);
+  stage.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { pointerX = null; touching = false; } });
+
+  window.addEventListener('keydown', e => {
+    if (help.isOpen) return;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = null; e.preventDefault(); }
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = null; e.preventDefault(); }
+    else if (e.key === ' ' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!e.repeat) fireQueued = true;
+      fireHeld = true;
+      wantStart();
+    } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { e.preventDefault(); pause(); }
+  });
+  window.addEventListener('keyup', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+    if (e.key === ' ' || e.key === 'ArrowUp') fireHeld = false;
+  });
+  window.addEventListener('blur', () => { keys = { left: false, right: false }; fireHeld = false; touching = false; });
+  $('pauseBtn').addEventListener('click', () => pause());
+  $('scoresBtn').addEventListener('click', () => shell.openScores('classic'));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+  Blip.muteButton($('muteBtn'));
+  Blip.musicButton($('musicBtn'));
+  Blip.music('sharks');
+
+  const help = Tutorial.create('sharks', [
+    {
+      emoji: '🦈', title: 'Clear the sharks',
+      html: `<p>Sharks swim in, line up at the top, then dive at your ship. Shoot every one to go to the next stage.</p>
+        <p>You start with 3 ships. The stages never run out, so see how far you get.</p>`
+    },
+    {
+      emoji: '👆', title: 'Moving and shooting',
+      html: `<table>
+          <tr><td>📱 Touch screen</td><td>Slide your finger anywhere on the game. Your ship shoots while you touch.</td></tr>
+          <tr><td>🖱️ Computer</td><td>Move the mouse and hold the button to shoot. Or <b>← →</b> and <b>Space</b>.</td></tr>
+        </table>
+        <div class="tut-tip">A shark that's diving is worth twice as much as one sitting in line.</div>`
+    },
+    {
+      emoji: '🚀', title: 'Hammerheads and the swim-by',
+      html: `<p>A purple <b>hammerhead</b> takes two hits. Sometimes it stops above you and opens a tow beam. Stay out of it, or it carries your ship away.</p>
+        <p>Shoot that hammerhead and your ship comes back to fly beside you: two ships, double the shots.</p>
+        <p>Every fifth stage is a <b>swim-by</b>. Nothing can hurt you, and hitting all 40 sharks pays 10,000.</p>
+        <div class="tut-tip">You get an extra ship at 20,000 points, and another every 60,000 after that.</div>`
+    }
+  ]);
+  $('helpBtn').addEventListener('click', () => help.open());
+
+  // ---- on the TV ----------------------------------------------------------------------------
+  // Play hands the remote to the game: left and right move the ship, and it
+  // shoots by itself (a remote can't hold an arrow and OK at once). On a
+  // controller A, X, R1 or the right trigger shoot too, and Start pauses.
+  let tvPlaying = false;
+  TvPlay.setup({
+    stage: $('stage'),
+    steering: () => tvPlaying && (state !== 'over' || !shell.isOver),
+    active: () => state === 'playing',
+    begin: () => { tvPlaying = true; wantStart(); },
+    ready: () => !tvPlaying,
+    enter: ' ',
+    buttons: { 0: ' ', 2: ' ', 5: ' ', 7: ' ', 9: 'p' },
+    dirs: true,
+    hint: 'Press OK on Play, then the arrows on the remote move your ship. It shoots by itself. On a game controller, the D-pad or left stick moves and Start pauses.'
+  });
+
+  // Back: a game that's started goes back to the start (asking first, while
+  // it's going), and from there to the arcade.
+  ArcadeBack.setup({
+    atMenu: () => !counted && (state === 'ready' || state === 'paused'),
+    back: () => { shell.hideOver(); tvPlaying = false; newGame(); },
+    busy: () => counted && state !== 'over',
+    pause: () => pause(true)
+  });
+
+  if (navigator.webdriver) window.SharksTest = { game: () => g, state: () => state, engine: E };
+
+  newGame();
+  requestAnimationFrame(frame);
+  help.autoOpen();
+})();

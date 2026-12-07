@@ -16,6 +16,7 @@
     daredevil: { label: 'Dare Devil', href: 'daredevil.html' },
     snake: { label: 'Snake', href: 'snake.html' },
     bricks: { label: 'Brick Breaker', href: 'bricks.html' },
+    sharks: { label: 'Space Sharks', href: 'sharks.html' },
     blocks: { label: 'Block Drop', href: 'blocks.html' },
     towers: { label: 'Tower Defense', href: 'towers.html' },
     sudoku: { label: 'Sudoku', href: 'sudoku.html' },

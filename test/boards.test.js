@@ -30,7 +30,7 @@ async function run({ base, root }) {
   console.log('\n-- boards: every game with a board is there --');
   const list = await admin('');
   const ids = list.status === 200 ? list.data.games.map(g => g.id) : [];
-  const want = ['sudoku', 'clueless', 'tumbler', 'scuffle', 'wordless', 'spinsolve', 'chess', 'dino', 'trivia', 'snake', 'bricks', 'blocks', 'towers'];
+  const want = ['sudoku', 'clueless', 'tumbler', 'scuffle', 'wordless', 'spinsolve', 'chess', 'dino', 'trivia', 'snake', 'bricks', 'sharks', 'blocks', 'towers'];
   ok('Sudoku, Clueless, Tumbler Rumble, Shuffle Scuffle, Wordless and the older games are listed',
     want.every(id => ids.includes(id)), ids.join());
   const sudoku = list.data.games.find(g => g.id === 'sudoku');
