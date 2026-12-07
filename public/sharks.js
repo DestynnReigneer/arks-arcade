@@ -11,11 +11,13 @@
   const fmt = n => n.toLocaleString('en-US');
 
   let g = null;
-  const START = TvPlay.on ? 'Press OK to start' : 'Tap to start';
+  const MOUSE = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const START = TvPlay.on ? 'Press OK to start' : MOUSE ? 'Click or press Space to start' : 'Tap to start';
+  const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
   let state = 'ready';     // ready | playing | paused | over
   let pointerX = null;     // where a finger or mouse wants the ship (world units)
   let keys = { left: false, right: false };
-  let fireQueued = false, fireHeld = false, touching = false;
+  let fireQueued = false, fireHeld = false, touching = false, finger = null;
   let counted = false;
   let last = performance.now(), particles = [], floats = [], flash = 0, shake = 0, banner = null, scroll = 0;
 
@@ -28,7 +30,8 @@
     state = 'ready';
     counted = false;
     particles = []; floats = []; flash = 0; banner = null;
-    fireQueued = false;
+    fireQueued = false; touching = false; finger = null;
+    $('pauseBtn').textContent = '⏸';
     shell.hideOver();
     document.body.dataset.state = 'ready';
     message('Space Sharks', START);
@@ -42,7 +45,7 @@
   function hud() {
     $('score').textContent = fmt(g.score);
     $('stageNo').textContent = g.stage;
-    $('ships').textContent = g.ships > 4 ? `🚀×${g.ships}` : '🚀'.repeat(Math.max(0, g.ships)) || '–';
+    $('ships').textContent = g.ships > 0 ? `🚀×${g.ships}` : '–';
     $('best').textContent = fmt(shell.best('classic'));
   }
   function say(title, text, secs = 1.6) { banner = { title, text, t: secs, dur: secs }; }
@@ -61,11 +64,17 @@
   function pause(on = state === 'playing') {
     if (on && state === 'playing') { state = 'paused'; message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.'); }
     else if (!on && state === 'paused') { state = 'playing'; message(null); last = performance.now(); }
+    document.body.dataset.state = state;
     $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
   }
 
   // ---- loop -------------------------------------------------------------------------------
+  // The top bar's menu or the High scores window is open over the game.
+  const showing = el => !!el && el.getClientRects().length > 0;
+  const covered = () => showing(document.querySelector('.ah-menu')) || showing(document.querySelector('.overlay[role="dialog"]:not(.hidden)'));
+
   function frame(now) {
+    if (state === 'playing' && covered()) pause(true);
     Blip.musicPlaying(state === 'playing');
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -97,7 +106,7 @@
       else if (ev.t === 'kill') {
         Blip.tone(ev.kind === 'hammer' ? [520, 130] : [760, 240], ev.kind === 'hammer' ? 0.22 : 0.1, { type: 'sawtooth', volume: 0.05 });
         burst(ev.x, ev.y, COLORS[ev.kind], ev.kind === 'hammer' ? 26 : 14);
-        if (ev.moving && !g.bonus) floats.push({ x: ev.x, y: ev.y, text: `+${ev.points}`, life: 0.9, color: COLORS[ev.kind] });
+        if (ev.moving && ev.points) floats.push({ x: ev.x, y: ev.y, text: `+${ev.points}`, life: 0.9, color: COLORS[ev.kind] });
       } else if (ev.t === 'dive') Blip.tone([900, 380], 0.28, { type: 'triangle', volume: 0.025 });
       else if (ev.t === 'beam') Blip.tone([180, 520], 0.6, { type: 'sawtooth', volume: 0.04 });
       else if (ev.t === 'died') {
@@ -107,22 +116,22 @@
         burst(ev.x, ev.y, '#ff4f7a', 18);
       } else if (ev.t === 'captured') {
         Blip.tune([[660, 0.12], [520, 0.12], [390, 0.12], [260, 0.3]], { type: 'triangle', volume: 0.06 });
-        say('Ship captured!', 'Shoot that hammerhead to get it back.', 2.2);
+        say('Ship captured!', g.ships > 0 ? 'Shoot that hammerhead to get it back.' : '', 2.2);
       } else if (ev.t === 'rescue') Blip.tune([[392, 0.08], [523, 0.08], [659, 0.08], [784, 0.2]], { type: 'square', volume: 0.05 });
-      else if (ev.t === 'twin') { Blip.tune([[523, 0.08], [784, 0.08], [1047, 0.22]], { type: 'square', volume: 0.06 }); say('Two ships!', 'Double the shots.', 1.6); }
+      else if (ev.t === 'twin') { Blip.tune([[523, 0.08], [784, 0.08], [1047, 0.22]], { type: 'square', volume: 0.06 }); say('Two ships!', 'You have double the shots now.', 1.6); }
       else if (ev.t === 'extra') { Blip.tune([[784, 0.07], [988, 0.07], [1319, 0.2]], { type: 'square', volume: 0.06 }); ArcadeKit.toast('🚀 Extra ship!', 1400); }
-      else if (ev.t === 'stage') say(`Stage ${ev.stage}`, ev.bonus ? 'Swim-by: nothing can hurt you. Hit all 40!' : ev.name, ev.bonus ? 2.2 : 1.6);
+      else if (ev.t === 'stage') say(ev.bonus ? `Stage ${ev.stage}: Swim-by` : `Stage ${ev.stage}`, ev.bonus ? `Nothing can hurt you, so hit all ${E.BONUS_COUNT} sharks!` : ev.name, ev.bonus ? 2.4 : 1.6);
       else if (ev.t === 'cleared') Blip.tune([[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.25]], { type: 'square', volume: 0.06 });
       else if (ev.t === 'tally') {
         Blip.tune(ev.perfect ? [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.1], [1319, 0.3]] : [[523, 0.1], [659, 0.2]], { type: 'square', volume: 0.06 });
-        say(ev.perfect ? 'Perfect! All 40!' : `You hit ${ev.hits} of ${ev.total}`, `+${fmt(ev.bonus)} bonus`, 3);
+        say(ev.perfect ? `Perfect! All ${ev.total} sharks!` : `You hit ${ev.hits} of ${ev.total} sharks`, `+${fmt(ev.bonus)} bonus`, 3);
       } else if (ev.t === 'over') {
         state = 'over';
         document.body.dataset.state = 'over';
         banner = null;
         shell.over({
           score: g.score, board: 'classic',
-          detail: `Reached stage ${g.stage} · ${fmt(g.kills)} sharks · ${E.hitRate(g)}% of your shots hit`,
+          detail: `Cleared ${plural(g.stage - 1, 'stage')} and took out ${plural(g.kills, 'shark')}. ${E.hitRate(g)}% of your shots hit.`,
           lost: 'The sharks got your last ship!', delay: 500
         });
       }
@@ -227,6 +236,13 @@
     const { ctx } = view;
     const k = scale();
     const now = performance.now() / 1000;
+    // On a small screen (a phone turned sideways) the words and the sharks' teeth are drawn bigger, so they can be read.
+    const big = Math.min(1.8, Math.max(1, 0.85 / k));
+    const fit = (text, px, weight) => {
+      ctx.font = `${weight} ${px}px system-ui, sans-serif`;
+      const w = ctx.measureText(text).width;
+      if (w > E.W - 16) ctx.font = `${weight} ${px * (E.W - 16) / w}px system-ui, sans-serif`;
+    };
     ctx.save();
     ctx.scale(k, k);
     if (shake) ctx.translate((Math.random() - 0.5) * shake / k, (Math.random() - 0.5) * shake / k);
@@ -258,9 +274,12 @@
           ctx.fillStyle = 'rgba(255,46,196,0.4)'; ctx.fillRect(e.x - E.BEAM_HALF, y + 10, E.BEAM_HALF * 2, 9);
         }
       } else {
-        ctx.setLineDash([5, 6]);
-        ctx.strokeStyle = `rgba(45,226,230,${0.35 + Math.sin(now * 24) * 0.25})`;
-        ctx.lineWidth = 1.5; ctx.stroke();
+        // warming up: a bright outline and a soft glow that pulse
+        const pulse = 0.5 + Math.sin(now * 20) * 0.5;
+        ctx.fillStyle = `rgba(45,226,230,${0.08 + pulse * 0.14})`; ctx.fill();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = `rgba(159,246,255,${0.55 + pulse * 0.45})`;
+        ctx.lineWidth = 2.5 * big; ctx.stroke();
       }
       ctx.restore();
     }
@@ -280,7 +299,7 @@
     // shark bullets: little teeth
     ctx.fillStyle = '#ff8fb5';
     for (const b of g.bullets) {
-      ctx.beginPath(); ctx.moveTo(b.x - 3, b.y - 5); ctx.lineTo(b.x + 3, b.y - 5); ctx.lineTo(b.x, b.y + 5); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(b.x - 3 * big, b.y - 5 * big); ctx.lineTo(b.x + 3 * big, b.y - 5 * big); ctx.lineTo(b.x, b.y + 5 * big); ctx.closePath(); ctx.fill();
     }
     // the ship's shots
     for (const s of g.pshots) {
@@ -308,17 +327,17 @@
       ctx.save(); ctx.translate(14 + i * 15, E.H - 12); ctx.scale(0.5, 0.5); ship(ctx, 0, 0, now, '#2de2e6', 0, false); ctx.restore();
     }
     if (g.bonus && g.phase === 'bonus') {
-      ctx.textAlign = 'right'; ctx.fillStyle = '#ffd23f'; ctx.font = '700 12px system-ui, sans-serif';
-      ctx.fillText(`${g.bonusHits} of ${E.BONUS_COUNT}`, E.W - 10, 16);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ffd23f'; ctx.font = `700 ${12 * big}px system-ui, sans-serif`;
+      ctx.fillText(`${g.bonusHits} of ${E.BONUS_COUNT}`, E.W - 10, 10 + 6 * big);
     }
 
     if (banner && state !== 'over') {
       const a = Math.min(1, banner.t * 3, (banner.dur - banner.t) * 5 + 0.2);
       ctx.globalAlpha = Math.max(0, a);
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff'; ctx.font = '800 22px system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff'; fit(banner.title, 22 * big, 800);
       ctx.fillText(banner.title, E.W / 2, E.H * 0.44);
-      if (banner.text) { ctx.fillStyle = '#9ff6ff'; ctx.font = '600 13px system-ui, sans-serif'; ctx.fillText(banner.text, E.W / 2, E.H * 0.44 + 24); }
+      if (banner.text) { ctx.fillStyle = '#9ff6ff'; fit(banner.text, 13 * big, 600); ctx.fillText(banner.text, E.W / 2, E.H * 0.44 + 16 + 8 * big); }
       ctx.globalAlpha = 1;
     }
     ctx.textAlign = 'left';
@@ -332,24 +351,31 @@
     const r = $('canvas').getBoundingClientRect();
     return ((e.clientX - r.left) / r.width) * E.W;
   }
+  // A mouse steers over the game just by moving, and shoots while its button is held.
   stage.addEventListener('pointerdown', e => {
-    touching = true;
-    pointerX = toWorld(e);
-    fireQueued = true;
+    if (e.pointerType !== 'mouse') return;
+    touching = true; pointerX = toWorld(e); fireQueued = true;
     wantStart();
-    try { stage.setPointerCapture(e.pointerId); } catch { /* fine */ }
   });
-  stage.addEventListener('pointermove', e => {
-    // A mouse steers just by moving; a finger only while touching.
-    if (e.pointerType === 'mouse' || touching) pointerX = toWorld(e);
-  });
-  const lift = e => { touching = false; if (e.pointerType !== 'mouse') pointerX = null; };
-  stage.addEventListener('pointerup', lift);
-  stage.addEventListener('pointercancel', lift);
+  stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') pointerX = toWorld(e); });
   stage.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { pointerX = null; touching = false; } });
+  window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') touching = false; });
+  // A finger steers from anywhere on the game, the score row or the empty page around them, so it needn't cover
+  // the ship. The first finger down is the one that steers; a second one changes nothing.
+  const playArea = t => !!t && !!t.closest && (t === document.body || t === document.documentElement || !!t.closest('.stage, .hud, .keys-hint'));
+  window.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || finger != null || !playArea(e.target) || help.isOpen || covered()) return;
+    if (state !== 'ready' && state !== 'playing' && state !== 'paused') return;
+    finger = e.pointerId; touching = true; pointerX = toWorld(e); fireQueued = true;
+    wantStart();
+  });
+  window.addEventListener('pointermove', e => { if (e.pointerId === finger) pointerX = toWorld(e); });
+  const lift = e => { if (e.pointerId === finger) { finger = null; touching = false; pointerX = null; } };
+  window.addEventListener('pointerup', lift);
+  window.addEventListener('pointercancel', lift);
 
   window.addEventListener('keydown', e => {
-    if (help.isOpen) return;
+    if (help.isOpen || covered()) return;
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = null; e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = null; e.preventDefault(); }
     else if (e.key === ' ' || e.key === 'ArrowUp') {
@@ -364,7 +390,7 @@
     if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
     if (e.key === ' ' || e.key === 'ArrowUp') fireHeld = false;
   });
-  window.addEventListener('blur', () => { keys = { left: false, right: false }; fireHeld = false; touching = false; });
+  window.addEventListener('blur', () => { keys = { left: false, right: false }; fireHeld = false; touching = false; finger = null; });
   $('pauseBtn').addEventListener('click', () => pause());
   $('scoresBtn').addEventListener('click', () => shell.openScores('classic'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
@@ -375,31 +401,34 @@
   const help = Tutorial.create('sharks', [
     {
       emoji: '🦈', title: 'Clear the sharks',
-      html: `<p>Sharks swim in, line up at the top, then dive at your ship. Shoot every one to go to the next stage.</p>
+      html: `<p>Sharks swim in, line up at the top, then dive at your ship and shoot. Take out every one to go to the next stage.</p>
         <p>You start with 3 ships. The stages never run out, so see how far you get.</p>`
     },
     {
       emoji: '👆', title: 'Moving and shooting',
       html: `<table>
           <tr><td>📱 Touch screen</td><td>Slide your finger anywhere on the game. Your ship shoots while you touch.</td></tr>
-          <tr><td>🖱️ Computer</td><td>Move the mouse and hold the button to shoot. Or <b>← →</b> and <b>Space</b>.</td></tr>
+          <tr><td>🖱️ Computer</td><td>Move the mouse and hold the button to shoot, or use <b>← →</b> and <b>Space</b>.</td></tr>
         </table>
-        <div class="tut-tip">A shark that's diving is worth twice as much as one sitting in line.</div>`
+        <div class="tut-tip">A shark is worth double when you shoot it on the move, not sitting in line.</div>`
     },
     {
-      emoji: '🚀', title: 'Hammerheads and the swim-by',
+      emoji: '🔨', title: 'Hammerheads',
       html: `<p>A purple <b>hammerhead</b> takes two hits. Sometimes it stops above you and opens a tow beam. Stay out of it, or it carries your ship away.</p>
-        <p>Shoot that hammerhead and your ship comes back to fly beside you: two ships, double the shots.</p>
-        <p>Every fifth stage is a <b>swim-by</b>. Nothing can hurt you, and hitting all 40 sharks pays 10,000.</p>
-        <div class="tut-tip">You get an extra ship at 20,000 points, and another every 60,000 after that.</div>`
+        <p>Shoot that hammerhead and your ship comes back to fly beside you. Now you have two ships and double the shots, and a hit only costs you one of them.</p>`
+    },
+    {
+      emoji: '🚀', title: 'The swim-by',
+      html: `<p>Every fifth stage is a <b>swim-by</b>. Nothing can hurt you. Each shark you hit pays ${E.BONUS_EACH}, and hitting all ${E.BONUS_COUNT} pays ${fmt(E.PERFECT)}.</p>
+        <div class="tut-tip">You get an extra ship at ${fmt(E.FIRST_EXTRA)} points, and another every ${fmt(E.NEXT_EXTRA)} after that.</div>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());
 
   // ---- on the TV ----------------------------------------------------------------------------
   // Play hands the remote to the game: left and right move the ship, and it
-  // shoots by itself (a remote can't hold an arrow and OK at once). On a
-  // controller A, X, R1 or the right trigger shoot too, and Start pauses.
+  // shoots by itself (a remote can't hold an arrow and OK at once), so a
+  // controller's buttons aren't needed to shoot there. Start pauses.
   let tvPlaying = false;
   TvPlay.setup({
     stage: $('stage'),
@@ -413,8 +442,8 @@
     hint: 'Press OK on Play, then the arrows on the remote move your ship. It shoots by itself. On a game controller, the D-pad or left stick moves and Start pauses.'
   });
 
-  // Back: a game that's started goes back to the start (asking first, while
-  // it's going), and from there to the arcade.
+  // Back: a game that's started goes back to the start, and from there to
+  // the arcade.
   ArcadeBack.setup({
     atMenu: () => !counted && (state === 'ready' || state === 'paused'),
     back: () => { shell.hideOver(); tvPlaying = false; newGame(); },

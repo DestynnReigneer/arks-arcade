@@ -21,7 +21,8 @@
 <script src="tv-play.js"></script>
 <style>
   :root { --accent: #2de2e6; --on-accent: #04181a; }
-  .stage { cursor: none; }
+  body[data-state="playing"] .stage { cursor: none; }
+  .hud b { font-size: clamp(13px, 4.4vw, 18px); }
 </style>
 </head>
 <body>
@@ -43,15 +44,15 @@
 <div class="hud">
   <div><small>Score</small><b id="score">0</b></div>
   <div><small>Stage</small><b id="stageNo">1</b></div>
-  <div><small>Ships</small><b id="ships">🚀🚀🚀</b></div>
+  <div><small>Ships</small><b id="ships">🚀×3</b></div>
   <div><small>Best</small><b id="best">0</b></div>
 </div>
 
 <div class="stage" id="stage">
-  <canvas id="canvas" aria-label="Space Sharks. Slide your finger or mouse to move your ship; it shoots while you touch."></canvas>
+  <canvas id="canvas" aria-label="Space Sharks. Slide your finger or move the mouse to steer your ship. It shoots while you touch or hold the mouse button."></canvas>
   <div class="stage-msg" id="stageMsg"><b>Space Sharks</b><span>Tap to start</span></div>
 </div>
-<p class="hint center keys-hint">Mouse or <b>← →</b> to move, <b>Space</b> or click to shoot, <b>P</b> to pause.</p>
+<p class="hint center keys-hint">Mouse or <b>← →</b> to move, hold <b>Space</b> or the mouse button to shoot, <b>P</b> to pause.</p>
 
 <script src="feedback.js"></script>
 <script src="avatars.js"></script>

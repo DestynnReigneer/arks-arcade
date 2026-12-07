@@ -10,7 +10,7 @@
 // tow beam: a ship caught in it is carried off, and shooting that hammerhead
 // frees it to fly next to the ship you have (two ships, two shots).
 // Every fifth stage is a swim-by: nothing shoots, nothing can hurt the ship,
-// and hitting all forty pays a big bonus. The stages never end; they stop
+// and hitting all thirty-six pays a big bonus. The stages never end; they stop
 // getting faster around stage 30.
 //
 // Everything random comes from a seeded generator kept in the game, so the
@@ -26,20 +26,21 @@
   const SHOT_SPEED = 540, SHOT_GAP = 0.2, TAP_GAP = 0.07;
   const SUB = 0.0125;            // the longest step taken at once, so a shot can't pass through a shark
   const FEW = 4;                 // this many sharks left and they stop going back to the formation
-  const BONUS_EVERY = 5, BONUS_COUNT = 40, PERFECT = 10000, MAX_SHIPS = 9;
-  const FIRST_EXTRA = 20000, NEXT_EXTRA = 60000;
+  const BONUS_EVERY = 5, BONUS_SQUAD = 6, BONUS_COUNT = 36, BONUS_EACH = 100, PERFECT = 7500, MAX_SHIPS = 9;
+  const FIRST_EXTRA = 25000, NEXT_EXTRA = 75000;
 
   const KINDS = {
-    reef: { hp: 1, r: 10, slot: 50, dive: 100 },
-    tiger: { hp: 1, r: 11, slot: 80, dive: 160 },
-    hammer: { hp: 2, r: 13, slot: 150, dive: 400 }
+    // slot: shot while it sits in the formation. moving: shot anywhere else, always double.
+    reef: { hp: 1, r: 10, slot: 40, moving: 80 },
+    tiger: { hp: 1, r: 11, slot: 60, moving: 120 },
+    hammer: { hp: 2, r: 13, slot: 150, moving: 300 }
   };
 
   // Each formation is rows of 9: H hammerhead, T tiger shark, R reef shark.
   const FORMATIONS = [
     { name: 'The School', rows: ['...HHH...', '.TTTTTTT.', '.TTTTTTT.', 'RRRRRRRRR', 'RRRRRRRRR'] },
     { name: 'The Wedge', rows: ['....H....', '...HTH...', '..TTTTT..', '.RRRRRRR.', 'RRRRRRRRR'] },
-    { name: 'Two Pods', rows: ['.H.....H.', 'TTT...TTT', 'TTT...TTT', 'RRRR.RRRR', 'RRRR.RRRR'] },
+    { name: 'Two Schools', rows: ['.H.....H.', 'TTT...TTT', 'TTT...TTT', 'RRRR.RRRR', 'RRRR.RRRR'] },
     { name: 'The Diamond', rows: ['....H....', '..HTTTH..', '.TTRRRTT.', '..RRRRR..', '...RRR...'] },
     { name: 'The Wall', rows: ['H.H.H.H.H', 'TTTTTTTTT', 'R.R.R.R.R', 'RRRRRRRRR', '.R.R.R.R.'] },
     { name: 'The Jaws', rows: ['HH.....HH', 'TTT...TTT', '.TTT.TTT.', '..RRRRR..', 'RRR...RRR'] }
@@ -77,8 +78,8 @@
       bullet: 185 + s * 4.5,
       every: Math.max(0.5, 2.3 - s * 0.075),          // seconds between dives
       divers: Math.min(2 + Math.floor(s / 3), 7),     // diving at once
-      shots: s < 3 ? 1 : s < 10 ? 2 : 3,              // bullets a diver has
-      entryShots: s < 3 ? 0 : Math.min(0.05 + s * 0.012, 0.35),   // the chance one shoots on the way in
+      shots: s < 5 ? 1 : s < 12 ? 2 : 3,              // bullets a diver has
+      entryShots: s < 4 ? 0 : Math.min(0.05 + s * 0.012, 0.35),   // the chance one shoots on the way in
       beam: s < 2 ? 0 : 0.45                          // the chance a hammerhead opens its beam when it could
     };
   }
@@ -155,12 +156,12 @@
     const T = g.T;
     const gap = 24 / T.swim;
     if (g.bonus) {
-      for (let s = 0; s < BONUS_COUNT / 8; s++) {
+      for (let s = 0; s < BONUS_COUNT / BONUS_SQUAD; s++) {
         const way = WAYS_THROUGH[(s + Math.floor(stage / BONUS_EVERY)) % WAYS_THROUGH.length];
         const paths = [spline(way), spline(mirror(way))];
         const split = s % 2 === 1;      // every other squad comes in from both sides at once
-        for (let j = 0; j < 8; j++) {
-          const kind = s === 4 ? 'hammer' : s % 2 ? 'tiger' : 'reef';
+        for (let j = 0; j < BONUS_SQUAD; j++) {
+          const kind = s === 5 ? 'hammer' : s % 2 ? 'tiger' : 'reef';
           g.enemies.push(swimmer(g, kind, 0, 0, split ? paths[j % 2] : paths[0], s * (3.1 * 190 / T.swim + 0.5) + (split ? Math.floor(j / 2) : j) * gap, true));
         }
       }
@@ -251,7 +252,8 @@
     } else if (g.phase !== 'ending' && !g.haul) {
       p.dead -= dt;
       if (p.dead <= 0 && g.ships > 0 && !g.enemies.some(e => e.state === 'dive' && e.y > 300)) {
-        p.alive = true; p.twin = false; p.x = W / 2; p.inv = 2; p.cool = 0;
+        p.alive = true; p.twin = false; p.x = W / 2; p.inv = 2.5; p.cool = 0;
+        g.diveT = Math.max(g.diveT, 1.4);      // nobody dives at a ship that only just came out
         g.events.push({ t: 'ready' });
       }
     }
@@ -333,7 +335,7 @@
         for (const e of living) {
           if (e.state !== 'dive' && e.state !== 'path' && e.state !== 'home') continue;
           const i = xs.findIndex(x => Math.hypot(e.x - x, e.y - SHIP_Y) < e.r + SHIP_R - 3);
-          if (i >= 0) { struck = i; g.hits += 0; hit(g, e, true); break; }
+          if (i >= 0) { struck = i; hit(g, e, true); break; }
         }
       }
       if (struck >= 0) lose(g, struck);
@@ -356,7 +358,7 @@
       g.events.push({ t: 'cleared', stage: g.stage });
     } else if (g.phase === 'bonus' && !alive(g).length) {
       const perfect = g.bonusHits === BONUS_COUNT;
-      g.lastBonus = perfect ? PERFECT : g.bonusHits * 100;
+      g.lastBonus = perfect ? PERFECT : g.bonusHits * BONUS_EACH;
       if (perfect) g.perfects++;
       g.phase = 'tally'; g.phaseT = 3.2;
       g.events.push({ t: 'tally', hits: g.bonusHits, total: BONUS_COUNT, bonus: g.lastBonus, perfect });
@@ -364,7 +366,7 @@
     }
   }
 
-  const BEAM_Y = 300, BEAM_WARM = 0.6, BEAM_OPEN = 2.4, BEAM_HALF = 34;
+  const BEAM_Y = 300, BEAM_WARM = 0.9, BEAM_OPEN = 2.4, BEAM_HALF = 34;
 
   function moveShark(g, e, dt, restless) {
     const T = g.T, p = g.player, was = { x: e.x, y: e.y };
@@ -469,7 +471,8 @@
     e.hp = rammed ? 0 : e.hp - 1;
     if (e.hp > 0) { g.events.push({ t: 'hurt', x: e.x, y: e.y }); return; }
     const moving = e.state !== 'slot';
-    const points = g.bonus ? 100 : KINDS[e.kind][moving ? 'dive' : 'slot'];
+    // In a swim-by the sharks are counted, and paid for when it's over.
+    const points = g.bonus ? 0 : KINDS[e.kind][moving ? 'moving' : 'slot'];
     const wasHauling = e.state === 'haul';
     e.state = 'dead';
     g.kills++;
@@ -499,7 +502,7 @@
   const hitRate = g => (g.shots ? Math.round(g.hits / g.shots * 100) : 0);
 
   return {
-    W, H, SHIP_Y, SHIP_R, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_COUNT, PERFECT, FIRST_EXTRA, NEXT_EXTRA,
+    W, H, SHIP_Y, SHIP_R, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA,
     BEAM_Y, BEAM_WARM, BEAM_OPEN, BEAM_HALF,
     create, step, tune, isBonus, stageName, formationOf, slotOf, fleet, alive, hitRate, spline, loadStage
   };

@@ -696,12 +696,13 @@ async function run() {
   const afterOne = tough.e.state;
   tough.g.pshots.push({ x: tough.e.x, y: tough.e.y });
   SH.step(tough.g, 0.001, {});
+  ok('every kind is worth double on the move', Object.values(SH.KINDS).every(k => k.moving === k.slot * 2));
   ok('a hammerhead takes two hits', afterOne === 'slot' && tough.e.hp === 0 && tough.e.state === 'dead');
   const extra = lone('reef');
   extra.g.score = SH.FIRST_EXTRA - 10;
   extra.g.pshots.push({ x: extra.e.x, y: extra.e.y });
   SH.step(extra.g, 0.001, {});
-  ok('20,000 points is an extra ship', extra.g.ships === 4 && extra.g.nextExtra === SH.FIRST_EXTRA + SH.NEXT_EXTRA);
+  ok('25,000 points is an extra ship', extra.g.ships === 4 && extra.g.nextExtra === SH.FIRST_EXTRA + SH.NEXT_EXTRA);
   // the tow beam
   const tow = lone('hammer', 2, true);
   Object.assign(tow.e, { x: tow.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
@@ -731,10 +732,10 @@ async function run() {
   // a swim-by
   const swim = SH.create({ seed: 9, stage: 5 });
   const quiet = sharkBot(swim, 60, { quiet: true, until: 'tally' });
-  ok('a swim-by has 40 sharks and nothing in it can hurt the ship', swim.bonus && quiet.tally === 1 && swim.ships === 3 && swim.player.alive && swim.lastBonus === 0 && !quiet.bullet);
+  ok('a swim-by has 36 sharks and nothing in it can hurt the ship', swim.bonus && swim.enemies.length === 36 && SH.BONUS_COUNT === 36 && quiet.tally === 1 && swim.ships === 3 && swim.player.alive && swim.lastBonus === 0 && !quiet.bullet);
   const swim2 = SH.create({ seed: 9, stage: 5 });
   sharkBot(swim2, 60, { until: 'tally' });
-  ok('and pays 100 a shark, or 10,000 for all 40', swim2.bonusHits > 0 && swim2.lastBonus === (swim2.bonusHits === SH.BONUS_COUNT ? SH.PERFECT : swim2.bonusHits * 100) && swim2.score === swim2.bonusHits * 100 + swim2.lastBonus);
+  ok('and pays 100 a shark when it is over, or 7,500 for all 36', SH.PERFECT === 7500 && swim2.bonusHits > 0 && swim2.lastBonus === (swim2.bonusHits === SH.BONUS_COUNT ? SH.PERFECT : swim2.bonusHits * 100) && swim2.score === swim2.lastBonus);
   // the end
   const last = lone('reef');
   last.g.ships = 1;

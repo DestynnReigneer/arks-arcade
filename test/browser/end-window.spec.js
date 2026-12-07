@@ -225,7 +225,7 @@ test('Space Sharks: a game that is played ends in the window', async ({ page }) 
   });
   await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
   await checkCard(page, { saved: new RegExp(`Saved as ${guest} · #\\d+ on the board`) });
-  await expect(card(page)).toContainText(/Reached stage 1 · \d+ sharks? · \d+% of your shots hit/);
+  await expect(card(page)).toContainText(/Cleared 0 stages and took out \d+ sharks?\. \d+% of your shots hit\./);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 

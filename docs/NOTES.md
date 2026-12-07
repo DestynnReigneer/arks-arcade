@@ -15,16 +15,17 @@ game: the sharks, the formations, the paths, the music and the look are made her
 - **The rules** are in `public/sharks-engine.js` (its comment at the top tells the whole game): sharks swim in on
   curves a squad at a time, settle into one of six formations, then dive at the ship and shoot. Reef sharks, tiger
   sharks, and hammerheads that take two hits. A hammerhead's tow beam carries a ship off; shooting that hammerhead
-  brings it back to fly beside the one you have (two ships, two shots, and a hit costs one of them). Every fifth
-  stage is a swim-by: 40 sharks, nothing can hurt the ship, 100 each or 10,000 for all of them. An extra ship at
-  20,000 and every 60,000 after, nine at most.
+  brings it back to fly beside the one you have (two ships, double the shots, and a hit costs one of them). Every
+  fifth stage is a swim-by: 36 sharks, nothing can hurt the ship, and when it's over each one hit pays 100, or
+  7,500 for all 36. An extra ship at 25,000 and every 75,000 after, nine at most. A shark is worth double when
+  it's shot on the move (40 and 80, 60 and 120, 150 and 300). The numbers are the game's own.
 - **No last stage:** `tune(stage)` sets the speeds, how often they dive and how much they shoot, and levels off at
   stage 30, so stage 300 is stage 30 with a bigger number.
 - **Everything random comes from a seed kept in the game,** so the tests replay a game exactly. One step is never
   longer than a tenth of a second and is taken in pieces of 1/80 of a second, so a shot can't pass through a shark.
 - **The page** (`public/sharks.js`, `sharks.html`) is built like Brick Breaker's on GameShell: one Classic
-  leaderboard on the shared board (`/api/scores/sharks`, up to 9,999,999), the end window with "Reached stage 7 ·
-  212 sharks · 41% of your shots hit", How to play in three pages, and music of its own (`sharks` in `blip.js`).
+  leaderboard, kept in the shared high-score table (`/api/scores/sharks`, up to 9,999,999), the end window with
+  "Cleared 6 stages and took out 212 sharks. 41% of your shots hit.", How to play in four pages, and music of its own (`sharks` in `blip.js`).
 - **Controls:** a finger or the mouse moves the ship and it shoots while you touch or hold; arrows and Space on a
   keyboard. **On a TV the ship shoots by itself,** because a remote can't hold an arrow and OK at once; a
   controller's stick moves and Start pauses.
@@ -34,7 +35,13 @@ game: the sharks, the formations, the paths, the music and the look are made her
   ships, a swim-by, the last ship, stage 298 into the 300s), `end-window.spec.js` (a played game ends in the window
   and saves), `tv-games.spec.js` (the remote and a controller) and `fit.spec.js`. `window.SharksTest` only exists
   when `navigator.webdriver` is true.
-- **Known and left:** the game isn't kept if the page reloads (none of the action games are yet); there's one
+- **From the play-test:** a finger steers from anywhere on the game, the score row or the empty page around
+  them, and only the first finger counts; the game pauses when the top bar's menu or High scores opens; on a
+  small screen the banners and the sharks' teeth are drawn bigger; the beam's warning is brighter and lasts 0.9
+  seconds; sharks have one shot each until stage 5 and don't shoot on the way in until stage 4; nobody dives for
+  a moment after a new ship comes out.
+- **Known and left:** Back in the middle of a game ends it with no question and no score saved (the top bar's
+  rule for every game); on a phone turned sideways the game is a narrow strip; the game isn't kept if the page reloads (none of the action games are yet); there's one
   leaderboard and no choice of difficulty.
 
 ## Live updates: a few connections per seat (2026-12-05)
