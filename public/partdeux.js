@@ -202,7 +202,12 @@
 
   const roomCreds = () => ({ playerId: S.table.playerId, token: S.table.token });
 
+  // One move at a time: a second tap before the arcade has answered the first isn't sent. It used to
+  // go out as a second move, which the arcade turned down ("It's not your turn.") in a message.
+  let sending = false;
   async function send(body) {
+    if (sending) return;
+    sending = true;
     try {
       if (S.table.kind === 'local') {
         const snap = await api(`/local/${S.table.id}/act`, { method: 'POST', body: { ...body, as: body.as || S.viewer }, headers: { 'X-Table-Token': S.table.token } });
@@ -211,7 +216,7 @@
         // A phone passed around plays for whoever's hand it's showing.
         applySnap(await api(`/rooms/${S.table.code}/act`, { method: 'POST', body: { ...roomCreds(), as: body.as || S.snap.as || undefined, ...body } }));
       }
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message); } finally { sending = false; }
   }
 
   // ---- drawing everything ----------------------------------------------------------------

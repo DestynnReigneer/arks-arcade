@@ -195,7 +195,12 @@
   }
   const roomCreds = () => ({ playerId: S.table.playerId, token: S.table.token });
 
+  // One move at a time: a second tap before the arcade has answered the first isn't sent. It used to
+  // go out as a second move, which the arcade turned down ("Draw a card first.") in a message.
+  let sending = false;
   async function send(action) {
+    if (sending) return;
+    sending = true;
     try {
       if (S.table.kind === 'local') {
         applySnap(await api(`/local/${S.table.id}/act`, { method: 'POST', body: { action, as: G().turn }, headers: { 'X-Table-Token': S.table.token } }));
@@ -204,7 +209,7 @@
         const as = (S.snap.mine || []).includes(G().turn) ? G().turn : undefined;
         applySnap(await api(`/rooms/${S.table.code}/act`, { method: 'POST', body: { ...roomCreds(), action, as } }));
       }
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message); } finally { sending = false; }
   }
 
   // ---- drawing ---------------------------------------------------------------------------
