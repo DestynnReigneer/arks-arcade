@@ -126,7 +126,7 @@ window.ArcadePaused = (() => {
 
   // Before a new game takes a paused one's place. On a TV, the TV's own card, which has two answers.
   function askNew() {
-    const text = 'You have a paused game. Starting a new game erases it.';
+    const text = 'You have a paused game. Starting a new game will erase it.';
     const labels = { continue: 'Continue paused game', new: 'Start a new game anyway', cancel: 'Cancel' };
     if (window.ArcadeTV && window.ArcadeTV.on) {
       return window.ArcadeTV.confirm(text, { yes: labels.new, no: labels.cancel }).then(ok => (ok ? 'new' : 'cancel'));

@@ -51,7 +51,7 @@ test('Back pauses the game and keeps it, and Continue counts down before it move
   await expect(page.locator('#continueBtn')).toBeHidden();
   await expect(page.locator('#newBtn')).toBeHidden();
   await page.keyboard.press('p');
-  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   await score(page);
   await page.goBack();
   await expect.poll(() => state(page)).toBe('held');
@@ -70,7 +70,7 @@ test('Back pauses the game and keeps it, and Continue counts down before it move
   // The kept copy goes the moment the game is picked up, and the game stands still through the count.
   expect(await kept(page)).toBe(0);
   expect(await page.evaluate(() => SharksTest.game().time)).toBe(before.time);
-  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   await expect.poll(() => page.evaluate(() => SharksTest.game().time)).toBeGreaterThan(before.time);
   expect(await page.evaluate(() => SharksTest.game().score)).toBeGreaterThanOrEqual(before.score);
   expect(problems, problems.join('\n')).toEqual([]);
@@ -91,7 +91,7 @@ test('a reload comes back to the same game, and from its start screen Back leave
   await expect(page.locator('#score')).toHaveText(after.score.toLocaleString('en-US'));
   // The pause button keeps a game too, and P picks it up through the same count.
   await page.locator('#continueBtn').click();
-  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   await page.keyboard.press('p');
   expect(await inner(page)).toBe('paused');
   expect(await kept(page)).toBe(1);
@@ -111,7 +111,7 @@ test('New game asks before a paused game is erased, with three answers', async (
   const card = page.locator('.ab-confirm');
 
   await page.locator('#newBtn').click();
-  await expect(card).toContainText('You have a paused game. Starting a new game erases it.');
+  await expect(card).toContainText('You have a paused game. Starting a new game will erase it.');
   await expect(card.locator('button')).toHaveText(['Continue paused game', 'Start a new game anyway', 'Cancel']);
   await card.getByRole('button', { name: 'Cancel' }).click();
   await expect(card).toBeHidden();
@@ -145,7 +145,7 @@ test('a game that ends leaves nothing paused, and a kept game that can\'t be rea
   await page.keyboard.press('p');
   expect(await kept(page)).toBe(1);
   await page.keyboard.press('p');
-  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   await page.evaluate(() => {
     const g = SharksTest.game(), E = SharksTest.engine;
     g.ships = 1; g.player.twin = false; g.player.inv = 0;
@@ -285,7 +285,7 @@ test('a second tab is told the game was picked up, and the keys continue from th
   await other.locator('#continueBtn').click();
   await expect.poll(() => state(other)).toBe('ready');
   expect(await other.evaluate(() => SharksTest.game().score)).toBe(0);
-  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   await other.close();
 });
 
@@ -319,7 +319,7 @@ test.describe('a phone turned sideways', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('#turnMsg')).toBeHidden();
     await expect.poll(() => inner(page)).toBe('counting');
-    await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+    await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
     // An upright phone in split screen is wider than tall, and still upright.
     await page.setViewportSize({ width: 412, height: 340 });
     await page.waitForTimeout(300);

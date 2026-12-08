@@ -223,7 +223,7 @@
       } else if (ev.t === 'rescue') Blip.tune([[392, 0.08], [523, 0.08], [659, 0.08], [784, 0.2]], { type: 'square', volume: 0.05 });
       else if (ev.t === 'twin') { Blip.tune([[523, 0.08], [784, 0.08], [1047, 0.22]], { type: 'square', volume: 0.06 }); say('Two ships!', 'You have double the shots now.', 1.6); }
       else if (ev.t === 'extra') { Blip.tune([[784, 0.07], [988, 0.07], [1319, 0.2]], { type: 'square', volume: 0.06 }); ArcadeKit.toast('🚀 Extra ship!', 1400); }
-      else if (ev.t === 'stage') say(ev.bonus ? `Stage ${ev.stage}: Swim-by` : `Stage ${ev.stage}`, ev.bonus ? `Nothing can hurt you, so hit all ${E.BONUS_COUNT} sharks!` : ev.name, ev.bonus ? 2.4 : 1.6);
+      else if (ev.t === 'stage') say(ev.bonus ? `Stage ${ev.stage}: Swim-by` : `Stage ${ev.stage}`, ev.bonus ? `Nothing can hurt you, hit all ${E.BONUS_COUNT} sharks!` : ev.name, ev.bonus ? 2.4 : 1.6);
       else if (ev.t === 'cleared') Blip.tune([[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.25]], { type: 'square', volume: 0.06 });
       else if (ev.t === 'tally') {
         Blip.tune(ev.perfect ? [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.1], [1319, 0.3]] : [[523, 0.1], [659, 0.2]], { type: 'square', volume: 0.06 });
@@ -527,21 +527,21 @@
   const help = Tutorial.create('sharks', [
     {
       emoji: '🦈', title: 'Clear the sharks',
-      html: `<p>Sharks swim in, line up at the top, then dive at your ship and shoot. Take out every one to go to the next stage.</p>
-        <p>You start with 3 ships. The stages never run out, so see how far you get.</p>`
+      html: `<p>Sharks swim in, line up at the top, then dive at your ship and shoot. Take them all out to go to the next stage.</p>
+        <p>You start with 3 ships. The stages have no time limits, see how far you can get.</p>`
     },
     {
       emoji: '👆', title: 'Moving and shooting',
       html: `<table>
-          <tr><td>📱 Touch screen</td><td>Slide your finger anywhere on the game. Your ship shoots while you touch.</td></tr>
+          <tr><td>📱 Touch screen</td><td>Slide your finger anywhere on the screen. Your ship shoots while you slide.</td></tr>
           <tr><td>🖱️ Computer</td><td>Move the mouse and hold the button to shoot, or use <b>← →</b> and <b>Space</b>.</td></tr>
         </table>
-        <div class="tut-tip">A shark is worth double when you shoot it on the move, not sitting in line.</div>`
+        <div class="tut-tip">A shark is worth double when you shoot it on the move, instead of it sitting in line.</div>`
     },
     {
       emoji: '🔨', title: 'Hammerheads',
       html: `<p>A purple <b>hammerhead</b> takes two hits. Sometimes it stops above you and opens a tow beam. Stay out of it, or it carries your ship away.</p>
-        <p>Shoot that hammerhead and your ship comes back to fly beside you. Now you have two ships and double the shots, and a hit only costs you one of them.</p>`
+        <p>Shoot that hammerhead and your ship comes back to fly beside you. Now you have two ships, double the shots.</p>`
     },
     {
       emoji: '🚀', title: 'The swim-by',
