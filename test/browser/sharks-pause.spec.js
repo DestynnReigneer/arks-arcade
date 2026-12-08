@@ -153,7 +153,7 @@ test('a game that ends leaves nothing paused, and a kept game that can\'t be rea
   });
   await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
   expect(await kept(page)).toBe(0);
-  await page.evaluate(() => localStorage.setItem(`paused.sharks.${ArcadePaused.owner()}`, JSON.stringify({ state: { v: 1, score: 'lots' }, detail: 'x', at: 1, stamp: 'aaaaaaaa', sent: false })));
+  await page.evaluate(() => localStorage.setItem(`paused.sharks.${ArcadePaused.owner()}`, JSON.stringify({ state: { v: 1, score: 'lots' }, detail: 'x', at: Date.now(), stamp: 'aaaaaaaa', sent: false })));
   await page.reload();
   await page.waitForLoadState('networkidle');
   expect(await state(page)).toBe('ready');
@@ -266,6 +266,19 @@ test('a paused game belongs to whoever paused it: another guest on the device is
   expect(await state(page)).toBe('ready');
   // The first guest's game is still theirs when they're back.
   expect(await page.evaluate(k => !!localStorage.getItem(`paused.sharks.${k}`), first)).toBe(true);
+  // It waits 30 days. One day short of that it's still there; past it, the next look clears it away.
+  const age = days => page.evaluate(([k, d]) => {
+    const rec = JSON.parse(localStorage.getItem(`paused.sharks.${k}`));
+    localStorage.setItem(`paused.sharks.${k}`, JSON.stringify({ ...rec, at: Date.now() - d * 864e5 }));
+  }, [first, days]);
+  await age(29);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect(await page.evaluate(k => !!localStorage.getItem(`paused.sharks.${k}`), first)).toBe(true);
+  await age(31);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => page.evaluate(k => !!localStorage.getItem(`paused.sharks.${k}`), first)).toBe(false);
 });
 
 test('a second tab is told the game was picked up, and the keys continue from the start screen', async ({ page, context }, info) => {

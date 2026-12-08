@@ -10,7 +10,8 @@
 // Where it's kept: on this device, under whoever was playing (a profile, or a guest by
 // name), so someone else on the same device isn't handed it. For someone signed in it's
 // also kept with their profile on the arcade, so it can be picked up on another device
-// (arcade/paused.js). A guest's stays on the device.
+// (arcade/paused.js). A guest's stays on the device, for 30 days: after that it's cleared away the next
+// time any game looks for a paused one (the maintainer, 2026-12-07).
 //
 // Each frozen copy gets a stamp. Picking a game up names the stamp: the first to ask
 // gets it, and a second tab or another device is told it's gone.
@@ -39,6 +40,22 @@ window.ArcadePaused = (() => {
     try { crypto.getRandomValues(a); } catch { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }
     return [...a].map(b => b.toString(16).padStart(2, '0')).join('');
   };
+  // A guest's paused game waits 30 days on the device. Guests come and go under names nobody picks twice,
+  // so every guest's old copy is cleared, not only the one for whoever is playing now.
+  const GUEST_DAYS = 30;
+  function sweepGuests(now = Date.now()) {
+    try {
+      const old = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!/^paused\.[^.]+\.g:/.test(k)) continue;
+        const rec = read(k);
+        if (!rec || !(now - rec.at < GUEST_DAYS * 864e5)) old.push(k);
+      }
+      for (const k of old) localStorage.removeItem(k);
+    } catch { /* storage that can't be read has nothing to clear */ }
+  }
+
   // Only someone signed in, keeping their own game, has a copy on the arcade.
   const online = who => (who === owner() && who[0] === 'p' ? token() : '');
 
@@ -80,6 +97,7 @@ window.ArcadePaused = (() => {
 
   // The paused game of whoever is playing now, or null.
   async function find(game) {
+    sweepGuests();
     const who = owner(), k = keyFor(game, who), t = online(who), here = read(k);
     const local = here && here.state && here.stamp ? here : null;
     if (!local && here) write(k, null);
