@@ -7,6 +7,41 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Tower Defense: eight more towers, and upgrades that say what they give (2026-12-08)
+
+- **Twelve towers.** Sniper, Poison, Flame, Rocket, Gold Mine, Rally Flag, Net and Laser join the first four,
+  whose numbers didn't change (a unit test holds them). Each new one's rule is in `towers-engine.js` beside its
+  numbers:
+  - **Sniper:** one hit on the monster with the most health in reach.
+  - **Poison:** a dart, then damage every second for a few seconds, armor or not, wherever the monster goes
+    (under a bridge and in a tunnel too). It picks a monster that isn't poisoned yet. Poison from several towers
+    doesn't add up on one monster, so Poison alone can't stop an ogre.
+  - **Flame** and **Laser** have no shots: they hurt every frame. Armor takes a share of each second from them
+    (never more than three quarters) instead of a bite out of each hit.
+  - **Rocket:** like the Cannon from far away, with nothing hit inside two squares (a red ring on the map).
+  - **Gold Mine:** pays when a wave is cleared. It's priced to earn its cost back in about seven waves, and a
+    game that opens with mines does worse against the same waves, so they don't snowball.
+  - **Rally Flag:** each tower takes the best flag it stands near and no more. It speeds up the Flame and the
+    Laser too. It gives nothing to another flag or a Gold Mine.
+  - **Net:** a flying monster it pulls down stays down, walks at 0.6 of its speed, and can go under a bridge
+    like the rest. Towers that can't hit flying monsters lose to them without a Net (a unit test plays it).
+- **Balance** was checked with a bot that plays each mix on nine maps against tougher and tougher monsters.
+  The first four alone hold to about 1.7 times the health; a mix with one of the new towers holds to between
+  1.5 and 1.8 times.
+- **The card.** "Reach" where it said Range and "shots/sec" where it said "/sec". Under the numbers, a green
+  line "Next level: ..." lists only the numbers that change (`statBits` in `towers.js` makes both lines, so
+  they can't disagree). Nothing is said at the top level. While the card is open, a white dashed ring shows the
+  reach after the upgrade. The Gold Mine, the Rally Flag and the Net leave "Monsters defeated" out.
+- **Twelve buttons on every screen.** Upright phone: six across, two rows, picture over name over price. An
+  upright tablet: all twelve in one row. Beside the map (a computer, a tablet turned sideways): four across,
+  three rows, and the keyboard's line moved under the map to make the room. A phone turned sideways: four
+  across, three rows. On a phone turned sideways and on the TV, a picked tower's card takes the towers' place
+  until it's put away, as it already covers them on an upright phone.
+- **Keys:** 1 to 9, then 0, Q and W, in the row's order (- and = were already the speed).
+- **How to play** has a "More towers" page that uses each new tower's own line.
+- **Tests:** each tower's rule in `test/unit.test.js` ("the eight newer towers"), and the twelve buttons, the
+  card's two lines and the keys in `towers-build.spec.js`. `TowersTest` gained `game`, `build` and `pick`.
+
 ## Space Sharks, a new game (2026-12-07)
 
 The maintainer asked for a space shooter with no last stage and a leaderboard, and picked the name. It's our own

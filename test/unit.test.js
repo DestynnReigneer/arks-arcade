@@ -1092,6 +1092,243 @@ async function run() {
   });
   ok('a sensible player can win every map on Medium', results.every(r => r.endsWith(':won')), results.join(' '));
 
+  console.log('\n-- tower defense: the eight newer towers --');
+  {
+    // Wiggle Creek Meadow with a wave that never ends, monsters that stand still where they're put, and gold for anything.
+    const arena = () => { const g = TD.create({ map: 'creek' }); g.gold = 99999; g.wave = 1; g.phase = 'wave'; g.spawnQueue = ['slime']; g.spawnTimer = 99999; return g; };
+    const put = (g, type, d, hp = 500) => { const p = TD.pointAt(g, d); const e = { id: 900 + g.enemies.length, type, hp, maxHp: hp, d, road: 0, face: 1, slowFor: 99999, slow: 1, under: false, x: p.x, y: p.y }; g.enemies.push(e); return e; };
+    const run = (g, seconds, each) => { for (let i = 0; i < Math.round(seconds * 40); i++) { TD.step(g, 1 / 40); if (each) each(g); } };
+    const first = ['archer', 'cannon', 'frost', 'tesla'];
+    ok('twelve towers, the first four first, each with three levels and a price', Object.keys(TD.TOWERS).length === 12 && Object.keys(TD.TOWERS).slice(0, 4).join() === first.join()
+      && Object.values(TD.TOWERS).every(t => t.levels.length === 3 && t.levels.every(l => l.cost > 0) && t.label && t.emoji && t.blurb));
+    ok('the first four towers have the numbers they always had', JSON.stringify(first.map(t => TD.TOWERS[t].levels)) ===
+      '[[{"cost":50,"range":2.6,"damage":9,"rate":1.6},{"cost":60,"range":2.9,"damage":15,"rate":1.8},{"cost":110,"range":3.2,"damage":26,"rate":2.1}],'
+      + '[{"cost":80,"range":2.3,"damage":24,"rate":0.6,"splash":0.9},{"cost":90,"range":2.5,"damage":40,"rate":0.65,"splash":1},{"cost":160,"range":2.7,"damage":72,"rate":0.7,"splash":1.15}],'
+      + '[{"cost":65,"range":2.2,"damage":3,"rate":1,"slow":0.4},{"cost":70,"range":2.4,"damage":5,"rate":1,"slow":0.5},{"cost":120,"range":2.7,"damage":8,"rate":1,"slow":0.6}],'
+      + '[{"cost":120,"range":2.4,"damage":20,"rate":0.9,"chain":3},{"cost":120,"range":2.6,"damage":32,"rate":0.95,"chain":4},{"cost":200,"range":2.8,"damage":50,"rate":1,"chain":5}]]');
+
+    // Sniper: one big hit on the monster with the most health, a long way off, flying or not.
+    {
+      const g = arena(), s = TD.TOWERS.sniper.levels[0];
+      TD.build(g, 'sniper', 2, 1);
+      const weak = put(g, 'slime', 2, 100), strong = put(g, 'knight', 5.5, 500);
+      TD.step(g, 0.05);
+      ok('the Sniper hits the monster with the most health, armor and all', strong.hp === 500 - (s.damage - TD.ENEMIES.knight.armor) && weak.hp === 100, `${strong.hp} ${weak.hp}`);
+      run(g, 1);
+      ok('…and is slow to reload', strong.hp === 500 - (s.damage - TD.ENEMIES.knight.armor) && weak.hp === 100);
+      const g2 = arena();
+      TD.build(g2, 'sniper', 2, 1);
+      const bat = put(g2, 'bat', 5.5, 300), far = put(g2, 'slime', 12, 300);
+      TD.step(g2, 0.05);
+      ok('…hits a flying monster, and nothing past its reach', bat.hp === 300 - s.damage && far.hp === 300);
+    }
+    // Poison: one monster at a time, and the poison goes on after the monster is out of reach.
+    {
+      const g = arena(), s = TD.TOWERS.poison.levels[0];
+      const t = TD.build(g, 'poison', 2, 1);
+      const a = put(g, 'knight', 2, 5000), b = put(g, 'bat', 2.6, 5000);
+      run(g, 0.5);
+      ok('Poison poisons one monster with a shot', (a.poisonFor > 0) !== (b.poisonFor > 0));
+      run(g, 1.2);
+      ok('…then one that isn\'t poisoned yet, a flying one too', a.poisonFor > 0 && b.poisonFor > 0 && a.poison === s.poison);
+      TD.sell(g, t.id);
+      const before = a.hp, left = a.poisonFor;
+      run(g, 1);
+      ok('…and the poison keeps hurting after the tower can\'t reach, armor or not', Math.abs((before - a.hp) - s.poison * Math.min(1, left)) < 0.01, String(before - a.hp));
+      run(g, s.lasts + 1);
+      const after = a.hp;
+      run(g, 1);
+      ok('…until it wears off', a.poisonFor === 0 && a.hp === after);
+      const g2 = arena();
+      TD.build(g2, 'poison', 2, 1); TD.build(g2, 'poison', 1, 1); TD.build(g2, 'poison', 1, 3);
+      const one = put(g2, 'slime', 2, 100000);
+      run(g2, 3);
+      const h = one.hp;
+      run(g2, 1);
+      ok('three Poison towers on one monster poison it no harder than one (their shots still land)', one.poison === s.poison && h - one.hp < s.poison + 3 * 1.2 * s.damage + 0.01, String(h - one.hp));
+      const g3 = arena();
+      const killer = TD.build(g3, 'poison', 2, 1);
+      put(g3, 'slime', 2, 20);
+      const gold = g3.gold;
+      run(g3, 4);
+      ok('a monster the poison finishes pays its gold and counts for that tower', g3.enemies.length === 0 && g3.gold === gold + TD.ENEMIES.slime.reward && killer.kills === 1 && g3.kills === 1);
+    }
+    // Flame: everything walking near it burns, all the time; armor takes a share; flying monsters don't burn.
+    {
+      const g = arena(), s = TD.TOWERS.flame.levels[0];
+      TD.build(g, 'flame', 2, 1);
+      const slime = put(g, 'slime', 2.4, 5000), slime2 = put(g, 'slime', 3, 5000), knight = put(g, 'knight', 2.7, 5000), bat = put(g, 'bat', 2.5, 5000), far = put(g, 'slime', 6, 5000);
+      run(g, 2);
+      ok('the Flame burns every walking monster near it', Math.abs((5000 - slime.hp) - s.burn * 2) < 0.01 && Math.abs((5000 - slime2.hp) - s.burn * 2) < 0.01, String(5000 - slime.hp));
+      ok('…a knight\'s armor takes some of it', 5000 - knight.hp < s.burn * 2 && 5000 - knight.hp >= s.burn * 2 * 0.25);
+      ok('…and it can\'t hit a flying monster, or one out of reach', bat.hp === 5000 && far.hp === 5000);
+    }
+    // Rocket: far away only, a blast, never a flying monster.
+    {
+      const g = arena(), s = TD.TOWERS.rocket.levels[0];
+      const t = TD.build(g, 'rocket', 2, 4);
+      // The road's first stretch runs along row 2, and then comes down column 3, right beside the tower.
+      const c = { x: 2.5, y: 4.5 };
+      const close = put(g, 'slime', 6.2, 500);
+      const farA = put(g, 'slime', 1.2, 500), farB = put(g, 'slime', 1.9, 500), bat = put(g, 'bat', 1.5, 500);
+      const dist = e => Math.hypot(e.x - c.x, e.y - c.y);
+      close.d = [...Array(200)].map((_, i) => i * 0.1).find(d => { const p = TD.pointAt(g, d); return Math.hypot(p.x - c.x, p.y - c.y) < s.near - 0.2; });
+      Object.assign(close, TD.pointAt(g, close.d));
+      run(g, 2.5);
+      ok('the Rocket\'s blast hits a group far across the map', dist(farA) > s.near && dist(farA) <= TD.reach(t) && farA.hp < 500 && farB.hp < 500, `${farA.hp} ${farB.hp}`);
+      ok('…but nothing close to it, and no flying monster', dist(close) < s.near && close.hp === 500 && bat.hp === 500);
+      const g2 = arena();
+      TD.build(g2, 'rocket', 2, 4);
+      const only = put(g2, 'slime', close.d, 500);
+      run(g2, 5);
+      ok('a Rocket with only a close monster in sight never fires', only.hp === 500 && g2.shots.length === 0);
+    }
+    // Gold Mine: pays when a wave is cleared, and reaches nothing.
+    {
+      const g = arena();
+      const m = TD.build(g, 'goldmine', 0, 8), m2 = TD.build(g, 'goldmine', 7, 0);
+      put(g, 'slime', 2, 500);
+      run(g, 2);
+      ok('a Gold Mine doesn\'t shoot and has no reach, on higher ground too', g.enemies[0].hp === 500 && TD.reach(m) === 0 && m2.high && TD.reach(m2) === 0);
+      g.enemies = []; g.spawnQueue = [];
+      const gold = g.gold;
+      TD.step(g, 0.05);
+      const pays = TD.TOWERS.goldmine.levels[0].pays;
+      ok('each Gold Mine pays when the wave is cleared', g.gold === gold + (20 + g.wave * 3) + pays * 2 && g.events.includes('mines:' + pays * 2), String(g.gold - gold));
+      TD.upgrade(g, m.id);
+      TD.startWave(g); g.spawnQueue = []; g.enemies = [];
+      const gold2 = g.gold;
+      TD.step(g, 0.05);
+      ok('…and more once it\'s upgraded', g.gold === gold2 + (20 + g.wave * 3) + pays + TD.TOWERS.goldmine.levels[1].pays);
+      const price = TD.TOWERS.goldmine.levels[0].cost;
+      ok('a Gold Mine takes at least six waves to earn back what it cost', price / pays >= 6 && price / pays <= 9);
+    }
+    // Rally Flag: the towers near it shoot faster; two flags don't add up.
+    {
+      const shots = flags => {
+        const g = arena();
+        const a = TD.build(g, 'archer', 2, 1);
+        for (const [x, y, ups] of flags) { const f = TD.build(g, 'flag', x, y); for (let i = 0; i < ups; i++) TD.upgrade(g, f.id); }
+        put(g, 'slime', 2, 1e9);
+        let n = 0;
+        run(g, 20, g => { n += g.events.filter(e => e === 'arrow').length; });
+        return { n, boost: a.boost, g };
+      };
+      const plain = shots([]), one = shots([[1, 1, 0]]), two = shots([[1, 1, 0], [2, 0, 0]]), better = shots([[1, 1, 0], [2, 0, 1]]), away = shots([[9, 9, 0]]);
+      const b = TD.TOWERS.flag.levels;
+      ok('a tower near a Rally Flag shoots faster', plain.boost === 0 && one.boost === b[0].boost && Math.abs(one.n / plain.n - (1 + b[0].boost)) < 0.05, `${plain.n} ${one.n}`);
+      ok('two Rally Flags over one tower count as one, the better one', two.boost === b[0].boost && two.n === one.n && better.boost === b[1].boost);
+      ok('a Rally Flag far away does nothing', away.boost === 0 && away.n === plain.n);
+      ok('a Rally Flag doesn\'t shoot, and gives nothing to another flag or a Gold Mine', two.g.towers.filter(t => t.type === 'flag').every(t => t.boost === 0 && t.kills === 0)
+        && (() => { const g = arena(); const m = TD.build(g, 'goldmine', 2, 1); TD.build(g, 'flag', 1, 1); TD.step(g, 0.05); return m.boost === 0; })());
+      const burn = n => { const g = arena(); TD.build(g, 'flame', 2, 1); if (n) TD.build(g, 'flag', 1, 1); const e = put(g, 'slime', 2.4, 5000); run(g, 2); return 5000 - e.hp; };
+      ok('…and it makes a Flame burn harder', Math.abs(burn(1) / burn(0) - (1 + b[0].boost)) < 0.001);
+    }
+    // Net: pulls a flying monster down for good, so every tower can hit it.
+    {
+      const g = arena();
+      TD.build(g, 'cannon', 2, 1);
+      const bat = put(g, 'bat', 2, 5000), slime = put(g, 'slime', 30, 500);
+      run(g, 3);
+      ok('a Cannon can\'t hit a flying monster', bat.hp === 5000 && TD.flies(bat));
+      const net = TD.build(g, 'net', 1, 1);
+      run(g, 3);
+      ok('a Net pulls it down to the road, and then the Cannon can', bat.grounded === true && !TD.flies(bat) && bat.hp < 5000);
+      TD.sell(g, net.id);
+      run(g, 30);
+      ok('…and it stays down', bat.grounded === true && slime.hp === 500);
+      const g2 = arena();
+      const n2 = TD.build(g2, 'net', 1, 1);
+      put(g2, 'slime', 2, 500);
+      run(g2, 3);
+      ok('a Net leaves walking monsters alone', g2.enemies[0].hp === 500 && !g2.enemies[0].grounded && n2.kills === 0);
+      // A pulled-down monster walks, slower than it flew.
+      const g3 = arena();
+      TD.build(g3, 'net', 1, 1);
+      const down = put(g3, 'bat', 2, 5000), up = put(g3, 'bat', 30, 5000);
+      down.slow = 0; down.slowFor = 0; up.slow = 0; up.slowFor = 0;
+      const d0 = down.d, u0 = up.d;
+      run(g3, 2);
+      ok('a monster in a net walks slower than it flew', down.grounded && !up.grounded && (down.d - d0) < (up.d - u0) * 0.75);
+    }
+    // Laser: stays on one monster and hurts more the longer it does.
+    {
+      const g = arena(), s = TD.TOWERS.laser.levels[0];
+      const t = TD.build(g, 'laser', 2, 1);
+      const e = put(g, 'bat', 2, 1e6);
+      run(g, 1);
+      const first = 1e6 - e.hp;
+      run(g, TD.LASER_WARM);
+      const mid = e.hp;
+      run(g, 1);
+      const later = mid - e.hp;
+      ok('the Laser hurts more the longer it stays on one monster, a flying one too', first > s.beam && first < (s.beam + s.peak) / 2 && Math.abs(later - s.peak) < 0.01, `${first} ${later}`);
+      const other = put(g, 'slime', 2.5, 1e6);
+      run(g, 1);
+      ok('…and stays on that one', other.hp === 1e6 && t.lock === e.id);
+      e.hp = 0.001;
+      run(g, 0.5);
+      const start = 1e6 - other.hp;
+      ok('…and starts over on the next', t.lock === other.id && start > 0 && start < s.peak * 0.5 * 0.6, String(start));
+    }
+    // The upgrade ring: every tower that reaches reaches farther at the next level.
+    ok('every tower with a reach reaches farther after each upgrade', Object.keys(TD.TOWERS).every(type => type === 'goldmine' || [0, 1].every(l => TD.reachAt(type, l + 1, false) > TD.reachAt(type, l, false))));
+    ok('higher ground adds to a level\'s reach', TD.reachAt('sniper', 1, true) === TD.TOWERS.sniper.levels[1].range + TD.HIGH_REACH);
+
+    // With any one of the newer towers in a sensible player's mix, the same simple bot still wins six maps on Medium
+    // (maps it wins with room to spare; on the tightest ones it only just wins with the first four).
+    const cover = (g, type, x, y) => {
+      const s = TD.TOWERS[type].levels[0], r = (s.range || 2.4) + (TD.isHigh(g, x, y) ? TD.HIGH_REACH : 0);
+      return g.map.squares.reduce((n, p) => n + p.filter(([px, py]) => { const d = Math.hypot(px - x, py - y); return d <= r && d >= (s.near || 0); }).length, 0);
+    };
+    const play = (map, plan) => {
+      let k0 = 11;
+      const g = TD.create({ map, level: 'medium', rand: () => ((k0 = (k0 * 1103515245 + 12345) % 2147483648) / 2147483648) });
+      const sorted = {};
+      const spotFor = type => {
+        if (!sorted[type]) {
+          const all = [];
+          for (let y = 0; y < g.map.rows; y++) for (let x = 0; x < g.map.cols; x++) if (TD.canBuild(g, x, y)) all.push({ x, y, c: cover(g, type === 'goldmine' || type === 'flag' ? 'archer' : type, x, y) });
+          sorted[type] = all.sort((a, b) => (type === 'goldmine' ? a.c - b.c : b.c - a.c));
+        }
+        return sorted[type].find(p => TD.canBuild(g, p.x, p.y));
+      };
+      let k = 0;
+      for (let i = 0; i < 15 * 5000 && g.phase !== 'won' && g.phase !== 'lost'; i++) {
+        if (i % 15 === 0) for (let guard = 0; guard < 20; guard++) {
+          if (g.towers.length >= 6) {
+            const up = g.towers.filter(t => TD.upgradeCost(t) != null).sort((a, b) => TD.upgradeCost(a) - TD.upgradeCost(b))[0];
+            if (up && g.gold >= TD.upgradeCost(up) && (g.towers.length >= 10 || k % 2)) { TD.upgrade(g, up.id); continue; }
+          }
+          const type = plan[k % plan.length], spot = spotFor(type);
+          if (!spot || g.gold < TD.TOWERS[type].levels[0].cost) break;
+          TD.build(g, type, spot.x, spot.y); k++;
+        }
+        TD.step(g, 1 / 15);
+      }
+      return g.phase;
+    };
+    const six = ['snail', 'creek', 'fair', 'lava', 'harbor', 'town'];
+    const mixes = {
+      sniper: ['archer', 'sniper', 'frost', 'cannon', 'sniper', 'tesla', 'cannon', 'frost', 'sniper'],
+      poison: ['archer', 'poison', 'frost', 'cannon', 'poison', 'tesla', 'cannon', 'frost', 'poison'],
+      flame: ['archer', 'flame', 'frost', 'cannon', 'flame', 'tesla', 'cannon', 'frost', 'flame'],
+      rocket: ['archer', 'rocket', 'frost', 'cannon', 'rocket', 'tesla', 'cannon', 'frost', 'rocket'],
+      laser: ['archer', 'laser', 'frost', 'cannon', 'laser', 'tesla', 'cannon', 'frost', 'laser'],
+      goldmine: ['archer', 'goldmine', 'archer', 'frost', 'cannon', 'archer', 'tesla', 'cannon', 'frost', 'tesla'],
+      flag: ['archer', 'archer', 'frost', 'cannon', 'flag', 'archer', 'tesla', 'cannon', 'frost', 'tesla'],
+      net: ['archer', 'archer', 'frost', 'cannon', 'net', 'archer', 'tesla', 'cannon', 'frost', 'tesla']
+    };
+    const lost = [];
+    for (const [name, plan] of Object.entries(mixes)) for (const map of six) if (play(map, plan) !== 'won') lost.push(`${name}:${map}`);
+    ok('with any one of the newer towers in the mix, a sensible player still wins on Medium', lost.length === 0, lost.join(' '));
+    const ground = six.map(map => play(map, ['cannon', 'rocket', 'cannon', 'flame']));
+    const netted = six.map(map => play(map, ['cannon', 'rocket', 'net', 'cannon', 'flame', 'cannon', 'rocket', 'cannon', 'flame']));
+    ok('towers that can\'t hit flying monsters lose to them, and win with a Net', ground.every(r => r === 'lost') && netted.filter(r => r === 'won').length >= 5, `${ground.join()} / ${netted.join()}`);
+    const mines = six.map(map => play(map, ['goldmine']));
+    ok('Gold Mines alone defend nothing', mines.every(r => r === 'lost'));
+  }
+
   console.log('\n-- feedback limit --');
   {
     const { createBurstLimit } = require('../kit/burst-limit');

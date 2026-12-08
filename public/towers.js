@@ -14,6 +14,8 @@
   const { $, toast } = ArcadeKit;
   const E = TowersEngine;
   const TYPES = Object.keys(E.TOWERS);
+  // The key that picks each tower, in the row's order.
+  const KEYS = '1234567890QW';
   const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
   const recall = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
@@ -418,15 +420,26 @@
       head.querySelector('.em').textContent = def.emoji;
       head.querySelector('b').textContent = `${def.label} · level ${tower.level + 1} of ${def.levels.length}`;
       head.querySelector('small').textContent = def.blurb;
-      head.querySelector('.kills').textContent = `Monsters defeated: ${tower.kills}`;
+      // The towers that never hurt a monster themselves have nothing to count.
+      if (s.pays || s.boost || tower.type === 'net') head.querySelector('.kills').remove();
+      else head.querySelector('.kills').textContent = `Monsters defeated: ${tower.kills}`;
       const st = document.createElement('div');
       st.className = 'tower-stats';
-      const bits = [`Damage ${s.damage}`, `Range ${Math.round(E.reach(tower) * 10) / 10}`, `${s.rate}/sec`];
-      if (s.splash) bits.push(`Blast ${s.splash}`);
-      if (s.slow) bits.push(`Slows ${Math.round(s.slow * 100)}%`);
-      if (s.chain) bits.push(`Jumps ×${s.chain}`);
+      const now = statBits(tower.type, tower.level, tower.high);
+      const bits = now.map(b => b[1]);
       if (tower.high) bits.push('⛰️ On higher ground, reaches monsters further away.');
       st.textContent = bits.join(' · ');
+      // What the upgrade gives: only the numbers that change.
+      if (up != null) {
+        const was = new Set(now.map(b => b[1]));
+        const gain = statBits(tower.type, tower.level + 1, tower.high).map(b => b[1]).filter(text => !was.has(text));
+        if (gain.length) {
+          const next = document.createElement('span');
+          next.className = 'tower-next';
+          next.textContent = `Next level: ${gain.join(', ')}`;
+          st.appendChild(next);
+        }
+      }
       const actions = document.createElement('div');
       actions.className = 'tower-actions';
       const upBtn = document.createElement('button');
@@ -447,6 +460,26 @@
       ? `Once you build, wave 1 comes in ${E.FIRST_BREAK} seconds, and after each wave you get a short break to build more.`
       : `${TvPlay.on ? 'Press OK on a tower' : 'Tap a tower'} to upgrade or sell it. Towers on higher ground, reach monsters further away.`;
     box.appendChild(p);
+  }
+
+  // A tower's numbers at a level, as the card says them: [what, the words].
+  const tenth = n => Math.round(n * 10) / 10;
+  function statBits(type, level, high) {
+    const s = E.TOWERS[type].levels[level], far = tenth(E.reachAt(type, level, high));
+    const out = [];
+    if (s.damage != null) out.push(['damage', `Damage ${s.damage}`]);
+    if (s.burn) out.push(['burn', `Damage ${s.burn}/sec`]);
+    if (s.beam) out.push(['beam', `Damage ${s.beam} to ${s.peak}/sec`]);
+    if (s.pays) out.push(['pays', `Pays ${s.pays} gold after every wave`]);
+    if (far) out.push(['reach', `Reach ${far}`]);
+    if (s.rate) out.push(['rate', `${s.rate} ${s.rate === 1 ? 'shot' : 'shots'}/sec`]);
+    if (s.splash) out.push(['splash', `Blast ${s.splash}`]);
+    if (s.slow) out.push(['slow', `Slows ${Math.round(s.slow * 100)}%`]);
+    if (s.chain) out.push(['chain', `Jumps ×${s.chain}`]);
+    if (s.poison) out.push(['poison', `Poison ${s.poison}/sec for ${s.lasts} sec`]);
+    if (s.near) out.push(['near', `Can't hit closer than ${s.near}`]);
+    if (s.boost) out.push(['boost', `Towers near it shoot ${Math.round(s.boost * 100)}% faster`]);
+    return out;
   }
 
   // On a phone held upright the map gets all the room there is, so a picked
@@ -481,11 +514,11 @@
       b.type = 'button';
       b.dataset.type = type;
       b.innerHTML = '<span class="key"></span><span class="em"></span><span class="nm"></span><span class="cost"></span>';
-      b.querySelector('.key').textContent = String(i + 1);
+      b.querySelector('.key').textContent = KEYS[i];
       b.querySelector('.em').textContent = def.emoji;
       b.querySelector('.nm').textContent = def.label;
       b.querySelector('.cost').textContent = `${cost(type)} 🪙`;
-      b.title = `${def.label}: ${def.blurb} (${i + 1})`;
+      b.title = `${def.label}: ${def.blurb} (${KEYS[i]})`;
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => { if (dragged) { dragged = false; return; } chooseTower(type); });
       row.appendChild(b);
@@ -686,6 +719,11 @@
       else if (ev === 'sell') Blip.tone([660, 330], 0.1, { type: 'triangle', volume: 0.04 });
       else if (ev === 'wave') waveStarted();
       else if (ev === 'arrow') Blip.tone(900, 0.015, { type: 'triangle', volume: 0.012 });
+      else if (ev === 'dart') Blip.tone(620, 0.02, { type: 'triangle', volume: 0.012 });
+      else if (ev === 'snipe') Blip.tone([1700, 260], 0.09, { type: 'square', volume: 0.03 });
+      else if (ev === 'rocket') Blip.tone([220, 520], 0.16, { type: 'sawtooth', volume: 0.02 });
+      else if (ev === 'net') Blip.tone([500, 950], 0.07, { type: 'triangle', volume: 0.025 });
+      else if (ev.startsWith('mines:')) Blip.tune([[988, 0.05], [1319, 0.09]], { type: 'triangle', volume: 0.035 });
       else if (ev === 'boom') Blip.noise(0.08, 0.05);
       else if (ev === 'zap') Blip.tone([1400, 500], 0.06, { type: 'sawtooth', volume: 0.02 });
       else if (ev === 'kill') Blip.tone(1100, 0.025, { type: 'square', volume: 0.015 });
@@ -1153,7 +1191,7 @@
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     rounded(ctx, -bw / 2 + 2, by + 2, bw - 4, bw * 0.22, c * 0.1);
     ctx.fill();
-    const recoil = Math.max(0, tw.cooldown * E.stats(tw).rate - 0.8) * 5 * c * 0.06;
+    const recoil = Math.max(0, tw.cooldown * (E.stats(tw).rate || 0) - 0.8) * 5 * c * 0.06;
     // Aim is on the map's squares; turned, the picture is a quarter turn off from them.
     const aim = tw.aim + (turned ? Math.PI / 2 : 0);
 
@@ -1199,6 +1237,102 @@
       ctx.restore();
       ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(0, -s * 1.15); ctx.lineTo(0, s * 0.9); ctx.stroke();
+    } else if (tw.type === 'sniper') {
+      ctx.fillStyle = '#4a4f3a';
+      ctx.beginPath(); ctx.arc(0, 0, c * 0.24, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.rotate(aim);
+      ctx.fillStyle = '#23262b';
+      rounded(ctx, -c * 0.12 - recoil, -c * 0.035, c * 0.6, c * 0.07, c * 0.02); ctx.fill();
+      ctx.fillStyle = '#6b7059';
+      rounded(ctx, -c * 0.16 - recoil, -c * 0.08, c * 0.26, c * 0.16, c * 0.04); ctx.fill();
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath(); ctx.arc(-c * 0.02 - recoil, -c * 0.11, c * 0.045, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else if (tw.type === 'poison') {
+      const vat = ctx.createRadialGradient(-c * 0.06, -c * 0.08, 1, 0, 0, c * 0.27);
+      vat.addColorStop(0, '#d8ff9a'); vat.addColorStop(1, '#4c9a2a');
+      ctx.fillStyle = '#2c3324';
+      ctx.beginPath(); ctx.arc(0, 0, c * 0.28, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = vat;
+      ctx.beginPath(); ctx.arc(0, 0, c * 0.22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (let i = 0; i < 3; i++) {
+        const k = (t * 0.9 + i / 3 + tw.id * 0.37) % 1;
+        ctx.beginPath(); ctx.arc(Math.sin(i * 2.1 + tw.id) * c * 0.11, c * 0.1 - k * c * 0.22, c * 0.035 * (1 - k * 0.5), 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (tw.type === 'flame') {
+      ctx.fillStyle = '#2b2422';
+      ctx.beginPath(); ctx.arc(0, c * 0.04, c * 0.26, 0, Math.PI * 2); ctx.fill();
+      const big = tw.lit ? 1.25 : 0.85, lick = 1 + Math.sin(t * 14 + tw.id) * 0.12;
+      ctx.save();
+      ctx.shadowColor = '#ff6b3d'; ctx.shadowBlur = c * (tw.lit ? 0.5 : 0.2);
+      for (const [col, k] of [['#ff6b3d', 1], ['#ffd23f', 0.6]]) {
+        const h = c * 0.34 * big * k * lick, w = c * 0.17 * k;
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.moveTo(0, c * 0.08 - h); ctx.quadraticCurveTo(w * 1.5, c * 0.02, 0, c * 0.14); ctx.quadraticCurveTo(-w * 1.5, c * 0.02, 0, c * 0.08 - h); ctx.fill();
+      }
+      ctx.restore();
+    } else if (tw.type === 'rocket') {
+      ctx.fillStyle = '#3a3d48';
+      ctx.beginPath(); ctx.arc(0, 0, c * 0.25, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.rotate(aim);
+      ctx.fillStyle = '#565b6b';
+      rounded(ctx, -c * 0.2 - recoil, -c * 0.13, c * 0.4, c * 0.26, c * 0.05); ctx.fill();
+      // The rocket sits in the launcher until it's fired.
+      if (tw.cooldown * E.stats(tw).rate < 0.6) {
+        ctx.fillStyle = '#e9ecf2';
+        rounded(ctx, -c * 0.12, -c * 0.05, c * 0.34, c * 0.1, c * 0.04); ctx.fill();
+        ctx.fillStyle = '#ff5c8a';
+        ctx.beginPath(); ctx.moveTo(c * 0.3, 0); ctx.lineTo(c * 0.2, -c * 0.055); ctx.lineTo(c * 0.2, c * 0.055); ctx.fill();
+      }
+      ctx.restore();
+    } else if (tw.type === 'goldmine') {
+      ctx.fillStyle = '#7a5a3a';
+      ctx.beginPath(); ctx.moveTo(-c * 0.3, c * 0.2); ctx.quadraticCurveTo(0, -c * 0.5, c * 0.3, c * 0.2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#1c1512';
+      ctx.beginPath(); ctx.moveTo(-c * 0.11, c * 0.2); ctx.lineTo(-c * 0.11, c * 0.04); ctx.quadraticCurveTo(0, -c * 0.1, c * 0.11, c * 0.04); ctx.lineTo(c * 0.11, c * 0.2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffc72c';
+      for (const [x, y, r] of [[-0.2, 0.16, 0.05], [0.19, 0.14, 0.06], [0.02, 0.17, 0.045]].slice(0, lv + 1)) { ctx.beginPath(); ctx.arc(x * c, y * c, r * c, 0, Math.PI * 2); ctx.fill(); }
+      const glint = (Math.sin(t * 2.4 + tw.id) + 1) / 2;
+      ctx.fillStyle = `rgba(255,255,255,${0.2 + glint * 0.6})`;
+      ctx.beginPath(); ctx.arc(c * 0.17, c * 0.11, c * 0.02, 0, Math.PI * 2); ctx.fill();
+    } else if (tw.type === 'flag') {
+      ctx.fillStyle = '#4d5160';
+      ctx.beginPath(); ctx.arc(0, c * 0.12, c * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#e4e8ef'; ctx.lineWidth = Math.max(1.5, c * 0.05);
+      ctx.beginPath(); ctx.moveTo(-c * 0.08, c * 0.14); ctx.lineTo(-c * 0.08, -c * 0.34); ctx.stroke();
+      ctx.fillStyle = '#ff4d6d';
+      ctx.beginPath(); ctx.moveTo(-c * 0.08, -c * 0.34);
+      for (let i = 1; i <= 6; i++) ctx.lineTo(-c * 0.08 + i * c * 0.05, -c * 0.34 + Math.sin(t * 5 + i * 0.9 + tw.id) * c * 0.02 + i * c * 0.004);
+      for (let i = 6; i >= 0; i--) ctx.lineTo(-c * 0.08 + i * c * 0.05, -c * 0.14 + Math.sin(t * 5 + i * 0.9 + tw.id) * c * 0.02 - i * c * 0.004);
+      ctx.closePath(); ctx.fill();
+    } else if (tw.type === 'net') {
+      ctx.fillStyle = '#3a3d48';
+      ctx.beginPath(); ctx.arc(0, 0, c * 0.26, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.beginPath(); ctx.arc(0, 0, c * 0.2, 0, Math.PI * 2); ctx.clip();
+      ctx.strokeStyle = '#e9eef5'; ctx.lineWidth = 1;
+      for (let i = -3; i <= 3; i++) {
+        ctx.beginPath(); ctx.moveTo(i * c * 0.07 - c * 0.2, -c * 0.2); ctx.lineTo(i * c * 0.07 + c * 0.2, c * 0.2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(i * c * 0.07 + c * 0.2, -c * 0.2); ctx.lineTo(i * c * 0.07 - c * 0.2, c * 0.2); ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#cfd8e3'; ctx.lineWidth = Math.max(1.5, c * 0.045);
+      ctx.beginPath(); ctx.arc(0, 0, c * 0.2, 0, Math.PI * 2); ctx.stroke();
+    } else if (tw.type === 'laser') {
+      const hot = tw.on ? tw.on.k : 0;
+      ctx.fillStyle = '#2f3440';
+      ctx.beginPath(); ctx.arc(0, 0, c * 0.25, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.rotate(aim);
+      ctx.fillStyle = '#596173';
+      rounded(ctx, -c * 0.14, -c * 0.09, c * 0.4, c * 0.18, c * 0.05); ctx.fill();
+      ctx.shadowColor = '#7df9ff'; ctx.shadowBlur = c * (0.15 + hot * 0.5);
+      ctx.fillStyle = hot > 0.6 ? '#ffffff' : '#7df9ff';
+      ctx.beginPath(); ctx.arc(c * 0.26, 0, c * (0.06 + hot * 0.03), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     } else if (tw.type === 'tesla') {
       ctx.strokeStyle = '#c47a3a'; ctx.lineWidth = Math.max(1.5, c * 0.05);
       for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(0, c * 0.14 - i * c * 0.1, c * 0.2 - i * c * 0.03, c * 0.06, 0, 0, Math.PI * 2); ctx.stroke(); }
@@ -1225,16 +1359,28 @@
     }
   }
 
+  // The Rocket can't hit anything this close: a red ring around it.
+  function tooClose(ctx, c, x, y, near) {
+    if (!near) return;
+    ctx.fillStyle = 'rgba(255,70,90,0.12)';
+    ctx.strokeStyle = 'rgba(255,70,90,0.75)';
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.arc((x + 0.5) * c, (y + 0.5) * c, near * c, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   function drawMonster(ctx, e, c, t) {
     const def = E.ENEMIES[e.type];
     const r = def.size * c;
-    const hop = def.flying ? Math.sin(t * 8 + e.id) * c * 0.08 - c * 0.15 : -Math.abs(Math.sin(t * 9 * def.speed + e.id)) * c * 0.06;
+    // A flying monster a Net pulled down walks under its net from then on.
+    const flying = E.flies(e);
+    const hop = flying ? Math.sin(t * 8 + e.id) * c * 0.08 - c * 0.15 : -Math.abs(Math.sin(t * 9 * def.speed + e.id)) * c * 0.06;
     // Which way it faces on the screen (turned, across the screen is down the map).
     const sx = turned ? -e.y : e.x;
     if (e.lastSx != null && Math.abs(sx - e.lastSx) > 1e-4) e.faceSx = sx > e.lastSx ? 1 : -1;
     e.lastSx = sx;
     standing(ctx, e.x * c, e.y * c, () => {
-      ellipse(ctx, 0, r * 0.85, r * (def.flying ? 0.55 : 0.8), r * 0.22, 'rgba(0,0,0,0.3)');
+      ellipse(ctx, 0, r * 0.85, r * (flying ? 0.55 : 0.8), r * 0.22, 'rgba(0,0,0,0.3)');
       ctx.save();
       if (e.under) ctx.globalAlpha = 0.45;
       if (def.boss) { ctx.shadowColor = '#ff3b3b'; ctx.shadowBlur = c * 0.4; }
@@ -1246,6 +1392,23 @@
       if (e.slow > 0) {
         ctx.strokeStyle = 'rgba(160,240,255,0.9)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(0, hop, r * 1.1, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (e.grounded && !e.under) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(0, hop, r * 1.05, 0, Math.PI * 2); ctx.clip();
+        ctx.strokeStyle = 'rgba(235,240,248,0.8)'; ctx.lineWidth = 1;
+        for (let i = -3; i <= 3; i++) {
+          ctx.beginPath(); ctx.moveTo(i * r * 0.5 - r, hop - r); ctx.lineTo(i * r * 0.5 + r, hop + r); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(i * r * 0.5 + r, hop - r); ctx.lineTo(i * r * 0.5 - r, hop + r); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (e.poisonFor > 0 && !e.under) {
+        ctx.fillStyle = 'rgba(155,229,100,0.9)';
+        for (let i = 0; i < 3; i++) {
+          const k = (t * 1.3 + i / 3 + e.id * 0.21) % 1;
+          ctx.beginPath(); ctx.arc((i - 1) * r * 0.55, hop - r * 0.4 - k * r * 0.9, r * 0.16 * (1 - k * 0.6), 0, Math.PI * 2); ctx.fill();
+        }
       }
       if (e.rush) {
         ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(1, c * 0.03);
@@ -1376,12 +1539,15 @@
         ctx.stroke();
       }
       if (at && E.canBuild(g, at.x, at.y)) {
-        const reach = E.TOWERS[armed].levels[0].range + (E.isHigh(g, at.x, at.y) ? E.HIGH_REACH : 0);
-        ctx.fillStyle = 'rgba(0,255,194,0.1)';
-        ctx.strokeStyle = 'rgba(0,255,194,0.8)';
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath(); ctx.arc(P(at.x + 0.5), P(at.y + 0.5), P(reach), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.setLineDash([]);
+        const reach = E.reachAt(armed, 0, E.isHigh(g, at.x, at.y));
+        if (reach) {
+          ctx.fillStyle = 'rgba(0,255,194,0.1)';
+          ctx.strokeStyle = 'rgba(0,255,194,0.8)';
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.arc(P(at.x + 0.5), P(at.y + 0.5), P(reach), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.setLineDash([]);
+          tooClose(ctx, c, at.x, at.y, E.TOWERS[armed].levels[0].near);
+        }
         ctx.globalAlpha = 0.75;
         standing(ctx, P(at.x + 0.5), P(at.y + 0.5), () => emoji(ctx, E.TOWERS[armed].emoji, 0, 0, c * 0.7));
         ctx.globalAlpha = 1;
@@ -1396,12 +1562,22 @@
       ctx.lineWidth = 2;
       rounded(ctx, P(picked.x) + 1.5, P(picked.y) + 1.5, c - 3, c - 3, c * 0.15);
       ctx.stroke();
-      if (tower) {
+      if (tower && E.reach(tower)) {
         ctx.fillStyle = 'rgba(255,199,44,0.12)';
         ctx.strokeStyle = 'rgba(255,199,44,0.7)';
         ctx.setLineDash([6, 4]);
         ctx.beginPath(); ctx.arc(P(tower.x + 0.5), P(tower.y + 0.5), P(E.reach(tower)), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // How far it will reach after the upgrade: a white dashed ring outside its own.
+        if (E.upgradeCost(tower) != null) {
+          const after = E.reachAt(tower.type, tower.level + 1, tower.high);
+          if (after > E.reach(tower)) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath(); ctx.arc(P(tower.x + 0.5), P(tower.y + 0.5), P(after), 0, Math.PI * 2); ctx.stroke();
+          }
+        }
         ctx.setLineDash([]);
+        tooClose(ctx, c, tower.x, tower.y, E.stats(tower).near);
       }
     }
 
@@ -1452,18 +1628,51 @@
     } else for (const it of items) it.draw();
 
     // shots
+    // The Flame's fire over its reach while something is burning, and the Laser's beam.
+    for (const tw of g.towers) {
+      if (tw.type === 'flame' && tw.lit) {
+        const x = P(tw.x + 0.5), y = P(tw.y + 0.5), far = P(E.reach(tw)) * (0.94 + Math.sin(t * 11 + tw.id) * 0.06);
+        const fire = ctx.createRadialGradient(x, y, 0, x, y, far);
+        fire.addColorStop(0, 'rgba(255,210,63,0.5)'); fire.addColorStop(0.6, 'rgba(255,107,61,0.32)'); fire.addColorStop(1, 'rgba(255,60,30,0)');
+        ctx.fillStyle = fire;
+        ctx.beginPath(); ctx.arc(x, y, far, 0, Math.PI * 2); ctx.fill();
+      } else if (tw.type === 'laser' && tw.on) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.shadowColor = '#7df9ff'; ctx.shadowBlur = 6 + tw.on.k * 10;
+        ctx.strokeStyle = `rgba(125,249,255,${0.55 + tw.on.k * 0.35})`;
+        ctx.lineWidth = Math.max(1.5, c * (0.04 + tw.on.k * 0.09));
+        ctx.beginPath(); ctx.moveTo(P(tw.x + 0.5), P(tw.y + 0.5)); ctx.lineTo(P(tw.on.x), P(tw.on.y)); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = Math.max(1, c * 0.025);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     for (const s of g.shots) {
-      if (s.kind === 'arrow') {
+      if (s.kind === 'arrow' || s.kind === 'dart') {
         const target = g.enemies.find(e => e.id === s.target);
         const a = target ? Math.atan2(target.y - s.y, target.x - s.x) : 0;
+        const dart = s.kind === 'dart';
         ctx.save();
         ctx.translate(P(s.x), P(s.y)); ctx.rotate(a);
-        ctx.strokeStyle = '#f4ecd0'; ctx.lineWidth = Math.max(1.5, c * 0.045);
-        ctx.beginPath(); ctx.moveTo(-c * 0.24, 0); ctx.lineTo(0, 0); ctx.stroke();
-        ctx.fillStyle = '#d9d2bd';
+        ctx.strokeStyle = dart ? '#c9f7a0' : '#f4ecd0'; ctx.lineWidth = Math.max(1.5, c * 0.045);
+        ctx.beginPath(); ctx.moveTo(-c * (dart ? 0.14 : 0.24), 0); ctx.lineTo(0, 0); ctx.stroke();
+        ctx.fillStyle = dart ? '#9be564' : '#d9d2bd';
         ctx.beginPath(); ctx.moveTo(c * 0.06, 0); ctx.lineTo(-c * 0.03, -c * 0.04); ctx.lineTo(-c * 0.03, c * 0.04); ctx.fill();
-        ctx.fillStyle = '#3ddc84';
-        ctx.fillRect(-c * 0.26, -c * 0.035, c * 0.06, c * 0.07);
+        ctx.fillStyle = dart ? '#5fbf3a' : '#3ddc84';
+        ctx.fillRect(-c * (dart ? 0.16 : 0.26), -c * 0.035, c * 0.06, c * 0.07);
+        ctx.restore();
+      } else if (s.kind === 'rocket') {
+        const a = Math.atan2(s.ty - s.y, s.tx - s.x);
+        ctx.save();
+        ctx.translate(P(s.x), P(s.y)); ctx.rotate(a);
+        ctx.fillStyle = 'rgba(255,190,80,0.85)';
+        ctx.beginPath(); ctx.moveTo(-c * 0.14, 0); ctx.lineTo(-c * (0.26 + Math.random() * 0.1), -c * 0.04); ctx.lineTo(-c * (0.26 + Math.random() * 0.1), c * 0.04); ctx.fill();
+        ctx.fillStyle = '#e9ecf2';
+        rounded(ctx, -c * 0.14, -c * 0.045, c * 0.26, c * 0.09, c * 0.03); ctx.fill();
+        ctx.fillStyle = '#ff5c8a';
+        ctx.beginPath(); ctx.moveTo(c * 0.2, 0); ctx.lineTo(c * 0.11, -c * 0.05); ctx.lineTo(c * 0.11, c * 0.05); ctx.fill();
         ctx.restore();
       } else {
         // cannonballs fly in an arc (up the screen, whichever way the map is turned)
@@ -1482,7 +1691,20 @@
 
     // effects
     for (const f of g.fx) {
-      if (f.kind === 'frost') {
+      if (f.kind === 'shot') {
+        // The Sniper's shot: a streak that's gone at once.
+        ctx.strokeStyle = `rgba(255,236,170,${Math.min(1, f.t / 0.12)})`;
+        ctx.lineWidth = Math.max(1.5, c * 0.045);
+        ctx.beginPath(); ctx.moveTo(P(f.from.x), P(f.from.y)); ctx.lineTo(P(f.x), P(f.y)); ctx.stroke();
+      } else if (f.kind === 'net') {
+        // The net flies out from its tower and opens over the monster.
+        const k = 1 - f.t / 0.45, x = P(f.from.x + (f.x - f.from.x) * Math.min(1, k * 1.6)), y = P(f.from.y + (f.y - f.from.y) * Math.min(1, k * 1.6));
+        ctx.strokeStyle = `rgba(235,240,248,${0.9 * (1 - k * 0.5)})`;
+        ctx.lineWidth = 1.5;
+        const r = c * (0.1 + Math.min(1, k * 1.6) * 0.28);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.stroke(); }
+      } else if (f.kind === 'frost') {
         const k = 1 - f.t / 0.5;
         ctx.strokeStyle = `rgba(160,240,255,${0.7 * (1 - k)})`;
         ctx.lineWidth = 3;
@@ -1647,8 +1869,9 @@
     if (help.isOpen || screen !== 'play') return;
     const k = e.key;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // 1-4 builds on the picked square, or picks that tower first when no square is.
-    if (k >= '1' && k <= '4') { const type = TYPES[Number(k) - 1]; if (picked) doBuild(type); else chooseTower(type); return; }
+    // A tower's key builds it on the picked square, or picks that tower first when no square is.
+    const which = k.length === 1 ? KEYS.indexOf(k.toUpperCase()) : -1;
+    if (which >= 0 && which < TYPES.length) { const type = TYPES[which]; if (picked) doBuild(type); else chooseTower(type); return; }
     if (k === 'u' || k === 'U') doUpgrade();
     else if (k === 's' || k === 'S') doSell();
     else if (k === ' ') { e.preventDefault(); callWave(); }
@@ -1685,6 +1908,12 @@
         </table>
         <p>Every tower is in the row under the wave button, lit up in gold once you have the gold for it. Pick an empty square and then a tower, or pick a tower first and then one of the squares that light up. Tap a tower on the map to <b>upgrade</b> it (twice) or <b>sell</b> it.</p>
         <div class="tut-tip">⛰️ Hills, rooftops and mesas are <b>higher ground</b>: a tower up top reaches farther.</div>`
+    },
+    {
+      emoji: '🎯', title: 'More towers',
+      html: `<table>
+          ${TYPES.slice(4).map(type => `<tr><td>${E.TOWERS[type].emoji} ${E.TOWERS[type].label}</td><td>${E.TOWERS[type].blurb}</td></tr>`).join('')}
+        </table>`
     },
     {
       emoji: '🔀', title: 'Bridges and forks',
@@ -1758,6 +1987,10 @@
       // Waits for a Campaign's save to finish, and says where it went.
       runSaved: () => (run && run.saving ? run.saving.then(r => r.id, () => null) : null),
       setGold: n => { g.gold = n; hud(); },
+      // The game itself, a tower built straight onto a square, and a square picked as a tap would.
+      game: () => g,
+      build: (type, x, y) => E.build(g, type, x, y),
+      pick: (x, y) => pickSquare(x, y),
       // An empty square to build on, nearest the middle of the map, with where it is on the screen (0 to 1 across and down).
       free: () => {
         let best = null;

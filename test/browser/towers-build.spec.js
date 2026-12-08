@@ -43,10 +43,11 @@ const freeSquare = page => page.evaluate(() => window.TowersTest.free());
 
 test('the build bar shows every tower with its name and price, before and during play', async ({ page }) => {
   const problems = await open(page);
-  const names = ['Archer', 'Cannon', 'Frost', 'Tesla'];
-  const costs = ['50', '80', '65', '120'];
-  await expect(bar(page)).toHaveCount(4);
-  for (let i = 0; i < 4; i++) {
+  const names = ['Archer', 'Cannon', 'Frost', 'Tesla', 'Sniper', 'Poison', 'Flame', 'Rocket', 'Gold Mine', 'Rally Flag', 'Net', 'Laser'];
+  const costs = await page.evaluate(() => Object.values(TowersEngine.TOWERS).map(t => String(t.levels[0].cost)));
+  expect(costs.slice(0, 4)).toEqual(['50', '80', '65', '120']);
+  await expect(bar(page)).toHaveCount(12);
+  for (let i = 0; i < 12; i++) {
     await expect(bar(page).nth(i)).toContainText(names[i]);
     await expect(bar(page).nth(i)).toContainText(costs[i]);
   }
@@ -59,11 +60,61 @@ test('the build bar shows every tower with its name and price, before and during
   await page.locator('#waveBtn').click();
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   const view = page.viewportSize();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 12; i++) {
     await expect(bar(page).nth(i)).toBeVisible();
     const b = await bar(page).nth(i).boundingBox();
     expect(b.y + b.height).toBeLessThanOrEqual(view.height);
     expect(b.x + b.width).toBeLessThanOrEqual(view.width);
+    // The whole name and the whole price are inside the button.
+    const inside = await bar(page).nth(i).evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return [...el.querySelectorAll('.nm, .cost')].every(n => { const q = n.getBoundingClientRect(); return q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom; });
+    });
+    expect(inside, names[i]).toBe(true);
+  }
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a picked tower\'s card says what the upgrade gives, and the keys pick all twelve', async ({ page }) => {
+  const problems = await open(page);
+  await page.evaluate(() => { TowersTest.setGold(5000); });
+  const stats = page.locator('#info .tower-stats');
+  const pick = async type => {
+    const sq = await freeSquare(page);
+    await page.evaluate(([t, x, y]) => { TowersTest.build(t, x, y); TowersTest.pick(x, y); }, [type, sq.x, sq.y]);
+    return sq;
+  };
+  const archer = await pick('archer');
+  await expect(stats).toContainText('Damage 9 · Reach 2.6 · 1.6 shots/sec');
+  await expect(stats.locator('.tower-next')).toHaveText('Next level: Damage 15, Reach 2.9, 1.8 shots/sec');
+  await expect(page.locator('#info .kills')).toHaveText('Monsters defeated: 0');
+  // Upgrading moves the card on a level; at the top there's nothing more to say.
+  await page.locator('#info .tower-actions button').first().click();
+  await expect(stats).toContainText('Damage 15 · Reach 2.9 · 1.8 shots/sec');
+  await expect(stats.locator('.tower-next')).toHaveText('Next level: Damage 26, Reach 3.2, 2.1 shots/sec');
+  await page.locator('#info .tower-actions button').first().click();
+  await expect(page.locator('#info .tower-actions button').first()).toHaveText('Fully upgraded');
+  await expect(stats.locator('.tower-next')).toHaveCount(0);
+  await page.evaluate(([x, y]) => TowersTest.pick(x, y), [archer.x, archer.y]);
+  // A tower whose rate doesn't change leaves it out of the line; one that doesn't shoot says what it does instead.
+  await pick('frost');
+  await expect(stats).toContainText('1 shot/sec · Slows 40%');
+  await expect(stats.locator('.tower-next')).toHaveText('Next level: Damage 5, Reach 2.4, Slows 50%');
+  await pick('goldmine');
+  const pays = await page.evaluate(() => TowersEngine.TOWERS.goldmine.levels.map(l => l.pays));
+  await expect(stats).toContainText(`Pays ${pays[0]} gold after every wave`);
+  await expect(stats.locator('.tower-next')).toHaveText(`Next level: Pays ${pays[1]} gold after every wave`);
+  await expect(page.locator('#info .kills')).toHaveCount(0);
+  const mine = (await state(page)).picked;
+  await page.evaluate(([x, y]) => TowersTest.pick(x, y), [mine.x, mine.y]);
+  // The keys: 1 to 9, then 0, Q and W, in the row's order.
+  if (!(await page.evaluate(() => matchMedia('(hover: none)').matches))) {
+    for (const [key, name] of [['5', 'Sniper'], ['9', 'Gold Mine'], ['0', 'Rally Flag'], ['q', 'Net'], ['W', 'Laser']]) {
+      await page.keyboard.press(key);
+      await expect(tower(page, name)).toHaveAttribute('aria-pressed', 'true');
+      await expect(tower(page, name).locator('.key')).toHaveText(key.toUpperCase());
+    }
+    await page.keyboard.press('Escape');
   }
   expect(problems, problems.join('\n')).toEqual([]);
 });
