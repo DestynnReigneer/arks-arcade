@@ -54,7 +54,8 @@ window.ArcadeRemoval = (() => {
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const btn = (text, cls) => { const b = make('button', 'arm-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; return b; };
 
-  const token = () => (window.ArcadeProfile && ArcadeProfile.token ? ArcadeProfile.token() : null);
+  // (ArcadeProfile is a top-level const in profile.js, so it isn't on window.)
+  const token = () => (typeof ArcadeProfile !== 'undefined' && ArcadeProfile.token ? ArcadeProfile.token() : null);
   const headers = extra => ({ ...(token() ? { 'X-Profile-Token': token() } : {}), ...extra });
   async function call(path, body) {
     const res = await fetch('/api/removals' + path, body === undefined ? { headers: headers() }
