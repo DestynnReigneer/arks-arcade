@@ -69,7 +69,7 @@ db.db.exec(`
 function save(r) {
   const data = {
     code: r.code, phase: r.phase, hostId: r.hostId, settings: r.settings, muted: [...r.muted], ip: r.ip || '',
-    players: r.players.map(({ id, token, name, color, profileId, ready, dev }) => ({ id, token, name, color, profileId, ready: !!ready, dev: dev || null })),
+    players: r.players.map(({ id, token, name, color, profileId, ready, dev, kid }) => ({ id, token, name, color, profileId, ready: !!ready, dev: dev || null, kid: !!kid })),
     state: r.state, moves: r.moves, lastMove: r.lastMove, ended: r.ended, drawOffer: r.drawOffer,
     rematch: [...r.rematch], lastActivity: r.lastActivity
   };
@@ -129,7 +129,8 @@ function roomForProfile(profile) {
 
 // profile: { id, name } when the host has one.
 // ip: who's asking, for the per-address cap.
-function create({ name, color, profile, ip = '' }) {
+// kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
+function create({ name, color, profile, ip = '', kid = false }) {
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of chess games. Try again later.', 503);
   // Counted the way the rate limiter counts a visitor, and only a fingerprint of the address is kept.
   ip = require('../arcade/live-cap').fingerprint(ip, 'chess');
@@ -138,7 +139,7 @@ function create({ name, color, profile, ip = '' }) {
   }
   roomForProfile(profile);
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), color: null,
-    profileId: profile ? profile.id : null, ready: true, clients: 0 };
+    profileId: profile ? profile.id : null, ready: true, clients: 0, kid: !!kid };
   const r = { code: makeCode(), phase: 'lobby', hostId: host.id,
     settings: { color: COLORS.includes(color) ? color : 'w' },
     players: [host], muted: new Set(), clients: new Set(), lastActivity: Date.now(), ip };
@@ -261,7 +262,7 @@ function remove(code, playerId, token, target, made) {
   if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
   const t = r.players.find(p => p.id === target);
   if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
-  const done = made ? made({ host: { name: h.name, profileId: h.profileId || null }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null }, room: r.code }) : null;
+  const done = made ? made({ host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null }, room: r.code }) : null;
   r.players = r.players.filter(p => p.id !== t.id);
   r.muted.delete(t.id);
   for (const c of r.clients) {

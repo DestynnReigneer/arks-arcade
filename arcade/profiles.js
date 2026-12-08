@@ -276,6 +276,7 @@ module.exports = function profileRoutes({ requireAdmin }) {
 };
 
 module.exports.verify = verify;
+module.exports.secret = secret;
 module.exports.pub = pub;
 module.exports.tokenFor = tokenFor;
 module.exports.syncRambler = syncRambler;

@@ -229,6 +229,35 @@ async function run({ base, fake }) {
     const still = (await kid.call(`/api/chess/rooms/${lobby.code}?playerId=${lobby.playerId}&token=${lobby.token}`)).data;
     ok('the guest is still in the lobby', still.seats.some(x => x.id === sat.playerId));
     ok('a guest who hosts can remove', (await guest.call('/api/removals/me')).data.canRemove === true);
+    // The kid's host seat, used from a device that isn't signed in as anyone (a guest can remove, a kid's lobby can't).
+    const elsewhere = browser();
+    const sneaky = await elsewhere.post('/api/removals', { game: 'chess', code: lobby.code, playerId: lobby.playerId, token: lobby.token, seat: sat.playerId, reason: 'rude', note: 'test' });
+    ok('a kid\'s host seat can\'t remove from another device either', sneaky.status === 403, JSON.stringify(sneaky.data));
+    for (const [game, make] of [['trivia', { name: 'Milo', settings: {} }], ['partdeux', { name: 'Milo', level: 'kids' }], ['daredevil', { name: 'Milo', level: 'kids' }]]) {
+      const l = (await kid.post(`/api/${game}/rooms`, make)).data;
+      const g = (await guest.post(`/api/${game}/rooms/${l.code}/join`, { name: 'Visitor' })).data;
+      const t = await elsewhere.post('/api/removals', { game, code: l.code, playerId: l.playerId, token: l.token, seat: g.playerId, reason: 'rude', note: 'test' });
+      ok(`${game}: a kid's host seat can't remove from another device`, !!l.code && !!g.playerId && t.status === 403, JSON.stringify([l, g, t.data]).slice(0, 240));
+    }
+    const after = (await kid.call(`/api/chess/rooms/${lobby.code}?playerId=${lobby.playerId}&token=${lobby.token}`)).data;
+    ok('the guest is still there after all of it', after.seats.some(x => x.id === sat.playerId));
+
+    // This arcade keeps 1 byte of screenshots (the test's own cap): the removal goes in without it, and the admin is told.
+    const gHost = browser();
+    const gl = (await gHost.post('/api/chess/rooms', { name: 'Guest Host', color: 'white' })).data;
+    const gs = (await guest.post(`/api/chess/rooms/${gl.code}/join`, { name: 'Visitor' })).data;
+    const PNG = require('./removals.test.js').PNG;
+    const went = await gHost.post('/api/removals', { game: 'chess', code: gl.code, playerId: gl.playerId, token: gl.token, seat: gs.playerId, reason: 'rude', note: 'test', picture: PNG });
+    // The admin signs in with ARKS ID (the password's tries are used up by the suites before this one).
+    const boss = browser();
+    fake.next = 'sam';
+    const bossTo = await boss.call('/auth/signin?return=%2F');
+    const bossBack = new URL((await fetch(bossTo.location, { redirect: 'manual' })).headers.get('location'));
+    await boss.call(bossBack.pathname + bossBack.search);
+    await boss.call('/api/admin/session');
+    const adminLog = (await boss.call('/api/removals/admin/log')).data;
+    ok('past the cap, a removal goes in without its screenshot', went.status === 200 && ((adminLog.removals || []).find(x => x.id === went.data.id) || {}).picture === false, JSON.stringify([went.data, adminLog]).slice(0, 300));
+    ok('…and the admin page is told screenshots aren\'t being kept', adminLog.picturesFull === true);
   }
 
   return { pass, fail };

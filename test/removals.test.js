@@ -135,6 +135,59 @@ async function run({ base }) {
     ok('a record that doesn\'t exist is refused', (await Dee.call('/removals/999999/chat')).status === 404 && (await Dee.call('/removals/abc/chat')).status === 404);
   }
 
+  console.log('\n-- removals: a device\'s key, shared devices, and screenshots --');
+  {
+    const host = browser(), sam = browser();
+    const room = (await host.post('/daredevil/rooms', { name: 'Host', level: 'kids' })).data;
+    const join = async () => (await sam.post(`/daredevil/rooms/${room.code}/join`, { name: 'Sam' })).data;
+    const remove = (s, extra = {}) => host.post('/removals', { game: 'daredevil', code: room.code, ...seat(room), seat: s.playerId, ...why, ...extra });
+    let s = await join();
+    const first = await remove(s);
+    ok('a guest is removed', first.status === 200);
+    const cookie = sam.jar.get('arcade_seat') || '';
+    ok('the device\'s key is signed', /^[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/.test(cookie), cookie);
+    // Somebody who learned the key but not its signature is nobody.
+    for (const [label, forged] of [['no signature', cookie.split('.')[0]], ['a wrong signature', cookie.split('.')[0] + '.' + 'A'.repeat(43)], ['a signature for another key', 'ab'.repeat(16) + '.' + cookie.split('.')[1]]]) {
+      const thief = browser();
+      thief.jar.set('arcade_seat', forged);
+      ok(`a key with ${label} opens nothing`, (await thief.call(`/removals/${first.data.id}/chat`)).status === 404 && (await thief.call('/removals/news')).data.removals.length === 0);
+    }
+    ok('the real device still opens its own', (await sam.call(`/removals/${first.data.id}/chat`)).status === 200);
+
+    // The lists never carry the pictures or the chat logs themselves.
+    await remove(await join(), { picture: PNG });
+    const lists = [(await host.call('/removals/hosted')).data, (await sam.call('/removals/news')).data, (await browser(ADMIN).call('/removals/admin/log')).data];
+    ok('a list says whether there\'s a screenshot, and never sends one', lists.every(l => l.removals.every(x => typeof x.picture === 'boolean' && !('chat' in x))) && JSON.stringify(lists).length < 200000);
+
+    // A guest's screenshots: three a day, and smaller than a signed-in host's.
+    const big = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(700 * 1024)]).toString('base64');
+    s = await join();
+    let r = await remove(s, { picture: big });
+    ok('a guest\'s screenshot over 600 KB is refused', r.status === 413 && r.data.error === 'That screenshot is too big to send. Try a smaller one.', JSON.stringify(r.data));
+    ok('…and nobody was removed by it', (await remove(s, { picture: PNG })).status === 200);
+    ok('a third screenshot today goes in', (await remove(await join(), { picture: PNG })).status === 200);
+    s = await join();
+    r = await remove(s, { picture: PNG });
+    ok('a fourth is refused', r.status === 429 && r.data.error === 'That\'s the most screenshots you can add in a day. Take it off, then try again.', JSON.stringify(r.data));
+    ok('…and the removal goes through without it', (await remove(s)).status === 200);
+    ok('the page is told a guest\'s allowance', (await host.call('/removals/me')).data.pictureMax === 600 * 1024);
+
+    const Pat = await person('Rem Pat'), Lee = await person('Rem Lee');
+    const room2 = (await Pat.post('/daredevil/rooms', { name: 'x', level: 'kids' })).data;
+    const seat2 = (await Lee.post(`/daredevil/rooms/${room2.code}/join`, { name: 'x' })).data;
+    ok('a signed-in host is told the bigger allowance', (await Pat.call('/removals/me')).data.pictureMax > 600 * 1024);
+    const done = await Pat.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: seat2.playerId, ...why, picture: big });
+    ok('a signed-in host\'s 700 KB screenshot is taken', done.status === 200, JSON.stringify(done.data));
+    // A shared device: someone signed out on the same device isn't the profile that was removed, or the one that hosted.
+    const visitor = browser(), visitor2 = browser();
+    for (const [k, v] of Lee.jar) visitor.jar.set(k, v);
+    for (const [k, v] of Pat.jar) visitor2.jar.set(k, v);
+    ok('the player\'s device, signed out, can\'t open the player\'s record', (await visitor.call(`/removals/${done.data.id}/chat`)).status === 404 && (await visitor.call(`/removals/${done.data.id}/picture`, { raw: true })).status === 404);
+    ok('…and isn\'t shown their card', (await visitor.call('/removals/news')).data.removals.length === 0);
+    ok('the host\'s device, signed out, doesn\'t list the host\'s removals', (await visitor2.call('/removals/hosted')).data.removals.length === 0 && (await visitor2.call(`/removals/${done.data.id}/chat`)).status === 404);
+    ok('the profiles themselves still can', (await Lee.call(`/removals/${done.data.id}/chat`)).status === 200 && (await Pat.call('/removals/hosted')).data.removals.some(x => x.id === done.data.id));
+  }
+
   return { pass, fail };
 }
 

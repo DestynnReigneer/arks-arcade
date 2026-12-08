@@ -16,7 +16,7 @@
   async function get(path) {
     const res = await fetch('/api/removals/admin' + path);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+    if (!res.ok) throw new Error(data.error || 'That didn\'t work. Try again.');
     return data;
   }
 
@@ -32,6 +32,7 @@
       const d = await get('/log');
       const list = make('div', 'arm-log');
       for (const r of d.removals) list.append(ArcadeRemoval.line(r, { admin: true }));
+      if (d.picturesFull) log.append(make('p', 'admin-note', 'The arcade is holding as many screenshots from removals as it keeps (200 MB), so new removals are arriving without theirs. Room comes back as removals pass 90 days.'));
       log.append(d.removals.length ? list : make('p', 'admin-note', 'Nobody has been removed from a lobby.'));
     } catch (e) { log.append(make('p', 'admin-note', e.message)); }
     root.replaceChildren(...made, log);

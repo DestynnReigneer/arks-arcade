@@ -31,7 +31,16 @@ the host says why, and the removal is written down.
   the lobby tells the page it was removed and when a page with `removal.js` loads.
 - **The lists:** the admin page's "Removed and banned players" (`public/admin-removals.js`, top of the Arcade tab)
   and the host's "Players you removed" (in the card that opens from their name).
-- **Kept for 90 days** (`KEEP_MS`), screenshots up to 200 MB in all; past that a removal goes in without its picture.
+- **Kept for 90 days** (`KEEP_MS`). **Screenshots:** a guest's can be 600 KB and three a day, a signed-in host's
+  1.5 MB and ten a day (`checkPicture`), and 200 MB in all. Past that last one a removal goes in without its
+  picture and the admin page says so above the log (`removals_pictures_full` in settings, cleared when one is
+  kept again). Lists never read the picture or the chat log (`COLS`); only their own two routes do.
+- **From the security review:** the device key is signed with the arcade's own secret (`signDev`), and a lobby's
+  create and join hand it out themselves (`removals.seat(req, res)`), not a path match. A lobby made on a kid's
+  or a teen's device remembers that on its host seat (`kid`), so the seat's token sent from another device
+  still can't remove. A record made for a profile is only the profile's: someone signed out on the same device
+  can't open it.
+- **`removal.js` is on every page with the profile card,** so Players you removed is in the card everywhere.
 - **Tests:** `test/removals.test.js` (every rule, in all four games), a kid host in `tv-party-arksid.test.js`,
   and `test/browser/remove-player.spec.js`.
 - **New lines the maintainer hasn't seen:** how each reason reads in a sentence ("for being rude", "for cheating"

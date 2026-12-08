@@ -121,7 +121,8 @@ window.ArcadeRemoval = (() => {
   ready.then(() => { style(); document.documentElement.classList.toggle('no-remove', blocked()); });
 
   // ---- a screenshot, shrunk to fit --------------------------------------------------------------------
-  const MAX_PICTURE = 1.4 * 1024 * 1024;
+  // A little under what the arcade takes from this host (a guest's allowance is smaller).
+  const maxPicture = () => Math.floor(((me && me.pictureMax) || 600 * 1024) * 0.93);
   function shrink(file) {
     return new Promise((resolve, reject) => {
       const url = new FileReader();
@@ -138,7 +139,7 @@ window.ArcadeRemoval = (() => {
             c.height = Math.max(1, Math.round(img.naturalHeight * k));
             c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
             out = c.toDataURL('image/jpeg', q);
-            if (out.length * 0.75 <= MAX_PICTURE) break;
+            if (out.length * 0.75 <= maxPicture()) break;
             side = Math.round(side * 0.75); q = Math.max(0.5, q - 0.1);
           }
           resolve(out);
@@ -314,7 +315,7 @@ window.ArcadeRemoval = (() => {
 
   // ---- the lists --------------------------------------------------------------------------------------
   // The reason as its own short sentence: "For swearing.", "Away or not playing.", 'Other: "..."'.
-  const reasonLine = r => (r.reason === 'other' ? `Other: "${r.other}"` : r.why ? `${cap(r.why)}.` : `${r.label}.`);
+  const reasonLine = r => (r.reason === 'other' ? `Other: "${r.other}".` : r.why ? `${cap(r.why)}.` : `${r.label}.`);
   // One row: the time, then who removed whom, the reason, and the two buttons.
   function line(r, { admin = false } = {}) {
     const row = make('div');

@@ -100,7 +100,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
         id: p.id, token: p.token || null, name: p.name, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
         dev: p.dev || null
       })),
-      hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name } : null,
+      hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name, kid: !!t.screen.kid } : null,
       game: t.game, lastActivity: t.lastActivity, muted: [...t.muted]
     };
   }
@@ -123,7 +123,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
           t = {
             id: code, kind: 'room', level: levelOf(data.level), drinking: !!data.drinking, options: cleanOptions(data.options || {}),
             players: new Map(), hostId: data.hostId,
-            screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true } : null,
+            screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid } : null,
             game: data.game || null, clients: new Set(), lastActivity, muted: new Set(Array.isArray(data.muted) ? data.muted : [])
           };
           for (const p of data.players) {
@@ -208,7 +208,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
 
   // screen: this device (a TV) hosts and shows the game, and doesn't play.
   // profile: the host's { id, name }.
-  function createRoom({ name, level, drinking, options, screen = false, profile = null }) {
+  // kid: the lobby is being made on a kid's or a teen's device (arcade/adult-join.js), which its host seat remembers.
+  function createRoom({ name, level, drinking, options, screen = false, profile = null, kid = false }) {
     roomForMore();
     const lv = levelOf(level);
     const t = {
@@ -218,12 +219,13 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     };
     tables.set(t.id, t);
     if (screen) {
-      t.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true };
+      t.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true, kid: !!kid };
       t.hostId = t.screen.id;
       saved.saveNow(t.id, pack(t));
       return { table: t, player: t.screen };
     }
     const host = addPlayer(t, name || 'Host', null, profile);
+    host.kid = !!kid;
     host.ready = true;
     t.hostId = host.id;
     saved.saveNow(t.id, pack(t));
@@ -303,7 +305,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     if (playing(t)) throw fail('The game has already started.', 409);
     const x = t.players.get(String(target || ''));
     if (!x || !x.token || x.id === t.hostId) throw fail('Choose someone else in the game.');
-    const done = made ? made({ host: { name: h.name, profileId: h.profileId || null }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null }, room: t.id }) : null;
+    const done = made ? made({ host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null }, room: t.id }) : null;
     for (const id of controlled(t, x)) t.players.delete(id);
     t.muted.delete(x.id);
     for (const c of t.clients) {

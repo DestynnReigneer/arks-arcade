@@ -16,8 +16,17 @@
 //   - The admin page lists every removal; a host sees their own.
 //
 // Who someone is: their profile when they have one (X-Profile-Token), and this
-// device, which gets a random key of its own in a cookie the page can't read.
-// A guest has no profile, so a guest is their device.
+// device, which gets a random key of its own in a cookie the page can't read,
+// signed by the arcade so nobody can make one up. A guest has no profile, so a
+// guest is their device. A record made for a profile is only ever that profile's:
+// being on the same device isn't enough to open it.
+//
+// A kid's or a teen's lobby stays one: what kind of device made the lobby is kept
+// with the host's seat, so the seat's token sent from somewhere else can't remove.
+//
+// Screenshots: a guest's can be 600 KB and three a day, a signed-in host's 1.5 MB
+// and ten a day, and 200 MB in all. Past that last one a removal goes in without
+// its screenshot, and the admin page says so.
 //
 // Each game registers how to look a seat up and how to take it out:
 //   register(game, { title, remove(code, playerId, token, seat, made) })
@@ -35,7 +44,14 @@ const feedback = require('./feedback');
 const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 const NOTE_MAX = 500;
 const OTHER_MAX = 200;
-const PICTURES_MAX = 200 * 1024 * 1024;   // all the screenshots together
+const PICTURES_MAX = process.env.NODE_ENV === 'test' && Number(process.env.REMOVAL_PICTURES_MAX_BYTES) > 0
+  ? Number(process.env.REMOVAL_PICTURES_MAX_BYTES)   // the tests try a tiny cap
+  : 200 * 1024 * 1024;                    // all the screenshots together
+const GUEST_PICTURE = 600 * 1024;         // one screenshot from a guest who hosts
+const PICTURES_A_DAY = { adult: 10, guest: 3 };
+const FULL_FLAG = 'removals_pictures_full';
+// Every column but the two big ones (the screenshot and the chat log), which only their own routes read.
+const COLS = 'id, at, game, title, room, host_name, host_profile, host_dev, player_name, player_profile, player_dev, reason, other, note, picture_type, seen';
 const DEV_COOKIE = 'arcade_seat';
 const DEV_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -86,6 +102,7 @@ db.db.exec(`
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
 }
+const KID_LINE = 'Removing players isn\'t available on a kid\'s account.';
 const clean = (raw, max) => String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // ---- who is asking ----------------------------------------------------------------------------------
@@ -97,18 +114,27 @@ function readCookie(req, name) {
   return '';
 }
 const DEV_RE = /^[a-f0-9]{32}$/;
-// A device gets its key the first time it makes or joins a lobby, or asks about
-// removals; every request to the arcade's API carries it from then on.
-const NEEDS_KEY = /^\/(removals(\/|$)|[a-z]+\/(rooms|lobby|games)(\/[^/]+\/(join|seat))?$)/;
+// The cookie is the key and the arcade's signature on it, so a key somebody made up isn't taken.
+const signDev = dev => crypto.createHmac('sha256', require('./profiles').secret()).update(`seat:${dev}`).digest('base64url');
+function readDev(req) {
+  const [dev, sig] = readCookie(req, DEV_COOKIE).split('.');
+  if (!DEV_RE.test(dev || '') || !sig) return null;
+  const a = Buffer.from(sig), b = Buffer.from(signDev(dev));
+  return a.length === b.length && crypto.timingSafeEqual(a, b) ? dev : null;
+}
+// Reads this device's key on every request to the arcade's API. It doesn't hand one out:
+// seat() does, when a device makes or joins a lobby or asks about removals.
 function deviceKey(req, res, next) {
-  let dev = readCookie(req, DEV_COOKIE);
-  if (!DEV_RE.test(dev)) {
-    if (!NEEDS_KEY.test(req.path) || (req.method !== 'POST' && !req.path.startsWith('/removals'))) { req.arcadeDev = null; return next(); }
-    dev = crypto.randomBytes(16).toString('hex');
-    res.cookie(DEV_COOKIE, dev, { httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/', maxAge: DEV_MS });
-  }
-  req.arcadeDev = dev;
+  req.arcadeDev = readDev(req);
   next();
+}
+// This device's key, made now if it has none. Every lobby's create and join call it.
+function seat(req, res) {
+  if (req.arcadeDev) return req.arcadeDev;
+  const dev = crypto.randomBytes(16).toString('hex');
+  res.cookie(DEV_COOKIE, `${dev}.${signDev(dev)}`, { httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/', maxAge: DEV_MS });
+  req.arcadeDev = dev;
+  return dev;
 }
 const profileOf = req => require('./profiles').verify(req.get('X-Profile-Token')) || null;
 const who = req => { const p = profileOf(req); return { profileId: p ? p.id : null, dev: DEV_RE.test(req.arcadeDev || '') ? req.arcadeDev : null }; };
@@ -140,6 +166,15 @@ function cleanAnswers(body = {}) {
 }
 
 const picturesTotal = () => Number(db.db.prepare('SELECT COALESCE(SUM(LENGTH(picture)), 0) AS n FROM removals').get().n) || 0;
+const dayStart = (now = Date.now()) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
+// A guest's screenshot is smaller, and each host adds only so many a day.
+function checkPicture(picture, kind, host) {
+  if (!picture) return;
+  if (kind !== 'adult' && picture.bytes.length > GUEST_PICTURE) throw fail('That screenshot is too big to send. Try a smaller one.', 413);
+  const today = db.db.prepare('SELECT host_profile, host_dev FROM removals WHERE at >= ? AND picture_type IS NOT NULL').all(dayStart())
+    .filter(r => (host.profileId ? r.host_profile === host.profileId : !r.host_profile && !!host.dev && r.host_dev === host.dev)).length;
+  if (today >= PICTURES_A_DAY[kind === 'adult' ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take it off, then try again.', 429);
+}
 
 // "Dest removed Sam for swearing." and "Dest removed Sam." for the reasons with no "for".
 const sentence = (host, player, reason) => `${host} removed ${player}${whyOf(reason) ? ' ' + whyOf(reason) : ''}.`;
@@ -149,6 +184,9 @@ function record({ game, title, room, host, player, answers, now = Date.now() }) 
   chat.push({ at: now, name: '', text: sentence(host.name, player.name, answers.reason), system: true });
   // No room left for screenshots: the removal still goes in, without it.
   const picture = answers.picture && picturesTotal() + answers.picture.bytes.length <= PICTURES_MAX ? answers.picture : null;
+  // The admin page says when screenshots stopped being kept, until one is kept again.
+  if (answers.picture && !picture) db.setSetting(FULL_FLAG, true);
+  else if (picture && db.getSetting(FULL_FLAG, false)) db.setSetting(FULL_FLAG, false);
   const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, player_name, player_profile, player_dev,
       reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, player.name, player.profileId || null, player.dev || null,
@@ -157,9 +195,11 @@ function record({ game, title, room, host, player, answers, now = Date.now() }) 
 }
 
 // ---- reading them back ------------------------------------------------------------------------------
-const row = id => (/^\d{1,12}$/.test(String(id)) ? db.db.prepare('SELECT * FROM removals WHERE id = ?').get(Number(id)) : null);
+// more: ', chat' or ', picture' for the one route that reads it.
+const row = (id, more = '') => (/^\d{1,12}$/.test(String(id)) ? db.db.prepare(`SELECT ${COLS}${more} FROM removals WHERE id = ?`).get(Number(id)) : null);
 const same = (a, b) => !!a && !!b && a === b;
-const isPlayer = (r, w) => same(r.player_profile, w.profileId) || (!r.player_profile && same(r.player_dev, w.dev)) || (!w.profileId && same(r.player_dev, w.dev));
+// A profile's record is the profile's alone; a guest's is their device's.
+const isPlayer = (r, w) => same(r.player_profile, w.profileId) || (!r.player_profile && same(r.player_dev, w.dev));
 const isHost = (r, w) => same(r.host_profile, w.profileId) || (!r.host_profile && same(r.host_dev, w.dev));
 
 // What the removed player is shown. Never the note.
@@ -186,20 +226,25 @@ function routes({ requireAdmin, isAdminNow }) {
   // Can this device's host remove players at all? The pages hide the button when not.
   router.get('/me', readLimiter, wrap(async req => {
     const kind = await hostKind(req);
-    return { canRemove: kind !== 'kid', reasons: REASONS.map(({ id, label }) => ({ id, label })), noteMax: NOTE_MAX, otherMax: OTHER_MAX };
+    return { canRemove: kind !== 'kid', pictureMax: kind === 'adult' ? feedback.MAX_PICTURE : GUEST_PICTURE, reasons: REASONS.map(({ id, label }) => ({ id, label })), noteMax: NOTE_MAX, otherMax: OTHER_MAX };
   }));
 
   // The host's Remove Player, for every game. It can carry a screenshot, so it
   // reads a bigger body than the rest of the arcade (see server.js).
-  router.post('/', removeLimiter, express.json({ limit: feedback.BODY_LIMIT }), wrap(async req => {
+  router.post('/', removeLimiter, express.json({ limit: feedback.BODY_LIMIT }), wrap(async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const mod = games.get(typeof body.game === 'string' ? body.game : '');
     if (!mod) throw fail('That game has no lobby to remove someone from.', 404);
-    if ((await hostKind(req)) === 'kid') throw fail('Removing players isn\'t available on a kid\'s account.', 403);
+    const kind = await hostKind(req);
+    if (kind === 'kid') throw fail(KID_LINE, 403);
     const answers = cleanAnswers(body);
+    seat(req, res);
     const asking = who(req);
     let made = null;
     mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room }) => {
+      // The lobby was made on a kid's or a teen's device: its host seat can't remove, wherever the request comes from.
+      if (host.kid) throw fail(KID_LINE, 403);
+      checkPicture(answers.picture, kind, { profileId: host.profileId || asking.profileId, dev: asking.dev });
       made = record({ game: body.game, title: mod.title, room, answers,
         host: { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev },
         player: { name: player.name, profileId: player.profileId || null, dev: player.dev || null } });
@@ -209,9 +254,10 @@ function routes({ requireAdmin, isAdminNow }) {
   }));
 
   // What this player hasn't been shown yet: their own removals, oldest first.
-  router.get('/news', readLimiter, wrap(req => {
+  router.get('/news', readLimiter, wrap((req, res) => {
+    seat(req, res);
     const w = who(req);
-    const rows = db.db.prepare('SELECT * FROM removals WHERE seen = 0 AND at > ? AND (player_profile = ? OR player_dev = ?) ORDER BY id')
+    const rows = db.db.prepare(`SELECT ${COLS} FROM removals WHERE seen = 0 AND at > ? AND (player_profile = ? OR player_dev = ?) ORDER BY id`)
       .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isPlayer(r, w));
     return { removals: rows.map(forPlayer) };
   }));
@@ -223,21 +269,21 @@ function routes({ requireAdmin, isAdminNow }) {
 
   // The chat log and the screenshot of one removal: the removed player, the
   // host who made it and the admin, nobody else.
-  const allowed = async req => {
-    const r = row(req.params.id);
+  const allowed = async (req, more) => {
+    const r = row(req.params.id, more);
     const w = who(req);
     if (!r || !(isPlayer(r, w) || isHost(r, w) || await isAdminNow(req))) throw fail('That isn\'t yours to open.', 404);
     return r;
   };
   router.get('/:id/chat', readLimiter, wrap(async req => {
-    const r = await allowed(req);
+    const r = await allowed(req, ', chat');
     let lines = [];
     try { lines = JSON.parse(r.chat); } catch { lines = []; }
     return { lobby: r.title, at: r.at, lines };
   }));
   router.get('/:id/picture', readLimiter, async (req, res, next) => {
     try {
-      const r = await allowed(req);
+      const r = await allowed(req, ', picture');
       if (!r.picture || !r.picture_type) throw fail('No screenshot was added.', 404);
       res.type(r.picture_type === 'png' ? 'image/png' : 'image/jpeg').set('X-Content-Type-Options', 'nosniff').send(Buffer.from(r.picture));
     } catch (e) { next(e); }
@@ -246,14 +292,16 @@ function routes({ requireAdmin, isAdminNow }) {
   // Players you removed: the host's own list, newest first.
   router.get('/hosted', readLimiter, wrap(req => {
     const w = who(req);
-    const rows = db.db.prepare('SELECT * FROM removals WHERE at > ? AND (host_profile = ? OR host_dev = ?) ORDER BY id DESC LIMIT 100')
+    const rows = db.db.prepare(`SELECT ${COLS} FROM removals WHERE at > ? AND (host_profile = ? OR host_dev = ?) ORDER BY id DESC LIMIT 100`)
       .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isHost(r, w));
     return { removals: rows.map(forHost) };
   }));
 
   // The admin page's log.
   router.get('/admin/log', requireAdmin, wrap(() => ({
-    removals: db.db.prepare('SELECT * FROM removals WHERE at > ? ORDER BY id DESC LIMIT 300').all(Date.now() - KEEP_MS).map(forAdmin)
+    removals: db.db.prepare(`SELECT ${COLS} FROM removals WHERE at > ? ORDER BY id DESC LIMIT 300`).all(Date.now() - KEEP_MS).map(forAdmin),
+    // Screenshots have reached the most the arcade keeps, so the newest removals arrived without theirs.
+    picturesFull: !!db.getSetting(FULL_FLAG, false)
   })));
 
   router.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars
@@ -267,5 +315,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { register, routes, deviceKey, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { register, routes, deviceKey, seat, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };
