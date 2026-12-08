@@ -765,7 +765,6 @@
     // Ask before the first game; picking one starts it. First-timers see how
     // to play on top of it, and land on the difficulty question after.
     openDifficulty();
-    // On a TV, How to play waits for the ? button instead of opening by itself.
     if (TV) {
       // Adults' night ended (Back to family, or it ran out): family themes at once.
       document.addEventListener('arcadetv:mode', async e => {

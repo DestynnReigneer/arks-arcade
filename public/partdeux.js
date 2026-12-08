@@ -719,6 +719,5 @@
       const saved = JSON.parse(sessionStorage.getItem('pd.room') || 'null');
       if (saved && saved.code) { S.table = saved; connect(); }
     } catch { /* nothing saved */ }
-    // On a TV, How to play waits for the ? button instead of opening by itself.
   })();
 })();
