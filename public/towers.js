@@ -11,7 +11,20 @@
 // it's drawn (and when a tap is read back).
 
 (() => {
-  const { $, toast } = ArcadeKit;
+  const { $, toast: popUp } = ArcadeKit;
+  // The pop-up message ("You need 20 more gold...") shows over the map during a game, below the wave's banner,
+  // where it covers no tower button and stays apart from a picked tower's own line. Taps go through it.
+  function toast(text, ms) {
+    popUp(text, ms);
+    const el = $('toast');
+    if (!el) return;
+    const r = $('stage').getBoundingClientRect();
+    const on = screen === 'play' && r.width > 0;
+    el.classList.toggle('td-toast', on);
+    el.style.left = on ? `${r.left + r.width / 2}px` : '';
+    el.style.top = on ? `${r.top + r.height * 0.62}px` : '';
+    el.style.maxWidth = on ? `${Math.max(120, r.width - 16)}px` : '';
+  }
   const E = TowersEngine;
   const TYPES = Object.keys(E.TOWERS);
   // The key that picks each tower, in the row's order.
@@ -573,20 +586,33 @@
   // A tower picked from the row says what it does, in its own words, on a strip over the map (a finger has no
   // hover to read it from). Taps go through the strip, and it moves to the other end of the map when the square
   // being looked at is under it. A tower you can't pay for yet says it for a few seconds too.
-  let sayType = null, sayUntil = 0, sayLow = false, sayKey = '';
-  function paintSay() {
+  let sayType = null, sayUntil = 0, sayKey = '';
+  function paintSay(at) {
     const type = state === 'over' ? null : armed || (sayType && performance.now() < sayUntil ? sayType : null);
-    const key = `${type}|${sayLow}`;
-    if (key === sayKey) return;
-    sayKey = key;
     const box = $('towerSay');
-    box.classList.toggle('hidden', !type);
-    box.classList.toggle('low', sayLow);
-    if (!type) return;
-    const def = E.TOWERS[type];
-    box.innerHTML = '<b></b> <span></span>';
-    box.querySelector('b').textContent = `${def.emoji} ${def.label}`;
-    box.querySelector('span').textContent = def.blurb;
+    if (type !== sayKey) {
+      sayKey = type;
+      box.classList.toggle('hidden', !type);
+      if (type) {
+        const def = E.TOWERS[type];
+        box.innerHTML = '<b></b> <span></span>';
+        box.querySelector('b').textContent = `${def.emoji} ${def.label}`;
+        box.querySelector('span').textContent = def.blurb;
+      }
+    }
+    if (type) box.classList.toggle('low', sayEnd(at));
+  }
+  // Which end of the map the strip takes: the one where it covers less of the road, counting the squares by a way
+  // in most of all, so monsters walking in are never under it (a finger can't nudge it away the way a mouse can).
+  // With a mouse, a drag or the TV's cursor, it also steps away from the square being looked at.
+  function sayEnd(at) {
+    const rows = turned ? E.COLS : E.ROWS, down = sq => (turned ? sq[0] : sq[1]);
+    const cover = Math.ceil(($('towerSay').offsetHeight + 8) / (($('stage').clientHeight || 1) / rows));
+    const under = (d, low) => (low ? d >= rows - cover : d < cover);
+    const cost = low => g.map.squares.reduce((n, road) => n + road.reduce((m, sq, i) => m + (under(down(sq), low) ? (i < 6 ? 5 : 1) : 0), 0), 0);
+    let low = cost(true) <= cost(false);
+    if (at) { const d = turned ? at.x : at.y; if (low ? d >= rows - cover - 1 : d <= cover) low = !low; }
+    return low;
   }
   function sayFor(type, ms) { sayType = type; sayUntil = performance.now() + ms; paintSay(); setTimeout(paintSay, ms + 30); }
   $('buildRow').addEventListener('animationend', e => e.target.classList.remove('lit'));
@@ -727,12 +753,24 @@
     try { fn(); react(); renderInfo(true); renderBar(); hud(); return true; }
     catch (e) { toast(e.message); Blip.tone(140, 0.08, { type: 'square', volume: 0.04 }); return false; }
   }
+  // Where a picked tower's card takes the towers' place (towers.html): a phone turned sideways and a short computer window.
+  const cardTakesTowers = () => !TvPlay.on && window.matchMedia('(orientation: landscape) and (max-height: 600px) and (pointer: coarse), (min-width: 900px) and (max-height: 700px)').matches;
   function doBuild(type) {
     if (!picked) return;
-    // On an upright phone a tower's card sits over the wave button and the towers, so it only opens when
-    // the tower is tapped, never by itself after a build.
-    if (attempt(() => { Blip.unlock(); E.build(g, type, picked.x, picked.y); if (upright()) picked = null; }) && TvPlay.on) $('stage').focus();
+    // On an upright phone a tower's card sits over the wave button and the towers, and on a phone turned sideways
+    // or a short computer window it takes the towers' place, so there it only opens when the tower is tapped,
+    // never by itself after a build.
+    if (attempt(() => { Blip.unlock(); E.build(g, type, picked.x, picked.y); if (upright() || cardTakesTowers()) picked = null; }) && TvPlay.on) $('stage').focus();
   }
+  // On the TV the highlight moving to the second row of towers must not slide the gold, lives, wave and score up
+  // under the top bar (the remote's own scrolling centers whatever is highlighted).
+  window.addEventListener('scroll', () => {
+    if (!TvPlay.on || screen !== 'play') return;
+    const top = document.querySelector('.ah-bar');
+    if (!top) return;
+    const over = top.getBoundingClientRect().bottom + 8 - $('hud').getBoundingClientRect().top;
+    if (over > 0.5) window.scrollBy(0, -over);
+  }, { passive: true });
   function doUpgrade() { const t = picked && E.towerAt(g, picked.x, picked.y); if (t) attempt(() => E.upgrade(g, t.id)); }
   function doSell() {
     const t = picked && E.towerAt(g, picked.x, picked.y);
@@ -1567,11 +1605,7 @@
       }
       const at = dragAt || hover || (TvPlay.on && cursor);
       // The tower's own line stays clear of the square being looked at.
-      if (at) {
-        const down = turned ? (at.x + 0.5) / W : (at.y + 0.5) / H;
-        const low = sayLow ? down < 0.6 : down < 0.4;
-        if (low !== sayLow) { sayLow = low; paintSay(); }
-      }
+      paintSay(at || null);
       // A dragged tower over a square it can't go on: the square shows red.
       if (dragAt && !E.canBuild(g, dragAt.x, dragAt.y) && dragAt.x >= 0 && dragAt.y >= 0 && dragAt.x < W && dragAt.y < H) {
         ctx.fillStyle = 'rgba(255,70,90,0.35)';
@@ -1625,12 +1659,15 @@
       // A picked Rally Flag rings the towers it's helping, and a picked tower rings the flags helping it.
       if (tower) {
         const near = (f, t) => f.type === 'flag' && t.type !== 'flag' && t.type !== 'goldmine' && Math.hypot(f.x - t.x, f.y - t.y) <= E.reach(f);
-        ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = Math.max(2, c * 0.06);
+        // (Dotted and pink, so it isn't taken for the Rocket's red ring.)
+        ctx.strokeStyle = '#ff9ad5'; ctx.lineWidth = Math.max(2.5, c * 0.08); ctx.lineCap = 'round';
+        ctx.setLineDash([0.01, Math.max(5, c * 0.16)]);
         for (const o of g.towers) {
           if (o === tower || !(near(tower, o) || near(o, tower))) continue;
           rounded(ctx, P(o.x) + 2, P(o.y) + 2, c - 4, c - 4, c * 0.18);
           ctx.stroke();
         }
+        ctx.setLineDash([]); ctx.lineCap = 'butt';
       }
     }
 
@@ -1857,6 +1894,7 @@
       ctx.globalAlpha = 1;
     }
     // What each Gold Mine paid: bigger than a monster's gold, up for a couple of seconds, over everything.
+    const drawn = [];
     for (const f of pays) {
       const x = turned ? size.w - f.y * c : f.x * c, y = turned ? f.x * c : f.y * c;
       const k = 1 - f.t / f.life, py = y - c * 0.35 - k * c * 0.7;
@@ -1873,6 +1911,11 @@
         const bw = Math.min(size.w - 16, c * 9), bh = Math.max(56, c * 1.6), bx = (size.w - bw) / 2, by = size.h * 0.4 - bh / 2;
         if (tx + half > bx && tx - half < bx + bw && ty > by - c * 0.3 && ty < by + bh + c * 0.3) ty = by - c * 0.32;
       }
+      // Mines side by side: each number a line above the one it would sit on.
+      const tall = Math.max(15, c * 0.46) * 1.1;
+      for (let tries = 0; tries < 12 && drawn.some(d => Math.abs(d.x - tx) < d.half + half + 4 && Math.abs(d.y - ty) < tall); tries++) ty -= tall;
+      if (ty < tall / 2) ty = tall / 2;
+      drawn.push({ x: tx, y: ty, half });
       ctx.strokeText(text, tx, ty);
       ctx.fillText(text, tx, ty);
       ctx.globalAlpha = 1;

@@ -25,10 +25,14 @@
   .stage { cursor: pointer; }
   body.td-armed .stage { cursor: crosshair; }
   /* What the tower picked from the row does, in its own line, over one end of the map. Taps go through it. */
+  .toast.td-toast { bottom: auto; transform: translate(-50%, -50%); pointer-events: none; text-align: center; width: max-content; }
   .tower-say { position: absolute; left: 6px; right: 6px; top: 6px; z-index: 3; pointer-events: none; padding: 5px 10px; border-radius: 10px;
-    background: rgba(8, 8, 15, 0.88); border: 1px solid rgba(255, 199, 44, 0.55); color: var(--text); font-size: 12.5px; line-height: 1.3; text-align: center; }
+    background: rgba(8, 8, 15, 0.84); border: 1px solid rgba(255, 199, 44, 0.55); color: var(--text); font-size: 12.5px; line-height: 1.3; text-align: center; }
   .tower-say.low { top: auto; bottom: 6px; }
   .tower-say b { color: var(--accent); white-space: nowrap; }
+  /* Three lines at the most on the narrowest phone. */
+  @media (max-width: 600px) { html:not(.tv) .tower-say { font-size: 11px; line-height: 1.25; padding: 4px 8px; } }
+  @media (max-width: 400px) { html:not(.tv) .tower-say { font-size: 10.5px; padding: 4px 6px; left: 4px; right: 4px; } }
   html.tv .tower-say { font-size: 20px; padding: 10px 16px; left: 12px; right: 12px; top: 12px; }
   html.tv .tower-say.low { top: auto; bottom: 12px; }
   .wave-bar { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
@@ -226,17 +230,21 @@
     html:not(.tv) .td-play > .build-bar { margin-top: 2px; }
     html:not(.tv) .wave-bar .primary { padding-top: 2px; padding-bottom: 2px; }
     html:not(.tv) .wave-bar .primary small { line-height: 1.15; }
-    /* A picked tower's card has only the room under the wave button: Upgrade and Sell stand beside its name and
-       description, and its numbers run under both, a little smaller. Nothing is left out. */
-    html:not(.tv) .td-play > .info.on-map { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 1px 8px; }
-    html:not(.tv) .info.on-map .tower-head { grid-column: 1; grid-row: 1; margin: 0; display: block; }
-    html:not(.tv) .info.on-map .tower-head .em { float: left; margin-right: 4px; font-size: 14px; line-height: 16px; }
+    /* A picked tower's card has only the room under the wave button: its count sits beside its name, its
+       description and numbers run the full width a little smaller, and Upgrade and Sell are side by side under
+       them with a gap between. Nothing is left out. */
+    html:not(.tv) .td-play > .info.on-map { padding: 1px 8px 2px; justify-content: flex-start; }
+    html:not(.tv) .info.on-map .tower-head { margin: 0; display: block; }
+    html:not(.tv) .info.on-map .tower-head .em { float: left; margin-right: 4px; font-size: 14px; line-height: 15px; }
     html:not(.tv) .info.on-map .tower-head b { font-size: 12.5px; }
-    html:not(.tv) .info.on-map .tower-head > div { line-height: 1.1; }
-    html:not(.tv) .info.on-map .tower-head small { font-size: 10.5px; line-height: 1.15; }
-    html:not(.tv) .info.on-map .tower-actions { grid-column: 2; grid-row: 1; flex-direction: column; gap: 2px; }
-    html:not(.tv) .info.on-map .tower-actions button { min-height: 31px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
-    html:not(.tv) .info.on-map .tower-stats { grid-column: 1 / -1; grid-row: 2; margin: 1px 0 0; font-size: 10.5px; line-height: 1.15; }
+    html:not(.tv) .info.on-map .tower-head small { font-size: 10.5px; line-height: 1.08; }
+    html:not(.tv) .info.on-map .tower-head > div { line-height: 1.1; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+    html:not(.tv) .info.on-map .tower-head > div > b { order: 1; }
+    html:not(.tv) .info.on-map .tower-head > div > .kills { order: 2; }
+    html:not(.tv) .info.on-map .tower-head > div > small:not(.kills) { order: 3; flex-basis: 100%; }
+    html:not(.tv) .info.on-map .tower-stats { margin: 0 0 1px; font-size: 10.5px; line-height: 1.08; }
+    html:not(.tv) .info.on-map .tower-actions { gap: 14px; margin-top: auto; }
+    html:not(.tv) .info.on-map .tower-actions button { min-height: 30px; padding: 0 6px; font-size: 12.5px; white-space: nowrap; }
   }
   /* On a computer the map (18 squares wide, 10 tall) sits on the left, as big as the screen allows, with the
      score row, the wave button and the towers in a narrower column beside it, so nothing scrolls. */
@@ -284,6 +292,8 @@
      place until it's put away, as on a phone, so Upgrade and Sell are never off the bottom. */
   @media (min-width: 900px) and (max-height: 700px) {
     html:not(.tv) .td-play:has(#info .tower-actions) .build-bar { display: none; }
+    /* The map leaves the room under it for the keyboard's line. */
+    html:not(.tv) body { --map-h: clamp(220px, min(calc(100dvh - 178px), calc((var(--bar-w) - var(--gap) - var(--side)) * 10 / 18)), 700px); }
   }
   /* A phone turned sideways gets the same map-and-panel layout, sized to the short
      screen, and the page's title row goes (the top bar already says where you are). */
@@ -348,7 +358,7 @@
   /* The smallest sideways phones (360 tall, or about 334 with the browser's address bar showing): the wave button
      and the gaps get smaller, so a picked tower's card, description and all, fits under the towers without the
      page scrolling. */
-  @media (orientation: landscape) and (max-height: 370px) and (pointer: coarse) {
+  @media (orientation: landscape) and (max-height: 400px) and (pointer: coarse) {
     html:not(.tv) .td-play { margin-bottom: 0; }
     html:not(.tv) .td-play > .stage { margin-bottom: 0; }
     html:not(.tv) .td-play > .hud { margin: 2px 0 4px; }

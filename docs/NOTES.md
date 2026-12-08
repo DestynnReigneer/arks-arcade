@@ -48,11 +48,24 @@ order they were clicked, and keep the rest pinned here.
 - **How to play** has a "More towers" page that uses each new tower's own line. Every step now opens at the
   top of the card (`tutorial.js`); a long one on a short screen used to open scrolled down.
 - **A tower picked from the row says what it does** (its own line, word for word) on a strip over one end of
-  the map, `#towerSay`. Taps go through it, and it moves to the other end when the square being looked at is
-  under it. A tower you can't pay for yet says it for six seconds. A finger has no hover to read the tip from.
+  the map, `#towerSay`. It takes the end where it covers less of the road, counting the squares by a way in
+  most of all (`sayEnd`), so monsters walking in are never under it; that is usually the castle's end. Taps go
+  through it. With a mouse, a drag or the TV's cursor it also steps away from the square being looked at. It's
+  three lines at the most on a 360-wide phone. A tower you can't pay for yet says it for six seconds. A finger has no hover to read the tip from.
 - **A Rally Flag's help shows.** A helped tower flies a small red pennant at its corner all the time
   (`t.boost`, worked out when a tower is built, upgraded or sold as well as every step). A picked flag puts a
   red ring on each tower it helps, and a picked tower puts one on each flag helping it.
+- **The pop-up message shows over the map** in this game (`toast` in `towers.js` places the arcade's own
+  pop-up at 62% of the map's height, under the wave's banner), with taps going through it. At the bottom of the
+  screen it sat on the second row of towers and took their taps.
+- **Round three, from the second play-test.** On the TV the page no longer slides the gold, lives, wave and
+  score under the top bar when the highlight goes to the second row of towers (a scroll listener in
+  `towers.js` puts them back just under the bar). Where a picked tower's card takes the towers' place (a phone
+  turned sideways, a computer window 700 tall or less), the card doesn't open by itself after a build, as on an
+  upright phone. The short upright phone's card has the count beside the name and Upgrade and Sell side by side
+  with a 14-pixel gap. A sideways phone up to 400 tall uses the smaller rows. A computer window 700 tall or
+  less has a shorter map, so the keyboard's line fits under it. Gold Mines side by side stack their numbers. A
+  picked flag's rings are dotted pink, unlike the Rocket's red ring.
 - **Round two, from the play-test (2026-12-08).** A phone turned sideways keeps all twelve towers on the screen
   under a two-line next-wave list (the short how-to line there, and smaller rows at 370 tall or less). A short
   computer window (700 tall or less) puts a picked tower's card in the towers' place, and a taller one (up to

@@ -656,8 +656,9 @@ for (const [label, viewport, , covered = 0] of SIZES) {
     const map = await page.locator('#canvas').boundingBox();
     await page.touchscreen.tap(map.x + sq.fx * map.width, map.y + sq.fy * map.height);
     await page.locator('#buildRow button', { hasText: 'Archer' }).tap();
-    // Upright, the card would sit on the wave button, so it waits for a tap on the tower.
-    if (viewport.height > viewport.width && viewport.width < 900) {
+    // Upright, the card would sit on the wave button, and on a phone turned sideways it takes the towers' place,
+    // so it waits for a tap on the tower.
+    if ((viewport.height > viewport.width && viewport.width < 900) || viewport.height < 600) {
       await expect(page.locator('.tower-actions')).toHaveCount(0);
       await page.touchscreen.tap(map.x + sq.fx * map.width, map.y + sq.fy * map.height);
     }
@@ -756,6 +757,71 @@ for (const [label, viewport, touch] of [['a short laptop', { width: 1280, height
       expect(card.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
       expect(await page.locator('#waveBtn').evaluate(el => { const q = el.getBoundingClientRect(); const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!hit && (hit === el || el.contains(hit)); })).toBe(true);
     } else expect(await page.evaluate(() => scrollY)).toBe(0);
+    await ctx.close();
+  });
+}
+
+// The pop-up message and a picked tower's own line (2026-12-08, second play-test). The message shows over the map,
+// and a tap on any tower lands on that tower while it's up. The tower's line is three lines or fewer on the
+// narrowest phone, and never over a way in.
+for (const [label, viewport] of [['a short phone', { width: 360, height: 640 }], ['a phone', { width: 390, height: 844 }], ['a small phone turned sideways', { width: 740, height: 360 }]]) {
+  test(`Tower Defense on ${label}: the pop-up message covers no tower, and a picked tower's line stays off the way in`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('towers.mode', 'free'); localStorage.setItem('towers.map', 'creek'); localStorage.setItem('towers.level', 'medium'); } catch { /* none */ } });
+    await quietFonts(page);
+    await openPage(page, '/towers.html');
+    const guest = page.getByRole('button', { name: /Play as a guest/ });
+    if (await guest.isVisible().catch(() => false)) { await guest.click(); await page.getByRole('button', { name: 'Play', exact: true }).click(); }
+    const close = page.locator('.tut-x');
+    if (await close.isVisible().catch(() => false)) await close.click();
+    await page.waitForFunction(() => window.TowersTest);
+    await page.locator('#playBtn').click();
+    // Wave 12 on its way (the next wave's list at its longest), and too little gold for anything.
+    await page.evaluate(() => { const f = TowersTest.free(); TowersTest.setGold(5000); TowersTest.build('archer', f.x, f.y); TowersTest.game().wave = 11; });
+    await page.locator('#waveBtn').click();
+    await page.evaluate(() => TowersTest.setGold(10));
+    const buttons = page.locator('#buildRow button');
+    const toast = page.locator('#toast');
+    for (const b of await buttons.all()) {
+      // Each tap brings the message up again ("You need ... more gold"), so it's showing for the next one.
+      await b.tap({ force: true });
+      await expect(toast).toBeVisible();
+      await expect(toast).toContainText('more gold');
+      const hit = await b.evaluate(el => { const q = el.getBoundingClientRect(); const at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!at && (at === el || el.contains(at)); });
+      expect(hit, await b.innerText()).toBe(true);
+      const t = await toast.boundingBox(), r = await b.boundingBox();
+      expect(t.x < r.x + r.width && t.x + t.width > r.x && t.y < r.y + r.height && t.y + t.height > r.y, `the message is on ${await b.innerText()}`).toBe(false);
+    }
+    // The message is over the map, and apart from the tower's own line (showing for the tower just tapped).
+    const say = page.locator('#towerSay');
+    await expect(say).toBeVisible();
+    const t = await toast.boundingBox(), s = await say.boundingBox(), stage = await page.locator('#stage').boundingBox();
+    expect(t.y).toBeGreaterThanOrEqual(stage.y);
+    expect(t.y + t.height).toBeLessThanOrEqual(stage.y + stage.height);
+    expect(t.y + t.height <= s.y || s.y + s.height <= t.y, 'the message and the tower\'s line overlap').toBe(true);
+    // Every tower's line: three lines or fewer, and no square of the road's first stretch under it.
+    await page.evaluate(() => TowersTest.setGold(9000));
+    for (const b of await buttons.all()) {
+      await b.tap();
+      await expect(say).toBeVisible();
+      const m = await page.evaluate(() => {
+        const box = document.getElementById('towerSay'), r = box.getBoundingClientRect(), cs = getComputedStyle(box);
+        const lines = Math.round((r.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2) / parseFloat(cs.lineHeight));
+        const g = TowersTest.game(), st = TowersTest.state(), c = document.getElementById('canvas').getBoundingClientRect();
+        // Where the first six squares of each way in are on the screen.
+        const covered = g.map.squares.flatMap(road => road.slice(0, 6)).filter(([x, y]) => {
+          const fx = st.turned ? 1 - (y + 0.5) / 10 : (x + 0.5) / 18, fy = st.turned ? (x + 0.5) / 18 : (y + 0.5) / 10;
+          const py = c.top + fy * c.height, px = c.left + fx * c.width;
+          return py > r.top && py < r.bottom && px > r.left && px < r.right;
+        }).length;
+        return { lines, covered };
+      });
+      expect(m.lines, await b.innerText()).toBeLessThanOrEqual(3);
+      expect(m.covered, await b.innerText()).toBe(0);
+      await b.tap();
+    }
     await ctx.close();
   });
 }
