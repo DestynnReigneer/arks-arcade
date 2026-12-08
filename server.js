@@ -32,7 +32,11 @@ app.use(security.writesFromHere);
 // Feedback can carry a screenshot, so its route reads its own body with a
 // bigger limit (arcade/comm.js). Everything else stays small.
 const smallJson = express.json({ limit: '200kb' });
-app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/comm/feedback' ? next() : smallJson(req, res, next)));
+// Removing a player can carry one too (arcade/removals.js).
+app.use((req, res, next) => (req.method === 'POST' && (req.path === '/api/comm/feedback' || req.path === '/api/removals') ? next() : smallJson(req, res, next)));
+// Every device gets a key of its own, so a guest's seat in a lobby can be told from another guest's.
+const removals = require('./arcade/removals');
+app.use('/api', removals.deviceKey);
 // A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15),
 // whatever adult pass it sends: a pass anyone can get as a guest is no gate on its
 // own. So a request from such a device has its pass taken away here, before any
@@ -265,6 +269,9 @@ comm.setFeedbackNotify(notifyText);
 comm.setAdminCheck(async req => require('./arcade/admin-session').isAdminNow(req));
 app.use('/api/comm/admin', comm.adminRouter(requireAdmin));
 app.use('/api/comm', comm.router);
+// A host removing a player from a lobby, with a reason (arcade/removals.js).
+app.use('/api/removals', removals.routes({ requireAdmin, isAdminNow: adminSession.isAdminNow }));
+removals.start();
 
 // The arcade's name for the hub page, from ARCADE_NAME in .env. With ARKS ID
 // on, a game can also be turned off from its admin console, for everyone or

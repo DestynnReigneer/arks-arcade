@@ -1,0 +1,271 @@
+'use strict';
+
+// A host taking a player out of a lobby, for every game that has Remove Player
+// (Chess, Know-It-All and the party card games). One place for the rules, so no
+// game has its own copy:
+//
+//   - The host has to say why: one of the reasons below, what happened when the
+//     reason is Other, and a note for the admin. A screenshot is optional.
+//   - A kid's or a teen's device can't remove anyone (arcade/adult-join.js says
+//     whose device it is). Adults and guests can.
+//   - Every removal is written down with the lobby's whole chat as it was, and
+//     the last line of that log is the removal itself.
+//   - The removed player can open the chat log and the screenshot of their own
+//     removal. So can the host who made it, and the admin. The note is only ever
+//     the admin's.
+//   - The admin page lists every removal; a host sees their own.
+//
+// Who someone is: their profile when they have one (X-Profile-Token), and this
+// device, which gets a random key of its own in a cookie the page can't read.
+// A guest has no profile, so a guest is their device.
+//
+// Each game registers how to look a seat up and how to take it out:
+//   register(game, { title, remove(code, playerId, token, seat, made) })
+// made({ host, player, room }) writes the record and gives back { id }.
+//
+// Records, chat logs and screenshots are kept for 90 days.
+
+const crypto = require('node:crypto');
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const db = require('../db');
+const adultJoin = require('./adult-join');
+const feedback = require('./feedback');
+
+const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+const NOTE_MAX = 500;
+const OTHER_MAX = 200;
+const PICTURES_MAX = 200 * 1024 * 1024;   // all the screenshots together
+const DEV_COOKIE = 'arcade_seat';
+const DEV_MS = 365 * 24 * 60 * 60 * 1000;
+
+// The reasons, in the order the card lists them. `why` finishes "Dest removed
+// Sam ..."; the three that blame nobody (or say it in the host's own words)
+// have none, and the sentence stops before it.
+const REASONS = [
+  ['rude', 'Being rude', 'for being rude'],
+  ['swearing', 'Swearing', 'for swearing'],
+  ['cheating', 'Cheating', 'for cheating'],
+  ['stalling', 'Stalling', 'for stalling'],
+  ['spam', 'Spamming the chat', 'for spamming the chat'],
+  ['ruining', 'Ruining the game', 'for ruining the game'],
+  ['name', 'Using a rude name or picture', 'for using a rude name or picture'],
+  ['pretending', 'Pretending to be someone else', 'for pretending to be someone else'],
+  ['away', 'Away or not playing', ''],
+  ['room', 'Making room for someone', ''],
+  ['other', 'Other', '']
+].map(([id, label, why]) => ({ id, label, why }));
+const reasonOf = id => REASONS.find(r => r.id === id) || null;
+const whyOf = id => (reasonOf(id) || { why: '' }).why;
+
+db.db.exec(`
+  CREATE TABLE IF NOT EXISTS removals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    game TEXT NOT NULL,
+    title TEXT NOT NULL,
+    room TEXT NOT NULL,
+    host_name TEXT NOT NULL,
+    host_profile TEXT,
+    host_dev TEXT,
+    player_name TEXT NOT NULL,
+    player_profile TEXT,
+    player_dev TEXT,
+    reason TEXT NOT NULL,
+    other TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL,
+    picture BLOB,
+    picture_type TEXT,
+    chat TEXT NOT NULL DEFAULT '[]',
+    seen INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS removals_player ON removals (player_profile, player_dev);
+  CREATE INDEX IF NOT EXISTS removals_host ON removals (host_profile, host_dev);
+`);
+
+function fail(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
+const clean = (raw, max) => String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// ---- who is asking ----------------------------------------------------------------------------------
+function readCookie(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === name) return rest.join('=');
+  }
+  return '';
+}
+const DEV_RE = /^[a-f0-9]{32}$/;
+// A device gets its key the first time it makes or joins a lobby, or asks about
+// removals; every request to the arcade's API carries it from then on.
+const NEEDS_KEY = /^\/(removals(\/|$)|[a-z]+\/(rooms|lobby|games)(\/[^/]+\/(join|seat))?$)/;
+function deviceKey(req, res, next) {
+  let dev = readCookie(req, DEV_COOKIE);
+  if (!DEV_RE.test(dev)) {
+    if (!NEEDS_KEY.test(req.path) || (req.method !== 'POST' && !req.path.startsWith('/removals'))) { req.arcadeDev = null; return next(); }
+    dev = crypto.randomBytes(16).toString('hex');
+    res.cookie(DEV_COOKIE, dev, { httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/', maxAge: DEV_MS });
+  }
+  req.arcadeDev = dev;
+  next();
+}
+const profileOf = req => require('./profiles').verify(req.get('X-Profile-Token')) || null;
+const who = req => { const p = profileOf(req); return { profileId: p ? p.id : null, dev: DEV_RE.test(req.arcadeDev || '') ? req.arcadeDev : null }; };
+
+// What kind of host this is: 'kid' (a kid's or a teen's device, who can't remove
+// anyone), 'adult' (signed in as an adult or the admin) or 'guest' (everyone else).
+async function hostKind(req) {
+  if (await adultJoin.kid(req)) return 'kid';
+  return (await adultJoin.adult(req, profileOf(req))) ? 'adult' : 'guest';
+}
+
+// ---- the games --------------------------------------------------------------------------------------
+const games = new Map();
+function register(game, { title, remove }) {
+  games.set(game, { title, remove });
+}
+
+// ---- the card's answers -----------------------------------------------------------------------------
+// The same three lines the card shows in red, in the order it checks them.
+function cleanAnswers(body = {}) {
+  const reason = reasonOf(typeof body.reason === 'string' ? body.reason : '');
+  if (!reason) throw fail('Choose a reason first.');
+  const other = reason.id === 'other' ? clean(body.other, OTHER_MAX) : '';
+  if (reason.id === 'other' && !other) throw fail('Say what happened first.');
+  const note = clean(body.note, NOTE_MAX);
+  if (!note) throw fail('Add a note for the admin first.');
+  const picture = body.picture ? feedback.readPicture(body.picture) : null;
+  return { reason: reason.id, other, note, picture };
+}
+
+const picturesTotal = () => Number(db.db.prepare('SELECT COALESCE(SUM(LENGTH(picture)), 0) AS n FROM removals').get().n) || 0;
+
+// "Dest removed Sam for swearing." and "Dest removed Sam." for the reasons with no "for".
+const sentence = (host, player, reason) => `${host} removed ${player}${whyOf(reason) ? ' ' + whyOf(reason) : ''}.`;
+
+function record({ game, title, room, host, player, answers, now = Date.now() }) {
+  const chat = require('./room-chat').log(game, room);
+  chat.push({ at: now, name: '', text: sentence(host.name, player.name, answers.reason), system: true });
+  // No room left for screenshots: the removal still goes in, without it.
+  const picture = answers.picture && picturesTotal() + answers.picture.bytes.length <= PICTURES_MAX ? answers.picture : null;
+  const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, player_name, player_profile, player_dev,
+      reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, player.name, player.profileId || null, player.dev || null,
+      answers.reason, answers.other, answers.note, picture ? picture.bytes : null, picture ? picture.ext : null, JSON.stringify(chat));
+  return { id: Number(info.lastInsertRowid) };
+}
+
+// ---- reading them back ------------------------------------------------------------------------------
+const row = id => (/^\d{1,12}$/.test(String(id)) ? db.db.prepare('SELECT * FROM removals WHERE id = ?').get(Number(id)) : null);
+const same = (a, b) => !!a && !!b && a === b;
+const isPlayer = (r, w) => same(r.player_profile, w.profileId) || (!r.player_profile && same(r.player_dev, w.dev)) || (!w.profileId && same(r.player_dev, w.dev));
+const isHost = (r, w) => same(r.host_profile, w.profileId) || (!r.host_profile && same(r.host_dev, w.dev));
+
+// What the removed player is shown. Never the note.
+const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyOf(r.reason), picture: !!r.picture_type });
+// A line of the host's own list.
+const forHost = r => ({ id: r.id, at: r.at, player: r.player_name, lobby: r.title, reason: r.reason, label: (reasonOf(r.reason) || {}).label || '',
+  why: whyOf(r.reason), other: r.other, picture: !!r.picture_type });
+// A line of the admin's log, note and all.
+const forAdmin = r => ({ ...forHost(r), host: r.host_name, note: r.note });
+
+function sweep(now = Date.now()) {
+  db.db.prepare('DELETE FROM removals WHERE at < ?').run(now - KEEP_MS);
+}
+
+// ---- the routes -------------------------------------------------------------------------------------
+function routes({ requireAdmin, isAdminNow }) {
+  const router = express.Router();
+  router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  const readLimiter = rateLimit({ windowMs: 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 2000 : 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
+  // (The tests remove far more people from one address than a host ever would.)
+  const removeLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 400 : 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
+  const wrap = fn => async (req, res, next) => { try { res.json(await fn(req, res)); } catch (e) { next(e); } };
+
+  // Can this device's host remove players at all? The pages hide the button when not.
+  router.get('/me', readLimiter, wrap(async req => {
+    const kind = await hostKind(req);
+    return { canRemove: kind !== 'kid', reasons: REASONS.map(({ id, label }) => ({ id, label })), noteMax: NOTE_MAX, otherMax: OTHER_MAX };
+  }));
+
+  // The host's Remove Player, for every game. It can carry a screenshot, so it
+  // reads a bigger body than the rest of the arcade (see server.js).
+  router.post('/', removeLimiter, express.json({ limit: feedback.BODY_LIMIT }), wrap(async req => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const mod = games.get(typeof body.game === 'string' ? body.game : '');
+    if (!mod) throw fail('That game has no lobby to remove someone from.', 404);
+    if ((await hostKind(req)) === 'kid') throw fail('Removing players isn\'t available on a kid\'s account.', 403);
+    const answers = cleanAnswers(body);
+    const asking = who(req);
+    let made = null;
+    mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room }) => {
+      made = record({ game: body.game, title: mod.title, room, answers,
+        host: { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev },
+        player: { name: player.name, profileId: player.profileId || null, dev: player.dev || null } });
+      return made;
+    });
+    return { ok: true, id: made ? made.id : null };
+  }));
+
+  // What this player hasn't been shown yet: their own removals, oldest first.
+  router.get('/news', readLimiter, wrap(req => {
+    const w = who(req);
+    const rows = db.db.prepare('SELECT * FROM removals WHERE seen = 0 AND at > ? AND (player_profile = ? OR player_dev = ?) ORDER BY id')
+      .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isPlayer(r, w));
+    return { removals: rows.map(forPlayer) };
+  }));
+  router.post('/:id/seen', readLimiter, wrap(req => {
+    const r = row(req.params.id);
+    if (r && isPlayer(r, who(req))) db.db.prepare('UPDATE removals SET seen = 1 WHERE id = ?').run(r.id);
+    return { ok: true };
+  }));
+
+  // The chat log and the screenshot of one removal: the removed player, the
+  // host who made it and the admin, nobody else.
+  const allowed = async req => {
+    const r = row(req.params.id);
+    const w = who(req);
+    if (!r || !(isPlayer(r, w) || isHost(r, w) || await isAdminNow(req))) throw fail('That isn\'t yours to open.', 404);
+    return r;
+  };
+  router.get('/:id/chat', readLimiter, wrap(async req => {
+    const r = await allowed(req);
+    let lines = [];
+    try { lines = JSON.parse(r.chat); } catch { lines = []; }
+    return { lobby: r.title, at: r.at, lines };
+  }));
+  router.get('/:id/picture', readLimiter, async (req, res, next) => {
+    try {
+      const r = await allowed(req);
+      if (!r.picture || !r.picture_type) throw fail('No screenshot was added.', 404);
+      res.type(r.picture_type === 'png' ? 'image/png' : 'image/jpeg').set('X-Content-Type-Options', 'nosniff').send(Buffer.from(r.picture));
+    } catch (e) { next(e); }
+  });
+
+  // Players you removed: the host's own list, newest first.
+  router.get('/hosted', readLimiter, wrap(req => {
+    const w = who(req);
+    const rows = db.db.prepare('SELECT * FROM removals WHERE at > ? AND (host_profile = ? OR host_dev = ?) ORDER BY id DESC LIMIT 100')
+      .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isHost(r, w));
+    return { removals: rows.map(forHost) };
+  }));
+
+  // The admin page's log.
+  router.get('/admin/log', requireAdmin, wrap(() => ({
+    removals: db.db.prepare('SELECT * FROM removals WHERE at > ? ORDER BY id DESC LIMIT 300').all(Date.now() - KEEP_MS).map(forAdmin)
+  })));
+
+  router.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars
+    res.status(err.status || (err.type === 'entity.too.large' ? 413 : 500)).json({ error: err.status || err.type ? err.message : 'That didn\'t work.' });
+  });
+  return router;
+}
+
+function start() {
+  sweep();
+  setInterval(sweep, 6 * 60 * 60 * 1000).unref();
+}
+
+module.exports = { register, routes, deviceKey, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, REASONS, KEEP_MS, DEV_COOKIE,
+  _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };

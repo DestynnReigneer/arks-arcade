@@ -79,6 +79,8 @@ window.LobbyUI = (() => {
   // Who's in, and the empty seats. A seat with `ready` (true or
   // false) says Ready or Not ready under the name; an open seat's dots grow and start
   // over while it waits for someone.
+  // A kid's or a teen's device can't remove anyone (removal.js knows once the arcade has answered).
+  const noRemove = () => !!(window.ArcadeRemoval && ArcadeRemoval.blocked());
   let seatsShown = null;   // { el, list, canMute, onMute, onRemove } from the last seats() call
   function seats(el, list, { max = 2, canMute = false, onMute, onRemove } = {}) {
     seatsShown = { el, list, canMute, onMute, onRemove };
@@ -94,7 +96,7 @@ window.LobbyUI = (() => {
         b.addEventListener('click', () => onMute(s.id, !s.muted));
         box.append(b);
         if (onRemove) {
-          const x = make('button', 'lb-mute', 'Remove Player');
+          const x = make('button', 'lb-mute arm-remove', 'Remove Player');
           x.type = 'button';
           x.addEventListener('click', () => onRemove(s.id));
           box.append(x);
@@ -103,7 +105,7 @@ window.LobbyUI = (() => {
         if (window.LongPress) {
           LongPress.attach(box, () => ({ title: s.name, items: [
             { icon: '🔇', label: s.muted ? 'Unmute' : 'Mute', run: () => onMute(s.id, !s.muted) },
-            ...(onRemove ? [{ icon: '🚪', label: 'Remove Player', danger: true, run: () => onRemove(s.id) }] : [])
+            ...(onRemove && !noRemove() ? [{ icon: '🚪', label: 'Remove Player', danger: true, run: () => onRemove(s.id) }] : [])
           ] }));
         }
       }
@@ -204,7 +206,7 @@ window.LobbyUI = (() => {
     if (seat && s.el.isConnected && s.el.offsetParent) {
       items.push({ sep: true });
       items.push({ icon: '🔇', label: seat.muted ? 'Unmute' : 'Mute', run: () => s.onMute(seat.id, !seat.muted) });
-      if (s.onRemove) items.push({ icon: '🚪', label: 'Remove Player', danger: true, run: () => s.onRemove(seat.id) });
+      if (s.onRemove && !noRemove()) items.push({ icon: '🚪', label: 'Remove Player', danger: true, run: () => s.onRemove(seat.id) });
     }
     return { title: `${m.mine ? 'You' : m.name}: ${m.text.length > 60 ? m.text.slice(0, 57) + '...' : m.text}`, items };
   }

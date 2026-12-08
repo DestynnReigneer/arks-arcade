@@ -33,6 +33,16 @@ async function kid(req) {
   return !!(d && d.known && d.ownerRole && !ADULTS.includes(d.ownerRole));
 }
 
+// Signed in on this device as an adult or the admin (never a TV, never a guest).
+// profile: without ARKS ID nobody is signed in, so nobody is an adult here; the
+// tests' own profiles (NODE_ENV=test, arcade/profiles.js) count as adults.
+async function adult(req, profile = null) {
+  if (!whoIs) return process.env.NODE_ENV === 'test' && !!profile;
+  let me = null;
+  try { me = await whoIs(req); } catch { me = null; }
+  return !!(me && !me.tv && ADULTS.includes(me.account && me.account.role));
+}
+
 function refuse(isKid, adult) {
   if (adult && isKid) throw Object.assign(new Error('Adult games aren\'t available on a kid\'s account.'), { status: 403 });
 }
@@ -42,4 +52,4 @@ async function refuseKids(req, adult) {
   refuse(await kid(req), adult);
 }
 
-module.exports = { use, kid, refuse, refuseKids };
+module.exports = { use, kid, adult, refuse, refuseKids };

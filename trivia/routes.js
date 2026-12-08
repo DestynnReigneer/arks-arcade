@@ -105,7 +105,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
     try {
       const r = rooms.room(req.params.code);
       await require('../arcade/adult-join').refuseKids(req, !!bank.LEVELS[r.settings.level].adult);
-      res.json(rooms.join(req.params.code, (req.body || {}).name, profileOf(req), req.get('X-Trivia-Device')));
+      res.json(rooms.join(req.params.code, (req.body || {}).name, profileOf(req), req.get('X-Trivia-Device'), req.arcadeDev));
     } catch (e) { next(e); }
   });
   // Taking turns: another player on this device, or taking one off again.
@@ -117,7 +117,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
   router.post('/rooms/:code/lobby-ready', seatLimiter, (req, res, next) => { try { rooms.lobbyReady(...creds(req), (req.body || {}).ready !== false); res.json({ ok: true }); } catch (e) { next(e); } });
   router.post('/rooms/:code/chat', chatLimiter, (req, res, next) => { try { rooms.say(...creds(req), (req.body || {}).text); res.json({ ok: true }); } catch (e) { next(e); } });
   router.post('/rooms/:code/mute', seatLimiter, (req, res, next) => { try { rooms.mute(...creds(req), (req.body || {}).seat, !!(req.body || {}).on); res.json({ ok: true }); } catch (e) { next(e); } });
-  router.post('/rooms/:code/remove', seatLimiter, (req, res, next) => { try { rooms.remove(...creds(req), (req.body || {}).seat); res.json({ ok: true }); } catch (e) { next(e); } });
+  // Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
   router.post('/rooms/:code/answer', (req, res, next) => { try { rooms.answer(...creds(req), (req.body || {}).choice, (req.body || {}).seat); res.json({ ok: true }); } catch (e) { next(e); } });
   router.post('/rooms/:code/next', (req, res, next) => { try { rooms.next(...creds(req)); res.json({ ok: true }); } catch (e) { next(e); } });
   router.post('/rooms/:code/leave', (req, res, next) => { try { rooms.leave(...creds(req)); res.json({ ok: true }); } catch (e) { next(e); } });

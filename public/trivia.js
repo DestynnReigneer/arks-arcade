@@ -379,7 +379,8 @@
     const { code, playerId, token } = S.room;
     S.es = new EventSource(`/api/trivia/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
     S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
-    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); toast('The host removed you from the lobby.'); });
+    // The card saying who removed them and why comes from removal.js.
+    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
@@ -524,9 +525,9 @@
       if (p.mutedChat) tag('🔇');
       // The host can mute someone's chat or take them out of the lobby.
       if (snap.host && !snap.screen && p.device && p.id !== snap.you) {
-        for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat })], ['Remove Player', () => roomPost('remove', { seat: p.id })]]) {
+        for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat })], ['Remove Player', () => ArcadeRemoval.ask({ game: 'trivia', ...S.room, seat: p.id, name: p.name })]]) {
           const b = document.createElement('button');
-          b.className = 'lb-mute';
+          b.className = 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : '');
           b.style.marginLeft = '8px';
           b.textContent = label;
           b.onclick = act;

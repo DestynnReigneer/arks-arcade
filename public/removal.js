@@ -1,0 +1,353 @@
+'use strict';
+
+// Removing a player from a lobby, the same in every game that has Remove Player
+// (the server's side is arcade/removals.js):
+//
+//   ArcadeRemoval.allowed()            can this device's host remove players? (a kid's or a teen's can't)
+//   ArcadeRemoval.ask({ game, code, playerId, token, seat, name })
+//                                      the host's card: why, a note for the admin, a screenshot
+//   ArcadeRemoval.news()               shows this player what they haven't been shown yet
+//   ArcadeRemoval.hosted()             Players you removed, the host's own list
+//   ArcadeRemoval.openChat(id), openPicture(id)   one removal's chat log and screenshot
+//   ArcadeRemoval.line(r, { admin })   a row of a list (the admin page uses it too)
+//
+// A page that draws Remove Player listens for the window's 'arcade-removal' event
+// and draws its lobby again, because allowed() is only known once the arcade answers.
+
+window.ArcadeRemoval = (() => {
+  const CSS = `
+  .arm-back{position:fixed;inset:0;z-index:2147482000;background:rgba(5,4,10,.78);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;
+    padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
+  .arm-card{background:#1b1230;color:#f3eefc;border:1px solid #3a2a5c;border-radius:16px;padding:16px;width:min(440px,100%);max-height:100%;overflow:auto;display:grid;gap:10px;
+    font:16px/1.45 Nunito,system-ui,sans-serif;text-align:left;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .arm-card.wide{width:min(620px,100%)}
+  .arm-card h2{margin:0;font-size:19px;font-weight:800;line-height:1.3}
+  .arm-card p{margin:0;color:#b9a9d6;font-size:14.5px}
+  .arm-card p.arm-err{color:#ff6b7d;font-weight:700}
+  .arm-card label,.arm-field{display:grid;gap:4px;font-size:14.5px;color:#b9a9d6}
+  .arm-reasons{display:grid;background:#120a22;border:1px solid #3a2a5c;border-radius:10px;overflow:hidden}
+  .arm-reasons button{all:unset;box-sizing:border-box;padding:8px 10px;font-size:15px;color:#f3eefc;border-top:1px solid #2a1d47;cursor:pointer;min-height:36px}
+  .arm-reasons button:first-child{border-top:0}
+  .arm-reasons button[aria-checked=true]{background:#2a1d47;color:#2de2c7;font-weight:800}
+  .arm-reasons button:focus-visible{outline:3px solid #2de2c7;outline-offset:-3px}
+  .arm-card select,.arm-card input[type=text],.arm-card textarea{width:100%;box-sizing:border-box;background:#120a22;color:#f3eefc;border:1px solid #3a2a5c;border-radius:10px;
+    padding:9px 10px;font:inherit;font-size:16px;min-height:42px}
+  .arm-card textarea{min-height:64px;resize:vertical}
+  .arm-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .arm-btn{border:1px solid #4a3a70;background:#241640;color:#f3eefc;border-radius:10px;padding:8px 14px;font:inherit;font-weight:800;font-size:15px;min-height:42px;cursor:pointer}
+  .arm-btn.go{background:#ff4fb8;border-color:#ff4fb8;color:#1a0f2e}
+  .arm-btn:focus-visible,.arm-card select:focus-visible,.arm-card input:focus-visible,.arm-card textarea:focus-visible{outline:3px solid #2de2c7;outline-offset:2px}
+  .arm-btn[disabled]{opacity:.5;cursor:default}
+  .arm-shot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .arm-shot img{height:56px;border-radius:8px;border:1px solid #3a2a5c}
+  .arm-pic{max-width:100%;border-radius:10px;border:1px solid #3a2a5c}
+  .arm-log{display:grid;gap:0;font-size:14.5px}
+  .arm-log > div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;border-top:1px solid #2a1d47;padding:7px 2px}
+  .arm-log > div:first-child{border-top:0}
+  .arm-log .t{color:#b9a9d6;white-space:nowrap}
+  .arm-log .x{overflow-wrap:anywhere}
+  .arm-log .x .arm-btns{margin-top:6px}
+  .arm-card [hidden]{display:none!important}
+  html.no-remove .arm-remove{display:none!important}`;
+  let styled = false;
+  const style = () => { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); };
+  const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const btn = (text, cls) => { const b = make('button', 'arm-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; return b; };
+
+  const token = () => (window.ArcadeProfile && ArcadeProfile.token ? ArcadeProfile.token() : null);
+  const headers = extra => ({ ...(token() ? { 'X-Profile-Token': token() } : {}), ...extra });
+  async function call(path, body) {
+    const res = await fetch('/api/removals' + path, body === undefined ? { headers: headers() }
+      : { method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || 'That didn\'t work. Try again.'), { status: res.status, data });
+    return data;
+  }
+
+  const day = at => new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+  const time = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const stamp = at => `${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time(at)}`;
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // ---- a card over the page ---------------------------------------------------------------------------
+  // While a card is up every key is the card's, so nothing reaches the game under it.
+  const open = [];
+  function card({ wide = false, onClose } = {}) {
+    style();
+    const back = make('div', 'arm-back');
+    const box = make('div', 'arm-card' + (wide ? ' wide' : ''));
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    back.append(box);
+    const before = document.activeElement;
+    const keys = e => {
+      if (open[open.length - 1] !== entry) return;
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      if (e.key === 'Tab') {
+        const f = [...box.querySelectorAll('button:not([disabled]),input:not([type=file]),textarea')].filter(x => x.offsetParent !== null);
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    const quiet = e => { if (open[open.length - 1] === entry) e.stopPropagation(); };
+    function close() {
+      if (!back.isConnected) return;
+      back.remove();
+      open.splice(open.indexOf(entry), 1);
+      window.removeEventListener('keydown', keys, true);
+      window.removeEventListener('keyup', quiet, true);
+      if (before && before.isConnected) { try { before.focus({ preventScroll: true }); } catch { /* not focusable anymore */ } }
+      if (onClose) onClose();
+    }
+    const entry = { close };
+    open.push(entry);
+    window.addEventListener('keydown', keys, true);
+    window.addEventListener('keyup', quiet, true);
+    document.body.append(back);
+    return { box, close, focus: el => setTimeout(() => { try { (el || box.querySelector('button')).focus({ preventScroll: true }); } catch { /* gone */ } }, 30) };
+  }
+
+  // ---- can this host remove anyone? -------------------------------------------------------------------
+  let me = null;
+  const ready = call('/me').then(d => { me = d; }, () => { me = null; }).then(() => { window.dispatchEvent(new Event('arcade-removal')); });
+  const allowed = () => !!(me && me.canRemove);
+  // Known not to be allowed (a kid's or a teen's device). Until the arcade has answered, nobody is blocked:
+  // the buttons show, and they go once it says no. The arcade refuses the removal itself either way.
+  const blocked = () => !!(me && !me.canRemove);
+  ready.then(() => { style(); document.documentElement.classList.toggle('no-remove', blocked()); });
+
+  // ---- a screenshot, shrunk to fit --------------------------------------------------------------------
+  const MAX_PICTURE = 1.4 * 1024 * 1024;
+  function shrink(file) {
+    return new Promise((resolve, reject) => {
+      const url = new FileReader();
+      url.onerror = () => reject(new Error('That picture couldn\'t be read. Try another one.'));
+      url.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('That picture couldn\'t be read. Try another one.'));
+        img.onload = () => {
+          let side = 1600, q = 0.85, out = '';
+          for (let i = 0; i < 6; i++) {
+            const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.naturalWidth * k));
+            c.height = Math.max(1, Math.round(img.naturalHeight * k));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            out = c.toDataURL('image/jpeg', q);
+            if (out.length * 0.75 <= MAX_PICTURE) break;
+            side = Math.round(side * 0.75); q = Math.max(0.5, q - 0.1);
+          }
+          resolve(out);
+        };
+        img.src = url.result;
+      };
+      url.readAsDataURL(file);
+    });
+  }
+
+  // ---- the host's card --------------------------------------------------------------------------------
+  // extra(box, state): lets the ban question add itself (removal-ban.js); state.body() is what's sent.
+  let extend = null;
+  function ask({ game, code, playerId, token: seatToken, seat, name }) {
+    return new Promise(resolve => {
+      const c = card({ onClose: () => resolve(false) });
+      const state = { game, code, playerId, token: seatToken, seat, name, more: {} };
+      const title = make('h2', '', `Remove ${name}?`);
+      // The reasons as a list, one picked at a time.
+      const why = make('div', 'arm-field');
+      const whyLabel = make('span', '', 'Why?');
+      whyLabel.id = 'armWhy';
+      const reasons = make('div', 'arm-reasons');
+      reasons.setAttribute('role', 'radiogroup');
+      reasons.setAttribute('aria-labelledby', 'armWhy');
+      const pick = { value: '' };
+      for (const r of (me && me.reasons) || []) {
+        const b = make('button', '', r.label);
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', 'false');
+        b.dataset.reason = r.id;
+        b.onclick = () => {
+          pick.value = r.id;
+          for (const x of reasons.children) x.setAttribute('aria-checked', String(x === b));
+          what.hidden = r.id !== 'other';
+          say('');
+          if (r.id === 'other') other.focus();
+        };
+        reasons.append(b);
+      }
+      why.append(whyLabel, reasons);
+      const what = make('label', '', 'What happened?');
+      const other = make('input'); other.type = 'text'; other.maxLength = (me && me.otherMax) || 200;
+      what.append(other); what.hidden = true;
+      const noteLabel = make('label', '', 'Add a note for the admin');
+      const note = make('textarea'); note.maxLength = (me && me.noteMax) || 500;
+      noteLabel.append(note);
+      const shotRow = make('div', 'arm-shot');
+      const shotBtn = btn('📷 Add a screenshot');
+      const file = make('input'); file.type = 'file'; file.accept = 'image/png,image/jpeg'; file.hidden = true;
+      const thumb = make('img'); thumb.alt = 'The screenshot you added'; thumb.hidden = true;
+      const off = btn('✕'); off.setAttribute('aria-label', 'Take the screenshot off'); off.hidden = true;
+      shotRow.append(shotBtn, file, thumb, off);
+      let picture = null;
+      const err = make('p', 'arm-err'); err.setAttribute('aria-live', 'polite'); err.hidden = true;
+      const say = text => { err.textContent = text || ''; err.hidden = !text; };
+      shotBtn.onclick = () => file.click();
+      file.onchange = async () => {
+        const f = file.files && file.files[0];
+        file.value = '';
+        if (!f) return;
+        try { picture = await shrink(f); thumb.src = picture; thumb.hidden = off.hidden = false; say(''); } catch (e) { say(e.message); }
+      };
+      off.onclick = () => { picture = null; thumb.hidden = off.hidden = true; thumb.removeAttribute('src'); };
+      const sees = make('p', '', `The admin gets the lobby's chat log with this. ${name} can see the chat log and your screenshot, but not your note.`);
+      const again = make('p', '', `${name} can join again.`);
+      const go = btn(`Remove ${name}`, 'go');
+      const cancel = btn('Cancel');
+      const row = make('div', 'arm-btns');
+      row.append(go, cancel);
+      c.box.append(title, why, what, noteLabel, shotRow, sees, again, err, row);
+      c.box.setAttribute('aria-label', title.textContent);
+      state.parts = { title, again, go, err: say, before: sees };
+      if (extend) extend(c.box, state);
+      cancel.onclick = () => c.close();
+      go.onclick = async () => {
+        // The same three checks the arcade makes, in the same order.
+        if (!pick.value) return say('Choose a reason first.');
+        if (pick.value === 'other' && !other.value.trim()) return say('Say what happened first.');
+        if (!note.value.trim()) return say('Add a note for the admin first.');
+        go.disabled = true;
+        try {
+          const done = await call('', { game, code, playerId, token: seatToken, seat, reason: pick.value, other: other.value, note: note.value,
+            ...(picture ? { picture } : {}), ...state.more });
+          resolve(true);
+          c.close();
+          if (state.after) state.after(done);
+        } catch (e) { say(e.message); go.disabled = false; }
+      };
+      c.focus(reasons.firstElementChild);
+    });
+  }
+
+  // ---- one removal's chat log and screenshot ----------------------------------------------------------
+  async function openChat(id) {
+    const c = card({ wide: true });
+    c.box.append(make('h2', '', 'Chat log'));
+    c.box.setAttribute('aria-label', 'Chat log');
+    const sub = make('p', '', '');
+    const list = make('div', 'arm-log');
+    const close = btn('Close', 'go');
+    const row = make('div', 'arm-btns'); row.append(close);
+    close.onclick = () => c.close();
+    c.box.append(sub, list, row);
+    c.focus(close);
+    try {
+      const d = await call(`/${id}/chat`);
+      sub.textContent = `The ${d.lobby} lobby, ${day(d.at)}`;
+      for (const m of d.lines) {
+        const line = make('div');
+        const x = make('span', 'x');
+        if (m.system) x.textContent = m.text; else { x.append(make('b', '', `${m.name}: `), document.createTextNode(m.text)); }
+        line.append(make('span', 't', time(m.at)), x);
+        list.append(line);
+      }
+    } catch (e) { sub.textContent = e.message; }
+  }
+  async function openPicture(id) {
+    const c = card({ wide: true });
+    const img = make('img', 'arm-pic'); img.alt = 'The screenshot the host added';
+    const msg = make('p', '', '');
+    const close = btn('Close', 'go');
+    const row = make('div', 'arm-btns'); row.append(close);
+    close.onclick = () => c.close();
+    c.box.append(img, msg, row);
+    c.box.setAttribute('aria-label', 'The screenshot');
+    c.focus(close);
+    try {
+      // Asked for with this person's profile, then shown from memory (the page only shows its own pictures).
+      const res = await fetch(`/api/removals/${id}/picture`, { headers: headers() });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'That didn\'t work. Try again.');
+      const blob = await res.blob();
+      img.src = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+    } catch (e) { img.hidden = true; msg.textContent = e.message; }
+  }
+  const lookButtons = r => {
+    const row = make('div', 'arm-btns');
+    if (r.picture) { const b = btn('See the screenshot'); b.onclick = () => openPicture(r.id); row.append(b); }
+    const b = btn('See the chat log'); b.onclick = () => openChat(r.id); row.append(b);
+    return row;
+  };
+
+  // ---- what the removed player sees -------------------------------------------------------------------
+  // lines(r) -> { title, under }: removal-ban.js changes them when the host asked for a ban.
+  let playerLines = r => ({ title: `${r.host} removed you from the lobby${r.why ? ' ' + r.why : ''}.`, under: 'You can join again.' });
+  function showOne(r) {
+    return new Promise(resolve => {
+      const c = card({ onClose: () => { call(`/${r.id}/seen`, {}).catch(() => {}); resolve(); } });
+      const t = playerLines(r);
+      const title = make('h2', '', t.title);
+      const ok = btn('OK', 'go');
+      ok.onclick = () => c.close();
+      const row = lookButtons(r);
+      row.append(ok);
+      c.box.append(title, make('p', '', t.under), row);
+      c.box.setAttribute('aria-label', t.title);
+      c.focus(ok);
+    });
+  }
+  let showing = false;
+  const after = [];   // more to show once the removals are through (removal-ban.js)
+  async function news() {
+    if (showing) return;
+    showing = true;
+    try {
+      const d = await call('/news');
+      for (const r of d.removals || []) await showOne(r);
+      for (const fn of after) await fn(d);
+    } catch { /* nothing to show */ }
+    showing = false;
+  }
+
+  // ---- the lists --------------------------------------------------------------------------------------
+  // The reason as its own short sentence: "For swearing.", "Away or not playing.", 'Other: "..."'.
+  const reasonLine = r => (r.reason === 'other' ? `Other: "${r.other}"` : r.why ? `${cap(r.why)}.` : `${r.label}.`);
+  // One row: the time, then who removed whom, the reason, and the two buttons.
+  function line(r, { admin = false } = {}) {
+    const row = make('div');
+    const x = make('div', 'x');
+    const first = make('div');
+    if (admin) first.append(make('b', '', r.host), document.createTextNode(' removed '));
+    else first.append(document.createTextNode('You removed '));
+    first.append(make('b', '', r.player), document.createTextNode(` from the ${r.lobby} lobby${r.asked ? ' and asked for a ban' : ''}.`));
+    x.append(first, make('div', '', reasonLine(r) + (admin ? ` Note: "${r.note}"` : '')));
+    if (r.answer) x.append(make('div', '', r.answer));
+    x.append(lookButtons(r));
+    row.append(make('span', 't', stamp(r.at)), x);
+    return row;
+  }
+  async function hosted() {
+    const c = card({ wide: true });
+    c.box.append(make('h2', '', 'Players you removed'));
+    const msg = make('p', '', '');
+    const list = make('div', 'arm-log');
+    const close = btn('Close', 'go');
+    const row = make('div', 'arm-btns'); row.append(close);
+    close.onclick = () => c.close();
+    c.box.append(msg, list, row);
+    c.box.setAttribute('aria-label', 'Players you removed');
+    c.focus(close);
+    try {
+      const d = await call('/hosted');
+      if (!d.removals.length) msg.textContent = 'You haven\'t removed anyone.';
+      for (const r of d.removals) list.append(line(r));
+    } catch (e) { msg.textContent = e.message; }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => news()); else news();
+
+  return { ready, allowed, blocked, ask, news, hosted, openChat, openPicture, line, card, call, make, btn, stamp,
+    _extend: fn => { extend = fn; }, _playerLines: fn => { playerLines = fn(playerLines); }, _after: fn => after.push(fn) };
+})();

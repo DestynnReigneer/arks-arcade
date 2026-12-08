@@ -7,6 +7,37 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Removing a player, with a reason (2026-12-08)
+
+From the maintainer's second preview, with every line approved. Remove Player used to take someone out at once; now
+the host says why, and the removal is written down.
+
+- **`arcade/removals.js`** holds the rules for every game with Remove Player (Chess, Know-It-All, Uh-Oh: Part Deux,
+  Dare Devil). Each game registers its own `remove(code, playerId, token, seat, made)`, and `POST /api/removals` is
+  the only way in: the games' own `/rooms/:code/remove` routes are gone, so a removal can't skip the reason.
+- **The card** (`public/removal.js`, `ArcadeRemoval.ask`): a reason (eleven, as a list), What happened? when the
+  reason is Other, a note for the admin, an optional screenshot (shrunk in the page, checked like a feedback
+  screenshot on the server). The three red lines are the same on the page and the server.
+- **Who can:** a kid's or a teen's device can't (`adultJoin.kid`); the page hides the button (`html.no-remove`)
+  and the server refuses. Adults and guests can.
+- **The record** (table `removals`): host, player, game, lobby, time, reason, note, the screenshot and the
+  lobby's whole chat (`roomChat.log`), ending with "Dest removed Sam for swearing." The three reasons that blame
+  nobody (Away or not playing, Making room for someone, Other) end the sentence at the name.
+- **Who someone is:** their profile, and their device. A device gets a random key in a cookie the page can't
+  read (`arcade_seat`, set the first time it makes or joins a lobby), kept with its seat (`dev`), because a guest
+  has nothing else. The removed player (by profile on any device, or by device for a guest), the host who made it
+  and the admin can open a removal's chat log and screenshot; nobody else can.
+- **The removed player's card** comes from `ArcadeRemoval.news()` (what they haven't been shown yet), called when
+  the lobby tells the page it was removed and when a page with `removal.js` loads.
+- **The lists:** the admin page's "Removed and banned players" (`public/admin-removals.js`, top of the Arcade tab)
+  and the host's "Players you removed" (in the card that opens from their name).
+- **Kept for 90 days** (`KEEP_MS`), screenshots up to 200 MB in all; past that a removal goes in without its picture.
+- **Tests:** `test/removals.test.js` (every rule, in all four games), a kid host in `tv-party-arksid.test.js`,
+  and `test/browser/remove-player.spec.js`.
+- **New lines the maintainer hasn't seen:** how each reason reads in a sentence ("for being rude", "for cheating"
+  and so on), the list lines for the reasons with no "for" ("Away or not playing.", 'Other: "..."'), "You haven't
+  removed anyone.", "Nobody has been removed from a lobby.", and the refusals only a made-up request can get.
+
 ## Space Sharks, a new game (2026-12-07)
 
 The maintainer asked for a space shooter with no last stage and a leaderboard, and picked the name. It's our own

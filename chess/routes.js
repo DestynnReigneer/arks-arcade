@@ -44,7 +44,7 @@ router.post('/rooms', createLimiter, (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.post('/rooms/:code/join', createLimiter, wrap(req => rooms.join(req.params.code, b(req).name, profileOf(req))));
+router.post('/rooms/:code/join', createLimiter, wrap(req => rooms.join(req.params.code, b(req).name, profileOf(req), req.arcadeDev)));
 
 // List Hosted Games: the lobbies this person can see and join.
 router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profileOf(req)) })));
@@ -61,7 +61,7 @@ router.post('/rooms/:code/ready', seatLimiter, wrap(req => rooms.ready(...auth(r
 router.post('/rooms/:code/start', seatLimiter, wrap(req => rooms.start(...auth(req))));
 router.post('/rooms/:code/chat', chatLimiter, wrap(req => rooms.say(...auth(req), b(req).text)));
 router.post('/rooms/:code/mute', seatLimiter, wrap(req => rooms.mute(...auth(req), b(req).seat, !!b(req).on)));
-router.post('/rooms/:code/remove', seatLimiter, wrap(req => rooms.remove(...auth(req), b(req).seat)));
+// Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
 router.post('/rooms/:code/leave', wrap(req => rooms.leave(...auth(req))));
 
 router.post('/rooms/:code/move', wrap(req => {

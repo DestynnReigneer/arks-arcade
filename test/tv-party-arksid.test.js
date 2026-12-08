@@ -217,6 +217,20 @@ async function run({ base, fake }) {
     for (const [game, r] of [['scuffle', sc], ['rambler', rb]]) await kimPhone.post(`/api/${game}/rooms/${r.code}/leave`, seatOf(r));
   }
 
+  console.log('\n-- a kid who hosts can\'t remove anyone --');
+  {
+    const lobby = (await kid.post('/api/chess/rooms', { name: 'Milo', color: 'white' })).data;
+    const guest = browser();
+    const sat = (await guest.post(`/api/chess/rooms/${lobby.code}/join`, { name: 'Visitor' })).data;
+    ok('a kid hosts a lobby and a guest joins', !!lobby.code && !!sat.playerId, JSON.stringify([lobby, sat]).slice(0, 200));
+    ok('the kid\'s page is told it can\'t remove', (await kid.call('/api/removals/me')).data.canRemove === false);
+    const tried = await kid.post('/api/removals', { game: 'chess', code: lobby.code, playerId: lobby.playerId, token: lobby.token, seat: sat.playerId, reason: 'rude', note: 'test' });
+    ok('the arcade refuses a kid\'s removal', tried.status === 403, JSON.stringify(tried.data));
+    const still = (await kid.call(`/api/chess/rooms/${lobby.code}?playerId=${lobby.playerId}&token=${lobby.token}`)).data;
+    ok('the guest is still in the lobby', still.seats.some(x => x.id === sat.playerId));
+    ok('a guest who hosts can remove', (await guest.call('/api/removals/me')).data.canRemove === true);
+  }
+
   return { pass, fail };
 }
 
