@@ -276,9 +276,16 @@ test('a paused game belongs to whoever paused it: another guest on the device is
   await page.waitForLoadState('networkidle');
   expect(await page.evaluate(k => !!localStorage.getItem(`paused.sharks.${k}`), first)).toBe(true);
   await age(31);
+  // Only guests' old copies are cleared: a profile's copy stays however old it is, and another game's old guest copy goes too.
+  await page.evaluate(() => {
+    const old = days => JSON.stringify({ state: { v: 1 }, detail: 'x', at: Date.now() - days * 864e5, stamp: 'bbbbbbbb', sent: true });
+    localStorage.setItem('paused.sharks.p999999', old(400));
+    localStorage.setItem('paused.bricks.g:someone', old(31));
+  });
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect.poll(() => page.evaluate(k => !!localStorage.getItem(`paused.sharks.${k}`), first)).toBe(false);
+  expect(await page.evaluate(() => [!!localStorage.getItem('paused.sharks.p999999'), !!localStorage.getItem('paused.bricks.g:someone')])).toEqual([true, false]);
 });
 
 test('a second tab is told the game was picked up, and the keys continue from the start screen', async ({ page, context }, info) => {
