@@ -444,5 +444,4 @@
 
   newGame();
   requestAnimationFrame(frame);
-  help.autoOpen();
 })();

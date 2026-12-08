@@ -469,5 +469,4 @@
 
   reset();
   requestAnimationFrame(frame);
-  help.autoOpen();
 })();

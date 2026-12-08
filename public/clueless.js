@@ -836,5 +836,4 @@
     document.querySelectorAll('.cost-reveal').forEach((el, k) => { el.textContent = k ? `${s(penalties.reveal)} a letter` : s(penalties.reveal); });
   }).catch(() => {}).finally(() => openLevel(level));
   // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) help.autoOpen();
 })();

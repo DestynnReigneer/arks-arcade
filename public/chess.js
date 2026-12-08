@@ -988,5 +988,4 @@
   } else if (roomParam) {
     openRoom(roomParam);
   }
-  help.autoOpen();
 })();

@@ -49,5 +49,4 @@
     }
   ]);
   $('helpBtn').addEventListener('click', () => { frame.pause(); help.open(); });
-  help.autoOpen();
 })();

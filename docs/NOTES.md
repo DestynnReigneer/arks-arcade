@@ -1,11 +1,22 @@
 # Status and to-dos
 
-Last updated 2026-12-05. Update this file whenever a piece of work lands or
+Last updated 2026-12-07. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## How to play opens when it's asked for (2026-12-07)
+
+The maintainer: now that the top bar's menu holds How to play, it shouldn't open by itself in any game.
+
+- `Tutorial.create()` in `public/tutorial.js` no longer has `autoOpen()`, and the 22 games that called it on a
+  first visit don't. The "seen" marks it kept on the device (`tutorial.<game>.seen`) aren't read or written anymore.
+- How to play is behind the ? in the top bar on a tablet or a computer, How to play in the ☰ menu on a phone, and
+  the game's own ? on a TV. The home page's hold menu still opens it with `?go=help`.
+- **Tests:** `test/browser/how-to-play.spec.js` opens seven games for the first time: nothing pops up, asking for
+  it opens it, and it stays away after a reload.
 
 ## Live updates: a few connections per seat (2026-12-05)
 

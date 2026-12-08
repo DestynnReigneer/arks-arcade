@@ -708,5 +708,4 @@
   paintLevels();
   paint();
   api('/api/sudoku/levels').then(info => { today = info.day; }).catch(() => {}).finally(() => openLevel(level));
-  help.autoOpen();
 })();

@@ -14,7 +14,7 @@ test('finding a word in Shuffle Scuffle', async ({ page, isMobile }) => {
   await openPage(page, '/scuffle.html');
   await page.getByRole('button', { name: /Play as a guest/ }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  // How to play may open by itself the first time.
+  // (How to play used to open by itself on a first visit.)
   const close = page.locator('.tut-x');
   if (await close.isVisible().catch(() => false)) await close.click();
 
