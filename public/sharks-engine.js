@@ -86,13 +86,16 @@
 
   function mulberry(seed) {
     let a = seed >>> 0;
-    return () => {
+    const next = () => {
       a = (a + 0x6D2B79F5) >>> 0;
       let t = a;
       t = Math.imul(t ^ (t >>> 15), t | 1);
       t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    // Where the generator is: mulberry(next.at()) carries on with the same numbers.
+    next.at = () => a;
+    return next;
   }
 
   // A smooth curve through the points, kept as short straight pieces with the distance along it.
@@ -112,7 +115,7 @@
         out.push({ x, y, d: len });
       }
     }
-    return { pts: out, len };
+    return { pts: out, len, from: pts.map(p => [p.x, p.y]) };
   }
   const mirror = points => points.map(p => [W - p[0], p[1]]);
 
@@ -501,9 +504,61 @@
 
   const hitRate = g => (g.shots ? Math.round(g.hits / g.shots * 100) : 0);
 
+  // ---- a paused game ---------------------------------------------------------------------
+  // freeze(g) is the whole game as plain data (it goes through JSON), and thaw(data) is that game again, playing
+  // on exactly as it would have. A path is kept as the points it curves through and drawn again; the stage's
+  // speeds are worked out again from the stage number. thaw answers null for anything that isn't a game this
+  // version froze, since what it reads has been sitting in storage.
+  const FROZEN = 1;
+  const STATES = ['wait', 'path', 'home', 'slot', 'dive', 'tow', 'beam', 'haul', 'dead'];
+  const PHASES = ['intro', 'enter', 'attack', 'cleared', 'bonus', 'tally', 'ending', 'over'];
+  const num = v => typeof v === 'number' && Number.isFinite(v);
+
+  function freeze(g) {
+    const { rng, T, events, enemies, ...rest } = g;
+    return {
+      v: FROZEN, seed: rng.at(), ...rest,
+      enemies: enemies.map(({ path, ...e }) => ({ ...e, path: e.state === 'dead' ? null : path.from }))
+    };
+  }
+
+  function thaw(data) {
+    try {
+      const d = JSON.parse(JSON.stringify(data));
+      if (!d || d.v !== FROZEN || !num(d.seed)) return null;
+      const { v, seed, ...g } = d;
+      const whole = ['stage', 'score', 'ships', 'nextExtra', 'shots', 'hits', 'kills', 'perfects', 'bonusHits', 'lastBonus', 'nextId'];
+      const real = ['sway', 'spread', 'time', 'diveT', 'phaseT'];
+      if (!whole.every(k => Number.isInteger(g[k]) && g[k] >= 0) || !real.every(k => num(g[k]))) return null;
+      if (g.stage < 1 || g.ships > MAX_SHIPS || !PHASES.includes(g.phase) || g.phase === 'over') return null;
+      const p = g.player;
+      if (!p || !['x', 'inv', 'dead', 'cool'].every(k => num(p[k]))) return null;
+      p.x = clamp(p.x, SHIP_R, W - SHIP_R); p.alive = !!p.alive; p.twin = !!p.twin;
+      if (!Array.isArray(g.enemies) || g.enemies.length > 80 || !Array.isArray(g.pshots) || g.pshots.length > 40 || !Array.isArray(g.bullets) || g.bullets.length > 200) return null;
+      if (![...g.pshots, ...g.bullets].every(b => b && num(b.x) && num(b.y))) return null;
+      for (const e of g.enemies) {
+        if (!e || !KINDS[e.kind] || !STATES.includes(e.state) || !['id', 'row', 'col', 'hp', 'd', 'x', 'y', 'ang', 't', 'delay', 'shots', 'nextShotY'].every(k => num(e[k]))) return null;
+        e.r = KINDS[e.kind].r;
+        if (e.state === 'dead') { e.path = { pts: [{ x: e.x, y: e.y, d: 0 }, { x: e.x, y: e.y, d: 0 }], len: 0, from: [] }; continue; }
+        if (!Array.isArray(e.path) || e.path.length < 2 || e.path.length > 12 || !e.path.every(q => Array.isArray(q) && num(q[0]) && num(q[1]))) return null;
+        e.path = spline(e.path);
+        e.pi = 0;
+      }
+      const ids = g.enemies.map(e => e.id);
+      if (g.haul && !(ids.includes(g.haul.id) && num(g.haul.x) && num(g.haul.t) && num(g.haul.dur))) return null;
+      if (g.rescue && !['x', 'y', 't', 'dur'].every(k => num(g.rescue[k]))) return null;
+      if (g.captive != null && !ids.includes(g.captive)) return null;
+      g.bonus = isBonus(g.stage);
+      g.T = tune(g.stage);
+      g.rng = mulberry(seed);
+      g.events = [];
+      return g;
+    } catch { return null; }
+  }
+
   return {
     W, H, SHIP_Y, SHIP_R, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA,
     BEAM_Y, BEAM_WARM, BEAM_OPEN, BEAM_HALF,
-    create, step, tune, isBonus, stageName, formationOf, slotOf, fleet, alive, hitRate, spline, loadStage
+    create, step, tune, isBonus, stageName, formationOf, slotOf, fleet, alive, hitRate, spline, loadStage, freeze, thaw
   };
 });

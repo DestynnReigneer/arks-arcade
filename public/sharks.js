@@ -14,7 +14,13 @@
   const MOUSE = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const START = TvPlay.on ? 'Press OK to start' : MOUSE ? 'Click or press Space to start' : 'Tap to start';
   const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
-  let state = 'ready';     // ready | playing | paused | over
+  // ready: the start screen. held: the start screen with a paused game waiting on it. counting: the 3, 2, 1
+  // before a paused game moves again. playing | paused | over.
+  let state = 'ready';
+  let count = 0;           // seconds of the 3, 2, 1 still to go
+  let turnPaused = false;  // paused because the phone was turned sideways
+  const COUNT_EACH = 0.8;
+  const live = () => state === 'playing' || state === 'counting';
   let pointerX = null;     // where a finger or mouse wants the ship (world units)
   let keys = { left: false, right: false };
   let fireQueued = false, fireHeld = false, touching = false, finger = null;
@@ -38,9 +44,45 @@
     hud();
   }
 
-  function message(title, text) {
+  function message(title, text, held = false) {
     $('stageMsg').classList.toggle('hidden', !title);
-    if (title) { $('stageMsg').firstElementChild.textContent = title; $('stageMsg').lastElementChild.textContent = text || ''; }
+    $('heldBtns').hidden = !held;
+    if (title) { $('stageMsg').querySelector('b').textContent = title; $('stageMsg').querySelector('span').textContent = text || ''; }
+  }
+
+  // ---- a paused game ----------------------------------------------------------------------
+  // Whenever the game stops partway (its own pause, Back, the page closing), it's frozen and kept (paused.js).
+  // The kept copy goes the moment the game is picked up again, so the same moment is never played twice.
+  const pausedLine = () => `Paused on stage ${fmt(g.stage)} with ${plural(g.score, 'point')}`;
+  function freeze() { ArcadePaused.keep('sharks', E.freeze(g), pausedLine()); }
+  // The start screen with the paused game behind it: Continue, or New game.
+  function hold() {
+    state = 'held';
+    document.body.dataset.state = 'held';
+    banner = null; touching = false; finger = null; fireHeld = false;
+    $('pauseBtn').textContent = '⏸';
+    message('Space Sharks', `${pausedLine()}.`, true);
+    hud();
+  }
+  // 3, 2, 1, and the game moves again.
+  function resume() {
+    if (state !== 'paused' && state !== 'held') return;
+    Blip.unlock();
+    ArcadePaused.clear('sharks');
+    counted = true;
+    turnPaused = false;
+    state = 'counting';
+    count = COUNT_EACH * 3;
+    document.body.dataset.state = 'playing';
+    $('pauseBtn').textContent = '⏸';
+    message(null);
+    last = performance.now();
+  }
+  async function wantNew() {
+    const answer = await ArcadePaused.askNew();
+    if (state !== 'held') return;
+    if (answer === 'continue') resume();
+    else if (answer === 'new') { ArcadePaused.clear('sharks'); newGame(); }
   }
   function hud() {
     $('score').textContent = fmt(g.score);
@@ -61,9 +103,13 @@
     say(`Stage ${g.stage}`, E.stageName(g.stage));
     last = performance.now();
   }
-  function pause(on = state === 'playing') {
-    if (on && state === 'playing') { state = 'paused'; message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.'); }
-    else if (!on && state === 'paused') { state = 'playing'; message(null); last = performance.now(); }
+  function pause(on = live()) {
+    if (on && live()) {
+      state = 'paused';
+      message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.');
+      freeze();
+    } else if (!on && state === 'paused') { resume(); return; }
+    else return;
     document.body.dataset.state = state;
     $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
   }
@@ -73,11 +119,25 @@
   const showing = el => !!el && el.getClientRects().length > 0;
   const covered = () => showing(document.querySelector('.ah-menu')) || showing(document.querySelector('.overlay[role="dialog"]:not(.hidden)'));
 
+  // A phone turned sideways shows this tall game as a narrow strip, so it waits for the phone to be upright.
+  const SIDEWAYS = window.matchMedia ? window.matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)') : null;
+  const turned = () => !!SIDEWAYS && SIDEWAYS.matches && !TvPlay.on;
+
   function frame(now) {
-    if (state === 'playing' && covered()) pause(true);
+    const side = turned();
+    document.body.classList.toggle('sharks-turned', side);
+    if (side && live()) { pause(true); turnPaused = true; }
+    else if (!side && turnPaused && state === 'paused' && !covered() && !help.isOpen) pause(false);
+    if (live() && covered()) pause(true);
     Blip.musicPlaying(state === 'playing');
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    if (state === 'counting' && !help.isOpen) {
+      const was = Math.ceil(count / COUNT_EACH);
+      count -= dt;
+      if (count <= 0) { state = 'playing'; Blip.tone(880, 0.16, { type: 'square', volume: 0.04 }); }
+      else if (Math.ceil(count / COUNT_EACH) !== was) Blip.tone(440, 0.08, { type: 'square', volume: 0.035 });
+    }
     if (state === 'playing' && !help.isOpen) {
       const input = { fire: fireQueued, hold: fireHeld || touching || (TvPlay.on && tvPlaying) };
       fireQueued = false;
@@ -126,6 +186,7 @@
         Blip.tune(ev.perfect ? [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.1], [1319, 0.3]] : [[523, 0.1], [659, 0.2]], { type: 'square', volume: 0.06 });
         say(ev.perfect ? `Perfect! All ${ev.total} sharks!` : `You hit ${ev.hits} of ${ev.total} sharks`, `+${fmt(ev.bonus)} bonus`, 3);
       } else if (ev.t === 'over') {
+        ArcadePaused.clear('sharks');
         state = 'over';
         document.body.dataset.state = 'over';
         banner = null;
@@ -340,6 +401,17 @@
       if (banner.text) { ctx.fillStyle = '#9ff6ff'; fit(banner.text, 13 * big, 600); ctx.fillText(banner.text, E.W / 2, E.H * 0.44 + 16 + 8 * big); }
       ctx.globalAlpha = 1;
     }
+    // The 3, 2, 1 before a paused game moves again: small and up top, clear of the ship and the sharks coming down.
+    if (state === 'counting') {
+      const n = Math.max(1, Math.ceil(count / COUNT_EACH)), part = (count / COUNT_EACH) % 1 || 1;
+      const cx = E.W / 2, cy = 34 * big, r = 15 * big;
+      ctx.fillStyle = 'rgba(8,8,15,0.6)';
+      ctx.beginPath(); ctx.arc(cx, cy, r + 3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#2de2e6'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * part); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = `800 ${18 * big}px system-ui, sans-serif`;
+      ctx.fillText(String(n), cx, cy + 1);
+    }
     ctx.textAlign = 'left';
     if (flash) { ctx.fillStyle = `rgba(255,60,60,${flash * 0.3})`; ctx.fillRect(0, 0, E.W, E.H); }
     ctx.restore();
@@ -365,7 +437,7 @@
   const playArea = t => !!t && !!t.closest && (t === document.body || t === document.documentElement || !!t.closest('.stage, .hud, .keys-hint'));
   window.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || finger != null || !playArea(e.target) || help.isOpen || covered()) return;
-    if (state !== 'ready' && state !== 'playing' && state !== 'paused') return;
+    if (state !== 'ready' && !live() && state !== 'paused') return;
     finger = e.pointerId; touching = true; pointerX = toWorld(e); fireQueued = true;
     wantStart();
   });
@@ -376,6 +448,8 @@
 
   window.addEventListener('keydown', e => {
     if (help.isOpen || covered()) return;
+    // On the start screen with a paused game, the keys belong to its two buttons.
+    if (state === 'held' && !TvPlay.on) return;
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = null; e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = null; e.preventDefault(); }
     else if (e.key === ' ' || e.key === 'ArrowUp') {
@@ -394,6 +468,9 @@
   $('pauseBtn').addEventListener('click', () => pause());
   $('scoresBtn').addEventListener('click', () => shell.openScores('classic'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+  window.addEventListener('pagehide', () => pause(true));
+  $('continueBtn').addEventListener('click', () => resume());
+  $('newBtn').addEventListener('click', () => wantNew());
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('sharks');
@@ -433,8 +510,8 @@
   TvPlay.setup({
     stage: $('stage'),
     steering: () => tvPlaying && (state !== 'over' || !shell.isOver),
-    active: () => state === 'playing',
-    begin: () => { tvPlaying = true; wantStart(); },
+    active: () => live(),
+    begin: () => { tvPlaying = true; if (state === 'held') resume(); else wantStart(); },
     ready: () => !tvPlaying,
     enter: ' ',
     buttons: { 0: ' ', 2: ' ', 5: ' ', 7: ' ', 9: 'p' },
@@ -442,18 +519,28 @@
     hint: 'Press OK on Play, then the arrows on the remote move your ship. It shoots by itself. On a game controller, the D-pad or left stick moves and Start pauses.'
   });
 
-  // Back: a game that's started goes back to the start, and from there to
-  // the arcade.
+  // Back: a game that's going is paused and kept, and waits on the start screen. From the start screen, Back
+  // goes to the arcade. After a game has ended, Back goes to a fresh start screen.
   ArcadeBack.setup({
-    atMenu: () => !counted && (state === 'ready' || state === 'paused'),
-    back: () => { shell.hideOver(); tvPlaying = false; newGame(); },
-    busy: () => counted && state !== 'over',
-    pause: () => pause(true)
+    atMenu: () => state === 'ready' || state === 'held',
+    back: () => {
+      tvPlaying = false;
+      if (live()) pause(true);
+      if (state === 'paused') hold();
+      else { shell.hideOver(); newGame(); }
+    }
   });
 
   if (navigator.webdriver) window.SharksTest = { game: () => g, state: () => state, engine: E };
 
   newGame();
   requestAnimationFrame(frame);
-  help.autoOpen();
+  // A game paused earlier, here or on another device, waits on the start screen.
+  ArcadePaused.find('sharks').then(kept => {
+    if (!kept || state !== 'ready' || counted) return;
+    const thawed = E.thaw(kept.state);
+    if (!thawed) { ArcadePaused.clear('sharks'); return; }
+    g = thawed;
+    hold();
+  });
 })();

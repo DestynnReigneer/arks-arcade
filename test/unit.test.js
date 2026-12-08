@@ -749,6 +749,40 @@ async function run() {
   far.player.inv = 9999;
   const farSeen = sharkBot(far, 400);
   ok('stage 298 plays on into the 300s', far.stage >= 300 && farSeen.cleared >= 2 && farSeen.tally >= 1);
+  // A paused game: frozen to plain data at awkward moments (sharks diving, a beam open, a swim-by going by), sent
+  // through JSON, thawed, and played on beside the game that never stopped. Both must stay the same game.
+  const sameGame = (x, y) => x.score === y.score && x.stage === y.stage && x.ships === y.ships && x.shots === y.shots && x.kills === y.kills &&
+    x.phase === y.phase && x.player.x === y.player.x && x.bullets.length === y.bullets.length &&
+    JSON.stringify(SH.alive(x).map(e => [e.id, e.state, e.x, e.y])) === JSON.stringify(SH.alive(y).map(e => [e.id, e.state, e.x, e.y]));
+  let frozenBytes = 0, thawedSame = true;
+  for (const [seed, stage, secs] of [[7, 1, 6], [7, 1, 25], [3, 4, 40], [9, 5, 8], [5, 12, 55], [2, 31, 30]]) {
+    const live = SH.create({ seed, stage });
+    live.player.inv = 9999;
+    sharkBot(live, secs);
+    const text = JSON.stringify(SH.freeze(live));
+    frozenBytes = Math.max(frozenBytes, text.length);
+    const back = SH.thaw(JSON.parse(text));
+    if (!back) { thawedSame = false; break; }
+    back.player.inv = live.player.inv;
+    sharkBot(live, 30); sharkBot(back, 30);
+    if (!sameGame(live, back) || live.score === 0) thawedSame = false;
+  }
+  ok('a frozen game thaws into the same game and plays on the same way', thawedSame);
+  ok('a frozen game is small enough to send in one go (under 40,000 characters)', frozenBytes > 0 && frozenBytes < 40000);
+  const beamG = lone('hammer', 2);
+  const frozenBeam = (() => {
+    for (let t = 0; t < 60; t += 0.05) {
+      SH.step(beamG.g, 0.05, {});
+      if (beamG.g.haul || beamG.g.captive != null) return SH.thaw(JSON.parse(JSON.stringify(SH.freeze(beamG.g))));
+    }
+    return null;
+  })();
+  ok('a game frozen while a ship is being carried off thaws with it still in the beam', !beamG.g.haul && beamG.g.captive == null ? true : !!frozenBeam && (!!frozenBeam.haul || frozenBeam.captive != null));
+  const good = SH.freeze(SH.create({ seed: 1 }));
+  const spoiled = [null, 'x', {}, { ...good, v: 99 }, { ...good, score: -5 }, { ...good, score: 1.5 }, { ...good, ships: 400 }, { ...good, phase: 'nonsense' }, { ...good, phase: 'over' },
+    { ...good, player: null }, { ...good, enemies: 'many' }, { ...good, enemies: [{ kind: 'whale' }] }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[1, 'a']] })) },
+    { ...good, captive: 9999 }, { ...good, haul: { id: 9999, x: 1, t: 0, dur: 1 } }, { ...good, seed: 'abc' }];
+  ok('anything that is not a frozen game thaws to nothing instead of a broken one', !!SH.thaw(good) && spoiled.every(d => SH.thaw(d) === null));
   }
 
   console.log('\n-- brick breaker --');
