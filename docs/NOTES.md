@@ -15,7 +15,7 @@ The maintainer: now that the top bar's menu holds How to play, it shouldn't open
   first visit don't. The "seen" marks it kept on the device (`tutorial.<game>.seen`) aren't read or written anymore.
 - How to play is behind the ? in the top bar on a tablet or a computer, How to play in the ☰ menu on a phone, and
   the game's own ? on a TV. The home page's hold menu still opens it with `?go=help`.
-- **Tests:** `test/browser/how-to-play.spec.js` opens seven games for the first time: nothing pops up, asking for
+- **Tests:** `test/browser/how-to-play.spec.js` opens nine games for the first time: nothing pops up, asking for
   it opens it, and it stays away after a reload.
 
 ## Live updates: a few connections per seat (2026-12-05)
