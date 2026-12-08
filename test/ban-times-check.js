@@ -16,11 +16,13 @@ console.log(JSON.stringify([
   ['52 minutes left', R.left(at(21), at(20, 8)) === 'for 52 more minutes'],
   ['part of a minute counts as a minute', R.left(at(21), at(20, 8) + 1) === 'for 52 more minutes' && R.left(at(21), at(20, 59, 0) + 30000) === 'for 1 more minute'],
   ['the last minute', R.left(at(21), at(20, 59)) === 'for 1 more minute'],
-  ['the rest of today, from the morning', R.left(R.endsFor('today', at(9)), at(9)) === 'until tomorrow'],
+  ['the rest of today, from the morning', R.left(R.endsFor('today', at(9)), at(9)) === 'until midnight'],
+  ['later the same day says the time', R.left(at(17), at(9)) === 'until 5:00 PM' && R.endsWords(at(17), at(9)) === 'Today at 5:00 PM'],
+  ['the next day is tomorrow', R.left(new Date(2026, 11, 9, 10).getTime(), at(20)) === 'until tomorrow' && R.endsWords(new Date(2026, 11, 9, 10).getTime(), at(20)) === 'Tomorrow'],
   ['a week', R.left(R.endsFor('1w', at(20, 42)), at(20, 42)) === 'until December 15'],
   ['no end', R.left(null, at(20)) === 'until the admin ends it'],
   ['the admin\'s table reads the same times its own way', R.endsWords(at(21), at(20, 8)) === 'In 52 minutes' && R.endsWords(at(21), at(20, 59)) === 'In 1 minute' &&
-    R.endsWords(R.endsFor('today', at(9)), at(9)) === 'Tomorrow' && R.endsWords(R.endsFor('1w', at(20)), at(20)) === 'December 15' && R.endsWords(null, at(20)) === 'When you end it'],
+    R.endsWords(R.endsFor('today', at(9)), at(9)) === 'At midnight' && R.endsWords(R.endsFor('1w', at(20)), at(20)) === 'December 15' && R.endsWords(null, at(20)) === 'When you end it'],
   ['how long ago a host removed someone', R.ago(at(20), at(20) + 20000) === 'a moment ago' && R.ago(at(20), at(20, 1)) === '1 minute ago' &&
     R.ago(at(20), at(20, 20)) === '20 minutes ago' && R.ago(at(19), at(20, 10)) === '1 hour ago' && R.ago(at(9), at(20)) === '11 hours ago'],
   ['how long, in words', R.howLong('1h') === 'for 1 hour' && R.howLong('today') === 'for the rest of today' && R.howLong('open') === 'until the admin ends it' && R.howLong('open', true) === 'until you end it'],
@@ -34,5 +36,34 @@ console.log(JSON.stringify([
     const inn = !!R.banFor({ profileId: null, dev }) && R.banFor({ profileId: null, dev: 'cd'.repeat(16) }) === null && R.banFor({ profileId: null, dev: null }) === null;
     db.prepare('DELETE FROM lobby_bans WHERE id = ?').run(id);
     return out && inn;
+  })()],
+  ['a profile\'s ban is the profile\'s, and a guest\'s is the device\'s', (() => {
+    const db = R.db.db;
+    const dev = 'ef'.repeat(16);
+    const mk = profile => Number(db.prepare("INSERT INTO lobby_bans (removal_id, asked_at, player_name, player_profile, player_dev) VALUES (0, ?, 'T', ?, ?)").run(Date.now(), profile, dev).lastInsertRowid);
+    const a = mk('prof-one');
+    const profileBan = !!R.banFor({ profileId: 'prof-one', dev: null }) && !!R.banFor({ profileId: 'prof-one', dev: '12'.repeat(16) }) &&
+      R.banFor({ profileId: null, dev }) === null && R.banFor({ profileId: 'prof-two', dev }) === null;
+    db.prepare('DELETE FROM lobby_bans WHERE id = ?').run(a);
+    const b = mk(null);
+    const guestBan = !!R.banFor({ profileId: null, dev }) && R.banFor({ profileId: 'prof-two', dev }) === null;
+    db.prepare('DELETE FROM lobby_bans WHERE id = ?').run(b);
+    return profileBan && guestBan;
+  })()],
+  ['a removal that a waiting or running ban points at is never swept', (() => {
+    const db = R.db.db;
+    const old = Date.now() - R.KEEP_MS - 60000;
+    const rid = Number(db.prepare("INSERT INTO removals (at, game, title, room, host_name, player_name, reason, note) VALUES (?, 'chess', 'Chess', 'ZZZZ', 'H', 'P', 'rude', 'n')").run(old).lastInsertRowid);
+    const bid = Number(db.prepare("INSERT INTO lobby_bans (removal_id, asked_at, player_name, player_dev, host_name, lobby, reason) VALUES (?, ?, 'P', ?, 'H', 'Chess', 'rude')").run(rid, old, '99'.repeat(16)).lastInsertRowid);
+    const has = () => !!db.prepare('SELECT id FROM removals WHERE id = ?').get(rid);
+    R.sweep();
+    const waiting = has() && !!db.prepare('SELECT id FROM lobby_bans WHERE id = ?').get(bid);
+    db.prepare("UPDATE lobby_bans SET state = 'banned', length = 'open', decided_at = ? WHERE id = ?").run(old, bid);
+    R.sweep();
+    const open = has() && !!db.prepare('SELECT id FROM lobby_bans WHERE id = ?').get(bid);
+    db.prepare('UPDATE lobby_bans SET ended_at = ?, early = 1 WHERE id = ?').run(old, bid);
+    R.sweep();
+    const over = !has() && !db.prepare('SELECT id FROM lobby_bans WHERE id = ?').get(bid);
+    return waiting && open && over;
   })()]
 ]));

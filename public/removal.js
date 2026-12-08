@@ -9,6 +9,8 @@
 //                                      second time, for an adult who is signed in, asking the admin for a ban
 //   ArcadeRemoval.news()               shows this player what they haven't been shown yet: a removal,
 //                                      the admin's answer to a ban, and a ban being over
+//   ArcadeRemoval.mayEnter()           asked before making or joining a lobby: false, with a card, for someone
+//                                      waiting on the admin's answer to a ban or banned
 //   ArcadeRemoval.hosted()             Players you removed, the host's own list
 //   ArcadeRemoval.openChat(id), openPicture(id)   one removal's chat log and screenshot
 //   ArcadeRemoval.line(r, { admin })   a row of a list (the admin page uses it too)
@@ -128,7 +130,8 @@ window.ArcadeRemoval = (() => {
   ready.then(() => { style(); document.documentElement.classList.toggle('no-remove', blocked()); });
 
   // ---- a screenshot, shrunk to fit --------------------------------------------------------------------
-  const MAX_PICTURE = 1.4 * 1024 * 1024;
+  // A little under what the arcade takes from this host (a guest's allowance is smaller).
+  const maxPicture = () => Math.floor(((me && me.pictureMax) || 600 * 1024) * 0.93);
   function shrink(file) {
     return new Promise((resolve, reject) => {
       const url = new FileReader();
@@ -145,7 +148,7 @@ window.ArcadeRemoval = (() => {
             c.height = Math.max(1, Math.round(img.naturalHeight * k));
             c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
             out = c.toDataURL('image/jpeg', q);
-            if (out.length * 0.75 <= MAX_PICTURE) break;
+            if (out.length * 0.75 <= maxPicture()) break;
             side = Math.round(side * 0.75); q = Math.max(0.5, q - 0.1);
           }
           resolve(out);
@@ -179,7 +182,7 @@ window.ArcadeRemoval = (() => {
 
   async function ask({ game, code, playerId, token: seatToken, seat, name }) {
     // Has this host removed this player today already, and can they ask for a ban?
-    let before = { again: null, canAskBan: false };
+    let before = { again: null, canAskBan: false, already: null };
     try { before = await call('/before', { game, code, playerId, token: seatToken, seat }); } catch { /* the plain card */ }
     return new Promise(resolve => {
       const c = card({ onClose: () => resolve(false) });
@@ -248,7 +251,9 @@ window.ArcadeRemoval = (() => {
         again.hidden = v === 'yes';
         go.textContent = v === 'yes' ? 'Remove and ask for a ban' : `Remove ${name}`;
       }) : null;
-      c.box.append(title, ...(last ? [last] : []), why, what, noteLabel, shotRow, sees, ...(banPick ? [banPick, stays] : []), again, err, row);
+      // Someone already waiting on the admin or banned can't be asked about again: the card says which.
+      const alreadyLine = before.already ? make('p', '', alreadyWords(name, before.already)) : null;
+      c.box.append(title, ...(last ? [last] : []), why, what, noteLabel, shotRow, sees, ...(banPick ? [banPick, stays] : []), ...(alreadyLine ? [alreadyLine] : []), again, err, row);
       c.box.setAttribute('aria-label', title.textContent);
       cancel.onclick = () => c.close();
       go.onclick = async () => {
@@ -263,13 +268,24 @@ window.ArcadeRemoval = (() => {
           const asked = !!state.more.ban;
           resolve(true);
           c.close();
-          if (asked && done) askedCard(name);
+          // The admin's review is only promised when the arcade recorded the ask.
+          if (asked && done && done.asked) askedCard(name);
+          else if (asked && done && done.already) tell(alreadyWords(name, done.already));
         } catch (e) { say(e.message); go.disabled = false; }
       };
       c.focus(reasons.firstElementChild);
     });
   }
 
+  const alreadyWords = (name, state) => (state === 'banned' ? `${name} is already banned.` : `${name} is already waiting for the admin's review.`);
+  // Asked before a page makes or joins a lobby. Someone kept out gets the card and false.
+  async function mayEnter() {
+    let d = null;
+    try { d = await call('/banned'); } catch { return true; }   // the arcade itself still refuses
+    if (!d || !d.banned) return true;
+    await tell(d.line);
+    return false;
+  }
   // What the host reads right after asking for a ban.
   function askedCard(name) {
     const c = card();
@@ -386,7 +402,7 @@ window.ArcadeRemoval = (() => {
 
   // ---- the lists --------------------------------------------------------------------------------------
   // The reason as its own short sentence: "For swearing.", "Away or not playing.", 'Other: "..."'.
-  const reasonLine = r => (r.reason === 'other' ? `Other: "${r.other}"` : r.why ? `${cap(r.why)}.` : `${r.label}.`);
+  const reasonLine = r => (r.reason === 'other' ? `Other: "${r.other}".` : r.why ? `${cap(r.why)}.` : `${r.label}.`);
   // One row: the time, then who removed whom, the reason, and the two buttons.
   function line(r, { admin = false } = {}) {
     const row = make('div');
@@ -400,6 +416,7 @@ window.ArcadeRemoval = (() => {
     if (r.answer && !admin) {
       x.append(make('div', '', r.answer.state === 'waiting' ? 'The admin hasn\'t answered yet.'
         : r.answer.state === 'banned' ? `The admin banned ${r.player} ${r.answer.how}.` : `The admin didn\'t ban ${r.player}.`));
+      if (r.answer.early) x.append(make('div', '', 'The admin ended the ban early.'));
     }
     x.append(lookButtons(r));
     row.append(make('span', 't', stamp(r.at)), x);
@@ -425,5 +442,5 @@ window.ArcadeRemoval = (() => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => news()); else news();
 
-  return { ready, allowed, blocked, ask, news, hosted, openChat, openPicture, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
+  return { ready, allowed, blocked, ask, news, mayEnter, hosted, openChat, openPicture, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
 })();

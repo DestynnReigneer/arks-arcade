@@ -23,7 +23,7 @@
     const res = await fetch('/api/removals/admin' + path, body === undefined ? {}
       : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+    if (!res.ok) throw new Error(data.error || 'That didn\'t work. Try again.');
     return data;
   }
 
@@ -32,8 +32,9 @@
     const card = make('div', 'arm-wait');
     card.append(make('b', '', `${w.host} asked to ban ${w.player}`),
       make('div', '', `From the ${w.lobby} lobby, ${day(w.at)} at ${time(w.at)}.`),
-      make('div', '', `${w.host} removed ${w.player} ${w.times} times today${w.reason === 'other' ? `. Other: "${w.other}"` : w.why ? `, this time ${w.why}.` : `. ${w.label}.`}`),
-      make('div', '', `Note: "${w.note}"`), lookButtons(w));
+      make('div', '', `${w.host} removed ${w.player} ${w.times} times today${w.reason === 'other' ? `. Other: "${w.other}".` : w.why ? `, this time ${w.why}.` : `. ${w.label}.`}`));
+    // (The note, the chat log and the screenshot are the removal's; a ban whose removal is gone has none.)
+    if (!w.gone) card.append(make('div', '', `Note: "${w.note}"`), lookButtons(w));
     let length = lengths[0].id;
     card.append(pills('How long?', lengths.map(l => [l.id, l.label]), length, v => { length = v; }));
     const ban = btn(`Ban ${w.player}`, 'go'), no = btn('Don\'t ban');
@@ -62,7 +63,7 @@
       const end = btn('End the ban now');
       end.onclick = async () => { end.disabled = true; try { await api(`/bans/${a.ban}/end`, {}); } catch { /* it was over already */ } refresh(); };
       const last = make('td'); last.append(end);
-      tr.append(who, make('td', '', `${a.label}. ${a.host} asked for the ban on ${day(a.askedAt)} at ${time(a.askedAt)}.`), make('td', '', a.ends), last);
+      tr.append(who, make('td', '', `${a.reason === 'other' ? `Other: "${a.other}"` : a.label}. ${a.host} asked for the ban on ${day(a.askedAt)} at ${time(a.askedAt)}.`), make('td', '', a.ends), last);
       table.append(tr);
     }
     wrap.append(table);
@@ -73,7 +74,8 @@
   function answerLine(a) {
     const row = make('div');
     const x = make('div', 'x');
-    if (a.banned) x.append(document.createTextNode('You banned '), make('b', '', a.player), document.createTextNode(` ${a.how}. ${a.host} asked for it.`));
+    if (a.ended) x.append(document.createTextNode('You ended '), make('b', '', a.player), document.createTextNode('\'s ban early.'));
+    else if (a.banned) x.append(document.createTextNode('You banned '), make('b', '', a.player), document.createTextNode(` ${a.how}. ${a.host} asked for it.`));
     else x.append(document.createTextNode(`${a.host} asked for a ban, and you didn't ban `), make('b', '', a.player), document.createTextNode('.'));
     row.append(make('span', 't', stamp(a.at)), x);
     return row;
@@ -101,6 +103,7 @@
       const rows = [...d.removals.map(r => ({ at: r.at, el: () => ArcadeRemoval.line(r, { admin: true }) })),
         ...(d.answers || []).map(a => ({ at: a.at, el: () => answerLine(a) }))].sort((p, q) => q.at - p.at);
       const list = make('div', 'arm-log');
+      if (d.picturesFull) log.append(make('p', 'admin-note', 'The arcade is holding as many screenshots from removals as it keeps (200 MB), so new removals are arriving without theirs. Room comes back as removals pass 90 days.'));
       for (const r of rows) list.append(r.el());
       log.append(rows.length ? list : make('p', 'admin-note', 'Nobody has been removed from a lobby.'));
     } catch (e) { log.append(make('p', 'admin-note', e.message)); }

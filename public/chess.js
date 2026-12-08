@@ -108,6 +108,7 @@
     Blip.unlock();
     $('createMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api('/api/chess/rooms', { name: $('hostName').value, color: S.createColor }, profileHeaders());
       enterRoom(r);
     } catch (e) { $('createMsg').textContent = e.message; }
@@ -173,6 +174,7 @@
   async function joinLobby() {
     $('detailsMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api(`/api/chess/rooms/${S.detailsCode}/join`, { name: $('joinName').value }, profileHeaders());
       closeDetails();
       enterRoom(r);

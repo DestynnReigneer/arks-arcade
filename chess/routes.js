@@ -34,17 +34,25 @@ const chatLimiter = rateLimit({
   message: { error: 'Slow down a little, then try again.' }
 });
 
+const removals = require('../arcade/removals');
 const b = req => req.body || {};
 const auth = req => [req.params.code, b(req).playerId, b(req).token];
 const wrap = fn => (req, res, next) => { try { res.json(fn(req, res)); } catch (e) { next(e); } };
 
-router.post('/rooms', createLimiter, (req, res, next) => {
+router.post('/rooms', createLimiter, async (req, res, next) => {
   try {
-    res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile: profileOf(req), ip: req.ip }));
+    const kid = await require('../arcade/adult-join').kid(req);
+    await removals.enter(req, res);
+    res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile: profileOf(req), ip: req.ip, kid }));
   } catch (e) { next(e); }
 });
 
-router.post('/rooms/:code/join', createLimiter, wrap(req => rooms.join(req.params.code, b(req).name, profileOf(req), req.arcadeDev)));
+router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
+  try {
+    await removals.enter(req, res);
+    res.json(rooms.join(req.params.code, b(req).name, profileOf(req), req.arcadeDev));
+  } catch (e) { next(e); }
+});
 
 // List Hosted Games: the lobbies this person can see and join.
 router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profileOf(req)) })));

@@ -322,6 +322,7 @@
   async function startOnline() {
     $('onlineMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await call('/games', { kind: 'online', seats: S.onlineSeats, dictionary: S.onlineDict });
       if (window.ArcadeStats) ArcadeStats.play();
       showGame(r.game);
@@ -436,6 +437,7 @@
       $('inviteJoin').onclick = async () => {
         if (!me()) { ArcadeProfile.open(); return; }
         try {
+          if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
           const j = await call(`/lobby/${encodeURIComponent(code)}/join`, {});
           showGame(j.game);
         } catch (e) { $('inviteMsg').textContent = e.message; }

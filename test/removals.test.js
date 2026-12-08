@@ -189,11 +189,30 @@ async function run({ base }) {
       const code = made.status < 300 ? made.data.code || (made.data.room && made.data.room.code) : null;
       ok(`${game}: someone else can host a lobby`, !!code || made.status === 429, JSON.stringify(made.data).slice(0, 160));
       const j = await sam.post(`/${game}/rooms/${code || 'ZZZZ'}/join`, { name: 'Sam' });
-      ok(`${game}: the waiting player can't join a lobby`, j.status === 403 && j.data.error === waitLine && j.data.banned === true, JSON.stringify(j.data).slice(0, 160));
+      ok(`${game}: the waiting player can't join a lobby`, j.status === 403 && j.data.error === waitLine, JSON.stringify(j.data).slice(0, 160));
+      // The same addresses spelled another way (a slash on the end, a capital letter) are the same lobby routes.
+      const Game = game[0].toUpperCase() + game.slice(1);
+      for (const p of [`/${game}/rooms/`, `/${Game}/rooms`, `/${game.toUpperCase()}/ROOMS/`]) {
+        const v = await sam.post(p, make);
+        ok(`${game}: …or host one at ${p}`, v.status === 403 && v.data.error === waitLine, `${v.status} ${JSON.stringify(v.data).slice(0, 120)}`);
+      }
+      for (const p of [`/${game}/rooms/${code || 'ZZZZ'}/join/`, `/${Game}/Rooms/${code || 'ZZZZ'}/JOIN`]) {
+        const v = await sam.post(p, { name: 'Sam' });
+        ok(`${game}: …or join at ${p}`, v.status === 403 && v.data.error === waitLine, `${v.status} ${JSON.stringify(v.data).slice(0, 120)}`);
+      }
       const h = await sam.post(`/${game}/rooms`, make);
       ok(`${game}: …or host one`, h.status === 403 && h.data.error === waitLine);
       if (code) ok(`${game}: someone on another device still can`, (await bystander.post(`/${game}/rooms/${code}/join`, { name: 'By' })).status < 300);
     }
+    // The admin is never kept out, even on a device whose guest is.
+    const adminHere = browser(ADMIN);
+    for (const [k, v] of sam.jar) adminHere.jar.set(k, v);
+    ok('the admin on that same device still gets in', (await adminHere.post('/daredevil/rooms', { name: 'Admin', level: 'kids' })).status === 201 && (await adminHere.call('/removals/banned')).data.banned === false);
+    // Someone signed in on the guest's device isn't the guest.
+    const Vic = await person('Ban Vic');
+    for (const [k, v] of sam.jar) Vic.jar.set(k, v);
+    ok('a profile signed in on a banned guest\'s device isn\'t banned', (await Vic.call('/removals/banned')).data.banned === false && (await Vic.post('/daredevil/rooms', { name: 'x', level: 'kids' })).status === 201);
+    ok('…and isn\'t shown the guest\'s card', (await Vic.call('/removals/news')).data.removals.length === 0);
     ok('a game on one device is still theirs to play', (await sam.post('/partdeux/local', { names: ['Sam', 'Pat'], level: 'kids' })).status === 201);
     ok('…and Words with Family on this device', (await sam.post('/crisscross/games', { kind: 'local', players: [{ name: 'Sam' }, { name: 'Bot', bot: true }] })).status === 201);
 
@@ -233,6 +252,16 @@ async function run({ base }) {
 
     ok('only the admin ends a ban', [401, 403].includes((await sam.post(`/removals/admin/bans/${w.ban}/end`)).status) && [401, 403].includes((await Dee.post(`/removals/admin/bans/${w.ban}/end`)).status));
     ok('the admin ends it early', (await admin.post(`/removals/admin/bans/${w.ban}/end`)).status === 200);
+    ok('ending it early is a line in the log', (await admin.call('/removals/admin/log')).data.answers.some(a => a.ban === w.ban && a.ended === true && a.player === 'Sam'));
+    ok('…and on the host\'s list', (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === asked.data.id).answer.early === true);
+    // One ask a day about one player, whatever the answer was.
+    seatSam = await again(Dee, null, room, sam, 'Sam');
+    const b2 = (await before(Dee, room, seatSam)).data;
+    ok('the host isn\'t offered a second ask the same day', !!b2.again && b2.canAskBan === false && b2.already === null, JSON.stringify(b2));
+    const second = await remove(Dee, room, seatSam, { ban: true });
+    ok('…and the arcade refuses one', second.status === 403 && second.data.error === 'You already asked the admin about this player today.', JSON.stringify(second.data));
+    ok('…with nobody removed or kept out by it', (await before(Dee, room, seatSam)).status === 200 && (await sam.call('/removals/banned')).data.banned === false);
+    ok('a plain removal still goes through', (await remove(Dee, room, seatSam)).status === 200);
     ok('…once', (await admin.post(`/removals/admin/bans/${w.ban}/end`)).status === 409);
     ok('the player can join again', (await sam.post(`/daredevil/rooms/${room.code}/join`, { name: 'Sam' })).status < 300);
     news = (await sam.call('/removals/news')).data;
@@ -257,6 +286,14 @@ async function run({ base }) {
     const elsewhere = browser(Sal.headers0);
     ok('…on any device they sign in on', (await elsewhere.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).status === 403);
     ok('…in Words with Family\'s lobbies', (await elsewhere.post('/crisscross/games', { seats: 2 })).status === 403);
+    for (const p of ['/crisscross/games/', '/Crisscross/Games', '/CRISSCROSS/GAMES']) {
+      ok(`…spelled ${p} too`, (await elsewhere.post(p, { seats: 2 })).status === 403);
+    }
+    // Someone signed out on that person's device is a guest, not them.
+    const guestThere = browser();
+    for (const [k, v] of Sal.jar) guestThere.jar.set(k, v);
+    ok('a guest on a banned profile\'s device isn\'t banned', (await guestThere.call('/removals/banned')).data.banned === false && (await guestThere.post(`/trivia/rooms/${room.code}/join`, { name: 'Guest' })).status < 300);
+    ok('…and isn\'t shown that person\'s card', (await guestThere.call('/removals/news')).data.removals.length === 0);
     const lobby = (await Kim.post('/crisscross/games', { seats: 2 })).data;
     ok('someone else can make a Words with Family lobby', !!lobby.id, JSON.stringify(lobby).slice(0, 160));
     const code = lobby.game && (lobby.game.code || lobby.game.lobby);
@@ -264,7 +301,14 @@ async function run({ base }) {
     const card = (await elsewhere.call('/removals/news')).data.removals.find(n => n.id === asked.data.id);
     ok('"Away or not playing" has no reason on the card', !!card && card.asked === true && card.why === '');
     const w = (await admin.call('/removals/admin/bans')).data.waiting.find(x => x.id === asked.data.id);
+    ok('the ban carries who, where and why itself', w.host === 'Ban Host' && w.lobby === 'Know-It-All' && w.label === 'Away or not playing');
     ok('the admin says no', (await admin.post(`/removals/admin/bans/${w.ban}/decide`, { ban: false })).status === 200);
+    // "Don't ban" isn't an invitation to ask again.
+    s = (await Sal.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).data;
+    for (let i = 0; i < 3; i++) {
+      const more = await remove(s, { ban: true });
+      ok(`after a no, asking again the same day is refused (${i + 1})`, more.status === 403 && (await Sal.call('/removals/banned')).data.banned === false, JSON.stringify(more.data));
+    }
     ok('the player can join lobbies again', (await elsewhere.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).status < 300);
     const news = (await elsewhere.call('/removals/news')).data;
     ok('…and is told the admin decided not to', news.answers.length === 1 && news.answers[0].banned === false && news.over.length === 0);
@@ -274,20 +318,92 @@ async function run({ base }) {
     ok('the host\'s list says the admin didn\'t ban', (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === asked.data.id).answer.state === 'denied');
     ok('the log has the answer', (await admin.call('/removals/admin/log')).data.answers.some(a => a.ban === w.ban && a.banned === false));
 
-    // The other lengths.
+    // The other lengths, each with a player of their own (a host asks once a day about one player).
     for (const [length, how] of [['5m', 'for 5 minutes'], ['today', 'for the rest of today'], ['1w', 'for 1 week'], ['open', 'until the admin ends it']]) {
-      s = (await Sal.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).data;
-      const a = await remove(s, { ban: true });
+      const p = browser();
+      const sit = async () => (await p.post(`/trivia/rooms/${room.code}/join`, { name: `P${length}` })).data;
+      await remove(await sit(), { reason: 'other', other: 'kept leaving' });
+      const a = await remove(await sit(), { ban: true, reason: 'other', other: 'kept leaving' });
       const ww = (await admin.call('/removals/admin/bans')).data.waiting.find(x => x.id === a.data.id);
       await admin.post(`/removals/admin/bans/${ww.ban}/decide`, { ban: true, length });
-      const ans = (await Sal.call('/removals/news')).data.answers.find(x => x.id === ww.ban);
-      const line = (await Sal.call('/removals/banned')).data.line;
-      const want = { '5m': /for [45] more minutes\.$/, today: /(for \d+ more minutes|until tomorrow)\.$/, '1w': /until [A-Z][a-z]+ \d+\.$/, open: /until the admin ends it\.$/ }[length];
-      ok(`a ban ${how} reads right to the player`, !!ans && ans.how === how && want.test(line), `${JSON.stringify(ans)} ${line}`);
-      await Sal.post(`/removals/bans/${ww.ban}/told`);
+      const ans = (await p.call('/removals/news')).data.answers.find(x => x.id === ww.ban);
+      const line = (await p.call('/removals/banned')).data.line;
+      const want = { '5m': /for [45] more minutes\.$/, today: /(for \d+ more minutes|until midnight)\.$/, '1w': /until [A-Z][a-z]+ \d+\.$/, open: /until the admin ends it\.$/ }[length];
+      ok(`a ban ${how} reads right to the player`, !!ans && ans.how === how && ans.why === '' && want.test(line), `${JSON.stringify(ans)} ${line}`);
+      const act = (await admin.call('/removals/admin/bans')).data.active.find(x => x.ban === ww.ban);
+      ok(`…and the admin's table keeps what the host typed for Other (${length})`, !!act && act.reason === 'other' && act.other === 'kept leaving' && act.host === 'Ban Host');
       await admin.post(`/removals/admin/bans/${ww.ban}/end`);
-      await Sal.post(`/removals/bans/${ww.ban}/told`, { over: true });
     }
+
+    // A second host, with a player who is already waiting on the admin: no second ask on top.
+    const Two = await person('Ban Two');
+    const pal = browser();
+    const roomB = (await Two.post('/daredevil/rooms', { name: 'x', level: 'kids' })).data;
+    const sitB = async () => (await pal.post(`/daredevil/rooms/${roomB.code}/join`, { name: 'Pal' })).data;
+    const removeB = (t, extra = {}) => Two.post('/removals', { game: 'daredevil', code: roomB.code, ...seat(roomB), seat: t.playerId, ...why, ...extra });
+    await removeB(await sitB());
+    const inB = await sitB();                       // seated in the second lobby before the ban is asked for
+    const sitA = async () => (await pal.post(`/trivia/rooms/${room.code}/join`, { name: 'Pal' })).data;
+    await remove(await sitA());
+    ok('the first host asks', (await remove(await sitA(), { ban: true })).data.asked === true);
+    const bB = (await Two.post('/removals/before', { game: 'daredevil', code: roomB.code, ...seat(roomB), seat: inB.playerId })).data;
+    ok('the second host is told the player is already waiting', bB.canAskBan === false && bB.already === 'waiting', JSON.stringify(bB));
+    const onTop = await removeB(inB, { ban: true });
+    ok('…and an ask on top records the removal and no second ban', onTop.status === 200 && onTop.data.asked === false && onTop.data.already === 'waiting', JSON.stringify(onTop.data));
+    ok('…so one ban is waiting for that player, not two', (await admin.call('/removals/admin/bans')).data.waiting.filter(x => x.player === 'Pal').length === 1);
+  }
+
+  console.log('\n-- removals: a device\'s key, shared devices, and screenshots --');
+  {
+    const host = browser(), sam = browser();
+    const room = (await host.post('/daredevil/rooms', { name: 'Host', level: 'kids' })).data;
+    const join = async () => (await sam.post(`/daredevil/rooms/${room.code}/join`, { name: 'Sam' })).data;
+    const remove = (s, extra = {}) => host.post('/removals', { game: 'daredevil', code: room.code, ...seat(room), seat: s.playerId, ...why, ...extra });
+    let s = await join();
+    const first = await remove(s);
+    ok('a guest is removed', first.status === 200);
+    const cookie = sam.jar.get('arcade_seat') || '';
+    ok('the device\'s key is signed', /^[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/.test(cookie), cookie);
+    // Somebody who learned the key but not its signature is nobody.
+    for (const [label, forged] of [['no signature', cookie.split('.')[0]], ['a wrong signature', cookie.split('.')[0] + '.' + 'A'.repeat(43)], ['a signature for another key', 'ab'.repeat(16) + '.' + cookie.split('.')[1]]]) {
+      const thief = browser();
+      thief.jar.set('arcade_seat', forged);
+      ok(`a key with ${label} opens nothing`, (await thief.call(`/removals/${first.data.id}/chat`)).status === 404 && (await thief.call('/removals/news')).data.removals.length === 0);
+    }
+    ok('the real device still opens its own', (await sam.call(`/removals/${first.data.id}/chat`)).status === 200);
+
+    // The lists never carry the pictures or the chat logs themselves.
+    await remove(await join(), { picture: PNG });
+    const lists = [(await host.call('/removals/hosted')).data, (await sam.call('/removals/news')).data, (await browser(ADMIN).call('/removals/admin/log')).data];
+    ok('a list says whether there\'s a screenshot, and never sends one', lists.every(l => l.removals.every(x => typeof x.picture === 'boolean' && !('chat' in x))) && JSON.stringify(lists).length < 200000);
+
+    // A guest's screenshots: three a day, and smaller than a signed-in host's.
+    const big = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(700 * 1024)]).toString('base64');
+    s = await join();
+    let r = await remove(s, { picture: big });
+    ok('a guest\'s screenshot over 600 KB is refused', r.status === 413 && r.data.error === 'That screenshot is too big to send. Try a smaller one.', JSON.stringify(r.data));
+    ok('…and nobody was removed by it', (await remove(s, { picture: PNG })).status === 200);
+    ok('a third screenshot today goes in', (await remove(await join(), { picture: PNG })).status === 200);
+    s = await join();
+    r = await remove(s, { picture: PNG });
+    ok('a fourth is refused', r.status === 429 && r.data.error === 'That\'s the most screenshots you can add in a day. Take it off, then try again.', JSON.stringify(r.data));
+    ok('…and the removal goes through without it', (await remove(s)).status === 200);
+    ok('the page is told a guest\'s allowance', (await host.call('/removals/me')).data.pictureMax === 600 * 1024);
+
+    const Pat = await person('Rem Pat'), Lee = await person('Rem Lee');
+    const room2 = (await Pat.post('/daredevil/rooms', { name: 'x', level: 'kids' })).data;
+    const seat2 = (await Lee.post(`/daredevil/rooms/${room2.code}/join`, { name: 'x' })).data;
+    ok('a signed-in host is told the bigger allowance', (await Pat.call('/removals/me')).data.pictureMax > 600 * 1024);
+    const done = await Pat.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: seat2.playerId, ...why, picture: big });
+    ok('a signed-in host\'s 700 KB screenshot is taken', done.status === 200, JSON.stringify(done.data));
+    // A shared device: someone signed out on the same device isn't the profile that was removed, or the one that hosted.
+    const visitor = browser(), visitor2 = browser();
+    for (const [k, v] of Lee.jar) visitor.jar.set(k, v);
+    for (const [k, v] of Pat.jar) visitor2.jar.set(k, v);
+    ok('the player\'s device, signed out, can\'t open the player\'s record', (await visitor.call(`/removals/${done.data.id}/chat`)).status === 404 && (await visitor.call(`/removals/${done.data.id}/picture`, { raw: true })).status === 404);
+    ok('…and isn\'t shown their card', (await visitor.call('/removals/news')).data.removals.length === 0);
+    ok('the host\'s device, signed out, doesn\'t list the host\'s removals', (await visitor2.call('/removals/hosted')).data.removals.length === 0 && (await visitor2.call(`/removals/${done.data.id}/chat`)).status === 404);
+    ok('the profiles themselves still can', (await Lee.call(`/removals/${done.data.id}/chat`)).status === 200 && (await Pat.call('/removals/hosted')).data.removals.some(x => x.id === done.data.id));
   }
 
   return { pass, fail };

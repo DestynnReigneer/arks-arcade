@@ -88,14 +88,16 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
   // List Hosted Games: the rooms this person can see and join.
   router.get('/lobbies', listLimiter, (req, res) => res.json({ lobbies: rooms.lobbies(profileOf(req)) }));
 
-  router.post('/rooms', createLimiter, (req, res, next) => {
+  router.post('/rooms', createLimiter, async (req, res, next) => {
     try {
       const body = req.body || {};
       const settings = rooms.cleanSettings(body.settings || {});
       requireLevel(settings.level, req);
       // screen: this device (a TV) shows the game and doesn't play.
+      const kid = await require('../arcade/adult-join').kid(req);
+      await require('../arcade/removals').enter(req, res);
       res.status(201).json(rooms.create({ name: body.name, settings, screen: body.screen === true,
-        profile: profileOf(req), device: req.get('X-Trivia-Device') }));
+        profile: profileOf(req), device: req.get('X-Trivia-Device'), kid }));
     } catch (e) { next(e); }
   });
   // Guests don't need an ARKS ID adult pass to join an adult game. With ARKS ID on,
@@ -105,6 +107,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
     try {
       const r = rooms.room(req.params.code);
       await require('../arcade/adult-join').refuseKids(req, !!bank.LEVELS[r.settings.level].adult);
+      await require('../arcade/removals').enter(req, res);
       res.json(rooms.join(req.params.code, (req.body || {}).name, profileOf(req), req.get('X-Trivia-Device'), req.arcadeDev));
     } catch (e) { next(e); }
   });

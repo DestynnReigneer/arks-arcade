@@ -9,6 +9,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const adultPin = require('./adult-pin');
 const adultJoin = require('./adult-join');
+const removals = require('./removals');
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -53,13 +54,15 @@ function makeRoutes({ tables, config }) {
   router.post('/local/:id/act', (req, res, next) => { try { res.json(tables.actLocal(req.params.id, token(req), req.body || {})); } catch (e) { next(e); } });
   router.post('/local/:id/rematch', (req, res, next) => { try { res.json(tables.rematchLocal(req.params.id, token(req))); } catch (e) { next(e); } });
 
-  router.post('/rooms', limiter, (req, res, next) => {
+  router.post('/rooms', limiter, async (req, res, next) => {
     try {
       const body = req.body || {};
       assertLevelAllowed(body.level, req);
+      const kid = await adultJoin.kid(req);
+      await removals.enter(req, res);
       // screen: a TV hosts the room and shows the table; it doesn't play.
       const { table, player } = tables.createRoom({ name: body.name, level: body.level, drinking: body.drinking, options: body.options, screen: body.screen === true,
-        profile: profileOf(req) });
+        profile: profileOf(req), kid });
       res.status(201).json({ code: table.id, playerId: player.id, token: player.token });
     } catch (e) { next(e); }
   });
@@ -73,6 +76,7 @@ function makeRoutes({ tables, config }) {
       // adult in between. An adult's sign-in is kept with the seat, for the day the host does.
       const kid = await adultJoin.kid(req);
       adultJoin.refuse(kid, tables.isAdult(tables.room(req.params.code).level));
+      await removals.enter(req, res);
       const { table, player } = tables.joinRoom(req.params.code, body.name, profileOf(req), kid, req.arcadeDev);
       res.status(201).json({ code: table.id, playerId: player.id, token: player.token });
     } catch (e) { next(e); }

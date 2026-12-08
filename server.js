@@ -37,8 +37,6 @@ app.use((req, res, next) => (req.method === 'POST' && (req.path === '/api/comm/f
 // Every device gets a key of its own, so a guest's seat in a lobby can be told from another guest's.
 const removals = require('./arcade/removals');
 app.use('/api', removals.deviceKey);
-// Someone waiting on the admin's answer to a ban, or banned, can't make or join a lobby in any game.
-app.use('/api', removals.gate);
 // A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15),
 // whatever adult pass it sends: a pass anyone can get as a guest is no gate on its
 // own. So a request from such a device has its pass taken away here, before any
