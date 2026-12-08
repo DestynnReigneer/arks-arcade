@@ -683,6 +683,83 @@ for (const [label, viewport, , covered = 0] of SIZES) {
   });
 }
 
+// Tower Defense with twelve towers (2026-12-08, from a play-test). From wave 7 the next wave's list can be two lines
+// long, and every tower still has to be on a sideways phone's screen under it.
+for (const [label, viewport] of [['a small phone turned sideways', { width: 740, height: 360 }], ['a phone turned sideways', { width: 844, height: 390 }]]) {
+  test(`Tower Defense on ${label}: all twelve towers are on the screen under the fullest next-wave list`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    await browser.newContext().then(c => c.close());
+    const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('towers.mode', 'free'); localStorage.setItem('towers.map', 'fork'); localStorage.setItem('towers.level', 'medium'); } catch { /* none */ } });
+    await quietFonts(page);
+    await openPage(page, '/towers.html');
+    const guest = page.getByRole('button', { name: /Play as a guest/ });
+    if (await guest.isVisible().catch(() => false)) { await guest.click(); await page.getByRole('button', { name: 'Play', exact: true }).click(); }
+    const close = page.locator('.tut-x');
+    if (await close.isVisible().catch(() => false)) await close.click();
+    await page.waitForFunction(() => window.TowersTest);
+    await page.locator('#playBtn').click();
+    // Wave 12 on its way, so wave 13's list (four kinds of monster, and which road) is showing.
+    await page.evaluate(() => { const f = TowersTest.free(); TowersTest.setGold(5000); TowersTest.build('archer', f.x, f.y); TowersTest.game().wave = 11; });
+    await page.locator('#waveBtn').click();
+    await expect(page.locator('#nextUp')).toContainText('Wave 13');
+    await expect(page.locator('#nextUp span')).not.toHaveCount(0);
+    const buttons = page.locator('#buildRow button');
+    await expect(buttons).toHaveCount(12);
+    for (const b of await buttons.all()) {
+      await expect(b).toBeVisible();
+      const r = await b.boundingBox();
+      expect(r.y + r.height, await b.innerText()).toBeLessThanOrEqual(viewport.height);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+    await ctx.close();
+  });
+}
+
+// A picked Rocket has the longest card. On a short laptop its Upgrade and Sell are on the screen without scrolling,
+// and on a short phone the card leaves the wave button showing.
+for (const [label, viewport, touch] of [['a short laptop', { width: 1280, height: 640 }, false], ['a short phone', { width: 360, height: 640 }, true]]) {
+  test(`Tower Defense on ${label}: a picked Rocket's Upgrade and Sell are on the screen${touch ? ', and its card leaves the wave button showing' : ''}`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('towers.mode', 'free'); localStorage.setItem('towers.map', 'creek'); localStorage.setItem('towers.level', 'medium'); } catch { /* none */ } });
+    await quietFonts(page);
+    await openPage(page, '/towers.html');
+    const guest = page.getByRole('button', { name: /Play as a guest/ });
+    if (await guest.isVisible().catch(() => false)) { await guest.click(); await page.getByRole('button', { name: 'Play', exact: true }).click(); }
+    const close = page.locator('.tut-x');
+    if (await close.isVisible().catch(() => false)) await close.click();
+    await page.waitForFunction(() => window.TowersTest);
+    await page.locator('#playBtn').click();
+    await page.evaluate(() => { const f = TowersTest.free(); TowersTest.setGold(5000); TowersTest.build('rocket', f.x, f.y); TowersTest.game().wave = 11; window.rocketAt = f; });
+    await page.locator('#waveBtn').click();
+    await page.evaluate(() => TowersTest.pick(window.rocketAt.x, window.rocketAt.y));
+    const actions = page.locator('#info .tower-actions button');
+    await expect(actions).toHaveCount(2);
+    await page.waitForTimeout(300);
+    for (const b of await actions.all()) {
+      await expect(b).toBeVisible();
+      const r = await b.boundingBox();
+      expect(r.y, await b.innerText()).toBeGreaterThanOrEqual(0);
+      expect(r.y + r.height, await b.innerText()).toBeLessThanOrEqual(viewport.height);
+      // Nothing sits on top of it.
+      expect(await b.evaluate(el => { const q = el.getBoundingClientRect(); const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!hit && (hit === el || el.contains(hit)); })).toBe(true);
+    }
+    // The whole card says everything: the description, the numbers and what the next level gives.
+    await expect(page.locator('#info .tower-head small').first()).toBeVisible();
+    await expect(page.locator('#info .tower-next')).toBeVisible();
+    if (touch) {
+      const card = await page.locator('#info').boundingBox(), wave = await page.locator('#waveBtn').boundingBox(), map = await page.locator('#canvas').boundingBox();
+      expect(card.y, 'the card starts under the wave button').toBeGreaterThanOrEqual(wave.y + wave.height - 1);
+      expect(card.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
+      expect(await page.locator('#waveBtn').evaluate(el => { const q = el.getBoundingClientRect(); const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!hit && (hit === el || el.contains(hit)); })).toBe(true);
+    } else expect(await page.evaluate(() => scrollY)).toBe(0);
+    await ctx.close();
+  });
+}
+
 // ---- Sideways extras (2026-11-22, from a play-test of the sideways layouts) ----
 const SIDEWAYS = SIZES.filter(s => s[2] && s[1].width > s[1].height);
 

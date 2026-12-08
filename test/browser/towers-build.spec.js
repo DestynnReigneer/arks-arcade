@@ -107,6 +107,23 @@ test('a picked tower\'s card says what the upgrade gives, and the keys pick all 
   await expect(page.locator('#info .kills')).toHaveCount(0);
   const mine = (await state(page)).picked;
   await page.evaluate(([x, y]) => TowersTest.pick(x, y), [mine.x, mine.y]);
+  // A tower picked from the row says what it does on a strip over the map, in its own line, and taps go through it.
+  const say = page.locator('#towerSay');
+  await expect(say).toBeHidden();
+  await tower(page, 'Poison').click();
+  await expect(say).toBeVisible();
+  await expect(say).toHaveText(/Poison\s+Poisons one monster at a time, and the poison keeps hurting it after it gets away; can hit the flying monsters too\./);
+  expect(await say.evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none');
+  const strip = await say.boundingBox(), stage = await page.locator('#stage').boundingBox();
+  expect(strip.y).toBeGreaterThanOrEqual(stage.y);
+  expect(strip.y + strip.height).toBeLessThanOrEqual(stage.y + stage.height);
+  await tower(page, 'Poison').click();
+  await expect(say).toBeHidden();
+  // One you can't pay for yet says it too, for a few seconds.
+  await page.evaluate(() => { TowersTest.setGold(10); });
+  await tower(page, 'Laser').click({ force: true });
+  await expect(say).toHaveText(/Laser\s+A beam that hurts more the longer it stays on one monster; can hit the flying monsters too\./);
+  await page.evaluate(() => { TowersTest.setGold(5000); });
   // The keys: 1 to 9, then 0, Q and W, in the row's order.
   if (!(await page.evaluate(() => matchMedia('(hover: none)').matches))) {
     for (const [key, name] of [['5', 'Sniper'], ['9', 'Gold Mine'], ['0', 'Rally Flag'], ['q', 'Net'], ['W', 'Laser']]) {

@@ -18,13 +18,16 @@ order they were clicked, and keep the rest pinned here.
     doesn't add up on one monster, so Poison alone can't stop an ogre.
   - **Flame** and **Laser** have no shots: they hurt every frame. Armor takes a share of each second from them
     (never more than three quarters) instead of a bite out of each hit.
-  - **Rocket:** like the Cannon from far away, with nothing hit inside two squares (a red ring on the map).
-  - **Gold Mine:** pays when a wave is cleared. It's priced to earn its cost back in about seven waves, and a
+  - **Rocket:** like the Cannon from far away, with nothing hit inside two squares (a red ring on the map),
+    by its aim or by its blast.
+  - **Gold Mine:** pays once for each wave: when it's cleared, or at the call when the next wave is called
+    while monsters are still on the road (`payMines`). What it paid floats over the mine for a couple of
+    seconds, drawn over the wave's banner and moved above it when it would sit on it. It's priced to earn its cost back in about seven waves, and a
     game that opens with mines does worse against the same waves, so they don't snowball.
   - **Rally Flag:** each tower takes the best flag it stands near and no more. It speeds up the Flame and the
     Laser too. It gives nothing to another flag or a Gold Mine.
-  - **Net:** a flying monster it pulls down stays down, walks at 0.6 of its speed, and can go under a bridge
-    like the rest. Towers that can't hit flying monsters lose to them without a Net (a unit test plays it).
+  - **Net:** a flying monster it pulls down stays down, walks at 0.6 of its speed, and goes under a bridge like
+    the rest. One pulled down while it's over a bridge lands on the bridge and stays in reach until it's off it. Towers that can't hit flying monsters lose to them without a Net (a unit test plays it).
 - **Balance** was checked with a bot that plays each mix on nine maps against tougher and tougher monsters.
   The first four alone hold to about 1.7 times the health; a mix with one of the new towers holds to between
   1.5 and 1.8 times.
@@ -42,7 +45,21 @@ order they were clicked, and keep the rest pinned here.
   that row used. On a short phone (700 tall or less) the towers and the lines around them are smaller too.
   `fit.spec.js` holds the 22 pixels, and now expects the card in the towers' place on a phone turned sideways.
 - **Keys:** 1 to 9, then 0, Q and W, in the row's order (- and = were already the speed).
-- **How to play** has a "More towers" page that uses each new tower's own line.
+- **How to play** has a "More towers" page that uses each new tower's own line. Every step now opens at the
+  top of the card (`tutorial.js`); a long one on a short screen used to open scrolled down.
+- **A tower picked from the row says what it does** (its own line, word for word) on a strip over one end of
+  the map, `#towerSay`. Taps go through it, and it moves to the other end when the square being looked at is
+  under it. A tower you can't pay for yet says it for six seconds. A finger has no hover to read the tip from.
+- **A Rally Flag's help shows.** A helped tower flies a small red pennant at its corner all the time
+  (`t.boost`, worked out when a tower is built, upgraded or sold as well as every step). A picked flag puts a
+  red ring on each tower it helps, and a picked tower puts one on each flag helping it.
+- **Round two, from the play-test (2026-12-08).** A phone turned sideways keeps all twelve towers on the screen
+  under a two-line next-wave list (the short how-to line there, and smaller rows at 370 tall or less). A short
+  computer window (700 tall or less) puts a picked tower's card in the towers' place, and a taller one (up to
+  800) lets the next wave's list step aside while a card is open. On an upright phone 700 tall or less and on
+  an upright tablet, the card puts Upgrade and Sell beside the name so it ends under the wave button. Upgrade
+  and Sell are 44 tall wherever a layout doesn't say otherwise. The stat phrases are in `STAT_WORDS` in
+  `towers.js`, one line each.
 - **Tests:** each tower's rule in `test/unit.test.js` ("the eight newer towers"), and the twelve buttons, the
   card's two lines and the keys in `towers-build.spec.js`. `TowersTest` gained `game`, `build` and `pick`.
 

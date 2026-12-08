@@ -714,6 +714,7 @@
     g.gold -= cost;
     const t = { id: g.nextId++, type, x, y, level: 0, spent: cost, cooldown: 0, kills: 0, aim: -Math.PI / 2, high: isHigh(g, x, y), boost: 0 };
     g.towers.push(t);
+    rally(g);
     g.events.push('build');
     armFirstWave(g);
     return t;
@@ -740,6 +741,7 @@
     g.gold -= cost;
     t.spent += cost;
     t.level++;
+    rally(g);
     g.events.push('upgrade');
     return t;
   }
@@ -750,6 +752,7 @@
     const t = g.towers[i];
     g.gold += sellValue(t);
     g.towers.splice(i, 1);
+    rally(g);
     g.events.push('sell');
     return sellValue(t);
   }
@@ -766,10 +769,22 @@
     return Math.round(max * Math.max(0, Math.min(1, (g.countdown || 0) / BREAK)));
   }
 
+  // Every Gold Mine pays once for each wave: when the road is cleared, or, when the next wave is called
+  // while monsters are still on the road, at that call (that wave never gets a clear of its own).
+  function payMines(g) {
+    const paid = g.towers.reduce((n, t) => n + (stats(t).pays || 0), 0);
+    if (!paid) return;
+    g.gold += paid;
+    g.events.push('mines:' + paid);
+    // (These numbers stay up longer than a monster's, and the page draws them over the wave's banner.)
+    for (const t of g.towers) if (stats(t).pays) g.fx.push({ kind: 'pop', x: t.x + 0.5, y: t.y + 0.5, t: 2.4, life: 2.4, reward: stats(t).pays });
+  }
+
   function startWave(g) {
     if (!canCall(g)) return false;
     const bonus = earlyBonus(g);
     if (bonus > 0) { g.gold += bonus; g.events.push('early:' + bonus); }
+    if (g.phase === 'wave' && g.wave > 0) payMines(g);
     g.wave++;
     g.spawnQueue = waveList(g.wave);
     g.spawnTimer = 0;
@@ -845,10 +860,12 @@
       g.shots.push({ kind: 'dart', from: c, x: c.x, y: c.y, target: target.id, speed: 8, damage: s.damage, poison: s.poison, lasts: s.lasts, tower: t.id });
       g.events.push('dart');
     } else if (t.type === 'rocket') {
-      g.shots.push({ kind: 'rocket', from: c, x: c.x, y: c.y, tx: target.x, ty: target.y, target: target.id, speed: 7, damage: s.damage, splash: s.splash, tower: t.id });
+      g.shots.push({ kind: 'rocket', from: c, x: c.x, y: c.y, tx: target.x, ty: target.y, target: target.id, speed: 7, damage: s.damage, splash: s.splash, near: s.near, tower: t.id });
       g.events.push('rocket');
     } else if (t.type === 'net') {
       target.grounded = true;
+      // Pulled down while over a bridge, it lands on the bridge, not under it.
+      if (underBridge(g, target)) target.over = true;
       g.fx.push({ kind: 'net', from: c, x: target.x, y: target.y, t: 0.45 });
       g.events.push('net');
     } else if (t.type === 'archer') {
@@ -987,7 +1004,9 @@
       // Bats fly over the bridge, so they're never under it.
       // Nothing flies over a tunnel, so a bat inside one is as safe as the rest.
       e.inside = inTunnel(g, e);
-      e.under = e.inside || (!flies(e) && underBridge(g, e));
+      const span = underBridge(g, e);
+      if (!span) e.over = false;
+      e.under = e.inside || (!flies(e) && !e.over && span);
       if (e.d >= end && e.hp > 0) {
         e.hp = 0;
         e.leaked = true;
@@ -1027,7 +1046,9 @@
         const d = Math.hypot(s.tx - s.x, s.ty - s.y), stepLen = s.speed * dt;
         if (d <= stepLen + 0.05) {
           const tower = g.towers.find(t => t.id === s.tower);
-          for (const e of g.enemies) if (reachable(g, e) && !flies(e) && Math.hypot(e.x - s.tx, e.y - s.ty) <= s.splash) damage(g, e, s.damage, tower);
+          // A rocket's blast leaves alone whatever is too close to its own tower, like its aim does.
+          const close = e => s.near && Math.hypot(e.x - s.from.x, e.y - s.from.y) < s.near;
+          for (const e of g.enemies) if (reachable(g, e) && !flies(e) && !close(e) && Math.hypot(e.x - s.tx, e.y - s.ty) <= s.splash) damage(g, e, s.damage, tower);
           g.fx.push({ kind: 'boom', x: s.tx, y: s.ty, r: s.splash, t: 0.35 });
           g.events.push('boom');
           s.done = true;
@@ -1048,13 +1069,7 @@
       g.gold += bonus;
       g.score += Math.round(100 * g.wave * g.points);
       g.events.push('wave-clear:' + bonus);
-      // Every Gold Mine pays now.
-      const paid = g.towers.reduce((n, t) => n + (stats(t).pays || 0), 0);
-      if (paid) {
-        g.gold += paid;
-        g.events.push('mines:' + paid);
-        for (const t of g.towers) if (stats(t).pays) g.fx.push({ kind: 'pop', x: t.x + 0.5, y: t.y + 0.5, t: 0.5, reward: stats(t).pays });
-      }
+      payMines(g);
       if (g.wave >= g.waves) {
         g.score += Math.round((5000 + g.lives * 100) * g.points);
         g.phase = 'won';

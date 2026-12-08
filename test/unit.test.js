@@ -1195,6 +1195,17 @@ async function run() {
       TD.step(g, 0.05);
       const pays = TD.TOWERS.goldmine.levels[0].pays;
       ok('each Gold Mine pays when the wave is cleared', g.gold === gold + (20 + g.wave * 3) + pays * 2 && g.events.includes('mines:' + pays * 2), String(g.gold - gold));
+      {
+        // Calling the next wave while monsters are still on the road pays the mines for the wave cut short.
+        const g2 = arena();
+        TD.build(g2, 'goldmine', 0, 8);
+        put(g2, 'slime', 2, 500);
+        g2.phase = 'wave'; g2.wave = Math.max(1, g2.wave); g2.spawnQueue = [];
+        const before = g2.gold, early = TD.earlyBonus(g2);
+        g2.events = [];
+        const called = TD.startWave(g2);
+        ok('a Gold Mine pays for a wave that is cut short by calling the next one', called && g2.gold === before + early + pays && g2.events.includes('mines:' + pays), `${g2.gold - before} of ${early + pays}`);
+      }
       TD.upgrade(g, m.id);
       TD.startWave(g); g.spawnQueue = []; g.enemies = [];
       const gold2 = g.gold;
@@ -1250,6 +1261,59 @@ async function run() {
       const d0 = down.d, u0 = up.d;
       run(g3, 2);
       ok('a monster in a net walks slower than it flew', down.grounded && !up.grounded && (down.d - d0) < (up.d - u0) * 0.75);
+    }
+    // A bat netted while it's over a bridge lands on the bridge; one netted before it walks under like the rest.
+    {
+      const fair = () => { const g = TD.create({ map: 'fair' }); g.gold = 99999; g.wave = 1; g.phase = 'wave'; g.spawnQueue = ['slime']; g.spawnTimer = 99999; return g; };
+      const g = fair(), span = g.map.routes[0].under[0], mid = (span[0] + span[1]) / 2;
+      const at = TD.pointAt(g, mid);
+      const spot = [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dy]) => [Math.floor(at.x) + dx, Math.floor(at.y) + dy]).find(([x, y]) => TD.canBuild(g, x, y));
+      TD.build(g, 'net', spot[0], spot[1]);
+      TD.build(g, 'archer', ...[[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dy]) => [Math.floor(at.x) + dx, Math.floor(at.y) + dy]).find(([x, y]) => TD.canBuild(g, x, y)));
+      const bat = { id: 950, type: 'bat', hp: 5000, maxHp: 5000, d: mid, road: 0, face: 1, slowFor: 99999, slow: 1, under: false, x: at.x, y: at.y };
+      const walker = { ...bat, id: 951, type: 'slime' };
+      g.enemies.push(bat, walker);
+      run(g, 4);
+      ok('a bat netted over a bridge lands on top of it, where towers still hit it', bat.grounded && bat.over === true && bat.under === false && bat.hp < 5000, `${bat.over} ${bat.under} ${bat.hp}`);
+      ok('…while a walking monster under the same bridge is safe', walker.under === true && walker.hp === 5000);
+      // Once it's off the bridge it's an ordinary walking monster again.
+      bat.slow = 0; bat.slowFor = 0;
+      run(g, 3);
+      ok('…and it is an ordinary walking monster once it is off the bridge', bat.d > span[1] && bat.over === false && bat.under === false);
+      const g2 = fair();
+      const early = { ...bat, id: 952, hp: 5000, grounded: true, over: false, slow: 0, slowFor: 0, d: span[0] - 0.3 };
+      Object.assign(early, TD.pointAt(g2, early.d));
+      g2.enemies.push(early);
+      let hid = false;
+      run(g2, 1.2, () => { if (early.under) hid = true; });
+      ok('a bat netted before the bridge walks under it like the rest', hid);
+    }
+    // A rocket's blast leaves alone what is too close to its own tower.
+    {
+      const g = arena(), s = TD.TOWERS.rocket.levels[0];
+      TD.build(g, 'rocket', 2, 4);
+      const c = { x: 2.5, y: 4.5 };
+      // Two monsters side by side on the road down column 3: one just outside the ring, one just inside it.
+      // (Past the tower, where the road is still going straight down.)
+      const ds = [...Array(400)].map((_, i) => i * 0.05).map(d => [d, TD.pointAt(g, d)]).filter(([, p]) => Math.abs(p.x - 3.5) < 0.01 && p.y > c.y).map(([d, p]) => [d, Math.hypot(p.x - c.x, p.y - c.y)]);
+      const inD = ds.find(([, far]) => far >= s.near - 0.2 && far <= s.near - 0.05)[0];
+      const outD = ds.find(([, far]) => far >= s.near + 0.05 && far <= s.near + 0.2)[0];
+      const outside = put(g, 'slime', outD, 500), inside = put(g, 'slime', inD, 500);
+      const gap = Math.hypot(outside.x - inside.x, outside.y - inside.y);
+      run(g, 2.5);
+      ok('a rocket\'s blast hits the monster it was aimed at', gap < s.splash && outside.hp < 500, `${gap} ${outside.hp}`);
+      ok('…and leaves the one beside it that is too close to the Rocket', inside.hp === 500);
+    }
+    // A Rally Flag's help shows at once, before any wave is going.
+    {
+      const g = TD.create({ map: 'creek' });
+      g.gold = 99999;
+      const a = TD.build(g, 'archer', 2, 1), f = TD.build(g, 'flag', 1, 1);
+      ok('a tower is marked as helped the moment a Rally Flag is built beside it', a.boost === TD.TOWERS.flag.levels[0].boost);
+      TD.upgrade(g, f.id);
+      ok('…the mark follows the flag\'s upgrade', a.boost === TD.TOWERS.flag.levels[1].boost);
+      TD.sell(g, f.id);
+      ok('…and goes when the flag is sold', a.boost === 0);
     }
     // Laser: stays on one monster and hurts more the longer it does.
     {

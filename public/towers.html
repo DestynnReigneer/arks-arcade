@@ -24,6 +24,13 @@
   :root { --accent: #ffc72c; --on-accent: #1a0f05; --pick: #00ffc2; }
   .stage { cursor: pointer; }
   body.td-armed .stage { cursor: crosshair; }
+  /* What the tower picked from the row does, in its own line, over one end of the map. Taps go through it. */
+  .tower-say { position: absolute; left: 6px; right: 6px; top: 6px; z-index: 3; pointer-events: none; padding: 5px 10px; border-radius: 10px;
+    background: rgba(8, 8, 15, 0.88); border: 1px solid rgba(255, 199, 44, 0.55); color: var(--text); font-size: 12.5px; line-height: 1.3; text-align: center; }
+  .tower-say.low { top: auto; bottom: 6px; }
+  .tower-say b { color: var(--accent); white-space: nowrap; }
+  html.tv .tower-say { font-size: 20px; padding: 10px 16px; left: 12px; right: 12px; top: 12px; }
+  html.tv .tower-say.low { top: auto; bottom: 12px; }
   .wave-bar { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
   .wave-bar .primary { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.15; position: relative; overflow: hidden; }
   .wave-bar .primary small { font-size: 11.5px; font-weight: 600; opacity: 0.85; }
@@ -137,7 +144,11 @@
   .tower-actions { display: flex; gap: 8px; }
   /* On the TV the side is as full as on a phone: a picked tower's card takes the towers' place until it's put away. */
   html.tv .td-play:has(#info .tower-actions) .build-bar { display: none; }
-  .tower-actions button { flex: 1; justify-content: center; font-weight: 700; }
+  /* Two rows of towers on the TV, short enough that the tips under them stay clear of the TV's name in the corner. */
+  html.tv .build-row button { padding: 3px 2px 2px; gap: 0; }
+  html.tv .build-row .em { font-size: 22px; line-height: 1.1; }
+  html.tv .td-play > .info:has(> .hint) { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
+  .tower-actions button { flex: 1; justify-content: center; font-weight: 700; min-height: 44px; }
   .tower-actions button:disabled { opacity: 0.45; cursor: default; }
   /* On a phone held upright the map gets all the room there is: the page's title steps
      aside while you play, the tips go (the wave button says when wave 1 comes), the
@@ -174,6 +185,12 @@
   /* A tablet held upright is wide enough for all twelve towers in one row. */
   @media (min-width: 640px) and (max-width: 899px) and (orientation: portrait) {
     .build-row { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    /* A picked tower's card is wide here: Upgrade and Sell go beside its name, so it ends under the wave button. */
+    html:not(.tv) .td-play > .info.on-map { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 5px 12px; }
+    html:not(.tv) .info.on-map .tower-head { grid-column: 1; grid-row: 1; margin: 0; }
+    html:not(.tv) .info.on-map .tower-actions { grid-column: 2; grid-row: 1; }
+    html:not(.tv) .info.on-map .tower-actions button { min-width: 130px; }
+    html:not(.tv) .info.on-map .tower-stats { grid-column: 1 / -1; grid-row: 2; margin: 4px 0 0; }
   }
   /* A short phone (the browser's bars showing) lets the next wave's list go, so the towers and the card fit. */
   @media (max-width: 600px) and (max-height: 700px) {
@@ -209,6 +226,17 @@
     html:not(.tv) .td-play > .build-bar { margin-top: 2px; }
     html:not(.tv) .wave-bar .primary { padding-top: 2px; padding-bottom: 2px; }
     html:not(.tv) .wave-bar .primary small { line-height: 1.15; }
+    /* A picked tower's card has only the room under the wave button: Upgrade and Sell stand beside its name and
+       description, and its numbers run under both, a little smaller. Nothing is left out. */
+    html:not(.tv) .td-play > .info.on-map { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 1px 8px; }
+    html:not(.tv) .info.on-map .tower-head { grid-column: 1; grid-row: 1; margin: 0; display: block; }
+    html:not(.tv) .info.on-map .tower-head .em { float: left; margin-right: 4px; font-size: 14px; line-height: 16px; }
+    html:not(.tv) .info.on-map .tower-head b { font-size: 12.5px; }
+    html:not(.tv) .info.on-map .tower-head > div { line-height: 1.1; }
+    html:not(.tv) .info.on-map .tower-head small { font-size: 10.5px; line-height: 1.15; }
+    html:not(.tv) .info.on-map .tower-actions { grid-column: 2; grid-row: 1; flex-direction: column; gap: 2px; }
+    html:not(.tv) .info.on-map .tower-actions button { min-height: 31px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+    html:not(.tv) .info.on-map .tower-stats { grid-column: 1 / -1; grid-row: 2; margin: 1px 0 0; font-size: 10.5px; line-height: 1.15; }
   }
   /* On a computer the map (18 squares wide, 10 tall) sits on the left, as big as the screen allows, with the
      score row, the wave button and the towers in a narrower column beside it, so nothing scrolls. */
@@ -245,8 +273,17 @@
     html:not(.tv) .td-play > .build-bar { margin-top: 6px; }
     html:not(.tv) .td-play .build-row button { padding: 2px 2px 1px; }
     html:not(.tv) .td-play .build-row .em { font-size: 18px; }
-    html:not(.tv) .td-play > .info { margin-top: 6px; }
+    html:not(.tv) .td-play > .info { margin-top: 6px; padding-top: 10px; padding-bottom: 10px; }
     html:not(.tv) .td-play { margin-bottom: 8px; }
+    html:not(.tv) .tower-head { margin-bottom: 4px; }
+    html:not(.tv) .tower-stats { margin-bottom: 6px; }
+    /* While a tower's card is open, the next wave's list steps aside (it can be two lines long); closing the card brings it back. */
+    html:not(.tv) .td-play:has(#info .tower-actions) > .next-up { display: none; }
+  }
+  /* A computer window too short for the towers and a picked tower's card together: the card takes the towers'
+     place until it's put away, as on a phone, so Upgrade and Sell are never off the bottom. */
+  @media (min-width: 900px) and (max-height: 700px) {
+    html:not(.tv) .td-play:has(#info .tower-actions) .build-bar { display: none; }
   }
   /* A phone turned sideways gets the same map-and-panel layout, sized to the short
      screen, and the page's title row goes (the top bar already says where you are). */
@@ -280,15 +317,15 @@
     html:not(.tv) .hud b { font-size: 15px; }
     html:not(.tv) .next-up { margin-top: 4px; font-size: 12px; }
     html:not(.tv) .td-play > .build-bar { margin-top: 6px; }
-    html:not(.tv) .build-how { font-size: 12px; margin-bottom: 4px; }
-    html:not(.tv) .build-row { gap: 6px; }
+    html:not(.tv) .build-how { font-size: 11px; margin-bottom: 3px; }
+    html:not(.tv) .build-row { gap: 5px; }
     /* Every tower button the same shape: the picture, with the name over the price beside it. */
     html:not(.tv) .build-row button {
       display: grid; grid-template-columns: auto auto; grid-template-areas: "em nm" "em cost";
       justify-content: center; align-items: center; column-gap: 3px; padding: 2px; min-height: 40px;
     }
-    html:not(.tv) .td-play .build-row .em { grid-area: em; font-size: 15px; }
-    html:not(.tv) .td-play .build-row .nm { grid-area: nm; font-size: 9.5px; letter-spacing: -0.3px; }
+    html:not(.tv) .td-play .build-row .em { grid-area: em; font-size: 14px; }
+    html:not(.tv) .td-play .build-row .nm { grid-area: nm; font-size: 9.5px; letter-spacing: -0.35px; }
     html:not(.tv) .build-row .cost { grid-area: cost; font-size: 10.5px; }
     /* Three rows of towers fill the side, so a picked tower's card takes their place until it's put away
        (on a phone held upright the card covers them the same way). */
@@ -317,7 +354,12 @@
     html:not(.tv) .td-play > .hud { margin: 2px 0 4px; }
     html:not(.tv) .wave-bar .primary { padding-top: 6px; padding-bottom: 6px; }
     html:not(.tv) .td-play > .next-up { margin-top: 2px; }
-    html:not(.tv) .td-play > .build-bar { margin-top: 4px; }
+    html:not(.tv) .td-play > .build-bar { margin-top: 3px; }
+    /* The next wave's list can take two lines from wave 7 on, and all twelve towers still have to fit under it. */
+    html:not(.tv) .build-row { gap: 4px; }
+    html:not(.tv) .td-play .build-row button { min-height: 35px; padding-top: 1px; padding-bottom: 1px; }
+    html:not(.tv) .td-play > .next-up { font-size: 11px; gap: 2px 4px; min-height: 0; }
+    html:not(.tv) .td-play > .next-up span { padding: 0 6px; }
     html:not(.tv) .td-play > .info { margin: 4px 0 0; padding: 4px 10px; }
     html:not(.tv) .tower-head small { font-size: 11px; line-height: 1.25; }
     html:not(.tv) .tower-stats { margin-top: 2px; }
@@ -333,7 +375,8 @@
     html:not(.tv) .td-play > .hud { margin: 1px 0 3px; }
     html:not(.tv) .td-play > .info { padding: 3px 10px; }
     html:not(.tv) .build-row { gap: 4px; }
-    html:not(.tv) .td-play .build-row button { min-height: 36px; padding-top: 1px; padding-bottom: 1px; }
+    html:not(.tv) .td-play .build-row button { min-height: 33px; padding-top: 0; padding-bottom: 0; }
+    html:not(.tv) .build-how { margin-bottom: 2px; }
     html:not(.tv) .tower-actions button { min-height: 36px; }
     html:not(.tv) .wave-bar .primary { padding-top: 3px; padding-bottom: 3px; }
     html:not(.tv) .tower-stats { margin: 0 0 1px; }
@@ -408,6 +451,7 @@
 <div class="stage" id="stage">
   <canvas id="canvas" aria-label="The map. Pick an empty square to build a tower there, or a tower to upgrade it."></canvas>
   <div class="stage-msg hidden" id="stageMsg"><b></b><span></span></div>
+  <div class="tower-say hidden" id="towerSay" aria-live="polite"></div>
 </div>
 
 <div class="wave-bar">

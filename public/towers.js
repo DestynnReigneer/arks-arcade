@@ -427,7 +427,8 @@
       st.className = 'tower-stats';
       const now = statBits(tower.type, tower.level, tower.high);
       const bits = now.map(b => b[1]);
-      if (tower.high) bits.push('⛰️ On higher ground, reaches monsters further away.');
+      // (A Gold Mine reaches nothing, and a Rally Flag reaches towers, so the line is only for the rest.)
+      if (tower.high && !s.pays && !s.boost) bits.push('⛰️ On higher ground, reaches monsters further away.');
       st.textContent = bits.join(' · ');
       // What the upgrade gives: only the numbers that change.
       if (up != null) {
@@ -436,7 +437,7 @@
         if (gain.length) {
           const next = document.createElement('span');
           next.className = 'tower-next';
-          next.textContent = `Next level: ${gain.join(', ')}`;
+          next.textContent = NEXT_WORDS(gain);
           st.appendChild(next);
         }
       }
@@ -462,24 +463,29 @@
     box.appendChild(p);
   }
 
-  // A tower's numbers at a level, as the card says them: [what, the words].
+  // The card's words for a tower's numbers, each phrase in one place. s is the level's numbers
+  // (towers-engine.js) and far is its reach with higher ground counted.
+  const STAT_WORDS = {
+    damage: s => `Damage ${s.damage}`,
+    burn: s => `Damage ${s.burn}/sec`,
+    beam: s => `Damage ${s.beam} to ${s.peak}/sec`,
+    pays: s => `Pays ${s.pays} gold after every wave`,
+    reach: (s, far) => `Reach ${far}`,
+    rate: s => `${s.rate} ${s.rate === 1 ? 'shot' : 'shots'}/sec`,
+    splash: s => `Blast ${s.splash}`,
+    slow: s => `Slows ${Math.round(s.slow * 100)}%`,
+    chain: s => `Jumps ×${s.chain}`,
+    poison: s => `Poison ${s.poison}/sec for ${s.lasts} sec`,
+    near: s => `Can't hit closer than ${s.near}`,
+    boost: s => `Towers near it shoot ${Math.round(s.boost * 100)}% faster`
+  };
+  const NEXT_WORDS = gains => `Next level: ${gains.join(', ')}`;
+  // Which of them a level has, in the order the card lists them: [what, the words].
   const tenth = n => Math.round(n * 10) / 10;
   function statBits(type, level, high) {
     const s = E.TOWERS[type].levels[level], far = tenth(E.reachAt(type, level, high));
-    const out = [];
-    if (s.damage != null) out.push(['damage', `Damage ${s.damage}`]);
-    if (s.burn) out.push(['burn', `Damage ${s.burn}/sec`]);
-    if (s.beam) out.push(['beam', `Damage ${s.beam} to ${s.peak}/sec`]);
-    if (s.pays) out.push(['pays', `Pays ${s.pays} gold after every wave`]);
-    if (far) out.push(['reach', `Reach ${far}`]);
-    if (s.rate) out.push(['rate', `${s.rate} ${s.rate === 1 ? 'shot' : 'shots'}/sec`]);
-    if (s.splash) out.push(['splash', `Blast ${s.splash}`]);
-    if (s.slow) out.push(['slow', `Slows ${Math.round(s.slow * 100)}%`]);
-    if (s.chain) out.push(['chain', `Jumps ×${s.chain}`]);
-    if (s.poison) out.push(['poison', `Poison ${s.poison}/sec for ${s.lasts} sec`]);
-    if (s.near) out.push(['near', `Can't hit closer than ${s.near}`]);
-    if (s.boost) out.push(['boost', `Towers near it shoot ${Math.round(s.boost * 100)}% faster`]);
-    return out;
+    const has = { damage: s.damage != null, burn: s.burn, beam: s.beam, pays: s.pays, reach: far, rate: s.rate, splash: s.splash, slow: s.slow, chain: s.chain, poison: s.poison, near: s.near, boost: s.boost };
+    return Object.keys(STAT_WORDS).filter(k => has[k]).map(k => [k, STAT_WORDS[k](s, far)]);
   }
 
   // On a phone held upright the map gets all the room there is, so a picked
@@ -495,7 +501,7 @@
     const bar = $('buildBar'), wave = document.querySelector('.wave-bar'), play = $('play');
     box.style.left = '0px';
     box.style.width = `${play.clientWidth}px`;
-    const bottom = bar.offsetTop + bar.offsetHeight, under = wave.offsetTop + wave.offsetHeight + 4;
+    const bottom = bar.offsetTop + bar.offsetHeight, under = wave.offsetTop + wave.offsetHeight + (window.innerHeight <= 700 ? 1 : 4);
     box.style.minHeight = `${Math.max(0, bottom - under)}px`;
     // It ends where the towers end, so Upgrade and Sell are always on the screen. A long card on a very
     // small phone reaches up over the wave button, and only then over the map's last row.
@@ -547,7 +553,7 @@
       couldPay[type] = can;
     }
     // On an upright phone the line is kept short enough for one line.
-    const how = $('buildHow'), short = upright();
+    const how = $('buildHow'), short = upright() || (!TvPlay.on && window.matchMedia('(orientation: landscape) and (max-height: 600px) and (pointer: coarse)').matches);
     if (armed && drag && drag.on && !drag.dead) how.textContent = 'Let go on a lit square to build.';
     else if (armed) {
       const name = E.TOWERS[armed].label;
@@ -562,7 +568,27 @@
             : 'Now pick a tower to build on that square. Esc or a right-click cancels.';
     } else how.textContent = short ? 'Pick a square then a tower, or a tower then a square.' : 'Pick an empty square and then a tower, or pick a tower and then a square.';
     document.body.classList.toggle('td-armed', !!armed);
+    paintSay();
   }
+  // A tower picked from the row says what it does, in its own words, on a strip over the map (a finger has no
+  // hover to read it from). Taps go through the strip, and it moves to the other end of the map when the square
+  // being looked at is under it. A tower you can't pay for yet says it for a few seconds too.
+  let sayType = null, sayUntil = 0, sayLow = false, sayKey = '';
+  function paintSay() {
+    const type = state === 'over' ? null : armed || (sayType && performance.now() < sayUntil ? sayType : null);
+    const key = `${type}|${sayLow}`;
+    if (key === sayKey) return;
+    sayKey = key;
+    const box = $('towerSay');
+    box.classList.toggle('hidden', !type);
+    box.classList.toggle('low', sayLow);
+    if (!type) return;
+    const def = E.TOWERS[type];
+    box.innerHTML = '<b></b> <span></span>';
+    box.querySelector('b').textContent = `${def.emoji} ${def.label}`;
+    box.querySelector('span').textContent = def.blurb;
+  }
+  function sayFor(type, ms) { sayType = type; sayUntil = performance.now() + ms; paintSay(); setTimeout(paintSay, ms + 30); }
   $('buildRow').addEventListener('animationend', e => e.target.classList.remove('lit'));
 
   // A tower from the bar: built on the picked square, or held until a square is picked.
@@ -575,6 +601,7 @@
     const def = E.TOWERS[type];
     if (g.gold < cost(type)) {
       toast(`You need ${cost(type) - g.gold} more gold for the ${def.label}.`, 1600);
+      sayFor(type, 6000);
       Blip.tone(140, 0.08, { type: 'square', volume: 0.04 });
       return;
     }
@@ -1350,6 +1377,13 @@
         ctx.beginPath(); ctx.moveTo(0, -c * 0.16); ctx.lineTo(Math.cos(a) * c * 0.3, -c * 0.16 + Math.sin(a) * c * 0.3); ctx.stroke();
       }
     }
+    // A tower a Rally Flag is helping flies a little pennant of its own.
+    if (tw.boost > 0) {
+      ctx.strokeStyle = '#e4e8ef'; ctx.lineWidth = Math.max(1, c * 0.03);
+      ctx.beginPath(); ctx.moveTo(c * 0.3, -c * 0.12); ctx.lineTo(c * 0.3, -c * 0.42); ctx.stroke();
+      ctx.fillStyle = '#ff4d6d'; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(c * 0.3, -c * 0.42); ctx.lineTo(c * 0.3 - c * 0.17, -c * 0.35 + Math.sin(t * 5 + tw.id) * c * 0.012); ctx.lineTo(c * 0.3, -c * 0.28); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
     // level stars
     for (let i = 0; i <= lv; i++) {
       ctx.fillStyle = '#ffc72c';
@@ -1396,12 +1430,14 @@
       if (e.grounded && !e.under) {
         ctx.save();
         ctx.beginPath(); ctx.arc(0, hop, r * 1.05, 0, Math.PI * 2); ctx.clip();
-        ctx.strokeStyle = 'rgba(235,240,248,0.8)'; ctx.lineWidth = 1;
-        for (let i = -3; i <= 3; i++) {
-          ctx.beginPath(); ctx.moveTo(i * r * 0.5 - r, hop - r); ctx.lineTo(i * r * 0.5 + r, hop + r); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(i * r * 0.5 + r, hop - r); ctx.lineTo(i * r * 0.5 - r, hop + r); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.2, c * 0.035);
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath(); ctx.moveTo(i * r * 0.8 - r, hop - r); ctx.lineTo(i * r * 0.8 + r, hop + r); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(i * r * 0.8 + r, hop - r); ctx.lineTo(i * r * 0.8 - r, hop + r); ctx.stroke();
         }
         ctx.restore();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, c * 0.05);
+        ctx.beginPath(); ctx.arc(0, hop, r * 1.05, 0, Math.PI * 2); ctx.stroke();
       }
       if (e.poisonFor > 0 && !e.under) {
         ctx.fillStyle = 'rgba(155,229,100,0.9)';
@@ -1481,6 +1517,7 @@
 
   function draw(t, dt) {
     const { ctx, size } = view;
+    const pays = [];
     let ghostOnDeck = null;   // a tower being placed on a footbridge, drawn again once the footbridge is
     const c = size.w / (turned ? E.ROWS : E.COLS);
     const P = v => v * c;
@@ -1529,6 +1566,12 @@
         ctx.stroke();
       }
       const at = dragAt || hover || (TvPlay.on && cursor);
+      // The tower's own line stays clear of the square being looked at.
+      if (at) {
+        const down = turned ? (at.x + 0.5) / W : (at.y + 0.5) / H;
+        const low = sayLow ? down < 0.6 : down < 0.4;
+        if (low !== sayLow) { sayLow = low; paintSay(); }
+      }
       // A dragged tower over a square it can't go on: the square shows red.
       if (dragAt && !E.canBuild(g, dragAt.x, dragAt.y) && dragAt.x >= 0 && dragAt.y >= 0 && dragAt.x < W && dragAt.y < H) {
         ctx.fillStyle = 'rgba(255,70,90,0.35)';
@@ -1578,6 +1621,16 @@
         }
         ctx.setLineDash([]);
         tooClose(ctx, c, tower.x, tower.y, E.stats(tower).near);
+      }
+      // A picked Rally Flag rings the towers it's helping, and a picked tower rings the flags helping it.
+      if (tower) {
+        const near = (f, t) => f.type === 'flag' && t.type !== 'flag' && t.type !== 'goldmine' && Math.hypot(f.x - t.x, f.y - t.y) <= E.reach(f);
+        ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = Math.max(2, c * 0.06);
+        for (const o of g.towers) {
+          if (o === tower || !(near(tower, o) || near(o, tower))) continue;
+          rounded(ctx, P(o.x) + 2, P(o.y) + 2, c - 4, c - 4, c * 0.18);
+          ctx.stroke();
+        }
       }
     }
 
@@ -1742,6 +1795,8 @@
             particles.push({ x: f.x, y: f.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45, color: i % 2 ? '#ffffff' : '#ffd23f', size: 0.05 });
           }
         }
+        // A Gold Mine's pay is drawn last of all, over the wave's banner.
+        if (f.life) { pays.push(f); continue; }
         // the gold it gave floats up the screen
         standing(ctx, P(f.x), P(f.y), () => {
           ctx.globalAlpha = Math.min(1, f.t / 0.3);
@@ -1799,6 +1854,27 @@
       ctx.fillStyle = '#f4ecd0';
       fit(banner.sub, Math.min(15, bh * 0.22), 600);
       ctx.fillText(banner.sub, size.w / 2, by + bh * 0.74);
+      ctx.globalAlpha = 1;
+    }
+    // What each Gold Mine paid: bigger than a monster's gold, up for a couple of seconds, over everything.
+    for (const f of pays) {
+      const x = turned ? size.w - f.y * c : f.x * c, y = turned ? f.x * c : f.y * c;
+      const k = 1 - f.t / f.life, py = y - c * 0.35 - k * c * 0.7;
+      ctx.globalAlpha = Math.min(1, f.t / 0.4);
+      ctx.font = `800 ${Math.round(Math.max(15, c * 0.46))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = '#ffd23f';
+      const text = `+${f.reward} 🪙`;
+      const half = ctx.measureText(text).width / 2;
+      const tx = Math.max(half + 4, Math.min(size.w - half - 4, x));
+      // Clear of the banner: one that would sit on it goes just above it.
+      let ty = Math.max(c * 0.3, py);
+      if (banner) {
+        const bw = Math.min(size.w - 16, c * 9), bh = Math.max(56, c * 1.6), bx = (size.w - bw) / 2, by = size.h * 0.4 - bh / 2;
+        if (tx + half > bx && tx - half < bx + bw && ty > by - c * 0.3 && ty < by + bh + c * 0.3) ty = by - c * 0.32;
+      }
+      ctx.strokeText(text, tx, ty);
+      ctx.fillText(text, tx, ty);
       ctx.globalAlpha = 1;
     }
     void dt;
