@@ -702,7 +702,7 @@ async function run() {
   extra.g.score = SH.FIRST_EXTRA - 10;
   extra.g.pshots.push({ x: extra.e.x, y: extra.e.y });
   SH.step(extra.g, 0.001, {});
-  ok('25,000 points is an extra ship', extra.g.ships === 4 && extra.g.nextExtra === SH.FIRST_EXTRA + SH.NEXT_EXTRA);
+  ok('20,000 points is an extra ship', extra.g.ships === 4 && extra.g.nextExtra === SH.FIRST_EXTRA + SH.NEXT_EXTRA);
   // the tow beam
   const tow = lone('hammer', 2, true);
   Object.assign(tow.e, { x: tow.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });

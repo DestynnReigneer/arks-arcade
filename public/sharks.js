@@ -545,7 +545,7 @@
     },
     {
       emoji: '🚀', title: 'The swim-by',
-      html: `<p>Every fifth stage is a <b>swim-by</b>. Nothing can hurt you. Each shark you hit pays ${E.BONUS_EACH}, and hitting all ${E.BONUS_COUNT} pays ${fmt(E.PERFECT)}.</p>
+      html: `<p>Every fifth stage is a <b>swim-by</b>. Nothing can hurt you. Each shark you hit pays ${E.BONUS_EACH}. Hit all ${E.BONUS_COUNT} and you get ${fmt(E.PERFECT)} instead.</p>
         <div class="tut-tip">You get an extra ship at ${fmt(E.FIRST_EXTRA)} points, and another every ${fmt(E.NEXT_EXTRA)} after that.</div>`
     }
   ]);

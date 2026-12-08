@@ -27,7 +27,7 @@
   const SUB = 0.0125;            // the longest step taken at once, so a shot can't pass through a shark
   const FEW = 4;                 // this many sharks left and they stop going back to the formation
   const BONUS_EVERY = 5, BONUS_SQUAD = 6, BONUS_COUNT = 36, BONUS_EACH = 100, PERFECT = 7500, MAX_SHIPS = 9;
-  const FIRST_EXTRA = 25000, NEXT_EXTRA = 75000;
+  const FIRST_EXTRA = 20000, NEXT_EXTRA = 40000;
 
   const KINDS = {
     // slot: shot while it sits in the formation. moving: shot anywhere else, always double.

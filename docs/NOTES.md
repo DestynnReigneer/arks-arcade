@@ -17,7 +17,7 @@ game: the sharks, the formations, the paths, the music and the look are made her
   sharks, and hammerheads that take two hits. A hammerhead's tow beam carries a ship off; shooting that hammerhead
   brings it back to fly beside the one you have (two ships, double the shots, and a hit costs one of them). Every
   fifth stage is a swim-by: 36 sharks, nothing can hurt the ship, and when it's over each one hit pays 100, or
-  7,500 for all 36. An extra ship at 25,000 and every 75,000 after, nine at most. A shark is worth double when
+  7,500 for all 36. An extra ship at 20,000 and every 40,000 after (the maintainer, 2026-12-07), nine at most. A shark is worth double when
   it's shot on the move (40 and 80, 60 and 120, 150 and 300). The numbers are the game's own.
 - **No last stage:** `tune(stage)` sets the speeds, how often they dive and how much they shoot, and levels off at
   stage 30, so stage 300 is stage 30 with a bigger number.
