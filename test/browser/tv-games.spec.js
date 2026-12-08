@@ -467,9 +467,9 @@ test('Back on the remote goes one screen back in Snake', async ({ page }) => {
   await press(page, '.tv-go');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   await page.goBack();
-  // Back goes straight to the game's menu: no card asks whether to leave.
+  // Back goes straight to the game's menu: no card asks whether to leave, and the game is paused and kept there.
   await expect(page.locator('.tv-confirm')).toHaveCount(0);
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'held');
   await expect(page.locator('.tv-go')).toBeVisible();
   await page.goBack();
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');

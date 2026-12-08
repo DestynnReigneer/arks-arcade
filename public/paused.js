@@ -24,6 +24,10 @@
 //   ArcadePaused.keep(..., me, { deviceOnly: true });   // while a take is still being answered
 //   ArcadePaused.forget('sharks', me);                  // drops only this device's copy
 //   const answer = await ArcadePaused.askNew();         // 'continue' | 'new' | 'cancel'
+//
+// A game's page mostly uses the three helpers at the bottom instead of those calls: keeper() (whose game it
+// is, which copy is kept, picking it up once), buttons() (Continue and New game on the start screen) and
+// count() (the 3, 2, 1 before a paused game moves again).
 
 window.ArcadePaused = (() => {
   // (ArcadeProfile is a const of its own script, not a property of window; a page without it plays as a guest.)
@@ -165,8 +169,21 @@ window.ArcadePaused = (() => {
           <button data-a="cancel" style="${outline}"></button>
         </div>`;
       root.querySelector('[data-q]').textContent = text;
-      const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('cancel'); } };
-      const done = answer => { root.remove(); document.removeEventListener('keydown', key, true); resolve(answer); };
+      // While the card is up, every key is the card's: none reaches the game under it (Enter on Cancel used to
+      // continue the game behind the card). Enter and Space still press the card's own buttons.
+      const key = e => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); done('cancel'); }
+      };
+      const before = document.activeElement;
+      const done = answer => {
+        root.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', quiet, true);
+        // Cancel goes back to the button that opened the card.
+        if (answer === 'cancel' && before && before.isConnected) { try { before.focus({ preventScroll: true }); } catch { /* not focusable anymore */ } }
+        resolve(answer);
+      };
+      const quiet = e => e.stopPropagation();
+      document.addEventListener('keyup', quiet, true);
       for (const b of root.querySelectorAll('[data-a]')) {
         b.textContent = labels[b.dataset.a];
         // The second click of a double click on whatever opened this card doesn't answer it.
@@ -179,5 +196,119 @@ window.ArcadePaused = (() => {
     });
   }
 
-  return { owner, keep, find, take, forget, clear, askNew };
+  // ---- for a game's page ------------------------------------------------------------------
+  // keeper(game, page): the paused game of one page. The page says where it is and how to freeze and load
+  // itself, and the keeper looks after whose game it is and which kept copy is its own.
+  //   page.at()        'ready' (a fresh start screen) | 'held' (the start screen with a paused game waiting)
+  //                    | 'paused' | 'live' | 'over'
+  //   page.freeze()    the game as plain data;  page.line()  "Paused with 240 points"
+  //   page.load(data)  loads a frozen game into the page; false when it can't be read
+  //   page.hold()      shows the start screen with Continue and New game
+  //   page.fresh()     a new start screen;  page.resume()  the page's own "continue"
+  function keeper(game, page) {
+    let mine = owner(), stamp = '', taking = false;
+    const stopped = () => page.at() === 'paused' || page.at() === 'held';
+    const api = {
+      // A new game starts: it belongs to whoever is playing now.
+      began() { mine = owner(); stamp = ''; },
+      // (While a pickup is still being answered, the copy stays on this device: the arcade's row may be
+      // someone else's newer game.)
+      keep() { stamp = keep(game, page.freeze(), page.line(), mine, { deviceOnly: taking }); },
+      // A game paused earlier by whoever is playing now, here or on another device, waits on the start screen.
+      look() {
+        const asked = owner();
+        return find(game).then(kept => {
+          if (!kept || page.at() !== 'ready' || owner() !== asked) return;
+          if (!page.load(kept.state)) { clear(game, asked); return; }
+          mine = asked; stamp = kept.stamp;
+          page.hold();
+        });
+      },
+      // The game is being picked up. False when it isn't this person's to continue (the page starts fresh).
+      pickUp() {
+        if (page.at() === 'held' && owner() !== mine) { page.fresh(); api.look(); return false; }
+        if (!stamp) return true;
+        const asked = stamp;
+        stamp = ''; taking = true;
+        take(game, asked, mine).then(ok => {
+          taking = false;
+          // It was this game's to take: a copy kept on the device meanwhile goes to the arcade now.
+          if (ok) { if (stamp && stopped()) api.keep(); return; }
+          // It was picked up in another tab or on another device first.
+          if (stamp) { forget(game, mine); stamp = ''; }
+          if (page.at() === 'over' || page.at() === 'ready') return;
+          try { ArcadeKit.toast('This game was picked up somewhere else.', 3200); } catch { /* no toast on this page */ }
+          page.fresh();
+          api.look();
+        });
+        return true;
+      },
+      // New game, with a paused one waiting: asks first.
+      async wantNew() {
+        const answer = await askNew();
+        if (page.at() !== 'held') return;
+        if (answer === 'continue') page.resume();
+        else if (answer === 'new') { clear(game, mine); stamp = ''; page.fresh(); }
+      }
+    };
+    // Someone else is picked while a paused game waits: it goes back to waiting for its own person, and the
+    // start screen shows whatever the new person has paused.
+    try {
+      ArcadeProfile.onChange(() => {
+        if (page.at() === 'held' && owner() !== mine) page.fresh();
+        if (page.at() === 'ready') api.look();
+      });
+    } catch { /* a page without profiles */ }
+    return api;
+  }
+
+  // The two buttons a paused game waits behind, inside the game's start message (styled in game-shell.css).
+  function buttons(msg, { onContinue, onNew }) {
+    const box = document.createElement('div');
+    box.className = 'held-btns';
+    box.hidden = true;
+    const go = document.createElement('button'), fresh = document.createElement('button');
+    go.className = 'primary'; go.id = 'continueBtn'; go.textContent = '▶ Continue';
+    fresh.className = 'ghost'; fresh.id = 'newBtn'; fresh.textContent = 'New game';
+    go.addEventListener('click', () => onContinue());
+    fresh.addEventListener('click', () => onNew());
+    // (A tap on a button isn't also a tap or a swipe on the game under it.)
+    for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown']) box.addEventListener(type, e => e.stopPropagation());
+    box.append(go, fresh);
+    msg.appendChild(box);
+    return {
+      show(on) { box.hidden = !on; },
+      focus() { try { go.focus({ preventScroll: true }); } catch { /* not focusable yet */ } },
+      // Does this key continue the paused game? Space and Enter do unless one of the two buttons has the focus
+      // (then the key is that button's). P does unless New game has it, since the focus starts on Continue.
+      continues(e) {
+        const at = document.activeElement;
+        if (e.key === 'p' || e.key === 'P') return at !== fresh;
+        return (e.key === ' ' || e.key === 'Enter') && !box.contains(at);
+      }
+    };
+  }
+
+  // 3, 2, 1 before a paused game moves again: a small ring at the top of the game, so the field stays in
+  // view. done() runs when it reaches the end; cancel() takes it away without that (paused again meanwhile).
+  const COUNT_EACH = 800;
+  function count(stage, done) {
+    const ring = document.createElement('div');
+    ring.className = 'paused-count';
+    ring.setAttribute('aria-hidden', 'true');
+    stage.appendChild(ring);
+    let n = 3, timer = 0;
+    const show = () => { ring.textContent = String(n); ring.classList.remove('tick'); void ring.offsetWidth; ring.classList.add('tick'); };
+    const next = () => {
+      n--;
+      if (n > 0) { show(); timer = setTimeout(next, COUNT_EACH); return; }
+      ring.remove(); timer = 0;
+      done();
+    };
+    show();
+    timer = setTimeout(next, COUNT_EACH);
+    return { cancel() { if (timer) clearTimeout(timer); timer = 0; ring.remove(); } };
+  }
+
+  return { owner, keep, find, take, forget, clear, askNew, keeper, buttons, count };
 })();

@@ -102,8 +102,36 @@ different thing and aren't part of this.
   again. A guest's copy stays in the device's storage under that guest's name until it's picked up, or for 30 days
   (the maintainer, 2026-12-07): `find()` clears every guest's older copy, for every game.
   A guest's paused game isn't in the Continue row (the row is for profiles); it shows when the game is opened. A
-  game paused on a TV belongs to the TV. Only Space Sharks pauses this way so far; each other action game needs
-  its own freeze and thaw.
+  game paused on a TV belongs to the TV. Snake, Block Drop and Brick Breaker pause this way too (the next section); each other
+  action game needs its own freeze and thaw.
+## Snake, Block Drop and Brick Breaker keep a paused game too (2026-12-07)
+
+The maintainer's order for what pauses next. Each works like Space Sharks: Back, a reload, the page closing or
+the game's own pause freezes the game and keeps it, it waits on the start screen behind Continue and New game,
+picking it up counts 3, 2, 1, and New game asks first. Back no longer asks whether to leave in these three.
+
+- **Three helpers in `public/paused.js`** do what Space Sharks' page does by hand: `keeper(game, page)` (whose
+  game it is, which kept copy is its own, picking it up once, the New game question, stepping aside when
+  someone else is picked), `buttons(msg, …)` (Continue and New game inside the start message) and
+  `count(stage, done)` (the 3, 2, 1 ring at the top of the game, a small element over the stage, so it works
+  on any game). Their looks are in `game-shell.css`. Space Sharks still uses its own copy of this.
+- **Each engine has `freeze(g)` and `thaw(data)`**, and `thaw` answers null for anything that isn't a game it
+  could have been in the middle of. Snake checks the points against the apples and stars eaten and the
+  snake's length against what it ate; Block Drop that the piece fits, no row is full and the level matches
+  the rows cleared; Brick Breaker keeps one character a brick (hits left) and takes only balls that are moving.
+- **Snake and Block Drop:** a paused game comes back in the mode (and speed) it was played in, and the mode
+  buttons hide while it waits. Nothing moves during the count; in Snake a turn made meanwhile is remembered.
+- **Brick Breaker:** a game counts as started from the first launch. A ball in the air waits for the count
+  (the paddle can be moved meanwhile); a ball still on the paddle waits for the launch as always, with no
+  count. Pausing while a level's "cleared" message is up goes to the next level first.
+- `GAMES` in `arcade/paused.js` lists all four, so each is in its owner's Continue row.
+- **Tests:** `unit.test.js` (each engine: a thawed game plays on the same as the one that never stopped, and
+  what isn't a game thaws to nothing), `continue.test.js`, and `test/browser/pause-games.spec.js` (the same
+  two tests for each game). `SnakeTest`, `BlocksTest` and `BricksTest` only exist under `navigator.webdriver`.
+- **Known and left:** the paused lines ("Paused with 12 apples and 240 points", "Paused on level 3 with 4,200
+  points", "Paused with 1:12 left and 4,200 points") are new wording. Dino Dash, Tower Defense, Tumbler Rumble
+  and the 3D cabinet games don't keep a game yet.
+
 ## How to play opens when it's asked for (2026-12-07)
 
 The maintainer: now that the top bar's menu holds How to play, it shouldn't open by itself in any game.
