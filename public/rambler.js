@@ -2281,8 +2281,6 @@ function bind() {
   // so the very first tap anywhere is what wakes the audio engine.
   document.addEventListener('pointerdown', () => Sound.arm(), { once: true });
   $('helpBtn').onclick = () => window.ramblerTutorial.open();
-  // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) window.ramblerTutorial.autoOpen();
   // No touch on a TV: the remote's first press wakes the sound instead.
   document.addEventListener('keydown', () => Sound.arm(), { once: true });
   if (TV) {

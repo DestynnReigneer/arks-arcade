@@ -1,6 +1,6 @@
 'use strict';
 
-// How to play Rambler. Opens on the first visit; the ? button brings it back.
+// How to play Rambler, behind the ? button.
 window.ramblerTutorial = Tutorial.create('rambler', [
   {
     emoji: '🔠',

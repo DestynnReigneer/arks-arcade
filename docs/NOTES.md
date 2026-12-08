@@ -86,8 +86,7 @@ different thing and aren't part of this.
 - **A phone turned sideways** (landscape, at least 560px wide and under 500px tall, a touch screen) pauses the game and covers the page
   with "Turn your device upright to play."; upright again, it counts down and carries on. The maintainer chose
   that over the narrow strip. `fit.spec.js` skips Space Sharks' sideways sizes for that reason.
-- **How to play no longer opens by itself** on a first visit to Space Sharks (the maintainer: it's in the menu
-  for whoever wants it). The other games still open theirs; taking that out everywhere is its own change.
+- **How to play doesn't open by itself** here either (the section below covers every game).
 - **Tests:** `unit.test.js` (frozen at six different moments and played on beside the original; things that
   aren't a game thaw to nothing), `continue.test.js` ("paused games": only the owner, the Continue row, the size
   limit), `test/browser/sharks-pause.spec.js` (Back, a reload, the countdown, the three answers, a signed-in
@@ -104,6 +103,16 @@ different thing and aren't part of this.
   A guest's paused game isn't in the Continue row (the row is for profiles); it shows when the game is opened. A
   game paused on a TV belongs to the TV. Only Space Sharks pauses this way so far; each other action game needs
   its own freeze and thaw.
+## How to play opens when it's asked for (2026-12-07)
+
+The maintainer: now that the top bar's menu holds How to play, it shouldn't open by itself in any game.
+
+- `Tutorial.create()` in `public/tutorial.js` no longer has `autoOpen()`, and the 22 games that called it on a
+  first visit don't. The "seen" marks it kept on the device (`tutorial.<game>.seen`) aren't read or written anymore.
+- How to play is behind the ? in the top bar on a tablet or a computer, How to play in the ☰ menu on a phone, and
+  the game's own ? on a TV. The home page's hold menu still opens it with `?go=help`.
+- **Tests:** `test/browser/how-to-play.spec.js` opens nine games for the first time: nothing pops up, asking for
+  it opens it, and it stays away after a reload.
 
 ## Live updates: a few connections per seat (2026-12-05)
 

@@ -1,29 +1,15 @@
 'use strict';
 
 // A short step-by-step "how to play", shared by every game in the arcade.
-// It opens by itself the first time someone visits a game, and from the
-// game's ? button any time after. Steps are written by us, never by players,
-// so their HTML is trusted.
+// It opens when it's asked for: the game's ? button, or How to play in the top
+// bar's menu on a phone. It never opens by itself (the maintainer, 2026-12-07).
+// Steps are written by us, never by players, so their HTML is trusted.
 //
 //   const help = Tutorial.create('partdeux', [{ emoji, title, html }, ...]);
-//   help.autoOpen();          // first visit only (on this device)
+//   help.open();              // from the game's ? button
 //   help.open(2);             // jump to a step
 
 const Tutorial = (() => {
-  // Opened from the home page's quick menu to create or find a lobby (?go=create or
-  // ?go=list): the rules don't pop up by themselves over that.
-  const cameFor = (() => { try { return /^(create|list)$/.test(new URLSearchParams(location.search).get('go') || ''); } catch { return false; } })();
-
-  function seenKey(id) { return `tutorial.${id}.seen`; }
-
-  function hasSeen(id) {
-    try { return localStorage.getItem(seenKey(id)) === 'yes'; } catch { return false; }
-  }
-
-  function markSeen(id) {
-    try { localStorage.setItem(seenKey(id), 'yes'); } catch { /* private mode */ }
-  }
-
   function create(id, steps, { onClose } = {}) {
     let root = null;
     let index = 0;
@@ -89,21 +75,11 @@ const Tutorial = (() => {
     function close() {
       if (!root) return;
       root.hidden = true;
-      markSeen(id);
       if (onClose) onClose();
     }
 
-    // Counts as seen the moment it opens by itself, not only when it's closed
-    // with its button: leaving the game with the rules still open used to
-    // bring them back every time (found by the maintainer, 2026-11-01).
-    function autoOpen() {
-      if (hasSeen(id) || cameFor) return;
-      markSeen(id);
-      open(0);
-    }
-
-    return { open, close, autoOpen, get isOpen() { return !!root && !root.hidden; } };
+    return { open, close, get isOpen() { return !!root && !root.hidden; } };
   }
 
-  return { create, hasSeen };
+  return { create };
 })();

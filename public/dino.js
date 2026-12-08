@@ -517,5 +517,4 @@
   document.body.dataset.state = 'ready';
   S.clouds = [{ x: 420, y: 40 }, { x: 160, y: 66 }];
   requestAnimationFrame(frame);
-  help.autoOpen();
 })();
