@@ -402,7 +402,9 @@ window.ArcadeEnd = (() => {
       if (!cfg || dialogUp() || e.ctrlKey || e.metaKey || e.altKey) return;
       const a = document.activeElement;
       const onPage = a && a !== document.body && !card.contains(a) && a.closest && a.closest('button, a, input, textarea, select, [contenteditable]');
-      if (onPage) return;
+      // (On a TV the highlight is always on some button, and the line along the bottom promises OK brings the
+      // results back, so there it does wherever the highlight is.)
+      if (onPage && !tv()) return;
       const reopen = e.key === 'Enter' || (e.key === ' ' && !tv());
       const steer = !tv() && (DIRS[e.key] || e.key === 'w' || e.key === 'W');
       if (!reopen && !steer) return;
