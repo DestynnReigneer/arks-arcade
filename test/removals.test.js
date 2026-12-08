@@ -123,9 +123,18 @@ async function run({ base }) {
     const salElsewhere = browser(Sal.headers0);
     const card = (await salElsewhere.call('/removals/news')).data.removals.find(n => n.id === r.data.id);
     ok('the player is told on any device they\'re signed in on', !!card && card.host === 'Rem Dee');
-    ok('"Making room for someone" stops at the lobby', !!card && card.why === '' && card.picture === false);
+    ok('"Making room for someone" says so on the card', !!card && card.why === 'to make room for someone' && card.picture === false);
     const log = (await salElsewhere.call(`/removals/${r.data.id}/chat`)).data;
-    ok('…and the log\'s last line has no reason either', log.lines[log.lines.length - 1].text === 'Rem Dee removed Rem Sal.');
+    ok('…and in the log\'s last line', log.lines[log.lines.length - 1].text === 'Rem Dee removed Rem Sal to make room for someone.');
+    // Away or not playing reads one way to the player and another about them; Other stops at the lobby.
+    for (const [reason, you, them, extra] of [['away', 'because you were away or not playing', 'because they were away or not playing', {}], ['other', '', '', { other: 'left twice' }]]) {
+      const again = (await Sal.post(`/chess/rooms/${room.code}/join`, { name: 'x' })).data;
+      const rr = await Dee.post('/removals', { game: 'chess', code: room.code, ...seat(room), seat: again.playerId, reason, note: 'n', ...extra });
+      const c2 = (await Sal.call('/removals/news')).data.removals.find(n => n.id === rr.data.id);
+      const l2 = (await Sal.call(`/removals/${rr.data.id}/chat`)).data.lines;
+      ok(`"${reason}" reads right to the player and in the log`, !!c2 && c2.why === you && l2[l2.length - 1].text === `Rem Dee removed Rem Sal${them ? ' ' + them : ''}.`, JSON.stringify([c2, l2[l2.length - 1]]));
+      ok(`…and on the host's list`, (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === rr.data.id).why === them);
+    }
     ok('no screenshot was added, so there\'s none to open', (await salElsewhere.call(`/removals/${r.data.id}/picture`, { raw: true })).status === 404);
     ok('another profile can\'t open it', (await Other.call(`/removals/${r.data.id}/chat`)).status === 404);
     ok('the host sees it from another device too', (await browser(Dee.headers0).call('/removals/hosted')).data.removals.some(x => x.id === r.data.id));

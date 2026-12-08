@@ -314,7 +314,7 @@ window.ArcadeRemoval = (() => {
   }
 
   // ---- the lists --------------------------------------------------------------------------------------
-  // The reason as its own short sentence: "For swearing.", "Away or not playing.", 'Other: "..."'.
+  // The reason as its own short sentence: "For swearing.", "To make room for someone.", 'Other: "...".'
   const reasonLine = r => (r.reason === 'other' ? `Other: "${r.other}".` : r.why ? `${cap(r.why)}.` : `${r.label}.`);
   // One row: the time, then who removed whom, the reason, and the two buttons.
   function line(r, { admin = false } = {}) {

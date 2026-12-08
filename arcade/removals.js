@@ -56,8 +56,10 @@ const DEV_COOKIE = 'arcade_seat';
 const DEV_MS = 365 * 24 * 60 * 60 * 1000;
 
 // The reasons, in the order the card lists them. `why` finishes "Dest removed
-// Sam ..."; the three that blame nobody (or say it in the host's own words)
-// have none, and the sentence stops before it.
+// Sam ...", and `you` finishes "Dest removed you from the lobby ..." where that
+// reads differently (the maintainer's words for the two that blame nobody).
+// Other has neither, since the host said it in their own words, and the
+// sentence stops before it.
 const REASONS = [
   ['rude', 'Being rude', 'for being rude'],
   ['swearing', 'Swearing', 'for swearing'],
@@ -67,12 +69,13 @@ const REASONS = [
   ['ruining', 'Ruining the game', 'for ruining the game'],
   ['name', 'Using a rude name or picture', 'for using a rude name or picture'],
   ['pretending', 'Pretending to be someone else', 'for pretending to be someone else'],
-  ['away', 'Away or not playing', ''],
-  ['room', 'Making room for someone', ''],
+  ['away', 'Away or not playing', 'because they were away or not playing', 'because you were away or not playing'],
+  ['room', 'Making room for someone', 'to make room for someone'],
   ['other', 'Other', '']
-].map(([id, label, why]) => ({ id, label, why }));
+].map(([id, label, why, you]) => ({ id, label, why, you: you || why }));
 const reasonOf = id => REASONS.find(r => r.id === id) || null;
 const whyOf = id => (reasonOf(id) || { why: '' }).why;
+const whyYouOf = id => (reasonOf(id) || { you: '' }).you;
 
 db.db.exec(`
   CREATE TABLE IF NOT EXISTS removals (
@@ -176,7 +179,7 @@ function checkPicture(picture, kind, host) {
   if (today >= PICTURES_A_DAY[kind === 'adult' ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take it off, then try again.', 429);
 }
 
-// "Dest removed Sam for swearing." and "Dest removed Sam." for the reasons with no "for".
+// "Dest removed Sam for swearing.", and "Dest removed Sam." when the reason is Other.
 const sentence = (host, player, reason) => `${host} removed ${player}${whyOf(reason) ? ' ' + whyOf(reason) : ''}.`;
 
 function record({ game, title, room, host, player, answers, now = Date.now() }) {
@@ -203,7 +206,7 @@ const isPlayer = (r, w) => same(r.player_profile, w.profileId) || (!r.player_pro
 const isHost = (r, w) => same(r.host_profile, w.profileId) || (!r.host_profile && same(r.host_dev, w.dev));
 
 // What the removed player is shown. Never the note.
-const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyOf(r.reason), picture: !!r.picture_type });
+const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyYouOf(r.reason), picture: !!r.picture_type });
 // A line of the host's own list.
 const forHost = r => ({ id: r.id, at: r.at, player: r.player_name, lobby: r.title, reason: r.reason, label: (reasonOf(r.reason) || {}).label || '',
   why: whyOf(r.reason), other: r.other, picture: !!r.picture_type });
@@ -315,5 +318,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { register, routes, deviceKey, seat, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { register, routes, deviceKey, seat, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };

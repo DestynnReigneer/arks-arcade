@@ -21,8 +21,9 @@ the host says why, and the removal is written down.
 - **Who can:** a kid's or a teen's device can't (`adultJoin.kid`); the page hides the button (`html.no-remove`)
   and the server refuses. Adults and guests can.
 - **The record** (table `removals`): host, player, game, lobby, time, reason, note, the screenshot and the
-  lobby's whole chat (`roomChat.log`), ending with "Dest removed Sam for swearing." The three reasons that blame
-  nobody (Away or not playing, Making room for someone, Other) end the sentence at the name.
+  lobby's whole chat (`roomChat.log`), ending with "Dest removed Sam for swearing." Away or not playing reads
+  "because they were away or not playing" ("because you were ..." to the player) and Making room for someone
+  reads "to make room for someone" (the maintainer's words); Other ends the sentence at the name.
 - **Who someone is:** their profile, and their device. A device gets a random key in a cookie the page can't
   read (`arcade_seat`, set the first time it makes or joins a lobby), kept with its seat (`dev`), because a guest
   has nothing else. The removed player (by profile on any device, or by device for a guest), the host who made it
