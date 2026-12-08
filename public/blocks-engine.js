@@ -209,7 +209,7 @@
   // Seconds per row at each level (the usual curve: about a second at level
   // 1, a blink by level 15).
   function fallSeconds(level) {
-    return Math.max(0.012, Math.pow(0.8 - (level - 1) * 0.007, level - 1));
+    return Math.max(0.012, Math.pow(Math.max(0, 0.8 - (level - 1) * 0.007), level - 1));
   }
 
   function lock(g) {

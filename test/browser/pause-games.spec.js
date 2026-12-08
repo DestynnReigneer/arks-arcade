@@ -38,6 +38,24 @@ const GAMES = [
   }
 ];
 
+test('Brick Breaker: a pause before the first launch keeps nothing, and Back still leaves for the arcade', async ({ page }) => {
+  await quietFonts(page);
+  await openPage(page, '/');
+  await openPage(page, '/bricks.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
+  await expect(async () => {
+    await page.keyboard.press('p');
+    await expect.poll(() => page.evaluate(() => BricksTest.state()), { timeout: 1500 }).toBe('paused');
+  }).toPass({ timeout: 10000 });
+  await page.keyboard.press('p');
+  expect(await page.evaluate(() => BricksTest.state())).toBe('ready');
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.bricks.')).length)).toBe(0);
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+});
+
 for (const G of GAMES) {
   const inner = page => page.evaluate(h => window[h].state(), G.hook);
   const points = page => page.evaluate(h => window[h].game().score, G.hook);

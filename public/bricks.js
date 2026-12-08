@@ -80,9 +80,12 @@
   // waits for the launch as it always does.
   function resume() {
     if (state !== 'paused' && state !== 'held') return;
+    const waited = state === 'held';
     if (!paused.pickUp()) return;
     Blip.unlock();
-    counted = true;
+    // A game that waited on the start screen had started already. A pause before the first launch hasn't:
+    // the launch is still what starts it.
+    if (waited) counted = true;
     heldBtns.show(false);
     $('pauseBtn').textContent = '⏸';
     last = performance.now();

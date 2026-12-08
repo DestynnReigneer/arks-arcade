@@ -1244,7 +1244,7 @@ async function run() {
       for (let i = 0; i < 300; i++) { for (const game of [g, t]) { SN.turn(game, toward(game)); SN.step(game); } }
       ok('snake: …and plays on the same as the one that never stopped', same(SN.freeze(t), SN.freeze(g)) && t.score > frozen.score);
       const bad = [null, 'hello', [], {}, { ...frozen, v: 2 }, { ...frozen, cols: 20 }, { ...frozen, mode: 'constructor' }, { ...frozen, speed: '__proto__' },
-        { ...frozen, dir: 'toString' }, { ...frozen, score: frozen.score + 10 }, { ...frozen, apples: frozen.apples + 1 }, { ...frozen, golds: 99 },
+        { ...frozen, dir: 'toString' }, { ...frozen, mode: ['wrap'] }, { ...frozen, speed: ['fast'] }, { ...frozen, dir: [frozen.dir] }, { ...frozen, score: frozen.score + 10 }, { ...frozen, apples: frozen.apples + 1 }, { ...frozen, golds: 99 },
         { ...frozen, snake: frozen.snake.slice(0, 2) }, { ...frozen, snake: frozen.snake.map(() => frozen.snake[0]) }, { ...frozen, snake: [[0, 0], [5, 5], [9, 9]] },
         { ...frozen, snake: frozen.snake.map(c => [c[0] + 1e6, c[1]]) }, { ...frozen, food: frozen.snake[0] }, { ...frozen, food: [1.5, 2] }, { ...frozen, food: null, gold: null },
         { ...frozen, gold: [0, 0, 9999] }, { ...frozen, queue: ['up', 'down', 'up', 'down'] }, { ...frozen, queue: ['sideways'] }, { ...frozen, grow: -1 }, { ...frozen, ticks: 1e300 }];
@@ -1274,6 +1274,9 @@ async function run() {
         { ...frozen, level: 40 }, { ...frozen, startLevel: 15 }, { ...frozen, score: 1e12 }, { ...frozen, score: 1.5 }, { ...frozen, tetrises: 1e6 }, { ...frozen, gravity: 1e9 },
         { ...frozen, lockTimer: -1 }, { ...frozen, time: 'soon' }, { ...frozen, mode: 'rush', time: BD.RUSH_SECONDS + 1 }, { ...frozen, canHold: 'yes' }];
       ok('block drop: what isn\'t a game thaws to nothing', bad.every(b => BD.thaw(b) === null));
+      let never = true;
+      for (let level = 2; level <= 3000; level++) if (!(BD.fallSeconds(level) <= BD.fallSeconds(level - 1)) || !(BD.fallSeconds(level) > 0)) never = false;
+      ok('block drop: pieces never fall slower at a later level', never && BD.fallSeconds(100001) === 0.012);
     }
 
     // Brick Breaker: with a ball in the air, with one waiting on the paddle, and with power-ups going.
@@ -1297,6 +1300,21 @@ async function run() {
         { ...frozen, balls: [[ball[0], ball[1], 1e6, -1e6]] }, { ...frozen, balls: [[-5000, 100, 200, -200]] }, { ...frozen, balls: Array.from({ length: 5000 }, () => ball) },
         { ...frozen, drops: [[10, 10, 'constructor']] }, { ...frozen, drops: [[10, 1e9, 'wide']] }, { ...frozen, effects: [1e6, 0, 0] }, { ...frozen, effects: 'none' }, { ...frozen, time: -1 }];
       ok('brick breaker: what isn\'t a game thaws to nothing', bad.every(b => BR.thaw(b) === null));
+      // Every moment of real play thaws, Three balls included (a split ball can be going almost sideways).
+      let moments = 0, refused = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const rand = seeded(seed * 97), game = BR.create({ rand, level: seed });
+        for (let i = 0; i < 6000 && game.phase !== 'over'; i++) {
+          if (game.phase === 'cleared') { BR.nextLevel(game); continue; }
+          BR.step(game, 1 / 120, { x: game.balls[0] ? game.balls[0].x + (rand() - 0.5) * 40 : 180, launch: true });
+          if (i % 400 === 399 && game.phase === 'play' && game.balls.length < 60) BR.applyPower(game, 'multi');
+          if (game.phase !== 'serve' && game.phase !== 'play') continue;
+          moments++;
+          const f = round(BR.freeze(game)), back = BR.thaw(f);
+          if (!back || !same(BR.freeze(back), f)) refused++;
+        }
+      }
+      ok('brick breaker: every moment of a played game thaws', moments > 20000 && refused === 0, `${refused} of ${moments}`);
     }
   }
 

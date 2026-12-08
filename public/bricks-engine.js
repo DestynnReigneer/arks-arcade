@@ -295,8 +295,9 @@
       if (!bricks.some(b => !b.steel)) return null;
       if (!Array.isArray(d.balls) || d.balls.length < 1 || d.balls.length > 300) return null;
       if (!d.balls.every(b => Array.isArray(b) && num(b[0], 0, W) && num(b[1], 0, H + 20) && num(b[2], -700, 700) && num(b[3], -700, 700))) return null;
-      // A ball in play is always moving; the one waiting on the paddle isn't.
-      if (d.phase === 'serve' ? d.balls.length !== 1 : !d.balls.every(b => Math.hypot(b[2], b[3]) >= 100 && Math.abs(b[3]) >= 20)) return null;
+      // A ball in play is always moving; the one waiting on the paddle isn't. (No floor on how steeply: a ball
+      // split by Three balls can be going almost sideways.)
+      if (d.phase === 'serve' ? d.balls.length !== 1 : !d.balls.every(b => Math.hypot(b[2], b[3]) >= 100 && b[3] !== 0)) return null;
       if (!Array.isArray(d.drops) || d.drops.length > 150) return null;
       if (!d.drops.every(p => Array.isArray(p) && num(p[0], 0, W) && num(p[1], 0, H + 40) && typeof p[2] === 'string' && Object.hasOwn(POWERS, p[2]))) return null;
       const serving = d.phase === 'serve';

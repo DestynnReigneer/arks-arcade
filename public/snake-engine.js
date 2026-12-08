@@ -139,6 +139,7 @@
     try {
       const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
       if (!d || d.v !== 1 || d.cols !== cols || d.rows !== rows) return null;
+      if (![d.mode, d.speed, d.dir].every(v => typeof v === 'string')) return null;
       if (!Object.hasOwn(MODES, d.mode) || !Object.hasOwn(SPEEDS, d.speed) || !Object.hasOwn(DIRS, d.dir)) return null;
       const cells = cols * rows;
       const cell = c => Array.isArray(c) && whole(c[0], 0, cols - 1) && whole(c[1], 0, rows - 1);
