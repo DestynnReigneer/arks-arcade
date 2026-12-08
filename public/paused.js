@@ -3,75 +3,121 @@
 // A paused game: the one game you were in the middle of, frozen where it stopped.
 //
 // A game hands its frozen self to keep() whenever it stops (Back, the page closing,
-// its own pause), asks find() for it when its page opens, and calls clear() the moment
-// it's picked up again or thrown away, so the same moment is never played twice.
-// There is one per person per game.
+// its own pause), asks find() for it when its page opens, and calls take() the moment
+// it's picked up again, so the same moment is never played twice. There is one per
+// person per game.
 //
-// Where it's kept: on this device, under whoever is playing (so someone else on the
-// same device isn't handed it), and for someone signed in also with their profile on
-// the arcade, so it can be picked up on another device (arcade/paused.js). A guest's
-// stays on the device.
+// Where it's kept: on this device, under whoever was playing (a profile, or a guest by
+// name), so someone else on the same device isn't handed it. For someone signed in it's
+// also kept with their profile on the arcade, so it can be picked up on another device
+// (arcade/paused.js). A guest's stays on the device.
 //
-//   ArcadePaused.keep('sharks', frozen, 'Paused on stage 6 with 41,200 points');
-//   const kept = await ArcadePaused.find('sharks');   // { state, detail } or null
-//   ArcadePaused.clear('sharks');
-//   const answer = await ArcadePaused.askNew();        // 'continue' | 'new' | 'cancel'
+// Each frozen copy gets a stamp. Picking a game up names the stamp: the first to ask
+// gets it, and a second tab or another device is told it's gone.
+//
+//   const me = ArcadePaused.owner();                    // who is playing right now
+//   const stamp = ArcadePaused.keep('sharks', frozen, 'Paused on stage 6 with 41,200 points', me);
+//   const kept = await ArcadePaused.find('sharks');     // { state, detail, stamp } or null, for whoever is playing
+//   const mine = await ArcadePaused.take('sharks', stamp, me);   // false: someone else picked it up
+//   ArcadePaused.clear('sharks', me);                   // thrown away (a new game)
+//   const answer = await ArcadePaused.askNew();         // 'continue' | 'new' | 'cancel'
 
 window.ArcadePaused = (() => {
   // (ArcadeProfile is a const of its own script, not a property of window; a page without it plays as a guest.)
   const profile = () => { try { return ArcadeProfile.get() || null; } catch { return null; } };
   const token = () => { try { return ArcadeProfile.token() || ''; } catch { return ''; } };
-  const who = () => { const p = profile(); return p && p.id != null && token() ? `p${p.id}` : 'guest'; };
-  const keyFor = game => `paused.${game}.${who()}`;
+  const guestName = () => { try { return String(ArcadeProfile.name() || '').trim().toLowerCase().slice(0, 40); } catch { return ''; } };
+  const owner = () => { const p = profile(); return p && p.id != null && token() ? `p${p.id}` : `g:${guestName()}`; };
+  const keyFor = (game, who) => `paused.${game}.${who}`;
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
   const write = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: the arcade's copy still works */ } };
   const url = game => `/api/paused/${encodeURIComponent(game)}`;
+  const newStamp = () => {
+    const a = new Uint8Array(12);
+    try { crypto.getRandomValues(a); } catch { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }
+    return [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+  };
+  // Only someone signed in, keeping their own game, has a copy on the arcade.
+  const online = who => (who === owner() && who[0] === 'p' ? token() : '');
 
-  // keepalive lets the request finish while the page is on its way out.
+  // Requests go one after another, so a keep and the take right after it arrive in that order.
+  // (keepalive lets one finish while the page is on its way out.)
+  let line = Promise.resolve(), waiting = 0;
+  function inLine(fn) {
+    const run = () => fn().finally(() => { waiting--; });
+    waiting++;
+    const p = waiting === 1 ? run() : line.then(run, run);
+    line = p.catch(() => {});
+    return p;
+  }
+
   function send(game, k, rec, t) {
-    return fetch(url(game), {
+    return inLine(() => fetch(url(game), {
       method: 'PUT', keepalive: true,
       headers: { 'Content-Type': 'application/json', 'X-Profile-Token': t },
-      body: JSON.stringify({ state: rec.state, detail: rec.detail })
+      body: JSON.stringify({ state: rec.state, detail: rec.detail, stamp: rec.stamp })
     }).then(r => {
       if (!r.ok) return;
       const now = read(k);
-      if (now && now.at === rec.at) write(k, { ...now, sent: true });
-    }).catch(() => { /* kept on this device; sent again the next time it's looked for */ });
+      if (now && now.stamp === rec.stamp) write(k, { ...now, sent: true });
+    })).catch(() => { /* kept on this device; sent again the next time it's looked for */ });
   }
 
-  function keep(game, state, detail = '') {
-    const k = keyFor(game), t = token();
-    const rec = { state, detail: String(detail), at: Date.now(), sent: false };
+  function keep(game, state, detail = '', who = owner()) {
+    const k = keyFor(game, who), t = online(who);
+    const rec = { state, detail: String(detail), at: Date.now(), stamp: newStamp(), sent: false };
     write(k, rec);
     if (t) send(game, k, rec, t);
+    return rec.stamp;
   }
 
+  // The paused game of whoever is playing now, or null.
   async function find(game) {
-    const k = keyFor(game), t = token(), here = read(k);
-    const local = here && here.state ? here : null;
+    const who = owner(), k = keyFor(game, who), t = online(who), here = read(k);
+    const local = here && here.state && here.stamp ? here : null;
+    if (!local && here) write(k, null);
     if (!t) return local;
     try {
-      const r = await fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' });
+      const r = await inLine(() => fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' }));
       if (!r.ok) return local;
-      const { paused } = await r.json();
-      // One this device froze and never got to hand over is the newest there is.
-      if (local && !local.sent) { send(game, k, local, t); return local; }
-      if (paused && paused.state) return paused;
-      // The arcade has none: it was picked up or ended somewhere else.
-      if (local) write(k, null);
-      return null;
+      const { paused, gone } = await r.json();
+      const theirs = paused && paused.state && paused.stamp ? { state: paused.state, detail: paused.detail || '', at: paused.at || 0, stamp: paused.stamp, sent: true } : null;
+      const take = rec => { write(k, rec); return rec; };
+      if (!local) return theirs ? take(theirs) : null;
+      // This device's copy was picked up or ended somewhere else.
+      if (local.stamp === gone) return take(theirs);
+      if (theirs && theirs.stamp === local.stamp) return take({ ...local, sent: true });
+      // One this device froze and never got to hand over: the newer of the two is the game.
+      if (!local.sent && !(theirs && theirs.at > local.at)) { send(game, k, local, t); return local; }
+      return take(theirs);
     } catch { return local; }
   }
 
-  function clear(game) {
-    const t = token();
-    write(keyFor(game), null);
-    if (t) fetch(url(game), { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } }).catch(() => { /* gone from this device at least */ });
+  // Picks a paused game up: true when it was still there to take. The copy goes either way.
+  async function take(game, stamp, who = owner()) {
+    const k = keyFor(game, who), local = read(k);
+    // Another tab on this device got to it first.
+    if (!local || local.stamp !== stamp) return false;
+    write(k, null);
+    const t = online(who);
+    if (!t) return true;
+    try {
+      const r = await inLine(() => fetch(`${url(game)}?stamp=${encodeURIComponent(stamp)}`, { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } }));
+      if (!r.ok) return true;
+      const { had } = await r.json();
+      // A copy the arcade never got (frozen with no connection) is still this device's to play.
+      return had || !local.sent;
+    } catch { return true; }
   }
 
-  // Before a new game takes a paused one's place. On a TV, the TV's own card (two
-  // answers; the remote's Back is Cancel).
+  // Throws the paused game away, wherever it's kept.
+  function clear(game, who = owner()) {
+    const t = online(who);
+    write(keyFor(game, who), null);
+    if (t) inLine(() => fetch(url(game), { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } })).catch(() => { /* gone from this device at least */ });
+  }
+
+  // Before a new game takes a paused one's place. On a TV, the TV's own card, which has two answers.
   function askNew() {
     const text = 'You have a paused game. Starting a new game erases it.';
     const labels = { continue: 'Continue paused game', new: 'Start a new game anyway', cancel: 'Cancel' };
@@ -108,5 +154,5 @@ window.ArcadePaused = (() => {
     });
   }
 
-  return { keep, find, clear, askNew };
+  return { owner, keep, find, take, clear, askNew };
 })();

@@ -247,11 +247,32 @@ async function run({ base }) {
   ok('someone else can\'t take it away', (await api('/api/paused/sharks', 'DELETE', null, Ben.h)).data.had === false &&
     (await leave(Ben, 'sharks', 'sharks')).status === 200 && (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused !== null);
   const took = await api('/api/paused/sharks', 'DELETE', null, Ana.h);
-  ok('picking it up takes the frozen copy away, once', took.data.had === true && (await api('/api/paused/sharks', 'DELETE', null, Ana.h)).data.had === false &&
+  ok('taking it away works once', took.data.had === true && (await api('/api/paused/sharks', 'DELETE', null, Ana.h)).data.had === false &&
     (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null && !(await mine(Ana)).some(g => g.game === 'sharks'));
   await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'Paused on stage 6' }, Ana.h);
   await leave(Ana, 'sharks', 'sharks');
   ok('ending it from the Continue row takes it away too', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
+
+  // A frozen game is handed out once: picking it up names its stamp.
+  await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'one', stamp: 'stampone1' }, Ana.h);
+  ok('a paused game carries the stamp it was kept with', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused.stamp === 'stampone1');
+  ok('asking for a copy that isn\'t the one kept gets a no, and nothing goes', (await api('/api/paused/sharks?stamp=someother1', 'DELETE', null, Ana.h)).data.had === false &&
+    (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused !== null);
+  const first = await api('/api/paused/sharks?stamp=stampone1', 'DELETE', null, Ana.h);
+  const second = await api('/api/paused/sharks?stamp=stampone1', 'DELETE', null, Ana.h);
+  ok('the first to pick it up gets it, and the second is told it\'s gone', first.data.had === true && second.data.had === false);
+  const goneNow = (await api('/api/paused/sharks', 'GET', null, Ana.h)).data;
+  ok('the arcade remembers which copy went', goneNow.paused === null && goneNow.gone === 'stampone1' && !(await mine(Ana)).some(g => g.game === 'sharks'));
+  const late = await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'one', stamp: 'stampone1' }, Ana.h);
+  ok('a copy that was already picked up can\'t be kept again', late.status === 200 && late.data.kept === false && (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
+  const fresh = await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'two', stamp: 'stamptwo22' }, Ana.h);
+  ok('…but the next pause is kept as usual', fresh.data.kept === true && (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused.stamp === 'stamptwo22');
+  ok('a stamp that isn\'t one is refused', (await api('/api/paused/sharks', 'PUT', { state: frozen, stamp: '<b>' }, Ana.h)).status === 400 &&
+    (await api('/api/paused/sharks?stamp=a%20b', 'DELETE', null, Ana.h)).status === 400);
+  const nested = await fetch(base + '/api/paused/sharks', { method: 'PUT', headers: { 'Content-Type': 'application/json', ...Ana.h }, body: '{"state":' + '{"d":'.repeat(10000) + '1' + '}'.repeat(10000) + '}' });
+  ok('something nested thousands deep is refused, not an error', nested.status === 400 || nested.status === 413, String(nested.status));
+  ok('the size limit counts bytes', (await api('/api/paused/sharks', 'PUT', { state: { junk: '\u20ac'.repeat(20000) } }, Ana.h)).status === 413);
+  await api('/api/paused/sharks', 'DELETE', null, Ana.h);
 
   return { pass, fail };
 }

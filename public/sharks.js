@@ -13,6 +13,7 @@
   let g = null;
   const MOUSE = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const START = TvPlay.on ? 'Press OK to start' : MOUSE ? 'Click or press Space to start' : 'Tap to start';
+  const KEEP_GOING = TvPlay.on ? 'Press OK to keep going.' : MOUSE ? 'Click or press P to keep going.' : 'Tap to keep going.';
   const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
   // ready: the start screen. held: the start screen with a paused game waiting on it. counting: the 3, 2, 1
   // before a paused game moves again. playing | paused | over.
@@ -53,8 +54,12 @@
   // ---- a paused game ----------------------------------------------------------------------
   // Whenever the game stops partway (its own pause, Back, the page closing), it's frozen and kept (paused.js).
   // The kept copy goes the moment the game is picked up again, so the same moment is never played twice.
+  // A game belongs to whoever started it (`mine`), and so does its kept copy: someone else picked on this device
+  // meanwhile isn't handed it. `stamp` names the kept copy; picking the game up asks for that one, and whoever
+  // asks second (another tab, another device) is told it's gone.
+  let mine = ArcadePaused.owner(), stamp = '', taking = false;
   const pausedLine = () => `Paused on stage ${fmt(g.stage)} with ${plural(g.score, 'point')}`;
-  function freeze() { ArcadePaused.keep('sharks', E.freeze(g), pausedLine()); }
+  function freeze() { if (!taking) stamp = ArcadePaused.keep('sharks', E.freeze(g), pausedLine(), mine); }
   // The start screen with the paused game behind it: Continue, or New game.
   function hold() {
     state = 'held';
@@ -63,12 +68,25 @@
     $('pauseBtn').textContent = '⏸';
     message('Space Sharks', `${pausedLine()}.`, true);
     hud();
+    if (MOUSE && !TvPlay.on) $('continueBtn').focus({ preventScroll: true });
+  }
+  // A game paused earlier by whoever is playing now, here or on another device, waits on the start screen.
+  function lookForPaused() {
+    const asked = ArcadePaused.owner();
+    ArcadePaused.find('sharks').then(kept => {
+      if (!kept || state !== 'ready' || counted || ArcadePaused.owner() !== asked) return;
+      const thawed = E.thaw(kept.state);
+      if (!thawed) { ArcadePaused.clear('sharks', asked); return; }
+      g = thawed; mine = asked; stamp = kept.stamp;
+      hold();
+    });
   }
   // 3, 2, 1, and the game moves again.
   function resume() {
     if (state !== 'paused' && state !== 'held') return;
+    // Someone else was picked while it waited: it isn't theirs to continue.
+    if (state === 'held' && ArcadePaused.owner() !== mine) { newGame(); lookForPaused(); return; }
     Blip.unlock();
-    ArcadePaused.clear('sharks');
     counted = true;
     turnPaused = false;
     state = 'counting';
@@ -77,12 +95,24 @@
     $('pauseBtn').textContent = '⏸';
     message(null);
     last = performance.now();
+    if (!stamp) return;
+    const asked = stamp;
+    stamp = ''; taking = true;
+    ArcadePaused.take('sharks', asked, mine).then(ok => {
+      taking = false;
+      if (state === 'over' || state === 'ready') return;
+      if (ok) { if (state === 'paused') freeze(); return; }
+      // It was picked up in another tab or on another device first.
+      ArcadeKit.toast('This game was picked up somewhere else.', 3200);
+      newGame();
+      lookForPaused();
+    });
   }
   async function wantNew() {
     const answer = await ArcadePaused.askNew();
     if (state !== 'held') return;
     if (answer === 'continue') resume();
-    else if (answer === 'new') { ArcadePaused.clear('sharks'); newGame(); }
+    else if (answer === 'new') { ArcadePaused.clear('sharks', mine); stamp = ''; newGame(); }
   }
   function hud() {
     $('score').textContent = fmt(g.score);
@@ -96,6 +126,7 @@
     if (state === 'paused') { pause(false); return; }
     if (state !== 'ready') return;
     Blip.unlock();
+    mine = ArcadePaused.owner(); stamp = '';
     state = 'playing';
     document.body.dataset.state = 'playing';
     message(null);
@@ -106,7 +137,7 @@
   function pause(on = live()) {
     if (on && live()) {
       state = 'paused';
-      message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.');
+      message('Paused', KEEP_GOING);
       freeze();
     } else if (!on && state === 'paused') { resume(); return; }
     else return;
@@ -120,7 +151,8 @@
   const covered = () => showing(document.querySelector('.ah-menu')) || showing(document.querySelector('.overlay[role="dialog"]:not(.hidden)'));
 
   // A phone turned sideways shows this tall game as a narrow strip, so it waits for the phone to be upright.
-  const SIDEWAYS = window.matchMedia ? window.matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)') : null;
+  // (At least 560 wide, so an upright phone in split screen, or with its keyboard up, isn't taken for a sideways one.)
+  const SIDEWAYS = window.matchMedia ? window.matchMedia('(orientation: landscape) and (min-width: 560px) and (max-height: 500px) and (pointer: coarse)') : null;
   const turned = () => !!SIDEWAYS && SIDEWAYS.matches && !TvPlay.on;
 
   function frame(now) {
@@ -133,6 +165,13 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (state === 'counting' && !help.isOpen) {
+      // Nothing moves during the count but your own ship, so you can get it where you want it.
+      const p = g.player, edge = E.SHIP_R + (p.twin ? E.TWIN : 0);
+      if (p.alive) {
+        if (pointerX != null) p.x += Math.max(-E.DRAG_SPEED * dt, Math.min(E.DRAG_SPEED * dt, pointerX - p.x));
+        else p.x += ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * E.SHIP_SPEED * dt;
+        p.x = Math.max(edge, Math.min(E.W - edge, p.x));
+      }
       const was = Math.ceil(count / COUNT_EACH);
       count -= dt;
       if (count <= 0) { state = 'playing'; Blip.tone(880, 0.16, { type: 'square', volume: 0.04 }); }
@@ -186,7 +225,6 @@
         Blip.tune(ev.perfect ? [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.1], [1319, 0.3]] : [[523, 0.1], [659, 0.2]], { type: 'square', volume: 0.06 });
         say(ev.perfect ? `Perfect! All ${ev.total} sharks!` : `You hit ${ev.hits} of ${ev.total} sharks`, `+${fmt(ev.bonus)} bonus`, 3);
       } else if (ev.t === 'over') {
-        ArcadePaused.clear('sharks');
         state = 'over';
         document.body.dataset.state = 'over';
         banner = null;
@@ -370,7 +408,7 @@
 
     // the ship, or both
     const p = g.player;
-    if (p.alive && (p.inv <= 0 || Math.floor(now * 12) % 2)) for (const x of E.fleet(g)) ship(ctx, x, E.SHIP_Y, now);
+    if (p.alive && (p.inv <= 0 || state !== 'playing' || Math.floor(now * 12) % 2)) for (const x of E.fleet(g)) ship(ctx, x, E.SHIP_Y, now);
 
     for (const q of particles) {
       ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2.5));
@@ -404,12 +442,12 @@
     // The 3, 2, 1 before a paused game moves again: small and up top, clear of the ship and the sharks coming down.
     if (state === 'counting') {
       const n = Math.max(1, Math.ceil(count / COUNT_EACH)), part = (count / COUNT_EACH) % 1 || 1;
-      const cx = E.W / 2, cy = 34 * big, r = 15 * big;
+      const cx = E.W / 2, cy = 38 * big, r = 22 * big;
       ctx.fillStyle = 'rgba(8,8,15,0.6)';
       ctx.beginPath(); ctx.arc(cx, cy, r + 3, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#2de2e6'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * part); ctx.stroke();
-      ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = `800 ${18 * big}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = `800 ${26 * big}px system-ui, sans-serif`;
       ctx.fillText(String(n), cx, cy + 1);
     }
     ctx.textAlign = 'left';
@@ -448,8 +486,15 @@
 
   window.addEventListener('keydown', e => {
     if (help.isOpen || covered()) return;
-    // On the start screen with a paused game, the keys belong to its two buttons.
-    if (state === 'held' && !TvPlay.on) return;
+    // A phone turned sideways is waiting to be turned back.
+    if (turned()) return;
+    // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
+    // Enter and P continue.
+    if (state === 'held' && !TvPlay.on) {
+      const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
+      if (!onButton && (e.key === ' ' || e.key === 'Enter' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); resume(); }
+      return;
+    }
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = null; e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = null; e.preventDefault(); }
     else if (e.key === ' ' || e.key === 'ArrowUp') {
@@ -535,12 +580,11 @@
 
   newGame();
   requestAnimationFrame(frame);
-  // A game paused earlier, here or on another device, waits on the start screen.
-  ArcadePaused.find('sharks').then(kept => {
-    if (!kept || state !== 'ready' || counted) return;
-    const thawed = E.thaw(kept.state);
-    if (!thawed) { ArcadePaused.clear('sharks'); return; }
-    g = thawed;
-    hold();
+  lookForPaused();
+  // Someone else is picked while a paused game waits: it goes back to waiting for its own person, and the start
+  // screen shows whatever the new person has paused.
+  ArcadeProfile.onChange(() => {
+    if (state === 'held' && ArcadePaused.owner() !== mine) newGame();
+    if (state === 'ready') lookForPaused();
   });
 })();

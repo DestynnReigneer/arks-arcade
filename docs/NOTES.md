@@ -55,23 +55,35 @@ different thing and aren't part of this.
   again, and the random generator carries on from where it was, so a thawed game plays on exactly as the one
   that never stopped (a unit test plays both side by side). `thaw` checks every field and answers null for
   anything that isn't a game this version froze, since it reads from storage.
-- **`public/paused.js`** (`ArcadePaused.keep`, `find`, `clear`, `askNew`): the copy on the device, kept under
-  whoever is playing (`paused.<game>.p<profile id>` or `paused.<game>.guest`), so someone else on the same device
-  isn't handed it. Someone signed in also has it kept with their profile, so it can be picked up on another device.
-  A guest's stays on the device.
-- **`arcade/paused.js`** (`/api/paused/:game`, table `paused_games`): GET, PUT and DELETE for the person asking,
-  known only from their profile token. The server keeps the frozen game as handed over (48,000 characters at
-  most) and never reads into it; the page's `thaw` is what checks it. `GAMES` in that file lists the games that
-  can be paused this way. A paused game is in its owner's Continue row on the home page ("Paused on stage 6 with
-  41,200 points"), and ending it there takes it away.
+- **`public/paused.js`** (`ArcadePaused.owner`, `keep`, `find`, `take`, `clear`, `askNew`): the copy on the
+  device, kept under whoever was playing (`paused.<game>.p<profile id>`, or `paused.<game>.g:<name>` for a
+  guest), so someone else on the same device isn't handed it. Someone signed in also has it kept with their
+  profile, so it can be picked up on another device. A guest's stays on the device. Its requests go one after
+  another, so a keep and the take right after it arrive in that order.
+- **A paused game is handed out once.** Each frozen copy gets a stamp. Picking the game up (`take`) names the
+  stamp: the first to ask has it, and a second tab or another device gets "This game was picked up somewhere
+  else." and a fresh start screen. The server remembers the last stamp that went (`gone`), so a device still
+  holding that copy drops it and can't hand it back in. A copy frozen with no connection is still that device's
+  to play, and when both the device and the arcade hold one, the newer is the game.
+- **`arcade/paused.js`** (`/api/paused/:game`, table `paused_games`): GET, PUT and DELETE (`?stamp=` for a
+  pickup) for the person asking, known only from their profile token. The server keeps the frozen game as handed
+  over (48,000 bytes at most) and never reads into it; the page's `thaw` is what checks it. `GAMES` in that file
+  lists the games that can be paused this way. A paused game is in its owner's Continue row on the home page
+  ("Paused on stage 6 with 41,200 points"), and ending it there takes it away.
+- **The game belongs to whoever started it** (`mine` in `public/sharks.js`): its kept copy goes under that
+  person even if someone else is picked meanwhile, and a paused game waiting on the start screen steps aside
+  when the person changes (`ArcadeProfile.onChange`).
 - **The page** (`public/sharks.js`): the game is frozen and kept every time it stops partway (P or the pause
   button, the top bar's menu or High scores opening, Back, the page being hidden or closed, a reload), and the
   kept copy is cleared when it's picked up, when a new game takes its place, and when the game ends. Back from
   a game goes to the start screen, which shows the paused game behind "Paused on stage 6 with 41,200 points."
   with **Continue** and **New game**; Back from there leaves for the arcade. New game asks first (`askNew`):
   Continue paused game, Start a new game anyway, or Cancel. Picking a game up, from the start screen or from any
-  pause, counts 3, 2, 1 in a small ring at the top of the game before anything moves (`counting`).
-- **A phone turned sideways** (landscape, under 500px tall, a touch screen) pauses the game and covers the page
+  pause, counts 3, 2, 1 in a ring at the top of the game before anything moves (`counting`). Your own ship can be
+  moved during the count, so you can get it where you want it. With a keyboard, Space, Enter and P continue
+  from the start screen. The Paused line says "Click or press P to keep going." with a mouse and "Tap to keep
+  going." on a touch screen.
+- **A phone turned sideways** (landscape, at least 560px wide and under 500px tall, a touch screen) pauses the game and covers the page
   with "Turn your device upright to play."; upright again, it counts down and carries on. The maintainer chose
   that over the narrow strip. `fit.spec.js` skips Space Sharks' sideways sizes for that reason.
 - **How to play no longer opens by itself** on a first visit to Space Sharks (the maintainer: it's in the menu
@@ -80,10 +92,16 @@ different thing and aren't part of this.
   aren't a game thaw to nothing), `continue.test.js` ("paused games": only the owner, the Continue row, the size
   limit), `test/browser/sharks-pause.spec.js` (Back, a reload, the countdown, the three answers, a signed-in
   person's copy, a phone turned sideways).
+- **`thaw` only takes numbers a real game could hold** (positions near the field, a score and a stage with a
+  ceiling, the next extra ship ahead of the score), because what it reads sets how long loops run and how far
+  paths reach, and a shark's kind is looked up with `Object.hasOwn`.
 - **Known and left:** on a TV the New game question has two answers (Start a new game anyway, Cancel), because
-  the TV's card has two buttons. If the same person has the game open on two devices, both can pick up the same
-  paused game. A guest's paused game isn't in the Continue row (the row is for profiles); it shows when the game
-  is opened. Only Space Sharks pauses this way so far; each other action game needs its own freeze and thaw.
+  the TV's card has two buttons, and the TV's big button still reads Play while a paused game waits (it
+  continues it). The phone's or the remote's Back while the New game card is up leaves the page (the game is
+  kept). The top bar's menu calls its pause item Pause while the game is paused. A paused game has no end date.
+  A guest's paused game isn't in the Continue row (the row is for profiles); it shows when the game is opened. A
+  game paused on a TV belongs to the TV. Only Space Sharks pauses this way so far; each other action game needs
+  its own freeze and thaw.
 
 ## Live updates: a few connections per seat (2026-12-05)
 

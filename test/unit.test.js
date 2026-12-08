@@ -781,7 +781,12 @@ async function run() {
   const good = SH.freeze(SH.create({ seed: 1 }));
   const spoiled = [null, 'x', {}, { ...good, v: 99 }, { ...good, score: -5 }, { ...good, score: 1.5 }, { ...good, ships: 400 }, { ...good, phase: 'nonsense' }, { ...good, phase: 'over' },
     { ...good, player: null }, { ...good, enemies: 'many' }, { ...good, enemies: [{ kind: 'whale' }] }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[1, 'a']] })) },
-    { ...good, captive: 9999 }, { ...good, haul: { id: 9999, x: 1, t: 0, dur: 1 } }, { ...good, seed: 'abc' }];
+    { ...good, captive: 9999 }, { ...good, haul: { id: 9999, x: 1, t: 0, dur: 1 } }, { ...good, seed: 'abc' },
+    // numbers no real game holds: they would set how long a loop runs or how far a path reaches
+    { ...good, score: 1e300 }, { ...good, score: 5000000, nextExtra: 25000 }, { ...good, nextExtra: 1e9 }, { ...good, stage: 1e12 }, { ...good, time: 1e300 },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[0, 0], [30000000, 0]] })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[-1e308, 0], [1e308, 0]] })) },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, x: 1e9 })) }, { ...good, bullets: [{ x: 1e300, y: 0, vx: 0, vy: 1 }] },
+    ...['constructor', '__proto__', 'toString', 'hasOwnProperty'].map(kind => ({ ...good, enemies: good.enemies.map(e => ({ ...e, kind })) }))];
   ok('anything that is not a frozen game thaws to nothing instead of a broken one', !!SH.thaw(good) && spoiled.every(d => SH.thaw(d) === null));
   }
 

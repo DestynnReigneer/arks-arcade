@@ -42,7 +42,16 @@ test('How to play waits to be asked for: it does not open by itself on a first v
 test('Back pauses the game and keeps it, and Continue counts down before it moves again', async ({ page }) => {
   const problems = watchProblems(page);
   await openAsGuest(page);
+  // Continue and New game are only there when a paused game is waiting.
+  await expect(page.locator('#continueBtn')).toBeHidden();
+  await expect(page.locator('#newBtn')).toBeHidden();
   await start(page);
+  await page.keyboard.press('p');
+  await expect(page.locator('#stageMsg')).toContainText('Paused');
+  await expect(page.locator('#continueBtn')).toBeHidden();
+  await expect(page.locator('#newBtn')).toBeHidden();
+  await page.keyboard.press('p');
+  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
   await score(page);
   await page.goBack();
   await expect.poll(() => state(page)).toBe('held');
@@ -144,22 +153,26 @@ test('a game that ends leaves nothing paused, and a kept game that can\'t be rea
   });
   await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
   expect(await kept(page)).toBe(0);
-  await page.evaluate(() => localStorage.setItem('paused.sharks.guest', JSON.stringify({ state: { v: 1, score: 'lots' }, detail: 'x', at: 1, sent: false })));
+  await page.evaluate(() => localStorage.setItem(`paused.sharks.${ArcadePaused.owner()}`, JSON.stringify({ state: { v: 1, score: 'lots' }, detail: 'x', at: 1, stamp: 'aaaaaaaa', sent: false })));
   await page.reload();
   await page.waitForLoadState('networkidle');
   expect(await state(page)).toBe('ready');
   await expect.poll(() => kept(page)).toBe(0);
 });
 
-test('someone signed in keeps the paused game with their profile, and picks it up from there', async ({ page }) => {
+test('someone signed in keeps the paused game with their profile, and it is handed out once', async ({ page }) => {
   const calls = [];
-  let stored = null;
-  await page.route('**/api/paused/sharks', route => {
-    const req = route.request();
+  let stored = null, gone = '';
+  await page.route(/\/api\/paused\/sharks(\?.*)?$/, route => {
+    const req = route.request(), asked = new URL(req.url()).searchParams.get('stamp');
     calls.push(`${req.method()} ${req.headers()['x-profile-token'] || '-'}`);
-    if (req.method() === 'PUT') stored = JSON.parse(req.postData());
-    if (req.method() === 'DELETE') stored = null;
-    const body = req.method() === 'GET' ? { paused: stored ? { state: stored.state, detail: stored.detail, at: 1 } : null } : { ok: true };
+    let body = { ok: true };
+    if (req.method() === 'PUT') { stored = JSON.parse(req.postData()); body = { ok: true, kept: true }; }
+    else if (req.method() === 'DELETE') {
+      const had = !!stored && (!asked || stored.stamp === asked);
+      if (had) { gone = stored.stamp; stored = null; }
+      body = { ok: true, had };
+    } else body = { paused: stored ? { state: stored.state, detail: stored.detail, stamp: stored.stamp, at: Date.now() } : null, gone };
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
   await openAsGuest(page);
@@ -171,9 +184,10 @@ test('someone signed in keeps the paused game with their profile, and picks it u
   await expect.poll(() => calls.filter(c => c === 'PUT test.token').length).toBe(1);
   expect(stored.detail).toMatch(/^Paused on stage 1 with [\d,]+ points?$/);
   expect(stored.state.v).toBe(1);
+  expect(stored.stamp).toMatch(/^[a-f0-9]{24}$/);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('paused.sharks.pp1')).sent)).toBe(true);
   // It's kept under that person on the device, so a guest there isn't handed it.
-  expect(await page.evaluate(() => localStorage.getItem('paused.sharks.guest'))).toBe(null);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.sharks.')))).toEqual(['paused.sharks.pp1']);
 
   // Another device has nothing kept on it: the arcade hands the game over, and it's a game the page can play on.
   const handed = await page.evaluate(async () => {
@@ -182,18 +196,76 @@ test('someone signed in keeps the paused game with their profile, and picks it u
     const found = await ArcadePaused.find('sharks');
     localStorage.setItem('paused.sharks.pp1', mine);
     const g = found && SharksTest.engine.thaw(found.state);
-    return g ? { score: g.score, stage: g.stage } : null;
+    return g ? { score: g.score, stage: g.stage, stamp: found.stamp } : null;
   });
   expect(calls).toContain('GET test.token');
-  expect(handed).toEqual({ score: stored.state.score, stage: 1 });
+  expect(handed).toEqual({ score: stored.state.score, stage: 1, stamp: stored.stamp });
 
+  // That other device picks it up first. This one is told so, and gets a fresh start screen.
+  gone = stored.stamp; stored = null;
   await page.keyboard.press('p');
-  await expect.poll(() => calls.filter(c => c === 'DELETE test.token').length).toBe(1);
-  expect(stored).toBe(null);
-  // Picked up somewhere else meanwhile: the copy left on this device is dropped, not offered again.
-  await page.evaluate(() => localStorage.setItem('paused.sharks.pp1', JSON.stringify({ state: { v: 1 }, detail: '', at: 1, sent: true })));
+  await expect(page.locator('.toast, .ak-toast, [role="status"]').filter({ hasText: 'This game was picked up somewhere else.' }).first()).toBeVisible();
+  await expect.poll(() => state(page)).toBe('ready');
+  expect(await page.evaluate(() => SharksTest.game().score)).toBe(0);
+  expect(await kept(page)).toBe(0);
+  // A copy still on a device after its game went somewhere else isn't offered again.
+  await page.evaluate(g => localStorage.setItem('paused.sharks.pp1', JSON.stringify({ state: { v: 1 }, detail: '', at: 1, stamp: g, sent: false })), gone);
   expect(await page.evaluate(() => ArcadePaused.find('sharks'))).toBe(null);
-  expect(await page.evaluate(() => localStorage.getItem('paused.sharks.pp1'))).toBe(null);
+  expect(await kept(page)).toBe(0);
+});
+
+test('a paused game belongs to whoever paused it: another guest on the device is not handed it', async ({ page }) => {
+  await openAsGuest(page);
+  const first = await page.evaluate(() => ArcadePaused.owner());
+  await start(page);
+  await score(page);
+  await page.goBack();
+  await expect.poll(() => state(page)).toBe('held');
+  // Someone else is picked while it waits: the start screen is theirs, with nothing paused on it.
+  await page.evaluate(() => { const p = ArcadeProfile.get(); ArcadeProfile.set({ ...p, name: 'Kim' }); });
+  await expect.poll(() => state(page)).toBe('ready');
+  await expect(page.locator('#continueBtn')).toBeHidden();
+  expect(await page.evaluate(() => SharksTest.game().score)).toBe(0);
+  expect(await page.evaluate(() => ArcadePaused.owner())).not.toBe(first);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect(await state(page)).toBe('ready');
+  // The first guest's game is still theirs when they're back.
+  expect(await page.evaluate(k => !!localStorage.getItem(`paused.sharks.${k}`), first)).toBe(true);
+});
+
+test('a second tab is told the game was picked up, and the keys continue from the start screen', async ({ page, context }, info) => {
+  await openAsGuest(page);
+  await start(page);
+  await score(page);
+  await page.goBack();
+  await expect.poll(() => state(page)).toBe('held');
+  const other = await context.newPage();
+  await quietFonts(other);
+  await openPage(other, '/sharks.html');
+  await expect.poll(() => state(other)).toBe('held');
+  // With a keyboard, Space carries on without reaching for the mouse.
+  if (info.project.name === 'laptop') await page.keyboard.press(' ');
+  else await page.locator('#continueBtn').click();
+  expect(await inner(page)).toBe('counting');
+  await other.locator('#continueBtn').click();
+  await expect.poll(() => state(other)).toBe('ready');
+  expect(await other.evaluate(() => SharksTest.game().score)).toBe(0);
+  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+  await other.close();
+});
+
+test('the ship can be moved during the count, and nothing else moves', async ({ page }) => {
+  await openAsGuest(page);
+  await start(page);
+  await page.keyboard.press('p');
+  const before = await page.evaluate(() => ({ x: SharksTest.game().player.x, time: SharksTest.game().time }));
+  await page.keyboard.press('p');
+  await page.keyboard.down('ArrowLeft');
+  await expect.poll(() => page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(before.x - 20);
+  expect(await inner(page)).toBe('counting');
+  expect(await page.evaluate(() => SharksTest.game().time)).toBe(before.time);
+  await page.keyboard.up('ArrowLeft');
 });
 
 test.describe('a phone turned sideways', () => {
@@ -214,5 +286,10 @@ test.describe('a phone turned sideways', () => {
     await expect(page.locator('#turnMsg')).toBeHidden();
     await expect.poll(() => inner(page)).toBe('counting');
     await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+    // An upright phone in split screen is wider than tall, and still upright.
+    await page.setViewportSize({ width: 412, height: 340 });
+    await page.waitForTimeout(300);
+    await expect(page.locator('#turnMsg')).toBeHidden();
+    expect(await inner(page)).toBe('playing');
   });
 });

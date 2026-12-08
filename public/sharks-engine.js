@@ -512,7 +512,9 @@
   const FROZEN = 1;
   const STATES = ['wait', 'path', 'home', 'slot', 'dive', 'tow', 'beam', 'haul', 'dead'];
   const PHASES = ['intro', 'enter', 'attack', 'cleared', 'bonus', 'tally', 'ending', 'over'];
-  const num = v => typeof v === 'number' && Number.isFinite(v);
+  // A number is only taken within a range: what's read here sets how long loops run and how far paths reach.
+  const num = (v, lo = -1e6, hi = 1e6) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  const onField = v => num(v, -600, 1200);
 
   function freeze(g) {
     const { rng, T, events, enemies, ...rest } = g;
@@ -525,28 +527,31 @@
   function thaw(data) {
     try {
       const d = JSON.parse(JSON.stringify(data));
-      if (!d || d.v !== FROZEN || !num(d.seed)) return null;
+      if (!d || d.v !== FROZEN || !num(d.seed, 0, 0xFFFFFFFF)) return null;
       const { v, seed, ...g } = d;
       const whole = ['stage', 'score', 'ships', 'nextExtra', 'shots', 'hits', 'kills', 'perfects', 'bonusHits', 'lastBonus', 'nextId'];
       const real = ['sway', 'spread', 'time', 'diveT', 'phaseT'];
-      if (!whole.every(k => Number.isInteger(g[k]) && g[k] >= 0) || !real.every(k => num(g[k]))) return null;
-      if (g.stage < 1 || g.ships > MAX_SHIPS || !PHASES.includes(g.phase) || g.phase === 'over') return null;
+      if (!whole.every(k => Number.isInteger(g[k]) && g[k] >= 0 && g[k] <= 1e9) || !real.every(k => num(g[k]))) return null;
+      if (g.stage < 1 || g.stage > 1e6 || g.ships > MAX_SHIPS || !PHASES.includes(g.phase) || g.phase === 'over') return null;
+      // The next extra ship is always ahead of the score, by no more than the gap between two of them.
+      if (g.nextExtra <= g.score || g.nextExtra > g.score + NEXT_EXTRA + FIRST_EXTRA) return null;
       const p = g.player;
       if (!p || !['x', 'inv', 'dead', 'cool'].every(k => num(p[k]))) return null;
       p.x = clamp(p.x, SHIP_R, W - SHIP_R); p.alive = !!p.alive; p.twin = !!p.twin;
       if (!Array.isArray(g.enemies) || g.enemies.length > 80 || !Array.isArray(g.pshots) || g.pshots.length > 40 || !Array.isArray(g.bullets) || g.bullets.length > 200) return null;
-      if (![...g.pshots, ...g.bullets].every(b => b && num(b.x) && num(b.y))) return null;
+      if (![...g.pshots, ...g.bullets].every(b => b && onField(b.x) && onField(b.y))) return null;
       for (const e of g.enemies) {
-        if (!e || !KINDS[e.kind] || !STATES.includes(e.state) || !['id', 'row', 'col', 'hp', 'd', 'x', 'y', 'ang', 't', 'delay', 'shots', 'nextShotY'].every(k => num(e[k]))) return null;
+        if (!e || !Object.hasOwn(KINDS, e.kind) || !STATES.includes(e.state) || !['id', 'row', 'col', 'hp', 'd', 'ang', 't', 'delay', 'shots', 'nextShotY'].every(k => num(e[k]))) return null;
+        if (!onField(e.x) || !onField(e.y) || e.d < 0 || e.d > 20000) return null;
         e.r = KINDS[e.kind].r;
         if (e.state === 'dead') { e.path = { pts: [{ x: e.x, y: e.y, d: 0 }, { x: e.x, y: e.y, d: 0 }], len: 0, from: [] }; continue; }
-        if (!Array.isArray(e.path) || e.path.length < 2 || e.path.length > 12 || !e.path.every(q => Array.isArray(q) && num(q[0]) && num(q[1]))) return null;
+        if (!Array.isArray(e.path) || e.path.length < 2 || e.path.length > 12 || !e.path.every(q => Array.isArray(q) && onField(q[0]) && onField(q[1]))) return null;
         e.path = spline(e.path);
         e.pi = 0;
       }
       const ids = g.enemies.map(e => e.id);
-      if (g.haul && !(ids.includes(g.haul.id) && num(g.haul.x) && num(g.haul.t) && num(g.haul.dur))) return null;
-      if (g.rescue && !['x', 'y', 't', 'dur'].every(k => num(g.rescue[k]))) return null;
+      if (g.haul && !(ids.includes(g.haul.id) && onField(g.haul.x) && num(g.haul.t) && num(g.haul.dur))) return null;
+      if (g.rescue && !(onField(g.rescue.x) && onField(g.rescue.y) && num(g.rescue.t) && num(g.rescue.dur))) return null;
       if (g.captive != null && !ids.includes(g.captive)) return null;
       g.bonus = isBonus(g.stage);
       g.T = tune(g.stage);
@@ -557,7 +562,7 @@
   }
 
   return {
-    W, H, SHIP_Y, SHIP_R, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA,
+    W, H, SHIP_Y, SHIP_R, SHIP_SPEED, DRAG_SPEED, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA,
     BEAM_Y, BEAM_WARM, BEAM_OPEN, BEAM_HALF,
     create, step, tune, isBonus, stageName, formationOf, slotOf, fleet, alive, hitRate, spline, loadStage, freeze, thaw
   };
