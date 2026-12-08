@@ -169,8 +169,21 @@ window.ArcadePaused = (() => {
           <button data-a="cancel" style="${outline}"></button>
         </div>`;
       root.querySelector('[data-q]').textContent = text;
-      const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('cancel'); } };
-      const done = answer => { root.remove(); document.removeEventListener('keydown', key, true); resolve(answer); };
+      // While the card is up, every key is the card's: none reaches the game under it (Enter on Cancel used to
+      // continue the game behind the card). Enter and Space still press the card's own buttons.
+      const key = e => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); done('cancel'); }
+      };
+      const before = document.activeElement;
+      const done = answer => {
+        root.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', quiet, true);
+        // Cancel goes back to the button that opened the card.
+        if (answer === 'cancel' && before && before.isConnected) { try { before.focus({ preventScroll: true }); } catch { /* not focusable anymore */ } }
+        resolve(answer);
+      };
+      const quiet = e => e.stopPropagation();
+      document.addEventListener('keyup', quiet, true);
       for (const b of root.querySelectorAll('[data-a]')) {
         b.textContent = labels[b.dataset.a];
         // The second click of a double click on whatever opened this card doesn't answer it.
@@ -266,8 +279,13 @@ window.ArcadePaused = (() => {
     return {
       show(on) { box.hidden = !on; },
       focus() { try { go.focus({ preventScroll: true }); } catch { /* not focusable yet */ } },
-      // A key pressed while one of the two has the focus belongs to that button.
-      get focused() { return box.contains(document.activeElement); }
+      // Does this key continue the paused game? Space and Enter do unless one of the two buttons has the focus
+      // (then the key is that button's). P does unless New game has it, since the focus starts on Continue.
+      continues(e) {
+        const at = document.activeElement;
+        if (e.key === 'p' || e.key === 'P') return at !== fresh;
+        return (e.key === ' ' || e.key === 'Enter') && !box.contains(at);
+      }
     };
   }
 

@@ -391,7 +391,7 @@
     // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
     // Enter and P continue.
     if (state === 'held' && !TvPlay.on) {
-      if (!held.focused && (e.key === ' ' || e.key === 'Enter' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); resume(); }
+      if (held.continues(e)) { e.preventDefault(); resume(); }
       return;
     }
     if (KEYS[e.key]) { e.preventDefault(); steer(KEYS[e.key]); return; }

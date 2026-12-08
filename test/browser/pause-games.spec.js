@@ -144,8 +144,24 @@ for (const G of GAMES) {
     await card.getByRole('button', { name: 'Cancel' }).click();
     expect(await state(page)).toBe('held');
     expect(await kept(page)).toBe(1);
+    // While the card is up the keyboard is the card's: P does nothing, and Enter on Cancel only closes it.
     await page.locator('#newBtn').click();
-    await card.getByRole('button', { name: 'Start a new game anyway' }).click();
+    await page.keyboard.press('p');
+    await card.getByRole('button', { name: 'Cancel' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(card).toBeHidden();
+    expect(await inner(page)).toBe('held');
+    expect(await kept(page)).toBe(1);
+    // P continues from the start screen with the focus where it starts, on Continue.
+    await page.locator('#continueBtn').focus();
+    await page.keyboard.press('p');
+    expect(await inner(page)).toBe('counting');
+    await page.keyboard.press('p');
+    await page.goBack();
+    await expect.poll(() => state(page)).toBe('held');
+    await page.locator('#newBtn').click();
+    await card.getByRole('button', { name: 'Start a new game anyway' }).focus();
+    await page.keyboard.press('Enter');
     await expect.poll(() => state(page)).toBe('ready');
     expect(await points(page)).toBe(0);
     expect(await kept(page)).toBe(0);

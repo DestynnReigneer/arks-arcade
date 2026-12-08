@@ -495,8 +495,10 @@
     // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
     // Enter and P continue.
     if (state === 'held' && !TvPlay.on) {
-      const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
-      if (!onButton && (e.key === ' ' || e.key === 'Enter' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); resume(); }
+      // (P continues unless New game has the focus, since the focus starts on Continue.)
+      const at = document.activeElement, onButton = at && at.tagName === 'BUTTON';
+      const p = e.key === 'p' || e.key === 'P';
+      if (p ? at !== $('newBtn') : !onButton && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); resume(); }
       return;
     }
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = null; e.preventDefault(); }
