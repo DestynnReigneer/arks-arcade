@@ -11,7 +11,7 @@ const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
 const FAKE = `http://localhost:${PORT + 1}`;   // the pretend ARKS ID (serve.js)
 const fake = (p, body) => fetch(FAKE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
 
-// The first visit opens How to play over the page.
+// (How to play used to open by itself on a first visit.)
 const closeHelp = async page => { const x = page.locator('.tut-x'); if (await x.isVisible().catch(() => false)) await x.click(); };
 
 test('Rambler follows who is signed in, and shows a visitor nobody\'s profile', async ({ browser }) => {

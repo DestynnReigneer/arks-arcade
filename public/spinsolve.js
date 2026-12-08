@@ -1396,6 +1396,4 @@
   setMode(S.mode);
   // Once the levels are known: a game this page was in the middle of comes back.
   loadConfig().then(pickUpGame);
-  // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) help.autoOpen();
 })();

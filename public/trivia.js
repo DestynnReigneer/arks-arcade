@@ -857,6 +857,4 @@
     const saved = JSON.parse(sessionStorage.getItem('trivia.room') || 'null');
     if (saved && saved.code) { S.room = saved; connect(); }
   } catch { /* nothing saved */ }
-  // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) help.autoOpen();
 })();

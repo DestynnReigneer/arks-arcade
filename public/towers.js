@@ -1786,5 +1786,4 @@
   paintBar();
   showSetup();
   requestAnimationFrame(frame);
-  help.autoOpen();
 })();

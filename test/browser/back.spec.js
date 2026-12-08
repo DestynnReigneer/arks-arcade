@@ -22,6 +22,13 @@ async function intoGame(page, path) {
   return problems;
 }
 const state = page => page.evaluate(() => document.body.dataset.state);
+// Starts a run with an arrow key, pressed again if the guest card was still closing when the first one landed.
+async function startSnake(page) {
+  await expect(async () => {
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => state(page), { timeout: 1500 }).toBe('playing');
+  }).toPass({ timeout: 10000 });
+}
 const atHome = page => expect.poll(() => new URL(page.url()).pathname).toBe('/');
 
 test('Back in Snake: the game asks first, then the menu, then the arcade', async ({ page }) => {
@@ -29,8 +36,7 @@ test('Back in Snake: the game asks first, then the menu, then the arcade', async
   await expect.poll(() => state(page)).toBe('ready');
   await expect(page.locator('.ah-back')).toHaveAttribute('title', 'Back to the arcade');
   // Start a run (a swipe on a phone, an arrow key on a laptop: either works).
-  await page.keyboard.press('ArrowUp');
-  await expect.poll(() => state(page)).toBe('playing');
+  await startSnake(page);
   await expect(page.locator('.ah-back')).toHaveAttribute('title', 'Back to this game\'s menu');
 
   // The top bar's arrow goes straight back to the game's menu: nothing asks whether you're sure.
@@ -120,8 +126,7 @@ test('Back in Spin & Solve: the letter picker goes with the game', async ({ page
 
 test('a reload in the middle of a game still leaves the menu in one Back', async ({ page }) => {
   await intoGame(page, '/snake.html');
-  await page.keyboard.press('ArrowUp');
-  await expect.poll(() => state(page)).toBe('playing');
+  await startSnake(page);
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect.poll(() => state(page)).toBe('ready');

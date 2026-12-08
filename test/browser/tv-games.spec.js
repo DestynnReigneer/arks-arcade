@@ -62,7 +62,7 @@ test.beforeAll(async ({ browser }, info) => {
 });
 test.use({ storageState: async ({}, use) => use(signedInTv || undefined) });
 
-// Opens a game on the TV. How to play opens by itself the first time; it's
+// Opens a game on the TV. If How to play is showing, it's
 // closed with the arrows and OK.
 async function openTv(page, path) {
   await quietFonts(page);

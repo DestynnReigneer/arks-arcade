@@ -1176,8 +1176,6 @@
     else if (q.get('game')) openGame(q.get('game'));
     else home();
   }).catch(e => toast(e.message, 5000));
-  // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) help.autoOpen();
   if (TV) {
     // Adults' night ended (Back to family, or it ran out): family words at once.
     document.addEventListener('arcadetv:mode', e => {
