@@ -123,9 +123,18 @@ async function run({ base }) {
     const salElsewhere = browser(Sal.headers0);
     const card = (await salElsewhere.call('/removals/news')).data.removals.find(n => n.id === r.data.id);
     ok('the player is told on any device they\'re signed in on', !!card && card.host === 'Rem Dee');
-    ok('"Making room for someone" stops at the lobby', !!card && card.why === '' && card.picture === false);
+    ok('"Making room for someone" says so on the card', !!card && card.why === 'to make room for someone' && card.picture === false);
     const log = (await salElsewhere.call(`/removals/${r.data.id}/chat`)).data;
-    ok('…and the log\'s last line has no reason either', log.lines[log.lines.length - 1].text === 'Rem Dee removed Rem Sal.');
+    ok('…and in the log\'s last line', log.lines[log.lines.length - 1].text === 'Rem Dee removed Rem Sal to make room for someone.');
+    // Away or not playing reads one way to the player and another about them; Other stops at the lobby.
+    for (const [reason, you, them, extra] of [['away', 'because you were away or not playing', 'because they were away or not playing', {}], ['other', '', '', { other: 'left twice' }]]) {
+      const again = (await Sal.post(`/chess/rooms/${room.code}/join`, { name: 'x' })).data;
+      const rr = await Dee.post('/removals', { game: 'chess', code: room.code, ...seat(room), seat: again.playerId, reason, note: 'n', ...extra });
+      const c2 = (await Sal.call('/removals/news')).data.removals.find(n => n.id === rr.data.id);
+      const l2 = (await Sal.call(`/removals/${rr.data.id}/chat`)).data.lines;
+      ok(`"${reason}" reads right to the player and in the log`, !!c2 && c2.why === you && l2[l2.length - 1].text === `Rem Dee removed Rem Sal${them ? ' ' + them : ''}.`, JSON.stringify([c2, l2[l2.length - 1]]));
+      ok(`…and on the host's list`, (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === rr.data.id).why === them);
+    }
     ok('no screenshot was added, so there\'s none to open', (await salElsewhere.call(`/removals/${r.data.id}/picture`, { raw: true })).status === 404);
     ok('another profile can\'t open it', (await Other.call(`/removals/${r.data.id}/chat`)).status === 404);
     ok('the host sees it from another device too', (await browser(Dee.headers0).call('/removals/hosted')).data.removals.some(x => x.id === r.data.id));
@@ -300,7 +309,7 @@ async function run({ base }) {
     const code = lobby.game && (lobby.game.code || lobby.game.lobby);
     if (code) ok('…which the waiting player can\'t join', (await elsewhere.post(`/crisscross/lobby/${code}/join`)).status === 403);
     const card = (await elsewhere.call('/removals/news')).data.removals.find(n => n.id === asked.data.id);
-    ok('"Away or not playing" has no reason on the card', !!card && card.asked === true && card.why === '');
+    ok('"Away or not playing" reads right on the card', !!card && card.asked === true && card.why === 'because you were away or not playing');
     const w = (await admin.call('/removals/admin/bans')).data.waiting.find(x => x.id === asked.data.id);
     ok('the ban carries who, where and why itself', w.host === 'Ban Host' && w.lobby === 'Uh-Oh: Part Deux' && w.label === 'Away or not playing');
     ok('the admin says no', (await admin.post(`/removals/admin/bans/${w.ban}/decide`, { ban: false })).status === 200);
@@ -335,6 +344,61 @@ async function run({ base }) {
       const act = (await admin.call('/removals/admin/bans')).data.active.find(x => x.ban === ww.ban);
       ok(`…and the admin's table keeps what the host typed for Other (${length})`, !!act && act.reason === 'other' && act.other === 'kept leaving' && act.host === 'Ban Host');
       await admin.post(`/removals/admin/bans/${ww.ban}/end`);
+    }
+
+    // The wait ends by itself after 24 hours.
+    const late = async label => {
+      const p = browser();
+      const sit = async () => (await p.post(`/partdeux/rooms/${room.code}/join`, { name: label })).data;
+      await remove(await sit());
+      const a = await remove(await sit(), { ban: true });
+      const ww = (await admin.call('/removals/admin/bans')).data.waiting.find(x => x.id === a.data.id);
+      return { p, sit, ban: ww.ban, id: a.data.id };
+    };
+    const waitingOf = async id => (await admin.call('/removals/admin/bans')).data.waiting.find(x => x.id === id);
+    {
+      const L = await late('Late1');
+      ok('a waiting player is kept out', (await L.p.call('/removals/banned')).data.banned === true && (await L.sit().catch(() => ({}))).playerId === undefined);
+      ok('…and has no news yet', (await L.p.call('/removals/news')).data.over.length === 0);
+      await L.p.post(`/removals/bans/${L.ban}/told`, { over: true });
+      ok('…and can\'t mark the wait as over themselves', (await L.p.call('/removals/banned')).data.banned === true);
+      await admin.post(`/removals/test/age/${L.ban}`);
+      ok('after 24 hours the player isn\'t kept out', (await L.p.call('/removals/banned')).data.banned === false && !!(await L.sit()).playerId);
+      let news = (await L.p.call('/removals/news')).data;
+      ok('…and is told they can join lobbies again', news.over.length === 1 && news.over[0].id === L.ban && news.answers.length === 0, JSON.stringify(news));
+      await L.p.post(`/removals/bans/${L.ban}/told`, { over: true });
+      ok('…once', (await L.p.call('/removals/news')).data.over.length === 0);
+      const w1 = await waitingOf(L.id);
+      ok('the request is still on the admin\'s page, marked as past its wait', !!w1 && w1.lapsed === true);
+      ok('the host\'s list still says the admin hasn\'t answered', (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === L.id).answer.state === 'waiting');
+      // A ban given late starts at that moment, and the player is told.
+      const t0 = Date.now();
+      ok('the admin bans late', (await admin.post(`/removals/admin/bans/${L.ban}/decide`, { ban: true, length: '1h' })).status === 200);
+      const line = (await L.p.call('/removals/banned')).data.line || '';
+      ok('the ban runs from the answer, not from the ask', /for (60|59) more minutes\.$/.test(line) && Date.now() - t0 < 60000, line);
+      news = (await L.p.call('/removals/news')).data;
+      ok('the player is told about the ban', news.answers.length === 1 && news.answers[0].banned === true && news.over.length === 0, JSON.stringify(news));
+      await admin.post(`/removals/admin/bans/${L.ban}/end`);
+    }
+    {
+      // A late "Don't ban", after the player was already told they can join again: nothing more is shown.
+      const L = await late('Late2');
+      await admin.post(`/removals/test/age/${L.ban}`);
+      await L.p.call('/removals/news');
+      await L.p.post(`/removals/bans/${L.ban}/told`, { over: true });
+      ok('the admin says no late', (await admin.post(`/removals/admin/bans/${L.ban}/decide`, { ban: false })).status === 200);
+      const news = (await L.p.call('/removals/news')).data;
+      ok('the player, already told they can join again, is shown nothing more', news.answers.length === 0 && news.over.length === 0, JSON.stringify(news));
+      ok('…and can join', (await L.p.call('/removals/banned')).data.banned === false);
+      ok('the host\'s list has the answer', (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === L.id).answer.state === 'denied');
+    }
+    {
+      // A late "Don't ban" before the player looked: one card, the admin's answer.
+      const L = await late('Late3');
+      await admin.post(`/removals/test/age/${L.ban}`);
+      await admin.post(`/removals/admin/bans/${L.ban}/decide`, { ban: false });
+      const news = (await L.p.call('/removals/news')).data;
+      ok('a player who hadn\'t looked yet gets the admin\'s answer, and only that', news.answers.length === 1 && news.answers[0].banned === false && news.over.length === 0, JSON.stringify(news));
     }
 
     // A second host, with a player who is already waiting on the admin: no second ask on top.

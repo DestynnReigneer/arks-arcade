@@ -31,8 +31,12 @@ The second half of the maintainer's preview, built on the removals below.
 - **One ask a day:** a host asks once a day about one player, whatever the admin answered (`askedToday`). A player
   who is already waiting or banned gets no second ban on top: the removal is recorded and the host is told which.
 - **A ban stands by itself:** the row keeps the host, the lobby, the reason and what was typed for Other, and a
-  removal that a waiting or running ban points at is never swept at 90 days. A waiting ban doesn't lapse by
-  itself; whether it should is the maintainer's call.
+  removal that a waiting or running ban points at is never swept at 90 days.
+- **The wait ends by itself after 24 hours** (the maintainer, 2026-12-08; `WAIT_MS`): the player can join lobbies
+  again and gets "You can join lobbies again.", and the request stays under Bans waiting for your review with a
+  line saying so. A ban given later starts at that moment and the player is told. A "Don't ban" that comes after
+  the player was already told they can join again shows them nothing more; one that comes before they looked
+  shows the admin's answer only.
 - **The admin's answer** (`/api/removals/admin/bans`, `.../decide`, `.../end`, all `requireAdmin`): Ban with a
   length (`5m`, `1h`, `today`, `1w`, `open`), counted from the answer, or Don't ban. "The rest of today" ends at
   the server's next midnight. Only one ban is waiting or running for a player at a time.
@@ -70,8 +74,9 @@ the host says why, and the removal is written down.
 - **Who can:** a kid's or a teen's device can't (`adultJoin.kid`); the page hides the button (`html.no-remove`)
   and the server refuses. Adults and guests can.
 - **The record** (table `removals`): host, player, game, lobby, time, reason, note, the screenshot and the
-  lobby's whole chat (`roomChat.log`), ending with "Dest removed Sam for swearing." The three reasons that blame
-  nobody (Away or not playing, Making room for someone, Other) end the sentence at the name.
+  lobby's whole chat (`roomChat.log`), ending with "Dest removed Sam for swearing." Away or not playing reads
+  "because they were away or not playing" ("because you were ..." to the player) and Making room for someone
+  reads "to make room for someone" (the maintainer's words); Other ends the sentence at the name.
 - **Who someone is:** their profile, and their device. A device gets a random key in a cookie the page can't
   read (`arcade_seat`, set the first time it makes or joins a lobby), kept with its seat (`dev`), because a guest
   has nothing else. The removed player (by profile on any device, or by device for a guest), the host who made it

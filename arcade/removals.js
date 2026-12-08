@@ -45,6 +45,12 @@
 // person.) An admin is never kept out, and can't be asked about. A host asks
 // once a day about one player. Only the admin decides or ends a ban.
 //
+// The wait ends by itself after 24 hours (the maintainer, 2026-12-08): the
+// player can join lobbies again and is told so, and the request stays with the
+// admin. A ban the admin gives later starts at that moment, and the player is
+// told. A "Don't ban" that comes after the wait already ended tells the player
+// nothing more, because they were already told they can join again.
+//
 // Every lobby's create and join call enter(req, res) themselves, so there is no
 // address to spell differently and slip past.
 //
@@ -72,8 +78,10 @@ const DEV_COOKIE = 'arcade_seat';
 const DEV_MS = 365 * 24 * 60 * 60 * 1000;
 
 // The reasons, in the order the card lists them. `why` finishes "Dest removed
-// Sam ..."; the three that blame nobody (or say it in the host's own words)
-// have none, and the sentence stops before it.
+// Sam ...", and `you` finishes "Dest removed you from the lobby ..." where that
+// reads differently (the maintainer's words for the two that blame nobody).
+// Other has neither, since the host said it in their own words, and the
+// sentence stops before it.
 const REASONS = [
   ['rude', 'Being rude', 'for being rude'],
   ['swearing', 'Swearing', 'for swearing'],
@@ -83,12 +91,13 @@ const REASONS = [
   ['ruining', 'Ruining the game', 'for ruining the game'],
   ['name', 'Using a rude name or picture', 'for using a rude name or picture'],
   ['pretending', 'Pretending to be someone else', 'for pretending to be someone else'],
-  ['away', 'Away or not playing', ''],
-  ['room', 'Making room for someone', ''],
+  ['away', 'Away or not playing', 'because they were away or not playing', 'because you were away or not playing'],
+  ['room', 'Making room for someone', 'to make room for someone'],
   ['other', 'Other', '']
-].map(([id, label, why]) => ({ id, label, why }));
+].map(([id, label, why, you]) => ({ id, label, why, you: you || why }));
 const reasonOf = id => REASONS.find(r => r.id === id) || null;
 const whyOf = id => (reasonOf(id) || { why: '' }).why;
+const whyYouOf = id => (reasonOf(id) || { you: '' }).you;
 
 db.db.exec(`
   CREATE TABLE IF NOT EXISTS removals (
@@ -215,7 +224,7 @@ function checkPicture(picture, kind, host) {
   if (today >= PICTURES_A_DAY[kind === 'adult' ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take it off, then try again.', 429);
 }
 
-// "Dest removed Sam for swearing." and "Dest removed Sam." for the reasons with no "for".
+// "Dest removed Sam for swearing.", and "Dest removed Sam." when the reason is Other.
 const sentence = (host, player, reason) => `${host} removed ${player}${whyOf(reason) ? ' ' + whyOf(reason) : ''}.`;
 
 function record({ game, title, room, host, player, answers, now = Date.now() }) {
@@ -243,6 +252,7 @@ const isHost = (r, w) => same(r.host_profile, w.profileId) || (!r.host_profile &
 
 // ---- bans --------------------------------------------------------------------------------------------
 // The lengths the admin picks from. 5 minutes is the one already picked.
+const WAIT_MS = 24 * 60 * 60 * 1000;   // how long a player is kept out waiting for the admin
 const LENGTHS = [['5m', '5 minutes', 5 * 60 * 1000], ['1h', '1 hour', 60 * 60 * 1000], ['today', 'the rest of today', 0], ['1w', '1 week', 7 * 24 * 60 * 60 * 1000], ['open', '', 0]];
 const lengthOf = id => LENGTHS.find(l => l[0] === id) || null;
 // The arcade's own day, the way the daily games count it: this server's local date.
@@ -297,7 +307,9 @@ function isAdminProfile(profileId) {
     return !!r && r.role === 'admin';
   } catch { return false; }   // no accounts table: no sign-in service
 }
-const running = (b, now = Date.now()) => b.state === 'waiting' || (b.state === 'banned' && !b.ended_at && (b.ends_at == null || b.ends_at > now));
+// Keeping the player out right now: waiting on the admin (for a day at most), or banned and not over.
+const lapsed = (b, now = Date.now()) => b.state === 'waiting' && b.asked_at + WAIT_MS <= now;
+const running = (b, now = Date.now()) => (b.state === 'waiting' ? !lapsed(b, now) : b.state === 'banned' && !b.ended_at && (b.ends_at == null || b.ends_at > now));
 // The ban keeping this person out of lobbies right now, if any.
 function banFor(w, now = Date.now()) {
   if (!w.profileId && !w.dev) return null;
@@ -338,7 +350,7 @@ let notifier = null;
 function setNotifier(fn) { notifier = typeof fn === 'function' ? fn : null; }
 
 // What the removed player is shown. Never the note.
-const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyOf(r.reason), picture: !!r.picture_type, asked: !!banOfRemoval(r.id) });
+const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyYouOf(r.reason), picture: !!r.picture_type, asked: !!banOfRemoval(r.id) });
 // What became of the ban a removal asked for: { state, how, early } or null when none was asked.
 function answerOf(r, toAdmin = false) {
   const b = banOfRemoval(r.id);
@@ -447,12 +459,14 @@ function routes({ requireAdmin, isAdminNow }) {
     const rows = db.db.prepare(`SELECT ${COLS} FROM removals WHERE seen = 0 AND at > ? AND (player_profile = ? OR player_dev = ?) ORDER BY id`)
       .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isPlayer(r, w));
     // The admin's answer to a ban, and a ban that's over, each shown once.
-    const mine = db.db.prepare('SELECT * FROM lobby_bans WHERE told < 2 AND state != ? AND (player_profile = ? OR player_dev = ?) ORDER BY id')
-      .all('waiting', w.profileId || '-', w.dev || '-').filter(b => isBanned(b, w));
-    const whyOfBan = b => whyOf(b.reason);
+    const mine = db.db.prepare('SELECT * FROM lobby_bans WHERE told < 2 AND (player_profile = ? OR player_dev = ?) ORDER BY id')
+      .all(w.profileId || '-', w.dev || '-').filter(b => isBanned(b, w));
+    const whyOfBan = b => whyYouOf(b.reason);
     const now = Date.now();
     const answers = [], over = [];
     for (const b of mine) {
+      // Still waiting: nothing new. The wait ended by itself: they can join again.
+      if (b.state === 'waiting') { if (lapsed(b, now)) over.push({ id: b.id }); continue; }
       if (b.state === 'denied') { if (b.told < 1) answers.push({ id: b.id, banned: false }); }
       else if (!running(b, now)) over.push({ id: b.id });
       else if (b.told < 1) answers.push({ id: b.id, banned: true, how: howLong(b.length), why: whyOfBan(b) });
@@ -463,9 +477,16 @@ function routes({ requireAdmin, isAdminNow }) {
   router.post('/bans/:id/told', readLimiter, wrap(req => {
     const b = banRow(req.params.id);
     const level = (req.body || {}).over === true || (b && b.state === 'denied') ? 2 : 1;
-    if (b && b.state !== 'waiting' && isBanned(b, who(req))) db.db.prepare('UPDATE lobby_bans SET told = MAX(told, ?) WHERE id = ?').run(level, b.id);
+    if (b && (b.state !== 'waiting' || lapsed(b)) && isBanned(b, who(req))) db.db.prepare('UPDATE lobby_bans SET told = MAX(told, ?) WHERE id = ?').run(b.state === 'waiting' ? 2 : level, b.id);
     return { ok: true };
   }));
+  // For the tests only: makes a waiting ban a day old, since no test can wait that long.
+  if (process.env.NODE_ENV === 'test') {
+    router.post('/test/age/:id', wrap(req => {
+      db.db.prepare("UPDATE lobby_bans SET asked_at = asked_at - ? WHERE id = ? AND state = 'waiting'").run(WAIT_MS + 60000, Number(req.params.id) || 0);
+      return { ok: true };
+    }));
+  }
   // Is this person kept out of lobbies right now? (The pages ask before offering a lobby.)
   router.get('/banned', readLimiter, wrap(async req => {
     const b = banFor(who(req));
@@ -523,14 +544,14 @@ function routes({ requireAdmin, isAdminNow }) {
   // The bans waiting for the admin, and the ones running now.
   router.get('/admin/bans', requireAdmin, wrap(() => {
     const now = Date.now();
-    const all = db.db.prepare("SELECT * FROM lobby_bans WHERE state IN ('waiting', 'banned') AND ended_at IS NULL ORDER BY id").all().filter(b => running(b, now));
+    const all = db.db.prepare("SELECT * FROM lobby_bans WHERE state IN ('waiting', 'banned') AND ended_at IS NULL ORDER BY id").all().filter(b => b.state === 'waiting' || running(b, now));
     // A ban carries who, where and why itself, so it reads the same if its removal is ever gone;
     // the note, the chat log and the screenshot come from the removal.
     const own = b => ({ id: null, at: b.asked_at, player: b.player_name, host: b.host_name, lobby: b.lobby, reason: b.reason,
       label: (reasonOf(b.reason) || {}).label || '', why: whyOf(b.reason), other: b.other, note: '', picture: false, gone: true });
     return {
       lengths: LENGTHS.map(([id, words]) => ({ id, label: id === 'open' ? 'Until I end it' : words.charAt(0).toUpperCase() + words.slice(1) })),
-      waiting: all.filter(b => b.state === 'waiting').map(b => { const r = row(b.removal_id); return { ...(r ? forAdmin(r) : own(b)), ban: b.id, times: b.times }; }),
+      waiting: all.filter(b => b.state === 'waiting').map(b => { const r = row(b.removal_id); return { ...(r ? forAdmin(r) : own(b)), ban: b.id, times: b.times, lapsed: lapsed(b, now) }; }),
       active: all.filter(b => b.state === 'banned').map(b => ({ ban: b.id, player: b.player_name, host: b.host_name,
         label: (reasonOf(b.reason) || {}).label || '', other: b.other, reason: b.reason, askedAt: b.asked_at, ends: endsWords(b.ends_at, now) }))
     };
@@ -547,7 +568,8 @@ function routes({ requireAdmin, isAdminNow }) {
     }
     const length = typeof body.length === 'string' ? lengthOf(body.length) : null;
     if (!length) throw fail('Choose how long first.');
-    db.db.prepare("UPDATE lobby_bans SET state = 'banned', length = ?, decided_at = ?, ends_at = ? WHERE id = ? AND state = 'waiting'").run(length[0], now, endsFor(length[0], now), b.id);
+    // told goes back to 0: someone already told "you can join again" when the wait ended is told about the ban too.
+    db.db.prepare("UPDATE lobby_bans SET state = 'banned', length = ?, decided_at = ?, ends_at = ?, told = 0 WHERE id = ? AND state = 'waiting'").run(length[0], now, endsFor(length[0], now), b.id);
     return { ok: true };
   }));
   router.post('/admin/bans/:id/end', requireAdmin, wrap(req => {
@@ -568,5 +590,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { register, routes, deviceKey, seat, enter, setNotifier, banFor, left, endsWords, ago, howLong, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, banFor, left, endsWords, ago, howLong, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };

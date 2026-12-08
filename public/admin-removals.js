@@ -35,6 +35,8 @@
       make('div', '', `${w.host} removed ${w.player} ${w.times} times today${w.reason === 'other' ? `. Other: "${w.other}".` : w.why ? `, this time ${w.why}.` : `. ${w.label}.`}`));
     // (The note, the chat log and the screenshot are the removal's; a ban whose removal is gone has none.)
     if (!w.gone) card.append(make('div', '', `Note: "${w.note}"`), lookButtons(w));
+    // The player waited a day and is back in the lobbies; the request is still the admin's to answer.
+    if (w.lapsed) card.append(make('div', 'admin-note', `${w.player} waited 24 hours and can join lobbies again. A ban you give now starts now.`));
     let length = lengths[0].id;
     card.append(pills('How long?', lengths.map(l => [l.id, l.label]), length, v => { length = v; }));
     const ban = btn(`Ban ${w.player}`, 'go'), no = btn('Don\'t ban');
