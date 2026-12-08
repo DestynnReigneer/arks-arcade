@@ -37,6 +37,10 @@ order they were clicked, and keep the rest pinned here.
   three rows, and the keyboard's line moved under the map to make the room. A phone turned sideways: four
   across, three rows. On a phone turned sideways and on the TV, a picked tower's card takes the towers' place
   until it's put away, as it already covers them on an upright phone.
+- **Upright phones keep 22-pixel squares.** The gold, lives, wave and score stand in a column beside the map on
+  every upright phone up to 960 tall now (it was only the short ones), because two rows of towers take the height
+  that row used. On a short phone (700 tall or less) the towers and the lines around them are smaller too.
+  `fit.spec.js` holds the 22 pixels, and now expects the card in the towers' place on a phone turned sideways.
 - **Keys:** 1 to 9, then 0, Q and W, in the row's order (- and = were already the speed).
 - **How to play** has a "More towers" page that uses each new tower's own line.
 - **Tests:** each tower's rule in `test/unit.test.js` ("the eight newer towers"), and the twelve buttons, the

@@ -603,7 +603,7 @@ for (const [label, viewport] of SIZES.filter(s => s[2] && s[1].width > s[1].heig
     await page.touchscreen.tap(map.x + sq.fx * map.width, map.y + sq.fy * map.height);
     await expect(page.locator('#buildHow')).toContainText('Now pick a tower');
     const buttons = page.locator('#buildRow button');
-    await expect(buttons).toHaveCount(4);
+    await expect(buttons).toHaveCount(12);
     await expect(buttons.first()).toBeVisible();
     for (const b of await buttons.all()) {
       const r = await b.boundingBox();
@@ -668,6 +668,9 @@ for (const [label, viewport, , covered = 0] of SIZES) {
       // Upright, the card sits over the controls under the map (the build bar), never over the map and its castle.
       const card = await page.locator('#info').boundingBox();
       expect(card.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
+    } else if (viewport.height < 600) {
+      // On a phone turned sideways the card takes the twelve towers' place until it's put away, and then they're back.
+      await expect(page.locator('#buildBar')).toBeHidden();
     } else expect(await check('#buildRow button')).toEqual([]);
     // The tower's description and its count on a line of its own are never left out, even on the smallest
     // sideways phone.
