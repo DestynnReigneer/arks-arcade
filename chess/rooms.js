@@ -472,7 +472,15 @@ load();
 const sweeper = setInterval(sweep, SWEEP_MS);
 if (typeof sweeper.unref === 'function') sweeper.unref();
 
-require('../arcade/removals').register('chess', { title: 'Chess', remove });
+// Who a seat is, for the host asking (arcade/removals.js).
+function find(code, playerId, token, target) {
+  const r = room(code);
+  const h = host(r, playerId, token);
+  const t = r.players.find(p => p.id === target);
+  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  return { host: { name: h.name, profileId: h.profileId || null }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
+}
+require('../arcade/removals').register('chess', { title: 'Chess', find, remove });
 
 module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, move, act, snapshot, room,
   authenticate, subscribe, mine, lobbies, sweep, setNotifier, _rooms: rooms };

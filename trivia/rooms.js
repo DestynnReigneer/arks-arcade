@@ -526,6 +526,15 @@ if (typeof sweeper.unref === 'function') sweeper.unref();
 const cameBack = restore();
 if (cameBack) console.log(`Know-It-All picked ${cameBack} room${cameBack === 1 ? '' : 's'} back up.`);
 
-require('../arcade/removals').register('trivia', { title: 'Know-It-All', remove });
+// Who a seat is, for the host asking (arcade/removals.js).
+function find(code, playerId, token, target) {
+  const r = room(code);
+  const h = authenticate(r, playerId, token);
+  hostOnly(r, h);
+  const t = r.players.find(p => p.id === target && p.token);
+  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  return { host: { name: h.name, profileId: h.profileId || null }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
+}
+require('../arcade/removals').register('trivia', { title: 'Know-It-All', find, remove });
 
 module.exports = { create, join, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };

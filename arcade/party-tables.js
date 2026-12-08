@@ -477,7 +477,16 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     return out;
   }
 
-  require('./removals').register(game, { title, remove });
+  // Who a seat is, for the host asking (arcade/removals.js).
+  function find(code, playerId, token, target) {
+    const t = room(code);
+    const h = authenticate(t, playerId, token);
+    hostOnly(t, h);
+    const x = t.players.get(String(target || ''));
+    if (!x || !x.token || x.id === t.hostId) throw fail('Choose someone else in the game.');
+    return { host: { name: h.name, profileId: h.profileId || null }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null } };
+  }
+  require('./removals').register(game, { title, find, remove });
 
   function sweep() {
     const cutoff = Date.now() - TTL_MS;

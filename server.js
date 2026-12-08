@@ -37,6 +37,8 @@ app.use((req, res, next) => (req.method === 'POST' && (req.path === '/api/comm/f
 // Every device gets a key of its own, so a guest's seat in a lobby can be told from another guest's.
 const removals = require('./arcade/removals');
 app.use('/api', removals.deviceKey);
+// Someone waiting on the admin's answer to a ban, or banned, can't make or join a lobby in any game.
+app.use('/api', removals.gate);
 // A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15),
 // whatever adult pass it sends: a pass anyone can get as a guest is no gate on its
 // own. So a request from such a device has its pass taken away here, before any
@@ -127,6 +129,13 @@ if (arks) {
   require('./chess/rooms').setNotifier(push.tell);
   // Contract v16: chat messages to people who aren't looking, and new #1s for Discord's #trophies.
   require('./arcade/room-chat').setNotifier(push.tell);
+  // A ban waiting for review: every admin who turned notifications on is told.
+  removals.setNotifier(({ body, url, tag }) => {
+    const name = String(process.env.ARCADE_NAME || '').trim().slice(0, 30) || 'The arcade';
+    const admins = require('./db').db.prepare(`SELECT p.id FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
+      WHERE a.role = 'admin' AND p.status = 'approved'`).all();
+    for (const a of admins) push.tell(a.id, { title: name, body, url, tag });
+  });
   require('./arcade/comm').setTrophyNotifier(push.trophy);
 } else {
   app.get('/api/arksid/me', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));

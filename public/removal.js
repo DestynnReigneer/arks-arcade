@@ -5,8 +5,10 @@
 //
 //   ArcadeRemoval.allowed()            can this device's host remove players? (a kid's or a teen's can't)
 //   ArcadeRemoval.ask({ game, code, playerId, token, seat, name })
-//                                      the host's card: why, a note for the admin, a screenshot
-//   ArcadeRemoval.news()               shows this player what they haven't been shown yet
+//                                      the host's card: why, a note for the admin, a screenshot, and the
+//                                      second time, for an adult who is signed in, asking the admin for a ban
+//   ArcadeRemoval.news()               shows this player what they haven't been shown yet: a removal,
+//                                      the admin's answer to a ban, and a ban being over
 //   ArcadeRemoval.hosted()             Players you removed, the host's own list
 //   ArcadeRemoval.openChat(id), openPicture(id)   one removal's chat log and screenshot
 //   ArcadeRemoval.line(r, { admin })   a row of a list (the admin page uses it too)
@@ -47,6 +49,11 @@ window.ArcadeRemoval = (() => {
   .arm-log .t{color:#b9a9d6;white-space:nowrap}
   .arm-log .x{overflow-wrap:anywhere}
   .arm-log .x .arm-btns{margin-top:6px}
+  .arm-pills{display:flex;flex-wrap:wrap;gap:6px}
+  .arm-pills button{all:unset;box-sizing:border-box;border:1px solid #4a3a70;border-radius:999px;padding:6px 14px;font-weight:800;font-size:14.5px;min-height:38px;
+    display:inline-flex;align-items:center;color:#f3eefc;cursor:pointer}
+  .arm-pills button[aria-checked=true]{border-color:#2de2c7;color:#2de2c7}
+  .arm-pills button:focus-visible{outline:3px solid #2de2c7;outline-offset:2px}
   .arm-card [hidden]{display:none!important}
   html.no-remove .arm-remove{display:none!important}`;
   let styled = false;
@@ -54,7 +61,8 @@ window.ArcadeRemoval = (() => {
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const btn = (text, cls) => { const b = make('button', 'arm-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; return b; };
 
-  const token = () => (window.ArcadeProfile && ArcadeProfile.token ? ArcadeProfile.token() : null);
+  // (ArcadeProfile is a top-level const in profile.js, so it isn't on window.)
+  const token = () => (typeof ArcadeProfile !== 'undefined' && ArcadeProfile.token ? ArcadeProfile.token() : null);
   const headers = extra => ({ ...(token() ? { 'X-Profile-Token': token() } : {}), ...extra });
   async function call(path, body) {
     const res = await fetch('/api/removals' + path, body === undefined ? { headers: headers() }
@@ -149,13 +157,35 @@ window.ArcadeRemoval = (() => {
   }
 
   // ---- the host's card --------------------------------------------------------------------------------
-  // extra(box, state): lets the ban question add itself (removal-ban.js); state.body() is what's sent.
-  let extend = null;
-  function ask({ game, code, playerId, token: seatToken, seat, name }) {
+  // A row of choices, one picked at a time: pills(label, [[value, text]], picked, onPick).
+  function pills(labelText, choices, picked, onPick) {
+    const field = make('div', 'arm-field');
+    const label = make('span', '', labelText);
+    label.id = 'armPills' + Math.random().toString(36).slice(2, 8);
+    const rowEl = make('div', 'arm-pills');
+    rowEl.setAttribute('role', 'radiogroup');
+    rowEl.setAttribute('aria-labelledby', label.id);
+    for (const [value, text] of choices) {
+      const b = make('button', '', text);
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(value === picked));
+      b.onclick = () => { for (const x of rowEl.children) x.setAttribute('aria-checked', String(x === b)); onPick(value); };
+      rowEl.append(b);
+    }
+    field.append(label, rowEl);
+    return field;
+  }
+
+  async function ask({ game, code, playerId, token: seatToken, seat, name }) {
+    // Has this host removed this player today already, and can they ask for a ban?
+    let before = { again: null, canAskBan: false };
+    try { before = await call('/before', { game, code, playerId, token: seatToken, seat }); } catch { /* the plain card */ }
     return new Promise(resolve => {
       const c = card({ onClose: () => resolve(false) });
-      const state = { game, code, playerId, token: seatToken, seat, name, more: {} };
-      const title = make('h2', '', `Remove ${name}?`);
+      const state = { more: {} };
+      const title = make('h2', '', before.again ? `Remove ${name} again?` : `Remove ${name}?`);
+      const last = before.again ? make('p', '', `You removed ${name} ${before.again.ago}${before.again.why ? ' ' + before.again.why : ''}.`) : null;
       // The reasons as a list, one picked at a time.
       const why = make('div', 'arm-field');
       const whyLabel = make('span', '', 'Why?');
@@ -209,10 +239,17 @@ window.ArcadeRemoval = (() => {
       const cancel = btn('Cancel');
       const row = make('div', 'arm-btns');
       row.append(go, cancel);
-      c.box.append(title, why, what, noteLabel, shotRow, sees, again, err, row);
+      // The second time, an adult who is signed in can ask the admin for a ban.
+      const stays = make('p', '', `${name} stays out of every lobby until the admin decides. The admin chooses how long the ban lasts.`);
+      stays.hidden = true;
+      const banPick = before.canAskBan ? pills(`Ask the admin to ban ${name}?`, [['no', 'No'], ['yes', 'Yes']], 'no', v => {
+        state.more = v === 'yes' ? { ban: true } : {};
+        stays.hidden = v !== 'yes';
+        again.hidden = v === 'yes';
+        go.textContent = v === 'yes' ? 'Remove and ask for a ban' : `Remove ${name}`;
+      }) : null;
+      c.box.append(title, ...(last ? [last] : []), why, what, noteLabel, shotRow, sees, ...(banPick ? [banPick, stays] : []), again, err, row);
       c.box.setAttribute('aria-label', title.textContent);
-      state.parts = { title, again, go, err: say, before: sees };
-      if (extend) extend(c.box, state);
       cancel.onclick = () => c.close();
       go.onclick = async () => {
         // The same three checks the arcade makes, in the same order.
@@ -223,12 +260,37 @@ window.ArcadeRemoval = (() => {
         try {
           const done = await call('', { game, code, playerId, token: seatToken, seat, reason: pick.value, other: other.value, note: note.value,
             ...(picture ? { picture } : {}), ...state.more });
+          const asked = !!state.more.ban;
           resolve(true);
           c.close();
-          if (state.after) state.after(done);
+          if (asked && done) askedCard(name);
         } catch (e) { say(e.message); go.disabled = false; }
       };
       c.focus(reasons.firstElementChild);
+    });
+  }
+
+  // What the host reads right after asking for a ban.
+  function askedCard(name) {
+    const c = card();
+    const ok = btn('OK', 'go');
+    ok.onclick = () => c.close();
+    const row = make('div', 'arm-btns'); row.append(ok);
+    c.box.append(make('h2', '', 'The admin will review the ban.'),
+      make('p', '', `${name} stays out of every lobby until then. You'll find the answer under Players you removed, in your menu.`), row);
+    c.box.setAttribute('aria-label', 'The admin will review the ban.');
+    c.focus(ok);
+  }
+  // A card with a line, maybe a second line, and OK.
+  function tell(titleText, under) {
+    return new Promise(resolve => {
+      const c = card({ onClose: resolve });
+      const ok = btn('OK', 'go');
+      ok.onclick = () => c.close();
+      const row = make('div', 'arm-btns'); row.append(ok);
+      c.box.append(make('h2', '', titleText), ...(under ? [make('p', '', under)] : []), row);
+      c.box.setAttribute('aria-label', titleText);
+      c.focus(ok);
     });
   }
 
@@ -282,8 +344,11 @@ window.ArcadeRemoval = (() => {
   };
 
   // ---- what the removed player sees -------------------------------------------------------------------
-  // lines(r) -> { title, under }: removal-ban.js changes them when the host asked for a ban.
-  let playerLines = r => ({ title: `${r.host} removed you from the lobby${r.why ? ' ' + r.why : ''}.`, under: 'You can join again.' });
+  // When the host also asked for a ban, the player is kept out until the admin answers.
+  const playerLines = r => (r.asked
+    ? { title: `${r.host} removed you from the lobby${r.why ? ' ' + r.why : ''}, and asked the admin to ban you.`,
+      under: 'You\'re banned from every lobby until the admin reviews the ban. You can still play on your own. I\'ll let you know what the admin decides.' }
+    : { title: `${r.host} removed you from the lobby${r.why ? ' ' + r.why : ''}.`, under: 'You can join again.' });
   function showOne(r) {
     return new Promise(resolve => {
       const c = card({ onClose: () => { call(`/${r.id}/seen`, {}).catch(() => {}); resolve(); } });
@@ -299,14 +364,22 @@ window.ArcadeRemoval = (() => {
     });
   }
   let showing = false;
-  const after = [];   // more to show once the removals are through (removal-ban.js)
   async function news() {
     if (showing) return;
     showing = true;
     try {
       const d = await call('/news');
       for (const r of d.removals || []) await showOne(r);
-      for (const fn of after) await fn(d);
+      // The admin's answer to a ban, then a ban that's over, each shown once.
+      for (const a of d.answers || []) {
+        if (a.banned) await tell(`The admin banned you from every lobby ${a.how}${a.why ? ', ' + a.why : ''}.`, 'You can still play on your own.');
+        else await tell('The admin decided not to ban you.', 'You can join lobbies again.');
+        await call(`/bans/${a.id}/told`, {}).catch(() => {});
+      }
+      for (const o of d.over || []) {
+        await tell('You can join lobbies again.');
+        await call(`/bans/${o.id}/told`, { over: true }).catch(() => {});
+      }
     } catch { /* nothing to show */ }
     showing = false;
   }
@@ -323,7 +396,11 @@ window.ArcadeRemoval = (() => {
     else first.append(document.createTextNode('You removed '));
     first.append(make('b', '', r.player), document.createTextNode(` from the ${r.lobby} lobby${r.asked ? ' and asked for a ban' : ''}.`));
     x.append(first, make('div', '', reasonLine(r) + (admin ? ` Note: "${r.note}"` : '')));
-    if (r.answer) x.append(make('div', '', r.answer));
+    // What became of the ban the host asked for, on the host's own list.
+    if (r.answer && !admin) {
+      x.append(make('div', '', r.answer.state === 'waiting' ? 'The admin hasn\'t answered yet.'
+        : r.answer.state === 'banned' ? `The admin banned ${r.player} ${r.answer.how}.` : `The admin didn\'t ban ${r.player}.`));
+    }
     x.append(lookButtons(r));
     row.append(make('span', 't', stamp(r.at)), x);
     return row;
@@ -348,6 +425,5 @@ window.ArcadeRemoval = (() => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => news()); else news();
 
-  return { ready, allowed, blocked, ask, news, hosted, openChat, openPicture, line, card, call, make, btn, stamp,
-    _extend: fn => { extend = fn; }, _playerLines: fn => { playerLines = fn(playerLines); }, _after: fn => after.push(fn) };
+  return { ready, allowed, blocked, ask, news, hosted, openChat, openPicture, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
 })();

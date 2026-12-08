@@ -7,6 +7,37 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Asking the admin for a ban (2026-12-08)
+
+The second half of the maintainer's preview, built on the removals below.
+
+- **Who can ask, and when:** the second time in a day (the server's own day) that the same host removes the same
+  player, and only a host signed in as an adult (`hostKind` is `adult`). A guest who hosts gets the "again" card
+  with no question. `POST /api/removals` with `ban: true` checks both itself; `POST /api/removals/before` tells the
+  card what to show ("You removed Sam 20 minutes ago for swearing.").
+- **The wait:** a row in `lobby_bans` (`waiting`). `removals.gate` in `server.js` refuses making or joining a lobby
+  in Rambler, Chess, Know-It-All, Uh-Oh: Part Deux, Dare Devil, Shuffle Scuffle and Words with Family (403, with
+  the line the player reads). Games on one device and games played alone are never refused.
+- **The admin's answer** (`/api/removals/admin/bans`, `.../decide`, `.../end`, all `requireAdmin`): Ban with a
+  length (`5m`, `1h`, `today`, `1w`, `open`), counted from the answer, or Don't ban. "The rest of today" ends at
+  the server's next midnight. Only one ban is waiting or running for a player at a time.
+- **What the player is told** (`ArcadeRemoval.news()`): the card when it happens, the admin's answer, and "You
+  can join lobbies again." once a ban is over, each once (`told` on the ban), on any device for a profile.
+- **A ban follows the profile, and a guest's follows the device** (the `arcade_seat` cookie). A guest gets around
+  it by clearing the browser's data, a private window or another browser.
+- **The admin page** (`public/admin-removals.js`): Bans waiting for your review (only while something waits),
+  Active bans, and the log, which now has the admin's answers as lines of their own.
+- **The notification:** `removals.setNotifier` in `server.js` tells every profile whose account is an admin,
+  through `push.tell` with no kind, so it goes to their devices. It opens `/admin.html#bans`.
+- **Tests:** `test/removals.test.js` (who can ask, every lobby kind refused, only the admin answers, the answer and
+  the end told once, every length), `test/ban-times-check.js` (the words for how long is left, run by
+  `unit.test.js`), `test/browser/ban-request.spec.js` (the whole path in three browsers).
+- **Known and left:** a player already sitting in another lobby when a ban is asked for stays in it. Ending a
+  ban early leaves no line in the log. A ban with no end read to the host says "until the admin ends it".
+- **New lines the maintainer hasn't seen:** "a moment ago", "1 hour ago" (how long ago), "until you end it" (the
+  log, for a ban with no end), "Nobody is banned right now.", the waiting card's line for a reason with no "for"
+  ("Dest removed Sam 2 times today. Away or not playing."), and the refusals only a made-up request can get.
+
 ## Removing a player, with a reason (2026-12-08)
 
 From the maintainer's second preview, with every line approved. Remove Player used to take someone out at once; now

@@ -135,6 +135,161 @@ async function run({ base }) {
     ok('a record that doesn\'t exist is refused', (await Dee.call('/removals/999999/chat')).status === 404 && (await Dee.call('/removals/abc/chat')).status === 404);
   }
 
+  console.log('\n-- bans: asking the admin, the wait, and the answer --');
+  {
+    const admin = browser(ADMIN);
+    const Dee = await person('Ban Dee');
+    const sam = browser(), guestHost = browser(), bystander = browser();
+    const again = async (hostB, s, room, playerB, name) => (await playerB.post(`/daredevil/rooms/${room.code}/join`, { name })).data;
+    const remove = (hostB, room, target, extra = {}) => hostB.post('/removals', { game: 'daredevil', code: room.code, ...seat(room), seat: target.playerId, ...why, ...extra });
+    const before = (hostB, room, target) => hostB.post('/removals/before', { game: 'daredevil', code: room.code, ...seat(room), seat: target.playerId });
+
+    const room = (await Dee.post('/daredevil/rooms', { name: 'x', level: 'kids' })).data;
+    let seatSam = await again(Dee, null, room, sam, 'Sam');
+    let b = (await before(Dee, room, seatSam)).data;
+    ok('the first time, the card is the plain one', b.again === null && b.canAskBan === false, JSON.stringify(b));
+    ok('asking for a ban on the first removal is refused, even straight to the arcade', (await remove(Dee, room, seatSam, { ban: true })).status === 403);
+    ok('…and nobody was removed by it', (await before(Dee, room, seatSam)).status === 200);
+    ok('the first removal goes through', (await remove(Dee, room, seatSam)).status === 200);
+    ok('a removed player isn\'t banned', (await sam.call('/removals/banned')).data.banned === false);
+    seatSam = await again(Dee, null, room, sam, 'Sam');
+    b = (await before(Dee, room, seatSam)).data;
+    ok('the second time, the host is reminded and can ask for a ban', !!b.again && b.again.ago === 'a moment ago' && b.again.why === 'for swearing' && b.canAskBan === true, JSON.stringify(b));
+    ok('someone who isn\'t the host can\'t ask about a seat', (await before(sam, { code: room.code, ...seatSam }, seatSam)).status === 403);
+
+    // A guest who hosts removes the same player twice and still can't ask.
+    const gRoom = (await guestHost.post('/daredevil/rooms', { name: 'Guest Host', level: 'kids' })).data;
+    const walk = browser();
+    let gSeat = await again(guestHost, null, gRoom, walk, 'Walker');
+    await remove(guestHost, gRoom, gSeat);
+    gSeat = await again(guestHost, null, gRoom, walk, 'Walker');
+    b = (await before(guestHost, gRoom, gSeat)).data;
+    ok('a guest who hosts is reminded but can\'t ask for a ban', !!b.again && b.canAskBan === false && (await guestHost.call('/removals/me')).data.canAskBan === false);
+    ok('…and the arcade refuses a guest host who asks anyway', (await remove(guestHost, gRoom, gSeat, { ban: true })).status === 403);
+    ok('…while the player stays in the lobby', (await before(guestHost, gRoom, gSeat)).status === 200);
+
+    // Dee asks.
+    const asked = await remove(Dee, room, seatSam, { ban: true, note: 'still swearing at Jo' });
+    ok('the second removal can ask the admin for a ban', asked.status === 200 && asked.data.asked === true, JSON.stringify(asked.data));
+    const card = (await sam.call('/removals/news')).data.removals.find(n => n.id === asked.data.id);
+    ok('the player\'s card says a ban was asked for', !!card && card.asked === true);
+    const waitLine = 'You\'re banned from every lobby until the admin reviews the ban.';
+    ok('the player is told they\'re kept out', (await sam.call('/removals/banned')).data.line === waitLine);
+
+    // Every kind of lobby, joining and hosting.
+    const other = browser();
+    const makes = {
+      chess: { name: 'O', color: 'white' }, trivia: { name: 'O', settings: {} }, partdeux: { name: 'O', level: 'kids' }, daredevil: { name: 'O', level: 'kids' },
+      scuffle: { name: 'O', settings: {} }, rambler: { name: 'O' }
+    };
+    for (const [game, make] of Object.entries(makes)) {
+      // (Late in the whole suite one address may have used up a game's share of new lobbies; the refusal
+      // comes before any of that, so it's checked either way.)
+      const made = await other.post(`/${game}/rooms`, make);
+      const code = made.status < 300 ? made.data.code || (made.data.room && made.data.room.code) : null;
+      ok(`${game}: someone else can host a lobby`, !!code || made.status === 429, JSON.stringify(made.data).slice(0, 160));
+      const j = await sam.post(`/${game}/rooms/${code || 'ZZZZ'}/join`, { name: 'Sam' });
+      ok(`${game}: the waiting player can't join a lobby`, j.status === 403 && j.data.error === waitLine && j.data.banned === true, JSON.stringify(j.data).slice(0, 160));
+      const h = await sam.post(`/${game}/rooms`, make);
+      ok(`${game}: …or host one`, h.status === 403 && h.data.error === waitLine);
+      if (code) ok(`${game}: someone on another device still can`, (await bystander.post(`/${game}/rooms/${code}/join`, { name: 'By' })).status < 300);
+    }
+    ok('a game on one device is still theirs to play', (await sam.post('/partdeux/local', { names: ['Sam', 'Pat'], level: 'kids' })).status === 201);
+    ok('…and Words with Family on this device', (await sam.post('/crisscross/games', { kind: 'local', players: [{ name: 'Sam' }, { name: 'Bot', bot: true }] })).status === 201);
+
+    // Only the admin sees and answers it.
+    for (const who of [sam, Dee, bystander]) {
+      ok('the bans are only for the admin', [401, 403].includes((await who.call('/removals/admin/bans')).status));
+    }
+    let bans = (await admin.call('/removals/admin/bans')).data;
+    const w = bans.waiting.find(x => x.id === asked.data.id);
+    ok('the admin sees it waiting, with how often today and the note', !!w && w.times === 2 && w.host === 'Ban Dee' && w.player === 'Sam' && w.note === 'still swearing at Jo' && w.lobby === 'Dare Devil',
+      JSON.stringify(bans.waiting));
+    ok('5 minutes is the first length, then the others', bans.lengths.map(l => l.label).join(' / ') === '5 minutes / 1 hour / The rest of today / 1 week / Until I end it');
+    ok('a host can\'t answer it', [401, 403].includes((await Dee.post(`/removals/admin/bans/${w.ban}/decide`, { ban: false })).status));
+    ok('…or the player', [401, 403].includes((await sam.post(`/removals/admin/bans/${w.ban}/decide`, { ban: false })).status));
+    ok('a ban needs a length', (await admin.post(`/removals/admin/bans/${w.ban}/decide`, { ban: true, length: 'forever' })).status === 400);
+    ok('the host\'s list says the admin hasn\'t answered', (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === asked.data.id).answer.state === 'waiting');
+    ok('the admin bans for 1 hour', (await admin.post(`/removals/admin/bans/${w.ban}/decide`, { ban: true, length: '1h' })).status === 200);
+    ok('it can\'t be answered twice', (await admin.post(`/removals/admin/bans/${w.ban}/decide`, { ban: false })).status === 409);
+
+    const line = (await sam.call('/removals/banned')).data.line;
+    ok('the player reads how long is left', /^You're banned from every lobby for (60|59) more minutes\.$/.test(line), line);
+    ok('…and still can\'t join', (await sam.post(`/daredevil/rooms/${room.code}/join`, { name: 'Sam' })).data.error === line);
+    let news = (await sam.call('/removals/news')).data;
+    ok('the player is told the admin\'s answer', news.answers.length === 1 && news.answers[0].banned === true && news.answers[0].how === 'for 1 hour' && news.answers[0].why === 'for swearing', JSON.stringify(news.answers));
+    ok('someone else isn\'t', (await bystander.call('/removals/news')).data.answers.length === 0);
+    await bystander.post(`/removals/bans/${w.ban}/told`);
+    ok('someone else can\'t mark it as told', (await sam.call('/removals/news')).data.answers.length === 1);
+    await sam.post(`/removals/bans/${w.ban}/told`);
+    ok('told once', (await sam.call('/removals/news')).data.answers.length === 0);
+    bans = (await admin.call('/removals/admin/bans')).data;
+    const act = bans.active.find(x => x.ban === w.ban);
+    ok('it moved to the active bans', !bans.waiting.length && !!act && act.player === 'Sam' && act.label === 'Swearing' && /^In (60|59) minutes$/.test(act.ends), JSON.stringify(bans));
+    const hostedRow = (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === asked.data.id);
+    ok('the host\'s list has the answer', hostedRow.asked === true && hostedRow.answer.state === 'banned' && hostedRow.answer.how === 'for 1 hour');
+    const log = (await admin.call('/removals/admin/log')).data;
+    ok('the log has the removal that asked, and the answer', log.removals.some(x => x.id === asked.data.id && x.asked) && log.answers.some(a => a.ban === w.ban && a.banned && a.how === 'for 1 hour' && a.host === 'Ban Dee'));
+
+    ok('only the admin ends a ban', [401, 403].includes((await sam.post(`/removals/admin/bans/${w.ban}/end`)).status) && [401, 403].includes((await Dee.post(`/removals/admin/bans/${w.ban}/end`)).status));
+    ok('the admin ends it early', (await admin.post(`/removals/admin/bans/${w.ban}/end`)).status === 200);
+    ok('…once', (await admin.post(`/removals/admin/bans/${w.ban}/end`)).status === 409);
+    ok('the player can join again', (await sam.post(`/daredevil/rooms/${room.code}/join`, { name: 'Sam' })).status < 300);
+    news = (await sam.call('/removals/news')).data;
+    ok('…and is told so once', news.over.length === 1 && news.over[0].id === w.ban);
+    await sam.post(`/removals/bans/${w.ban}/told`, { over: true });
+    ok('…only once', (await sam.call('/removals/news')).data.over.length === 0);
+    ok('no active bans are left', !(await admin.call('/removals/admin/bans')).data.active.length);
+  }
+
+  console.log('\n-- bans: a signed-in player, and the admin saying no --');
+  {
+    const admin = browser(ADMIN);
+    const Dee = await person('Ban Host'), Sal = await person('Ban Sal'), Kim = await person('Ban Kim');
+    const room = (await Dee.post('/trivia/rooms', { name: 'x', settings: {} })).data;
+    const remove = (target, extra = {}) => Dee.post('/removals', { game: 'trivia', code: room.code, ...seat(room), seat: target.playerId, reason: 'away', note: 'never answers', ...extra });
+    let s = (await Sal.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).data;
+    await remove(s);
+    s = (await Sal.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).data;
+    const asked = await remove(s, { ban: true });
+    ok('a signed-in player is kept out too', asked.data.asked === true);
+    // The same person on a device that has never been here: the ban follows the profile.
+    const elsewhere = browser(Sal.headers0);
+    ok('…on any device they sign in on', (await elsewhere.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).status === 403);
+    ok('…in Words with Family\'s lobbies', (await elsewhere.post('/crisscross/games', { seats: 2 })).status === 403);
+    const lobby = (await Kim.post('/crisscross/games', { seats: 2 })).data;
+    ok('someone else can make a Words with Family lobby', !!lobby.id, JSON.stringify(lobby).slice(0, 160));
+    const code = lobby.game && (lobby.game.code || lobby.game.lobby);
+    if (code) ok('…which the waiting player can\'t join', (await elsewhere.post(`/crisscross/lobby/${code}/join`)).status === 403);
+    const card = (await elsewhere.call('/removals/news')).data.removals.find(n => n.id === asked.data.id);
+    ok('"Away or not playing" has no reason on the card', !!card && card.asked === true && card.why === '');
+    const w = (await admin.call('/removals/admin/bans')).data.waiting.find(x => x.id === asked.data.id);
+    ok('the admin says no', (await admin.post(`/removals/admin/bans/${w.ban}/decide`, { ban: false })).status === 200);
+    ok('the player can join lobbies again', (await elsewhere.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).status < 300);
+    const news = (await elsewhere.call('/removals/news')).data;
+    ok('…and is told the admin decided not to', news.answers.length === 1 && news.answers[0].banned === false && news.over.length === 0);
+    await elsewhere.post(`/removals/bans/${w.ban}/told`);
+    const after = (await Sal.call('/removals/news')).data;
+    ok('told once, on every device', after.answers.length === 0 && after.over.length === 0);
+    ok('the host\'s list says the admin didn\'t ban', (await Dee.call('/removals/hosted')).data.removals.find(x => x.id === asked.data.id).answer.state === 'denied');
+    ok('the log has the answer', (await admin.call('/removals/admin/log')).data.answers.some(a => a.ban === w.ban && a.banned === false));
+
+    // The other lengths.
+    for (const [length, how] of [['5m', 'for 5 minutes'], ['today', 'for the rest of today'], ['1w', 'for 1 week'], ['open', 'until the admin ends it']]) {
+      s = (await Sal.post(`/trivia/rooms/${room.code}/join`, { name: 'x' })).data;
+      const a = await remove(s, { ban: true });
+      const ww = (await admin.call('/removals/admin/bans')).data.waiting.find(x => x.id === a.data.id);
+      await admin.post(`/removals/admin/bans/${ww.ban}/decide`, { ban: true, length });
+      const ans = (await Sal.call('/removals/news')).data.answers.find(x => x.id === ww.ban);
+      const line = (await Sal.call('/removals/banned')).data.line;
+      const want = { '5m': /for [45] more minutes\.$/, today: /(for \d+ more minutes|until tomorrow)\.$/, '1w': /until [A-Z][a-z]+ \d+\.$/, open: /until the admin ends it\.$/ }[length];
+      ok(`a ban ${how} reads right to the player`, !!ans && ans.how === how && want.test(line), `${JSON.stringify(ans)} ${line}`);
+      await Sal.post(`/removals/bans/${ww.ban}/told`);
+      await admin.post(`/removals/admin/bans/${ww.ban}/end`);
+      await Sal.post(`/removals/bans/${ww.ban}/told`, { over: true });
+    }
+  }
+
   return { pass, fail };
 }
 
