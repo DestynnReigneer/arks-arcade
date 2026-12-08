@@ -30,7 +30,7 @@ const { createSwitches, createBanner } = require('../kit/switches');
 const NAMES = {
   wordless: 'Wordless', rambler: 'Rambler', spinsolve: 'Spin & Solve', chess: 'Chess', dino: 'Dino Dash',
   trivia: 'Know-It-All', partdeux: 'Uh-Oh: Part Deux', daredevil: 'Dare Devil', snake: 'Snake',
-  bricks: 'Brick Breaker', blocks: 'Block Drop', towers: 'Tower Defense', sudoku: 'Sudoku', scuffle: 'Shuffle Scuffle', crisscross: 'Words with Family',
+  bricks: 'Brick Breaker', sharks: 'Space Sharks', blocks: 'Block Drop', towers: 'Tower Defense', sudoku: 'Sudoku', scuffle: 'Shuffle Scuffle', crisscross: 'Words with Family',
   clueless: 'Clueless Crosswords', tumbler: 'Tumbler Rumble', racer: 'ARKS Racer', train: 'ARKS Train Station', launcher: 'ARKS Launcher', bucketdrop: 'Bucket Drop', bigswing: 'Big Swing'
 };
 const ALL = { guest: true, kid: true, teen: true, adult: true, admin: true };

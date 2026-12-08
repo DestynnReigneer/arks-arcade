@@ -285,6 +285,12 @@ const Blip = (() => {
       chords: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]],
       tune: [7, _, 12, _, 10, 7, _, 3,  8, _, 7, _, 3, _, 0, _,  3, _, 7, 10, 12, _, 10, _,  10, _, 5, _, 2, _, _, _]
     },
+    // A driving minor march, our own.
+    sharks: {
+      bpm: 132, root: 43, wave: 'square', hat: true, arp: [0, 1, 2, 1, 0, 2, 1, 2],
+      chords: [[0, 3, 7], [0, 3, 7], [-4, 0, 3], [-2, 2, 5]],
+      tune: [0, _, 0, 3, _, 0, 7, _,  5, _, 3, _, 5, 3, 0, _,  8, _, 8, 7, _, 3, 5, _,  7, _, 10, _, 7, _, _, _]
+    },
     // Korobeiniki, the 1861 Russian folk song (public domain), in A minor.
     blocks: {
       bpm: 140, root: 45, wave: 'triangle', hat: false, lead: true,

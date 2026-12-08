@@ -210,6 +210,25 @@ test('Brick Breaker: the end window, with Back to setup', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('Space Sharks: a game that is played ends in the window', async ({ page }) => {
+  const problems = watchProblems(page);
+  const guest = await openAsGuest(page, '/sharks.html');
+  await startWith(page, ' ', 'playing');
+  // Shoot until something is hit, then lose the last ship the way the game loses it.
+  await page.keyboard.down(' ');
+  await expect.poll(() => page.evaluate(() => SharksTest.game().score), { timeout: 30000 }).toBeGreaterThan(0);
+  await page.keyboard.up(' ');
+  await page.evaluate(() => {
+    const g = SharksTest.game(), E = SharksTest.engine;
+    g.ships = 1; g.player.twin = false; g.player.inv = 0;
+    g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 });
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
+  await checkCard(page, { saved: new RegExp(`Saved as ${guest} · #\\d+ on the board`) });
+  await expect(card(page)).toContainText(/Cleared 0 stages and took out \d+ sharks?\. \d+% of your shots hit\./);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Tower Defense: Next level is the one extra button, and Back to setup brings the setup back', async ({ page }) => {
   const problems = watchProblems(page);
   await page.addInitScript(() => { try { localStorage.setItem('towers.mode', 'campaign'); } catch { /* none */ } });

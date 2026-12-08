@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Space Sharks</title>
+<link rel="icon" href="/custom/brand/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/custom/brand/app-icon-180.png">
+<link rel="stylesheet" href="arcade-ui.css">
+<link rel="stylesheet" href="game-shell.css">
+<link rel="stylesheet" href="tutorial.css">
+<link rel="stylesheet" href="look.css">
+<link rel="stylesheet" href="topbar.css">
+<link rel="stylesheet" href="end-window.css">
+<link rel="stylesheet" href="tv.css">
+<link rel="stylesheet" href="tv-play.css">
+<!-- On a TV: the TV layout, the remote and a game controller (tv.js, tv-play.js). -->
+<script src="tv-core.js"></script>
+<script src="tv.js"></script>
+<script src="tv-play.js"></script>
+<style>
+  :root { --accent: #2de2e6; --on-accent: #04181a; }
+  body[data-state="playing"] .stage { cursor: none; }
+  .hud b { font-size: clamp(13px, 4.4vw, 18px); }
+  /* A paused game waiting on the start screen: its two buttons. */
+  .held-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; pointer-events: auto; margin-top: 6px; }
+  .held-btns[hidden] { display: none; }
+  .held-btns button { width: auto; margin: 0; min-height: 44px; padding: 10px 18px; touch-action: manipulation; }
+  .held-btns button.ghost { background: #14142a; }
+  body[data-state="held"] .stage-msg { background: rgba(8, 8, 15, 0.84); }
+  .stage-msg span { text-wrap: balance; }
+  html.tv .held-btns { gap: 20px; margin-top: 16px; }
+  html.tv .held-btns button { min-height: 76px; padding: 16px 36px; font-size: 28px; }
+  @media (max-width: 340px) { .hud b { font-size: 12.5px; } }
+  /* A phone turned sideways: the game is tall, so it waits until the phone is upright again. */
+  .turn-msg { display: none; }
+  body.sharks-turned .turn-msg {
+    display: flex; position: fixed; inset: 0; z-index: 30; align-items: center; justify-content: center; text-align: center;
+    padding: 72px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
+    background: #08080f; color: var(--text, #f5eaff); font-size: 18px; font-weight: 700; line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+<script src="topbar.js"></script>
+<script src="end-window.js"></script>
+
+<header class="top">
+  <a href="/" class="icon-btn" title="Back to the arcade">←</a>
+  <h1><i class="t-emoji">🦈 </i>SPACE <span>SHARKS</span></h1>
+  <div class="btns">
+    <button class="icon-btn" id="pauseBtn" title="Pause (P)">⏸</button>
+    <button class="icon-btn" id="muteBtn" title="Sound">🔊</button>
+    <button class="icon-btn music-btn" id="musicBtn" title="Music">🎵</button>
+    <button class="icon-btn" id="scoresBtn" title="High scores">🏆</button>
+    <button class="icon-btn" id="helpBtn" title="How to play">?</button>
+  </div>
+</header>
+
+<div class="hud">
+  <div><small>Score</small><b id="score">0</b></div>
+  <div><small>Stage</small><b id="stageNo">1</b></div>
+  <div><small>Ships</small><b id="ships">🚀×3</b></div>
+  <div><small>Best</small><b id="best">0</b></div>
+</div>
+
+<div class="stage" id="stage">
+  <canvas id="canvas" aria-label="Space Sharks. Slide your finger or move the mouse to steer your ship. It shoots while you touch or hold the mouse button."></canvas>
+  <div class="stage-msg" id="stageMsg"><b>Space Sharks</b><span>Tap to start</span>
+    <div class="held-btns" id="heldBtns" hidden>
+      <button class="primary" id="continueBtn">▶ Continue</button>
+      <button class="ghost" id="newBtn">New game</button>
+    </div>
+  </div>
+</div>
+<div class="turn-msg" id="turnMsg" role="status">Turn your device upright to play.</div>
+<p class="hint center keys-hint">Mouse or <b>← →</b> to move, hold <b>Space</b> or the mouse button to shoot, <b>P</b> to pause.</p>
+
+<script src="feedback.js"></script>
+<script src="avatars.js"></script>
+<script src="avatar-photo.js"></script>
+<script src="pin-pad.js"></script>
+<script src="profile.js"></script>
+<script src="custom-media.js"></script>
+<script src="stats.js"></script>
+<script src="dust-sign.js"></script>
+<script src="tutorial.js"></script>
+<script src="blip.js"></script>
+<script src="arcade-kit.js"></script>
+<script src="game-shell.js"></script>
+<script src="paused.js"></script>
+<script src="sharks-engine.js"></script>
+<script src="sharks.js"></script>
+<script src="banner.js" defer></script>
+</body>
+</html>

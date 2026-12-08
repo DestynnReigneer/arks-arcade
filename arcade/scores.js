@@ -1,7 +1,7 @@
 'use strict';
 
 // One high-score table for the simpler arcade games (Spin & Solve, Chess,
-// Dino Dash, Know-It-All, Snake, Brick Breaker, Block Drop, Tower Defense). Wordless and Rambler keep their own: their scores carry more
+// Dino Dash, Know-It-All, Snake, Brick Breaker, Space Sharks, Block Drop, Tower Defense). Wordless and Rambler keep their own: their scores carry more
 // detail than "initials and a number".
 
 const crypto = require('node:crypto');
@@ -22,6 +22,7 @@ const GAMES = {
   trivia: { label: 'Know-It-All', boards: { solo: 'Family', adult: 'Adult' }, adultBoards: ['adult'], max: 30000 },
   snake: { label: 'Snake', boards: { classic: 'Classic', wrap: 'Wrap-around' }, max: 200000 },
   bricks: { label: 'Brick Breaker', boards: { classic: 'Classic' }, max: 9999999 },
+  sharks: { label: 'Space Sharks', boards: { classic: 'Classic' }, max: 9999999 },
   blocks: { label: 'Block Drop', boards: { marathon: 'Marathon', rush: '2-Minute Rush' }, max: 99999999 },
   // The 3D cabinet games send their own score (the deliberate exception to "the server decides"); the max is the
   // highest score a real game could reach, so anything above it is refused.

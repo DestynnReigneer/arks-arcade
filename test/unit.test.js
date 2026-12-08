@@ -640,6 +640,160 @@ async function run() {
   }
   ok('50 random games never overlap the snake or leave the board', filled === 50);
 
+  console.log('\n-- space sharks --');
+  {
+  const SH = require(path.join(ROOT, 'public/sharks-engine.js'));
+  ok('every formation is 9 wide with a hammerhead in it', SH.FORMATIONS.every(f => f.rows.every(r => r.length === SH.COLS && /^[.HTR]+$/.test(r)) && f.rows.join('').includes('H')));
+  ok('every fifth stage is a swim-by, and the formations take turns around it', SH.isBonus(5) && SH.isBonus(10) && !SH.isBonus(4) && SH.stageName(1) === SH.FORMATIONS[0].name && SH.stageName(6) === SH.FORMATIONS[4].name && SH.stageName(5) === 'Swim-by');
+  ok('the stages stop getting harder at 30 and never run out', JSON.stringify(SH.tune(30)) === JSON.stringify(SH.tune(3000)) && SH.tune(1).swim < SH.tune(30).swim);
+  // A simple player: follows the nearest shark and shoots all the time.
+  const sharkBot = (g, secs, opts = {}) => {
+    const seen = {};
+    for (let t = 0; t < secs && g.phase !== 'over' && !(opts.until && seen[opts.until]); t += 1 / 60) {
+      const live = SH.alive(g).filter(e => e.state !== 'wait');
+      const tx = live.length ? live.reduce((a, b) => (Math.abs(a.x - g.player.x) < Math.abs(b.x - g.player.x) ? a : b)).x : SH.W / 2;
+      SH.step(g, 1 / 60, { move: opts.still || Math.abs(tx - g.player.x) < 3 ? 0 : Math.sign(tx - g.player.x), hold: !opts.quiet });
+      for (const ev of g.events) seen[ev.t] = (seen[ev.t] || 0) + 1;
+    }
+    return seen;
+  };
+  const twinA = SH.create({ seed: 7 }), twinB = SH.create({ seed: 7 });
+  sharkBot(twinA, 40); sharkBot(twinB, 40);
+  ok('the same seed and the same moves play the same game', twinA.score === twinB.score && twinA.score > 0 && twinA.shots === twinB.shots && twinA.stage === twinB.stage);
+  const lineUp = SH.create({ seed: 3 });
+  lineUp.player.inv = 999;
+  sharkBot(lineUp, 30, { quiet: true, still: true });
+  const school = SH.alive(lineUp);
+  ok('with nobody shooting, every shark of stage 1 swims in', school.length === SH.FORMATIONS[0].rows.join('').replace(/\./g, '').length && lineUp.phase === 'attack');
+  ok('and none of them is ever off the sides', school.every(e => e.x > 0 && e.x < SH.W));
+  const clearIt = SH.create({ seed: 11 });
+  clearIt.player.inv = 9999;
+  const cleared = sharkBot(clearIt, 240, { until: 'cleared' });
+  ok('shooting them all clears the stage', cleared.cleared === 1 && clearIt.kills === school.length && SH.hitRate(clearIt) > 0 && SH.hitRate(clearIt) <= 100);
+  sharkBot(clearIt, 3, { quiet: true });
+  ok('and the next stage starts', clearIt.stage === 2);
+  // one shark, placed by hand
+  // (One step is never longer than a tenth of a second, so time passes in a loop.)
+  const pass = (g, secs, input = {}) => { for (let t = 0; t < secs - 1e-9; t += 0.05) SH.step(g, 0.05, input); };
+  const lone = (kind, stage = 1, withReef = false) => {
+    const g = SH.create({ seed: 5, stage });
+    pass(g, 0.2);
+    const e = g.enemies.find(x => x.kind === kind), reef = g.enemies.find(x => x.kind === 'reef' && x !== e);
+    g.enemies = withReef ? [e, reef] : [e];
+    g.phase = 'attack'; g.attackAt = g.time; g.bullets = []; g.pshots = []; g.diveT = 9999;
+    for (const x of g.enemies) x.state = 'slot';
+    SH.step(g, 0.001, {});
+    return { g, e };
+  };
+  const fast = lone('reef');
+  fast.g.player.x = fast.e.x;
+  SH.step(fast.g, 0.001, { move: 0, fire: true });
+  for (let i = 0; i < 12 && fast.e.state !== 'dead'; i++) SH.step(fast.g, 0.1, {});
+  ok('a shot cannot pass through a shark, even in big steps', fast.e.state === 'dead' && fast.g.score === SH.KINDS.reef.slot && fast.g.hits === 1 && fast.g.shots === 1);
+  const tough = lone('hammer');
+  tough.g.pshots.push({ x: tough.e.x, y: tough.e.y });
+  SH.step(tough.g, 0.001, {});
+  const afterOne = tough.e.state;
+  tough.g.pshots.push({ x: tough.e.x, y: tough.e.y });
+  SH.step(tough.g, 0.001, {});
+  ok('every kind is worth double on the move', Object.values(SH.KINDS).every(k => k.moving === k.slot * 2));
+  ok('a hammerhead takes two hits', afterOne === 'slot' && tough.e.hp === 0 && tough.e.state === 'dead');
+  const extra = lone('reef');
+  extra.g.score = SH.FIRST_EXTRA - 10;
+  extra.g.pshots.push({ x: extra.e.x, y: extra.e.y });
+  SH.step(extra.g, 0.001, {});
+  ok('20,000 points is an extra ship', extra.g.ships === 4 && extra.g.nextExtra === SH.FIRST_EXTRA + SH.NEXT_EXTRA);
+  // the tow beam
+  const tow = lone('hammer', 2, true);
+  Object.assign(tow.e, { x: tow.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
+  pass(tow.g, SH.BEAM_WARM - 0.1);
+  const warm = tow.g.player.alive;
+  pass(tow.g, 0.3);
+  ok('a beam warms up first, then takes a ship that stays under it', warm && !tow.g.player.alive && tow.g.ships === 2 && tow.e.state === 'haul');
+  for (let i = 0; i < 60 && tow.g.captive == null; i++) SH.step(tow.g, 0.1, {});
+  for (let i = 0; i < 80 && !tow.g.player.alive; i++) SH.step(tow.g, 0.1, {});
+  ok('the hammerhead keeps it, and the next ship comes out', tow.g.captive === tow.e.id && tow.e.captive && tow.g.player.alive && !tow.g.player.twin);
+  tow.e.hp = 1;
+  tow.g.pshots.push({ x: tow.e.x, y: tow.e.y });
+  SH.step(tow.g, 0.001, {});
+  for (let i = 0; i < 40 && !tow.g.player.twin; i++) SH.step(tow.g, 0.1, {});
+  ok('shooting that hammerhead brings it back to fly beside the other one', tow.g.player.twin && tow.g.captive == null && tow.g.ships === 2 && SH.fleet(tow.g).length === 2);
+  tow.g.player.inv = 0;
+  SH.step(tow.g, 0.001, { fire: true });
+  ok('two ships shoot two shots', tow.g.pshots.length === 2);
+  tow.g.bullets.push({ x: SH.fleet(tow.g)[0], y: SH.SHIP_Y, vx: 0, vy: 1 });
+  SH.step(tow.g, 0.001, {});
+  ok('a hit on one of two ships costs that ship and no more', !tow.g.player.twin && tow.g.player.alive && tow.g.ships === 2);
+  const dodge = lone('hammer', 2);
+  Object.assign(dodge.e, { x: 60, y: SH.BEAM_Y, state: 'beam', t: 0 });
+  dodge.g.player.x = 300;
+  pass(dodge.g, 2);
+  ok('a ship that stays out of the beam is left alone', dodge.g.player.alive && dodge.g.ships === 3 && dodge.g.captive == null);
+  // a swim-by
+  const swim = SH.create({ seed: 9, stage: 5 });
+  const quiet = sharkBot(swim, 60, { quiet: true, until: 'tally' });
+  ok('a swim-by has 36 sharks and nothing in it can hurt the ship', swim.bonus && swim.enemies.length === 36 && SH.BONUS_COUNT === 36 && quiet.tally === 1 && swim.ships === 3 && swim.player.alive && swim.lastBonus === 0 && !quiet.bullet);
+  const swim2 = SH.create({ seed: 9, stage: 5 });
+  sharkBot(swim2, 60, { until: 'tally' });
+  ok('and pays 100 a shark when it is over, or 7,500 for all 36', SH.PERFECT === 7500 && swim2.bonusHits > 0 && swim2.lastBonus === (swim2.bonusHits === SH.BONUS_COUNT ? SH.PERFECT : swim2.bonusHits * 100) && swim2.score === swim2.lastBonus);
+  // the end
+  const last = lone('reef');
+  last.g.ships = 1;
+  last.g.bullets.push({ x: last.g.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
+  const ended = {};
+  for (let i = 0; i < 40 && last.g.phase !== 'over'; i++) { SH.step(last.g, 0.1, {}); for (const ev of last.g.events) ended[ev.t] = 1; }
+  const scoreAtEnd = last.g.score;
+  pass(last.g, 1, { fire: true, hold: true });
+  ok('losing the last ship ends the game, and nothing moves after that', ended.died && ended.over && last.g.phase === 'over' && last.g.ships === 0 && last.g.score === scoreAtEnd && !last.g.events.length);
+  const far = SH.create({ seed: 4, stage: 298 });
+  far.player.inv = 9999;
+  const farSeen = sharkBot(far, 400);
+  ok('stage 298 plays on into the 300s', far.stage >= 300 && farSeen.cleared >= 2 && farSeen.tally >= 1);
+  // A paused game: frozen to plain data at awkward moments (sharks diving, a beam open, a swim-by going by), sent
+  // through JSON, thawed, and played on beside the game that never stopped. Both must stay the same game.
+  const sameGame = (x, y) => x.score === y.score && x.stage === y.stage && x.ships === y.ships && x.shots === y.shots && x.kills === y.kills &&
+    x.phase === y.phase && x.player.x === y.player.x && x.bullets.length === y.bullets.length &&
+    JSON.stringify(SH.alive(x).map(e => [e.id, e.state, e.x, e.y])) === JSON.stringify(SH.alive(y).map(e => [e.id, e.state, e.x, e.y]));
+  let frozenBytes = 0, thawedSame = true;
+  for (const [seed, stage, secs] of [[7, 1, 6], [7, 1, 25], [3, 4, 40], [9, 5, 8], [5, 12, 55], [2, 31, 30]]) {
+    const live = SH.create({ seed, stage });
+    live.player.inv = 9999;
+    sharkBot(live, secs);
+    const text = JSON.stringify(SH.freeze(live));
+    frozenBytes = Math.max(frozenBytes, text.length);
+    const back = SH.thaw(JSON.parse(text));
+    if (!back) { thawedSame = false; break; }
+    back.player.inv = live.player.inv;
+    sharkBot(live, 30); sharkBot(back, 30);
+    if (!sameGame(live, back) || live.score === 0) thawedSame = false;
+  }
+  ok('a frozen game thaws into the same game and plays on the same way', thawedSame);
+  ok('a frozen game is small enough to send in one go (under 40,000 characters)', frozenBytes > 0 && frozenBytes < 40000);
+  const beamG = lone('hammer', 2);
+  const frozenBeam = (() => {
+    for (let t = 0; t < 60; t += 0.05) {
+      SH.step(beamG.g, 0.05, {});
+      if (beamG.g.haul || beamG.g.captive != null) return SH.thaw(JSON.parse(JSON.stringify(SH.freeze(beamG.g))));
+    }
+    return null;
+  })();
+  ok('a game frozen while a ship is being carried off thaws with it still in the beam', !beamG.g.haul && beamG.g.captive == null ? true : !!frozenBeam && (!!frozenBeam.haul || frozenBeam.captive != null));
+  const good = SH.freeze(SH.create({ seed: 1 }));
+  const spoiled = [null, 'x', {}, { ...good, v: 99 }, { ...good, score: -5 }, { ...good, score: 1.5 }, { ...good, ships: 400 }, { ...good, phase: 'nonsense' }, { ...good, phase: 'over' },
+    { ...good, player: null }, { ...good, enemies: 'many' }, { ...good, enemies: [{ kind: 'whale' }] }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[1, 'a']] })) },
+    { ...good, captive: 9999 }, { ...good, haul: { id: 9999, x: 1, t: 0, dur: 1 } }, { ...good, seed: 'abc' },
+    // numbers no real game holds: they would set how long a loop runs or how far a path reaches
+    { ...good, score: 1e300 }, { ...good, score: 5000000, nextExtra: 25000 }, { ...good, nextExtra: 1e9 }, { ...good, stage: 1e12 }, { ...good, time: 1e300 },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[0, 0], [30000000, 0]] })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[-1e308, 0], [1e308, 0]] })) },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, x: 1e9 })) }, { ...good, bullets: [{ x: 1e300, y: 0, vx: 0, vy: 1 }] },
+    ...['constructor', '__proto__', 'toString', 'hasOwnProperty'].map(kind => ({ ...good, enemies: good.enemies.map(e => ({ ...e, kind })) })),
+    // a place in the formation far off the field would make a dive millions of points long
+    { ...good, enemies: good.enemies.map(e => ({ ...e, row: 1e6 })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, col: -1e6 })) },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, shots: 1e5 })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, delay: 1e6 })) },
+    { ...good, player: { ...good.player, inv: 1e6 } }, { ...good, bullets: [{ x: 10, y: 10, vx: 1e6, vy: 1 }] }, { ...good, attackAt: 'soon' }];
+  ok('anything that is not a frozen game thaws to nothing instead of a broken one', !!SH.thaw(good) && spoiled.every(d => SH.thaw(d) === null));
+  }
+
   console.log('\n-- brick breaker --');
   const BR = require(path.join(ROOT, 'public/bricks-engine.js'));
   ok('every level is 12 bricks wide and has something to break', BR.LEVELS.every((l, i) => BR.bricksFor(i).some(b => !b.steel)));

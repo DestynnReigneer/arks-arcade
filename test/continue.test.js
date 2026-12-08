@@ -221,6 +221,60 @@ async function run({ base }) {
   ok('…and ending it throws it away', !(await mine(Ana)).some(g => g.game === 'spinsolve') &&
     (await api(`/api/spinsolve/run/${spinStart.id}`, 'GET', null, Ana.h)).status === 404);
 
+  // A paused game (arcade/paused.js): one per person per game, kept with their profile.
+  console.log('\n-- paused games --');
+  const frozen = { v: 1, stage: 6, score: 41200, enemies: [{ id: 1, kind: 'reef' }] };
+  ok('a paused game needs a profile', (await api('/api/paused/sharks')).status === 401 &&
+    (await api('/api/paused/sharks', 'PUT', { state: frozen })).status === 401 && (await api('/api/paused/sharks', 'DELETE')).status === 401);
+  ok('…and a game that can be paused', (await api('/api/paused/nonsense', 'GET', null, Ana.h)).status === 404 &&
+    (await api('/api/paused/__proto__', 'PUT', { state: frozen }, Ana.h)).status === 404);
+  ok('nothing is paused to begin with', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
+  const kept = await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'Paused on stage 6 with 41,200 points' }, Ana.h);
+  const got = (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused;
+  ok('a paused game always has a stamp to pick it up by', /^[a-f0-9]{24}$/.test(got.stamp));
+  ok('a paused game comes back as it was kept', kept.status === 200 && got && JSON.stringify(got.state) === JSON.stringify(frozen) && got.detail === 'Paused on stage 6 with 41,200 points');
+  ok('…only for the person who paused it', (await api('/api/paused/sharks', 'GET', null, Ben.h)).data.paused === null);
+  const pausedRow = (await mine(Ana)).find(g => g.game === 'sharks');
+  ok('it is in their Continue row, and nobody else\'s', pausedRow && pausedRow.title === 'Space Sharks' && pausedRow.detail === 'Paused on stage 6 with 41,200 points' &&
+    pausedRow.href === 'sharks.html' && pausedRow.leave === 'end' && !(await mine(Ben)).some(g => g.game === 'sharks'), JSON.stringify(pausedRow));
+  await api('/api/paused/sharks', 'PUT', { state: { ...frozen, stage: 7 }, detail: 'x'.repeat(300) + '\n<b>' }, Ana.h);
+  const pausedAgain = (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused;
+  ok('pausing again takes the place of the one before, and the line under it stays short', pausedAgain.state.stage === 7 && pausedAgain.detail.length === 80 &&
+    (await mine(Ana)).filter(g => g.game === 'sharks').length === 1);
+  ok('something that is not a game is refused', (await api('/api/paused/sharks', 'PUT', { state: 'hello' }, Ana.h)).status === 400 &&
+    (await api('/api/paused/sharks', 'PUT', { state: [1, 2] }, Ana.h)).status === 400 && (await api('/api/paused/sharks', 'PUT', {}, Ana.h)).status === 400);
+  ok('…and so is one far too big', (await api('/api/paused/sharks', 'PUT', { state: { junk: 'x'.repeat(60000) } }, Ana.h)).status === 413 &&
+    (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused.state.stage === 7);
+  ok('someone else can\'t take it away', (await api('/api/paused/sharks', 'DELETE', null, Ben.h)).data.had === false &&
+    (await leave(Ben, 'sharks', 'sharks')).status === 200 && (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused !== null);
+  const took = await api('/api/paused/sharks', 'DELETE', null, Ana.h);
+  ok('taking it away works once', took.data.had === true && (await api('/api/paused/sharks', 'DELETE', null, Ana.h)).data.had === false &&
+    (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null && !(await mine(Ana)).some(g => g.game === 'sharks'));
+  await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'Paused on stage 6' }, Ana.h);
+  await leave(Ana, 'sharks', 'sharks');
+  ok('ending it from the Continue row takes it away too', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
+
+  // A frozen game is handed out once: picking it up names its stamp.
+  await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'one', stamp: 'stampone1' }, Ana.h);
+  ok('a paused game carries the stamp it was kept with', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused.stamp === 'stampone1');
+  ok('asking for a copy that isn\'t the one kept gets a no, and nothing goes', (await api('/api/paused/sharks?stamp=someother1', 'DELETE', null, Ana.h)).data.had === false &&
+    (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused !== null);
+  const first = await api('/api/paused/sharks?stamp=stampone1', 'DELETE', null, Ana.h);
+  const second = await api('/api/paused/sharks?stamp=stampone1', 'DELETE', null, Ana.h);
+  ok('the first to pick it up gets it, and the second is told it\'s gone', first.data.had === true && second.data.had === false);
+  const goneNow = (await api('/api/paused/sharks', 'GET', null, Ana.h)).data;
+  ok('the arcade remembers which copy went', goneNow.paused === null && goneNow.gone === 'stampone1' && !(await mine(Ana)).some(g => g.game === 'sharks'));
+  const late = await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'one', stamp: 'stampone1' }, Ana.h);
+  ok('a copy that was already picked up can\'t be kept again', late.status === 200 && late.data.kept === false && (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
+  const fresh = await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'two', stamp: 'stamptwo22' }, Ana.h);
+  ok('…but the next pause is kept as usual', fresh.data.kept === true && (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused.stamp === 'stamptwo22');
+  ok('a stamp that isn\'t one is refused', (await api('/api/paused/sharks', 'PUT', { state: frozen, stamp: '<b>' }, Ana.h)).status === 400 &&
+    (await api('/api/paused/sharks?stamp=a%20b', 'DELETE', null, Ana.h)).status === 400);
+  const nested = await fetch(base + '/api/paused/sharks', { method: 'PUT', headers: { 'Content-Type': 'application/json', ...Ana.h }, body: '{"state":' + '{"d":'.repeat(10000) + '1' + '}'.repeat(10000) + '}' });
+  ok('something nested thousands deep is refused, not an error', nested.status === 400 || nested.status === 413, String(nested.status));
+  ok('the size limit counts bytes', (await api('/api/paused/sharks', 'PUT', { state: { junk: '\u20ac'.repeat(20000) } }, Ana.h)).status === 413);
+  await api('/api/paused/sharks', 'DELETE', null, Ana.h);
+
   return { pass, fail };
 }
 

@@ -76,7 +76,16 @@ function spinSolve(profile) {
   }));
 }
 
-const SOURCES = [wordsWithFamily, chess, spinSolve, daily('sudoku', 'Sudoku', 'sudoku.html'), daily('clueless', 'Clueless Crosswords', 'clueless.html')];
+// A game that was paused partway (arcade/paused.js): one per game, waiting where it stopped.
+function paused(profile) {
+  return require('./paused').mine(profile.id).map(r => ({
+    game: r.game, ref: r.game, leave: 'end',
+    title: r.label, detail: r.detail || 'Paused',
+    href: r.page, yourTurn: false, updatedAt: r.updatedAt
+  }));
+}
+
+const SOURCES = [wordsWithFamily, chess, spinSolve, daily('sudoku', 'Sudoku', 'sudoku.html'), daily('clueless', 'Clueless Crosswords', 'clueless.html'), paused];
 
 // Games waiting on you first, then whatever was touched last.
 function listFor(profile) {
@@ -121,6 +130,10 @@ const LEAVE = {
   sudoku: (profile, ref) => require('../sudoku/routes').giveUp(profile.id, ref),
   clueless: (profile, ref) => require('../clueless/routes').giveUp(profile.id, ref)
 };
+// Ending a paused game takes the frozen copy away.
+for (const game of Object.keys(require('./paused').GAMES)) {
+  LEAVE[game] = (profile, ref) => { if (ref === game) require('./paused').drop(profile.id, game); };
+}
 
 router.post('/leave', limit, (req, res) => {
   const profile = profiles().verify(req.get('X-Profile-Token'));

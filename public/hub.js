@@ -16,6 +16,7 @@
     daredevil: { label: 'Dare Devil', href: 'daredevil.html' },
     snake: { label: 'Snake', href: 'snake.html' },
     bricks: { label: 'Brick Breaker', href: 'bricks.html' },
+    sharks: { label: 'Space Sharks', href: 'sharks.html' },
     blocks: { label: 'Block Drop', href: 'blocks.html' },
     towers: { label: 'Tower Defense', href: 'towers.html' },
     sudoku: { label: 'Sudoku', href: 'sudoku.html' },
@@ -84,7 +85,7 @@
   // The games whoever is playing on this device left unfinished, on any
   // device. The server works out who's asking from the profile token, so
   // this only ever lists your own.
-  const CONTINUE_EMOJI = { crisscross: '🔡', sudoku: '🧩', clueless: '📰', chess: '♞', spinsolve: '🎡' };
+  const CONTINUE_EMOJI = { crisscross: '🔡', sudoku: '🧩', clueless: '📰', chess: '♞', spinsolve: '🎡', sharks: '🦈' };
   async function paintContinue() {
     const token = ArcadeProfile.token();
     let games = [];

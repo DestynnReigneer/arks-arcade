@@ -7,6 +7,103 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Space Sharks, a new game (2026-12-07)
+
+The maintainer asked for a space shooter with no last stage and a leaderboard, and picked the name. It's our own
+game: the sharks, the formations, the paths, the music and the look are made here.
+
+- **The rules** are in `public/sharks-engine.js` (its comment at the top tells the whole game): sharks swim in on
+  curves a squad at a time, settle into one of six formations, then dive at the ship and shoot. Reef sharks, tiger
+  sharks, and hammerheads that take two hits. A hammerhead's tow beam carries a ship off; shooting that hammerhead
+  brings it back to fly beside the one you have (two ships, double the shots, and a hit costs one of them). Every
+  fifth stage is a swim-by: 36 sharks, nothing can hurt the ship, and when it's over each one hit pays 100, or
+  7,500 for all 36. An extra ship at 20,000 and every 40,000 after (the maintainer, 2026-12-07), nine at most. A shark is worth double when
+  it's shot on the move (40 and 80, 60 and 120, 150 and 300). The numbers are the game's own.
+- **No last stage:** `tune(stage)` sets the speeds, how often they dive and how much they shoot, and levels off at
+  stage 30, so stage 300 is stage 30 with a bigger number.
+- **Everything random comes from a seed kept in the game,** so the tests replay a game exactly. One step is never
+  longer than a tenth of a second and is taken in pieces of 1/80 of a second, so a shot can't pass through a shark.
+- **The page** (`public/sharks.js`, `sharks.html`) is built like Brick Breaker's on GameShell: one Classic
+  leaderboard, kept in the shared high-score table (`/api/scores/sharks`, up to 9,999,999), the end window with
+  "Cleared 6 stages and took out 212 sharks. 41% of your shots hit.", How to play in four pages, and music of its own (`sharks` in `blip.js`).
+- **Controls:** a finger or the mouse moves the ship and it shoots while you touch or hold; arrows and Space on a
+  keyboard. **On a TV the ship shoots by itself,** because a remote can't hold an arrow and OK at once; a
+  controller's stick moves and Start pauses.
+- **Listed everywhere a game is listed** (the home card and QR picker, `arcade/home-games.js`, the Comm Center's
+  list, `arcade/switches.js`, `arcade/scores.js`, the trophy page, feedback, the dust sign, the admin's lists).
+- **Tests:** `test/unit.test.js` ("space sharks": the formations, a whole stage, the beam and the rescue, two
+  ships, a swim-by, the last ship, stage 298 into the 300s), `end-window.spec.js` (a played game ends in the window
+  and saves), `tv-games.spec.js` (the remote and a controller) and `fit.spec.js`. `window.SharksTest` only exists
+  when `navigator.webdriver` is true.
+- **From the play-test:** a finger steers from anywhere on the game, the score row or the empty page around
+  them, and only the first finger counts; the game pauses when the top bar's menu or High scores opens; on a
+  small screen the banners and the sharks' teeth are drawn bigger; the beam's warning is brighter and lasts 0.9
+  seconds; sharks have one shot each until stage 5 and don't shoot on the way in until stage 4; nobody dives for
+  a moment after a new ship comes out.
+- **Known and left:** there's one leaderboard and no choice of difficulty.
+
+## A paused game: Back keeps the game you were in (2026-12-07, Space Sharks first)
+
+The maintainer's rule: Back, even by accident, pauses the game you're in and keeps it, picking it up counts
+3, 2, 1 first, and starting a new game warns that the paused one is erased. A paused game isn't a saved game:
+it's the one game you were in the middle of, frozen at that moment, and the frozen copy goes the moment the game
+moves again, so the same moment can't be played twice. One per person per game. Games between people are a
+different thing and aren't part of this.
+
+- **The engine freezes and thaws** (`freeze(g)` and `thaw(data)` in `public/sharks-engine.js`): the whole game as
+  plain data, about 10,000 characters. A shark's path is kept as the few points it curves through and drawn
+  again, and the random generator carries on from where it was, so a thawed game plays on exactly as the one
+  that never stopped (a unit test plays both side by side). `thaw` checks every field and answers null for
+  anything that isn't a game this version froze, since it reads from storage.
+- **`public/paused.js`** (`ArcadePaused.owner`, `keep`, `find`, `take`, `clear`, `askNew`): the copy on the
+  device, kept under whoever was playing (`paused.<game>.p<profile id>`, or `paused.<game>.g:<name>` for a
+  guest), so someone else on the same device isn't handed it. Someone signed in also has it kept with their
+  profile, so it can be picked up on another device. A guest's stays on the device. Its requests go one after
+  another, so a keep and the take right after it arrive in that order.
+- **A paused game is handed out once.** Each frozen copy gets a stamp. Picking the game up (`take`) names the
+  stamp: the first to ask has it, and a second tab or another device gets "This game was picked up somewhere
+  else." and a fresh start screen. The server remembers the last stamp that went (`gone`), so a device still
+  holding that copy drops it and can't hand it back in. A copy frozen with no connection is still that device's
+  to play, and when both the device and the arcade hold one, the newer is the game.
+- **`arcade/paused.js`** (`/api/paused/:game`, table `paused_games`): GET, PUT and DELETE (`?stamp=` for a
+  pickup) for the person asking, known only from their profile token. The server keeps the frozen game as handed
+  over (48,000 bytes at most) and never reads into it; the page's `thaw` is what checks it. `GAMES` in that file
+  lists the games that can be paused this way. A paused game is in its owner's Continue row on the home page
+  ("Paused on stage 6 with 41,200 points"), and ending it there takes it away.
+- **The game belongs to whoever started it** (`mine` in `public/sharks.js`): its kept copy goes under that
+  person even if someone else is picked meanwhile, and a paused game waiting on the start screen steps aside
+  when the person changes (`ArcadeProfile.onChange`).
+- **The page** (`public/sharks.js`): the game is frozen and kept every time it stops partway (P or the pause
+  button, the top bar's menu or High scores opening, Back, the page being hidden or closed, a reload), and the
+  kept copy is cleared when it's picked up, when a new game takes its place, and when the game ends. Back from
+  a game goes to the start screen, which shows the paused game behind "Paused on stage 6 with 41,200 points."
+  with **Continue** and **New game**; Back from there leaves for the arcade. New game asks first (`askNew`):
+  Continue paused game, Start a new game anyway, or Cancel. Picking a game up, from the start screen or from any
+  pause, counts 3, 2, 1 in a ring at the top of the game before anything moves (`counting`). Your own ship can be
+  moved during the count, so you can get it where you want it. With a keyboard, Space, Enter and P continue
+  from the start screen. The Paused line says "Click or press P to keep going." with a mouse and "Tap to keep
+  going." on a touch screen.
+- **A phone turned sideways** (landscape, at least 560px wide and under 500px tall, a touch screen) pauses the game and covers the page
+  with "Turn your device upright to play."; upright again, it counts down and carries on. The maintainer chose
+  that over the narrow strip. `fit.spec.js` skips Space Sharks' sideways sizes for that reason.
+- **How to play doesn't open by itself** here either (the section below covers every game).
+- **Tests:** `unit.test.js` (frozen at six different moments and played on beside the original; things that
+  aren't a game thaw to nothing), `continue.test.js` ("paused games": only the owner, the Continue row, the size
+  limit), `test/browser/sharks-pause.spec.js` (Back, a reload, the countdown, the three answers, a signed-in
+  person's copy, a phone turned sideways).
+- **`thaw` only takes numbers a real game could hold** (positions near the field, a score and a stage with a
+  ceiling, the next extra ship ahead of the score), because what it reads sets how long loops run and how far
+  paths reach, and a shark's kind is looked up with `Object.hasOwn`.
+- **Known and left:** on a TV the New game question has two answers (Start a new game anyway, Cancel), because
+  the TV's card has two buttons, and the TV's big button still reads Play while a paused game waits (it
+  continues it). The phone's or the remote's Back while the New game card is up leaves the page (the game is
+  kept). The top bar's menu calls its pause item Pause while the game is paused. A paused game kept with a profile has no end date.
+  The arcade remembers only the last copy that went, so a device holding an older unsent copy can hand it in
+  again. A guest's copy stays in the device's storage under that guest's name until it's picked up, or for 30 days
+  (the maintainer, 2026-12-07): `find()` clears every guest's older copy, for every game.
+  A guest's paused game isn't in the Continue row (the row is for profiles); it shows when the game is opened. A
+  game paused on a TV belongs to the TV. Only Space Sharks pauses this way so far; each other action game needs
+  its own freeze and thaw.
 ## How to play opens when it's asked for (2026-12-07)
 
 The maintainer: now that the top bar's menu holds How to play, it shouldn't open by itself in any game.
