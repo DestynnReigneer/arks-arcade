@@ -536,12 +536,16 @@
       // The next extra ship is always ahead of the score, by no more than the gap between two of them.
       if (g.nextExtra <= g.score || g.nextExtra > g.score + NEXT_EXTRA + FIRST_EXTRA) return null;
       const p = g.player;
-      if (!p || !['x', 'inv', 'dead', 'cool'].every(k => num(p[k]))) return null;
+      if (!p || !onField(p.x) || !['inv', 'dead', 'cool'].every(k => num(p[k], -1, 1e4))) return null;
+      if (g.attackAt !== undefined && !num(g.attackAt)) return null;
       p.x = clamp(p.x, SHIP_R, W - SHIP_R); p.alive = !!p.alive; p.twin = !!p.twin;
       if (!Array.isArray(g.enemies) || g.enemies.length > 80 || !Array.isArray(g.pshots) || g.pshots.length > 40 || !Array.isArray(g.bullets) || g.bullets.length > 200) return null;
       if (![...g.pshots, ...g.bullets].every(b => b && onField(b.x) && onField(b.y))) return null;
+      if (!g.bullets.every(b => num(b.vx, -2000, 2000) && num(b.vy, -2000, 2000))) return null;
       for (const e of g.enemies) {
-        if (!e || !Object.hasOwn(KINDS, e.kind) || !STATES.includes(e.state) || !['id', 'row', 'col', 'hp', 'd', 'ang', 't', 'delay', 'shots', 'nextShotY'].every(k => num(e[k]))) return null;
+        if (!e || !Object.hasOwn(KINDS, e.kind) || !STATES.includes(e.state) || !['id', 'd', 'ang'].every(k => num(e[k]))) return null;
+        // Where it sits in the formation, and its small counters: each within what a game can hold.
+        if (!num(e.row, 0, 9) || !num(e.col, 0, COLS - 1) || !num(e.hp, 0, 3) || !num(e.shots, 0, 5) || !num(e.t, -5, 600) || !num(e.delay, -5, 600) || !onField(e.nextShotY)) return null;
         if (!onField(e.x) || !onField(e.y) || e.d < 0 || e.d > 20000) return null;
         e.r = KINDS[e.kind].r;
         if (e.state === 'dead') { e.path = { pts: [{ x: e.x, y: e.y, d: 0 }, { x: e.x, y: e.y, d: 0 }], len: 0, from: [] }; continue; }

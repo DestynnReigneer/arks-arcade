@@ -99,6 +99,8 @@ different thing and aren't part of this.
   the TV's card has two buttons, and the TV's big button still reads Play while a paused game waits (it
   continues it). The phone's or the remote's Back while the New game card is up leaves the page (the game is
   kept). The top bar's menu calls its pause item Pause while the game is paused. A paused game has no end date.
+  The arcade remembers only the last copy that went, so a device holding an older unsent copy can hand it in
+  again. A guest's copy stays in the device's storage under that guest's name until it's picked up.
   A guest's paused game isn't in the Continue row (the row is for profiles); it shows when the game is opened. A
   game paused on a TV belongs to the TV. Only Space Sharks pauses this way so far; each other action game needs
   its own freeze and thaw.

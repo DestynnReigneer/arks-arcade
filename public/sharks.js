@@ -59,7 +59,9 @@
   // asks second (another tab, another device) is told it's gone.
   let mine = ArcadePaused.owner(), stamp = '', taking = false;
   const pausedLine = () => `Paused on stage ${fmt(g.stage)} with ${plural(g.score, 'point')}`;
-  function freeze() { if (!taking) stamp = ArcadePaused.keep('sharks', E.freeze(g), pausedLine(), mine); }
+  // (While a pickup is still being answered, the copy stays on this device: the arcade's row may be someone
+  // else's newer game.)
+  function freeze() { stamp = ArcadePaused.keep('sharks', E.freeze(g), pausedLine(), mine, { deviceOnly: taking }); }
   // The start screen with the paused game behind it: Continue, or New game.
   function hold() {
     state = 'held';
@@ -100,9 +102,11 @@
     stamp = ''; taking = true;
     ArcadePaused.take('sharks', asked, mine).then(ok => {
       taking = false;
-      if (state === 'over' || state === 'ready') return;
-      if (ok) { if (state === 'paused') freeze(); return; }
+      // It was this game's to take: a copy kept on the device meanwhile goes to the arcade now.
+      if (ok) { if (stamp && (state === 'paused' || state === 'held')) freeze(); return; }
       // It was picked up in another tab or on another device first.
+      if (stamp) { ArcadePaused.forget('sharks', mine); stamp = ''; }
+      if (state === 'over' || state === 'ready') return;
       ArcadeKit.toast('This game was picked up somewhere else.', 3200);
       newGame();
       lookForPaused();

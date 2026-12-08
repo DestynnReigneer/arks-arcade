@@ -20,6 +20,8 @@
 //   const kept = await ArcadePaused.find('sharks');     // { state, detail, stamp } or null, for whoever is playing
 //   const mine = await ArcadePaused.take('sharks', stamp, me);   // false: someone else picked it up
 //   ArcadePaused.clear('sharks', me);                   // thrown away (a new game)
+//   ArcadePaused.keep(..., me, { deviceOnly: true });   // while a take is still being answered
+//   ArcadePaused.forget('sharks', me);                  // drops only this device's copy
 //   const answer = await ArcadePaused.askNew();         // 'continue' | 'new' | 'cancel'
 
 window.ArcadePaused = (() => {
@@ -63,13 +65,18 @@ window.ArcadePaused = (() => {
     })).catch(() => { /* kept on this device; sent again the next time it's looked for */ });
   }
 
-  function keep(game, state, detail = '', who = owner()) {
-    const k = keyFor(game, who), t = online(who);
+  // deviceOnly: kept on this device and not handed to the arcade yet (the game does that while it's still
+  // waiting to hear whether the game it picked up was its to take).
+  function keep(game, state, detail = '', who = owner(), { deviceOnly = false } = {}) {
+    const k = keyFor(game, who), t = deviceOnly ? '' : online(who);
     const rec = { state, detail: String(detail), at: Date.now(), stamp: newStamp(), sent: false };
     write(k, rec);
     if (t) send(game, k, rec, t);
     return rec.stamp;
   }
+
+  // Drops this device's copy and leaves the arcade's alone.
+  function forget(game, who = owner()) { write(keyFor(game, who), null); }
 
   // The paused game of whoever is playing now, or null.
   async function find(game) {
@@ -154,5 +161,5 @@ window.ArcadePaused = (() => {
     });
   }
 
-  return { owner, keep, find, take, clear, askNew };
+  return { owner, keep, find, take, forget, clear, askNew };
 })();

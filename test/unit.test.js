@@ -786,7 +786,11 @@ async function run() {
     { ...good, score: 1e300 }, { ...good, score: 5000000, nextExtra: 25000 }, { ...good, nextExtra: 1e9 }, { ...good, stage: 1e12 }, { ...good, time: 1e300 },
     { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[0, 0], [30000000, 0]] })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[-1e308, 0], [1e308, 0]] })) },
     { ...good, enemies: good.enemies.map(e => ({ ...e, x: 1e9 })) }, { ...good, bullets: [{ x: 1e300, y: 0, vx: 0, vy: 1 }] },
-    ...['constructor', '__proto__', 'toString', 'hasOwnProperty'].map(kind => ({ ...good, enemies: good.enemies.map(e => ({ ...e, kind })) }))];
+    ...['constructor', '__proto__', 'toString', 'hasOwnProperty'].map(kind => ({ ...good, enemies: good.enemies.map(e => ({ ...e, kind })) })),
+    // a place in the formation far off the field would make a dive millions of points long
+    { ...good, enemies: good.enemies.map(e => ({ ...e, row: 1e6 })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, col: -1e6 })) },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, shots: 1e5 })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, delay: 1e6 })) },
+    { ...good, player: { ...good.player, inv: 1e6 } }, { ...good, bullets: [{ x: 10, y: 10, vx: 1e6, vy: 1 }] }, { ...good, attackAt: 'soon' }];
   ok('anything that is not a frozen game thaws to nothing instead of a broken one', !!SH.thaw(good) && spoiled.every(d => SH.thaw(d) === null));
   }
 

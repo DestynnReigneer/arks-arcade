@@ -17,6 +17,7 @@
 // anyone after that (a second tab, another device) is told it's gone. The last stamp to
 // go is remembered, so a device still holding that copy knows not to offer it again.
 
+const crypto = require('node:crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const db = require('../db');
@@ -121,7 +122,8 @@ router.put('/:game', (req, res) => {
   if (Buffer.byteLength(text) > MAX_STATE) return res.status(413).json({ error: 'That game is too big to keep.' });
   // The line the Continue row shows under the game's name: plain text, one short line.
   const line = typeof detail === 'string' ? detail.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, MAX_DETAIL) : '';
-  res.json({ ok: true, kept: keep(req.profile.id, req.params.game, text, line, stamp || '') });
+  // A copy always has a stamp, so the page can always pick it up; one sent without gets one here.
+  res.json({ ok: true, kept: keep(req.profile.id, req.params.game, text, line, stamp || crypto.randomBytes(12).toString('hex')) });
 });
 
 // ?stamp= names the copy being picked up; without it, whatever is kept goes (a new game, or ending it).

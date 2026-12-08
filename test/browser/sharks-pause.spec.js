@@ -214,6 +214,40 @@ test('someone signed in keeps the paused game with their profile, and it is hand
   expect(await kept(page)).toBe(0);
 });
 
+test('pausing again before the arcade has answered a pickup still keeps the game', async ({ page }) => {
+  let stored = null, gone = '', slow = false;
+  await page.route(/\/api\/paused\/sharks(\?.*)?$/, async route => {
+    const req = route.request(), asked = new URL(req.url()).searchParams.get('stamp');
+    let body = { ok: true };
+    if (req.method() === 'PUT') { stored = JSON.parse(req.postData()); body = { ok: true, kept: true }; }
+    else if (req.method() === 'DELETE') {
+      if (slow) await new Promise(r => setTimeout(r, 2500));
+      const had = !!stored && (!asked || stored.stamp === asked);
+      if (had) { gone = stored.stamp; stored = null; }
+      body = { ok: true, had };
+    } else body = { paused: stored ? { state: stored.state, detail: stored.detail, stamp: stored.stamp, at: Date.now() } : null, gone };
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
+  });
+  await openAsGuest(page);
+  await page.evaluate(() => { ArcadeProfile.token = () => 'test.token'; ArcadeProfile.get = () => ({ id: 'p1', name: 'Ana', token: 'test.token' }); });
+  await start(page);
+  await score(page);
+  await page.keyboard.press('p');
+  await expect.poll(() => !!stored).toBe(true);
+  const first = stored.stamp;
+  // Continue, and pause again while the arcade is still answering.
+  slow = true;
+  await page.keyboard.press('p');
+  expect(await inner(page)).toBe('counting');
+  await page.keyboard.press('p');
+  expect(await inner(page)).toBe('paused');
+  // It's on the device straight away, and with the arcade once the pickup is answered.
+  expect(await kept(page)).toBe(1);
+  await expect.poll(() => stored && stored.stamp !== first, { timeout: 8000 }).toBe(true);
+  expect(gone).toBe(first);
+  expect(await inner(page)).toBe('paused');
+});
+
 test('a paused game belongs to whoever paused it: another guest on the device is not handed it', async ({ page }) => {
   await openAsGuest(page);
   const first = await page.evaluate(() => ArcadePaused.owner());

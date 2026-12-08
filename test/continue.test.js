@@ -231,6 +231,7 @@ async function run({ base }) {
   ok('nothing is paused to begin with', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
   const kept = await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'Paused on stage 6 with 41,200 points' }, Ana.h);
   const got = (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused;
+  ok('a paused game always has a stamp to pick it up by', /^[a-f0-9]{24}$/.test(got.stamp));
   ok('a paused game comes back as it was kept', kept.status === 200 && got && JSON.stringify(got.state) === JSON.stringify(frozen) && got.detail === 'Paused on stage 6 with 41,200 points');
   ok('…only for the person who paused it', (await api('/api/paused/sharks', 'GET', null, Ben.h)).data.paused === null);
   const pausedRow = (await mine(Ana)).find(g => g.game === 'sharks');
