@@ -254,6 +254,16 @@ async function run({ base }) {
   await leave(Ana, 'sharks', 'sharks');
   ok('ending it from the Continue row takes it away too', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
 
+  // Snake, Block Drop and Brick Breaker are kept the same way, each in its own row.
+  for (const [game, label, page] of [['snake', 'Snake', 'snake.html'], ['blocks', 'Block Drop', 'blocks.html'], ['bricks', 'Brick Breaker', 'bricks.html']]) {
+    await api(`/api/paused/${game}`, 'PUT', { state: { v: 1, of: game }, detail: `Paused in ${label}` }, Ana.h);
+    const row = (await mine(Ana)).find(g => g.game === game);
+    ok(`${label} can be paused, and is in the Continue row`, !!row && row.href === page && row.title === label && row.detail === `Paused in ${label}` &&
+      (await api(`/api/paused/${game}`, 'GET', null, Ana.h)).data.paused.state.of === game && (await api(`/api/paused/${game}`, 'GET', null, Ben.h)).data.paused === null, JSON.stringify(row));
+    await api(`/api/paused/${game}`, 'DELETE', null, Ana.h);
+  }
+  ok('a game that doesn\'t pause this way is refused', (await api('/api/paused/chess', 'GET', null, Ana.h)).status === 404 || (await api('/api/paused/chess', 'GET', null, Ana.h)).status === 400);
+
   // A frozen game is handed out once: picking it up names its stamp.
   await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'one', stamp: 'stampone1' }, Ana.h);
   ok('a paused game carries the stamp it was kept with', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused.stamp === 'stampone1');

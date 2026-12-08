@@ -1222,6 +1222,84 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
   }
+  console.log('\n-- a paused game in Snake, Block Drop and Brick Breaker --');
+  {
+    // Each engine freezes a game to plain data and thaws it again (public/paused.js keeps the copy). A thawed
+    // game is the game that was frozen, and anything that isn't one thaws to nothing.
+    const SN = require(path.join(ROOT, 'public/snake-engine.js'));
+    const BD = require(path.join(ROOT, 'public/blocks-engine.js'));
+    const BR = require(path.join(ROOT, 'public/bricks-engine.js'));
+    const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const round = v => JSON.parse(JSON.stringify(v));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    // Snake: frozen partway, then both the original and the thawed copy play the same turns.
+    {
+      const rand = seeded(5), g = SN.create({ cols: 24, rows: 24, mode: 'wrap', speed: 'fast', rand });
+      const toward = game => { const h = game.snake[0], f = game.gold || game.food; return f.x > h.x ? 'right' : f.x < h.x ? 'left' : f.y > h.y ? 'down' : 'up'; };
+      for (let i = 0; i < 400 && g.apples < 12; i++) { SN.turn(g, toward(g)); SN.step(g); }
+      const frozen = round(SN.freeze(g)), t = SN.thaw(frozen, { cols: 24, rows: 24, rand: seeded(9) });
+      g.rand = seeded(9);
+      ok('snake: a thawed game is the game that was frozen', !!t && g.apples >= 10 && same(SN.freeze(t), frozen) && !t.over);
+      for (let i = 0; i < 300; i++) { for (const game of [g, t]) { SN.turn(game, toward(game)); SN.step(game); } }
+      ok('snake: …and plays on the same as the one that never stopped', same(SN.freeze(t), SN.freeze(g)) && t.score > frozen.score);
+      const bad = [null, 'hello', [], {}, { ...frozen, v: 2 }, { ...frozen, cols: 20 }, { ...frozen, mode: 'constructor' }, { ...frozen, speed: '__proto__' },
+        { ...frozen, dir: 'toString' }, { ...frozen, score: frozen.score + 10 }, { ...frozen, apples: frozen.apples + 1 }, { ...frozen, golds: 99 },
+        { ...frozen, snake: frozen.snake.slice(0, 2) }, { ...frozen, snake: frozen.snake.map(() => frozen.snake[0]) }, { ...frozen, snake: [[0, 0], [5, 5], [9, 9]] },
+        { ...frozen, snake: frozen.snake.map(c => [c[0] + 1e6, c[1]]) }, { ...frozen, food: frozen.snake[0] }, { ...frozen, food: [1.5, 2] }, { ...frozen, food: null, gold: null },
+        { ...frozen, gold: [0, 0, 9999] }, { ...frozen, queue: ['up', 'down', 'up', 'down'] }, { ...frozen, queue: ['sideways'] }, { ...frozen, grow: -1 }, { ...frozen, ticks: 1e300 }];
+      ok('snake: what isn\'t a game thaws to nothing', bad.every(b => SN.thaw(b, { cols: 24, rows: 24 }) === null) && SN.thaw(frozen) === null);
+    }
+
+    // Block Drop: the same moves on the original and on the thawed copy.
+    {
+      const g = BD.create({ mode: 'marathon', rand: seeded(3) });
+      const play = (game, rand, n) => {
+        for (let i = 0; i < n && !game.over; i++) {
+          const r = rand();
+          if (r < 0.15) BD.move(game, -1); else if (r < 0.3) BD.move(game, 1); else if (r < 0.4) BD.rotate(game, 1); else if (r < 0.45) BD.hardDrop(game); else if (r < 0.47) BD.hold(game);
+          if (!game.over) BD.update(game, 0.03, { soft: r > 0.8 });
+        }
+      };
+      play(g, seeded(21), 250);
+      const frozen = round(BD.freeze(g)), t = BD.thaw(frozen, { rand: seeded(8) });
+      g.rand = seeded(8);
+      ok('block drop: a thawed game is the game that was frozen', !!t && !g.over && g.score > 0 && same(BD.freeze(t), frozen));
+      play(g, seeded(33), 60); play(t, seeded(33), 60);
+      ok('block drop: …and plays on the same as the one that never stopped', same(BD.freeze(t), BD.freeze(g)));
+      const full = frozen.board.slice(0, -1).concat('IIIIIIIIII');
+      const bad = [null, 7, {}, { ...frozen, v: 0 }, { ...frozen, mode: 'hasOwnProperty' }, { ...frozen, board: frozen.board.slice(1) }, { ...frozen, board: frozen.board.map(r => r + '.') },
+        { ...frozen, board: frozen.board.map(r => r.replace('.', 'Q')) }, { ...frozen, board: full }, { ...frozen, queue: 'IIQ' }, { ...frozen, queue: '' }, { ...frozen, bag: 'II' },
+        { ...frozen, hold: 'W' }, { ...frozen, piece: ['I', 0, 500, 0] }, { ...frozen, piece: ['I', 9, 3, 0] }, { ...frozen, piece: [frozen.piece[0], frozen.piece[1], frozen.piece[2], 21] },
+        { ...frozen, level: 40 }, { ...frozen, startLevel: 15 }, { ...frozen, score: 1e12 }, { ...frozen, score: 1.5 }, { ...frozen, tetrises: 1e6 }, { ...frozen, gravity: 1e9 },
+        { ...frozen, lockTimer: -1 }, { ...frozen, time: 'soon' }, { ...frozen, mode: 'rush', time: BD.RUSH_SECONDS + 1 }, { ...frozen, canHold: 'yes' }];
+      ok('block drop: what isn\'t a game thaws to nothing', bad.every(b => BD.thaw(b) === null));
+    }
+
+    // Brick Breaker: with a ball in the air, with one waiting on the paddle, and with power-ups going.
+    {
+      const follow = (game, n) => { for (let i = 0; i < n && game.phase !== 'over'; i++) { if (game.phase === 'cleared') BR.nextLevel(game); else BR.step(game, 1 / 120, { x: game.balls[0] ? game.balls[0].x + 3 : 180, launch: true }); } };
+      const g = BR.create({ rand: seeded(4), level: 3 });
+      ok('brick breaker: a ball waiting on the paddle thaws waiting', (() => { const t = BR.thaw(round(BR.freeze(g))); return !!t && t.phase === 'serve' && t.balls.length === 1 && t.balls[0].stuck; })());
+      follow(g, 1500);
+      BR.applyPower(g, 'multi'); BR.applyPower(g, 'fire'); BR.applyPower(g, 'wide');
+      follow(g, 200);
+      const frozen = round(BR.freeze(g)), t = BR.thaw(frozen, { rand: seeded(6) });
+      g.rand = seeded(6);
+      ok('brick breaker: a thawed game is the game that was frozen', !!t && g.phase === 'play' && g.score > 0 && g.balls.length > 1 && same(BR.freeze(t), frozen));
+      follow(g, 2500); follow(t, 2500);
+      ok('brick breaker: …and plays on the same as the one that never stopped', same(BR.freeze(t), BR.freeze(g)) && g.score > frozen.score);
+      const ball = frozen.balls[0];
+      const bad = [null, 'x', {}, { ...frozen, v: 3 }, { ...frozen, phase: 'cleared' }, { ...frozen, phase: 'over' }, { ...frozen, level: -1 }, { ...frozen, level: 1e9 }, { ...frozen, lives: 0 },
+        { ...frozen, lives: 99 }, { ...frozen, score: 1e9 }, { ...frozen, cleared: frozen.level + 1 }, { ...frozen, paddle: [1e6, 64] }, { ...frozen, paddle: [180, 5000] },
+        { ...frozen, bricks: frozen.bricks + '1' }, { ...frozen, bricks: frozen.bricks.replace(/[1-3]/g, '0') }, { ...frozen, bricks: frozen.bricks.replace(/[0-3]/, '9') },
+        { ...frozen, bricks: frozen.bricks.replace(/[0-3]/, '#') }, { ...frozen, balls: [] }, { ...frozen, balls: [[ball[0], ball[1], 0, 0]] }, { ...frozen, balls: [[ball[0], ball[1], 300, 0]] },
+        { ...frozen, balls: [[ball[0], ball[1], 1e6, -1e6]] }, { ...frozen, balls: [[-5000, 100, 200, -200]] }, { ...frozen, balls: Array.from({ length: 5000 }, () => ball) },
+        { ...frozen, drops: [[10, 10, 'constructor']] }, { ...frozen, drops: [[10, 1e9, 'wide']] }, { ...frozen, effects: [1e6, 0, 0] }, { ...frozen, effects: 'none' }, { ...frozen, time: -1 }];
+      ok('brick breaker: what isn\'t a game thaws to nothing', bad.every(b => BR.thaw(b) === null));
+    }
+  }
+
   console.log(`\n  ${pass} passed, ${fail} failed`);
   return { pass, fail };
 }

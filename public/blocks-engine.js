@@ -276,8 +276,54 @@
     return g;
   }
 
+  // ---- a paused game -------------------------------------------------------------------
+  // freeze() is the game as plain data, and thaw() makes a game of it again, or answers null for anything
+  // that isn't a game this engine could have been in the middle of (the copy on a device can be edited).
+  function freeze(g) {
+    return {
+      v: 1, mode: g.mode, board: g.board.map(row => row.map(c => c || '.').join('')),
+      bag: g.bag.join(''), queue: g.queue.join(''), piece: [g.piece.type, g.piece.rot, g.piece.x, g.piece.y],
+      hold: g.hold, canHold: g.canHold, score: g.score, lines: g.lines, level: g.level, startLevel: g.startLevel,
+      combo: g.combo, b2b: g.b2b, tetrises: g.tetrises, tspins: g.tspins,
+      gravity: g.gravity, lockTimer: g.lockTimer, lockResets: g.lockResets, lowest: g.lowest,
+      lastMoveRotate: g.lastMoveRotate, time: g.time
+    };
+  }
+  function thaw(d, { rand = Math.random } = {}) {
+    try {
+      const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+      const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+      const types = s => typeof s === 'string' && [...s].every(c => TYPES.includes(c));
+      if (!d || d.v !== 1 || typeof d.mode !== 'string' || !Object.hasOwn(MODES, d.mode)) return null;
+      if (!Array.isArray(d.board) || d.board.length !== ROWS) return null;
+      if (!d.board.every(row => typeof row === 'string' && row.length === COLS && [...row].every(c => c === '.' || TYPES.includes(c)))) return null;
+      // A full row would have been cleared, and nothing rests in the two hidden rows of a game still going.
+      if (d.board.some(row => !row.includes('.'))) return null;
+      if (!types(d.bag) || d.bag.length > 7 || new Set(d.bag).size !== d.bag.length) return null;
+      if (!types(d.queue) || d.queue.length < 7 || d.queue.length > 14) return null;
+      if (d.hold !== null && !(typeof d.hold === 'string' && TYPES.includes(d.hold))) return null;
+      if (typeof d.canHold !== 'boolean' || typeof d.b2b !== 'boolean' || typeof d.lastMoveRotate !== 'boolean') return null;
+      const p = d.piece;
+      if (!Array.isArray(p) || typeof p[0] !== 'string' || !TYPES.includes(p[0]) || !whole(p[1], 0, 3) || !whole(p[2], -3, COLS) || !whole(p[3], -3, ROWS)) return null;
+      if (!whole(d.score, 0, 99999999) || !whole(d.lines, 0, 1e6) || d.startLevel !== 1 || d.level !== 1 + Math.floor(d.lines / 10)) return null;
+      if (!whole(d.combo, -1, 1e6) || !whole(d.tetrises, 0, Math.floor(d.lines / 4)) || !whole(d.tspins, 0, 1e6)) return null;
+      if (!num(d.gravity, 0, 2) || !num(d.lockTimer, 0, LOCK_DELAY + 0.2) || !whole(d.lockResets, 0, MAX_LOCK_RESETS) || !whole(d.lowest, -3, ROWS)) return null;
+      if (!num(d.time, 0, 1e7) || (d.mode === 'rush' && d.time >= RUSH_SECONDS)) return null;
+      const g = {
+        mode: d.mode, rand,
+        board: d.board.map(row => [...row].map(c => (c === '.' ? null : c))), bag: [...d.bag], queue: [...d.queue],
+        piece: { type: p[0], rot: p[1], x: p[2], y: p[3] }, hold: d.hold, canHold: d.canHold,
+        score: d.score, lines: d.lines, level: d.level, startLevel: 1,
+        combo: d.combo, b2b: d.b2b, tetrises: d.tetrises, tspins: d.tspins,
+        gravity: d.gravity, lockTimer: d.lockTimer, lockResets: d.lockResets, lowest: d.lowest, lastMoveRotate: d.lastMoveRotate,
+        time: d.time, over: false, events: [], cleared: []
+      };
+      return fits(g, g.piece) ? g : null;
+    } catch { return null; }
+  }
+
   return {
-    COLS, ROWS, HIDDEN, MODES, COLORS, TYPES, ROTATIONS, SHAPES, RUSH_SECONDS, LOCK_DELAY,
+    COLS, ROWS, HIDDEN, MODES, COLORS, TYPES, ROTATIONS, SHAPES, RUSH_SECONDS, LOCK_DELAY, freeze, thaw,
     create, move, rotate, hardDrop, softStep, hold, SOFT_SECONDS, update, ghostY, cellsOf, fits, fallSeconds, spawn
   };
 });

@@ -254,5 +254,63 @@
     return true;
   }
 
-  return { W, H, SIDE, CEILING, COLS, LEVELS, POWERS, BALL_R, create, step, launch, nextLevel, levelName, breakable, bricksFor, applyPower, baseSpeed };
+  // ---- a paused game -------------------------------------------------------------------
+  // freeze() is the game as plain data, and thaw() makes a game of it again, or answers null for anything
+  // that isn't a game this engine could have been in the middle of (the copy on a device can be edited).
+  // The bricks are kept as one character each, in the level's own order: the hits a brick has left, 0 for
+  // one that's gone, # for one that can't be broken.
+  function freeze(g) {
+    const left = new Map(g.bricks.map(b => [b.row * COLS + b.col, b]));
+    return {
+      v: 1, level: g.level, lives: g.lives, score: g.score, phase: g.phase,
+      paddle: [g.paddle.x, g.paddle.w],
+      balls: g.balls.map(b => [b.x, b.y, b.vx, b.vy]),
+      bricks: bricksFor(g.level).map(b => { const now = left.get(b.row * COLS + b.col); return b.steel ? '#' : now ? String(now.hits) : '0'; }).join(''),
+      drops: g.drops.map(d => [d.x, d.y, d.type]),
+      effects: [g.effects.wide, g.effects.slow, g.effects.fire],
+      hitsThisLevel: g.hitsThisLevel, time: g.time, cleared: g.cleared
+    };
+  }
+  function thaw(d, { rand = Math.random } = {}) {
+    try {
+      const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+      const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+      if (!d || d.v !== 1 || (d.phase !== 'serve' && d.phase !== 'play')) return null;
+      if (!whole(d.level, 0, 100000) || !whole(d.lives, 1, 6) || !whole(d.score, 0, 9999999)) return null;
+      if (!whole(d.cleared, 0, d.level) || !whole(d.hitsThisLevel, 0, 100000) || !num(d.time, 0, 1e7)) return null;
+      if (!Array.isArray(d.paddle) || !num(d.paddle[0], 0, W) || !num(d.paddle[1], PADDLE_W - 1, PADDLE_W * 1.55 + 1)) return null;
+      const fx = d.effects;
+      if (!Array.isArray(fx) || !num(fx[0], 0, EFFECT_SECONDS.wide) || !num(fx[1], 0, EFFECT_SECONDS.slow) || !num(fx[2], 0, EFFECT_SECONDS.fire)) return null;
+      const all = bricksFor(d.level);
+      if (typeof d.bricks !== 'string' || d.bricks.length !== all.length) return null;
+      const bricks = [];
+      for (let i = 0; i < all.length; i++) {
+        const b = all[i], c = d.bricks[i];
+        if (b.steel) { if (c !== '#') return null; bricks.push(b); continue; }
+        const hits = '0123'.indexOf(c);
+        if (hits < 0 || hits > b.max) return null;
+        if (hits) bricks.push({ ...b, hits });
+      }
+      // A level with nothing left to break was already cleared.
+      if (!bricks.some(b => !b.steel)) return null;
+      if (!Array.isArray(d.balls) || d.balls.length < 1 || d.balls.length > 300) return null;
+      if (!d.balls.every(b => Array.isArray(b) && num(b[0], 0, W) && num(b[1], 0, H + 20) && num(b[2], -700, 700) && num(b[3], -700, 700))) return null;
+      // A ball in play is always moving; the one waiting on the paddle isn't.
+      if (d.phase === 'serve' ? d.balls.length !== 1 : !d.balls.every(b => Math.hypot(b[2], b[3]) >= 100 && Math.abs(b[3]) >= 20)) return null;
+      if (!Array.isArray(d.drops) || d.drops.length > 150) return null;
+      if (!d.drops.every(p => Array.isArray(p) && num(p[0], 0, W) && num(p[1], 0, H + 40) && typeof p[2] === 'string' && Object.hasOwn(POWERS, p[2]))) return null;
+      const serving = d.phase === 'serve';
+      const g = {
+        W, H, rand, level: d.level, lives: d.lives, score: d.score, phase: d.phase,
+        paddle: { x: d.paddle[0], w: d.paddle[1], y: PADDLE_Y, h: PADDLE_H },
+        balls: d.balls.map(b => ({ x: b[0], y: b[1], vx: serving ? 0 : b[2], vy: serving ? 0 : b[3], r: BALL_R, stuck: serving })),
+        bricks, drops: d.drops.map(p => ({ x: p[0], y: p[1], type: p[2], vy: 110 })),
+        effects: { wide: fx[0], slow: fx[1], fire: fx[2] },
+        hitsThisLevel: d.hitsThisLevel, events: [], time: d.time, cleared: d.cleared
+      };
+      return g;
+    } catch { return null; }
+  }
+
+  return { W, H, SIDE, CEILING, COLS, LEVELS, POWERS, BALL_R, freeze, thaw, create, step, launch, nextLevel, levelName, breakable, bricksFor, applyPower, baseSpeed };
 });

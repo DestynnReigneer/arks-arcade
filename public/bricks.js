@@ -10,7 +10,12 @@
 
   let g = null;
   const TAP_LAUNCH = TvPlay.on ? 'Press OK to launch' : 'Tap to launch';
-  let state = 'ready';     // ready (serving) | playing | paused | cleared | over
+  // ready: serving (the start screen, until the first ball is launched). held: the start screen with a paused
+  // game waiting on it. counting: the 3, 2, 1 before a paused game moves again. playing | paused | cleared | over.
+  let state = 'ready';
+  let counting = null;     // the 3, 2, 1 that's on screen
+  let advanceT = 0;        // the wait between a cleared level and the next one
+  const live = () => state === 'playing' || state === 'counting';
   let pointerX = null;     // where a finger or mouse wants the paddle (world units)
   let keys = { left: false, right: false };
   let launchQueued = false;
@@ -26,6 +31,10 @@
     g = E.create();
     state = 'ready';
     counted = false;
+    stopCount();
+    clearTimeout(advanceT); advanceT = 0;
+    heldBtns.show(false);
+    $('pauseBtn').textContent = '⏸';
     particles = []; flash = 0;
     shell.hideOver();
     document.body.dataset.state = 'ready';
@@ -35,7 +44,7 @@
 
   function message(title, text) {
     $('stageMsg').classList.toggle('hidden', !title);
-    if (title) { $('stageMsg').firstElementChild.textContent = title; $('stageMsg').lastElementChild.textContent = text || ''; }
+    if (title) { $('stageMsg').querySelector('b').textContent = title; $('stageMsg').querySelector('span').textContent = text || ''; }
   }
   function hud() {
     $('score').textContent = g.score.toLocaleString('en-US');
@@ -46,24 +55,96 @@
 
   function wantLaunch() {
     if (state === 'paused') { pause(false); return; }
-    if (state === 'over' || state === 'cleared') return;
+    if (state === 'over' || state === 'cleared' || state === 'held' || state === 'counting') return;
     Blip.unlock();
     if (g.phase === 'serve') {
-      if (!counted) { counted = true; if (window.ArcadeStats) ArcadeStats.play(); }
+      if (!counted) { counted = true; paused.began(); if (window.ArcadeStats) ArcadeStats.play(); }
       launchQueued = true;
     }
   }
-  function pause(on = state === 'playing' || state === 'ready') {
-    if (on && (state === 'playing' || state === 'ready')) { state = 'paused'; message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.'); }
-    else if (!on && state === 'paused') { state = g.phase === 'serve' ? 'ready' : 'playing'; message(g.phase === 'serve' ? 'Ready' : null, TAP_LAUNCH); last = performance.now(); }
-    $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
+  // Whenever a game that has started stops partway (its own pause, Back, the page closing), it's frozen and
+  // kept (paused.js). Before the first ball is launched there's nothing to keep.
+  function pause(on = live() || state === 'ready' || state === 'cleared') {
+    if (on && state === 'cleared') advance();
+    if (on && (live() || state === 'ready')) {
+      stopCount();
+      state = 'paused';
+      message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.');
+      if (counted) paused.keep();
+    } else if (!on && state === 'paused') { resume(); return; }
+    else return;
+    $('pauseBtn').textContent = '▶';
   }
+  function stopCount() { if (counting) counting.cancel(); counting = null; }
+  // A ball in the air waits for 3, 2, 1 (the paddle can be moved meanwhile); a ball still on the paddle
+  // waits for the launch as it always does.
+  function resume() {
+    if (state !== 'paused' && state !== 'held') return;
+    if (!paused.pickUp()) return;
+    Blip.unlock();
+    counted = true;
+    heldBtns.show(false);
+    $('pauseBtn').textContent = '⏸';
+    last = performance.now();
+    if (g.phase === 'serve') {
+      state = 'ready';
+      document.body.dataset.state = 'ready';
+      message('Ready', TAP_LAUNCH);
+      return;
+    }
+    state = 'counting';
+    document.body.dataset.state = 'playing';
+    message(null);
+    counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; last = performance.now(); } });
+  }
+  // The start screen with the paused game behind it: Continue, or New game.
+  function hold() {
+    stopCount();
+    state = 'held';
+    document.body.dataset.state = 'held';
+    $('pauseBtn').textContent = '⏸';
+    message('Brick Breaker', `${pausedLine()}.`);
+    heldBtns.show(true);
+    hud();
+    if (!TvPlay.on) heldBtns.focus();
+  }
+  // A cleared level's next one, without the wait.
+  function advance() {
+    clearTimeout(advanceT); advanceT = 0;
+    if (state !== 'cleared') return;
+    E.nextLevel(g);
+    state = 'ready';
+    message(`Level ${g.level + 1}: ${E.levelName(g.level)}`, TAP_LAUNCH);
+    hud();
+  }
+  const pausedLine = () => `Paused on level ${g.level + 1} with ${g.score.toLocaleString('en-US')} point${g.score === 1 ? '' : 's'}`;
+  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
+  const paused = ArcadePaused.keeper('bricks', {
+    // (Serving before the first launch is the start screen; serving later is a game that's going.)
+    at: () => (state === 'held' || state === 'over' || state === 'paused' ? state : state === 'ready' && !counted ? 'ready' : 'live'),
+    freeze: () => E.freeze(g),
+    line: pausedLine,
+    load: data => {
+      const thawed = E.thaw(data);
+      if (!thawed) return false;
+      g = thawed;
+      return true;
+    },
+    hold, resume,
+    fresh: () => newGame()
+  });
 
   // ---- loop -------------------------------------------------------------------------------
   function frame(now) {
     Blip.musicPlaying(state === 'playing' || state === 'ready');
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    if (state === 'counting') {
+      const p = g.paddle;
+      if (pointerX != null) p.x = pointerX;
+      else p.x += ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * 420 * dt;
+      p.x = Math.max(E.SIDE + p.w / 2, Math.min(E.W - E.SIDE - p.w / 2, p.x));
+    }
     if ((state === 'ready' || state === 'playing') && !help.isOpen) {
       const input = { launch: launchQueued };
       launchQueued = false;
@@ -109,12 +190,8 @@
         state = 'cleared';
         Blip.tune([[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.25]], { type: 'square', volume: 0.06 });
         message(`Level ${g.level + 1} cleared! 🎉`, `+${g.lastBonus} bonus`);
-        setTimeout(() => {
-          E.nextLevel(g);
-          state = 'ready';
-          message(`Level ${g.level + 1}: ${E.levelName(g.level)}`, TAP_LAUNCH);
-          hud();
-        }, 1800);
+        clearTimeout(advanceT);
+        advanceT = setTimeout(advance, 1800);
       }
     }
     if (g.events.length) hud();
@@ -361,6 +438,7 @@
     if (e.pointerType === 'mouse' || downAt) pointerX = toWorld(e);
   });
   stage.addEventListener('pointerup', e => {
+    if (state === 'held') { downAt = null; return; }
     if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 14 && performance.now() - downAt.t < 350) wantLaunch();
     else if (g.phase === 'serve' && downAt) wantLaunch();   // drag and let go also serves
     downAt = null;
@@ -370,6 +448,12 @@
 
   window.addEventListener('keydown', e => {
     if (help.isOpen) return;
+    // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
+    // Enter and P continue.
+    if (state === 'held') {
+      if (TvPlay.on ? e.key === ' ' : !heldBtns.focused && (e.key === ' ' || e.key === 'Enter' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); resume(); }
+      return;
+    }
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = null; e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = null; e.preventDefault(); }
     else if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); wantLaunch(); }
@@ -379,9 +463,10 @@
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
     if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
   });
-  $('pauseBtn').addEventListener('click', () => pause());
+  $('pauseBtn').addEventListener('click', () => (state === 'held' ? resume() : pause()));
   $('scoresBtn').addEventListener('click', () => shell.openScores('classic'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+  window.addEventListener('pagehide', () => pause(true));
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('bricks');
@@ -424,8 +509,8 @@
     stage: $('stage'),
     // Until the game-over panel is up, OK and the arrows stay with the game.
     steering: () => tvPlaying && (state !== 'over' || !shell.isOver),
-    active: () => state === 'playing',
-    begin: () => { tvPlaying = true; },
+    active: () => live(),
+    begin: () => { tvPlaying = true; if (state === 'held') resume(); },
     ready: () => !tvPlaying,
     enter: ' ',
     buttons: { 0: ' ', 2: ' ', 5: ' ', 7: ' ', 9: 'p' },
@@ -433,15 +518,21 @@
     hint: 'Press OK on Play, then the arrows on the remote move the paddle and OK launches the ball. On a game controller, the D-pad or left stick moves, A, X, R1 or the right trigger launches, and Start pauses.'
   });
 
-  // Back: a game that's started goes back to level 1 (asking first, while
-  // it's going), and from there to the arcade.
+  // Back: a game that's started is paused and kept, and waits on the start screen. From the start screen,
+  // Back goes to the arcade. After a game has ended, Back goes to a fresh start screen.
   ArcadeBack.setup({
-    atMenu: () => !counted && (state === 'ready' || state === 'paused'),
-    back: () => { shell.hideOver(); tvPlaying = false; newGame(); },
-    busy: () => counted && state !== 'over',
-    pause: () => pause(true)
+    atMenu: () => state === 'held' || (!counted && (state === 'ready' || state === 'paused')),
+    back: () => {
+      tvPlaying = false;
+      if (counted && state !== 'over' && state !== 'paused') pause(true);
+      if (counted && state === 'paused') hold();
+      else { shell.hideOver(); newGame(); }
+    }
   });
+
+  if (navigator.webdriver) window.BricksTest = { game: () => g, state: () => state, engine: E };
 
   newGame();
   requestAnimationFrame(frame);
+  paused.look();
 })();

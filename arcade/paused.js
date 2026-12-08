@@ -26,7 +26,10 @@ const profiles = () => require('./profiles');
 
 // The games that can be paused this way, and the page each one opens on.
 const GAMES = {
-  sharks: { label: 'Space Sharks', page: 'sharks.html' }
+  sharks: { label: 'Space Sharks', page: 'sharks.html' },
+  snake: { label: 'Snake', page: 'snake.html' },
+  blocks: { label: 'Block Drop', page: 'blocks.html' },
+  bricks: { label: 'Brick Breaker', page: 'bricks.html' }
 };
 // A frozen game is about ten thousand characters; this is far more than any of them needs (counted in bytes).
 const MAX_STATE = 48000;

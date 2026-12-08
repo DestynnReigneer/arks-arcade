@@ -123,5 +123,55 @@
     return Math.round(SPEEDS[g.speed].ms * Math.max(0.72, 1 - g.apples * 0.004));
   }
 
-  return { SPEEDS, MODES, DIRS, create, turn, step, interval, GOLD_TICKS };
+  // ---- a paused game -------------------------------------------------------------------
+  // freeze() is the game as plain data, and thaw() makes a game of it again, or answers null for anything
+  // that isn't a game this engine could have been in the middle of (the copy on a device can be edited).
+  function freeze(g) {
+    return {
+      v: 1, cols: g.cols, rows: g.rows, mode: g.mode, speed: g.speed,
+      snake: g.snake.map(s => [s.x, s.y]), dir: g.dir, queue: [...g.queue], grow: g.grow,
+      apples: g.apples, golds: g.golds, score: g.score, ticks: g.ticks,
+      food: g.food ? [g.food.x, g.food.y] : null,
+      gold: g.gold ? [g.gold.x, g.gold.y, g.gold.ttl] : null
+    };
+  }
+  function thaw(d, { cols = 20, rows = 20, rand = Math.random } = {}) {
+    try {
+      const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+      if (!d || d.v !== 1 || d.cols !== cols || d.rows !== rows) return null;
+      if (!Object.hasOwn(MODES, d.mode) || !Object.hasOwn(SPEEDS, d.speed) || !Object.hasOwn(DIRS, d.dir)) return null;
+      const cells = cols * rows;
+      const cell = c => Array.isArray(c) && whole(c[0], 0, cols - 1) && whole(c[1], 0, rows - 1);
+      if (!Array.isArray(d.snake) || d.snake.length < 3 || d.snake.length > cells || !d.snake.every(cell)) return null;
+      const taken = new Set(d.snake.map(c => c[1] * cols + c[0]));
+      if (taken.size !== d.snake.length) return null;
+      // Each piece sits next to the one before it (or across the wall from it, in Wrap-around).
+      for (let i = 1; i < d.snake.length; i++) {
+        let dx = Math.abs(d.snake[i][0] - d.snake[i - 1][0]), dy = Math.abs(d.snake[i][1] - d.snake[i - 1][1]);
+        if (d.mode === 'wrap') { if (dx === cols - 1) dx = 1; if (dy === rows - 1) dy = 1; }
+        if (dx + dy !== 1) return null;
+      }
+      if (!Array.isArray(d.queue) || d.queue.length > 3 || !d.queue.every(q => typeof q === 'string' && Object.hasOwn(DIRS, q))) return null;
+      if (!whole(d.grow, 0, cells) || !whole(d.apples, 0, cells) || !whole(d.golds, 0, cells) || !whole(d.ticks, 0, 1e9)) return null;
+      // The points are what the apples and stars paid, and the snake is as long as what it ate.
+      const mult = SPEEDS[d.speed].mult;
+      if (d.score !== (d.apples * 10 + d.golds * 50) * mult) return null;
+      if (d.snake.length + d.grow !== 3 + d.apples + d.golds * 2) return null;
+      if (d.golds > Math.floor(d.apples / 5)) return null;
+      if (d.food !== null && (!cell(d.food) || taken.has(d.food[1] * cols + d.food[0]))) return null;
+      if (d.gold !== null && (!cell(d.gold) || taken.has(d.gold[1] * cols + d.gold[0]) || !whole(d.gold[2], 1, GOLD_TICKS))) return null;
+      if (d.food && d.gold && d.food[0] === d.gold[0] && d.food[1] === d.gold[1]) return null;
+      if (!d.food && !d.gold) return null;
+      return {
+        cols, rows, rand, mode: d.mode, speed: d.speed,
+        snake: d.snake.map(c => ({ x: c[0], y: c[1] })), dir: d.dir, queue: [...d.queue], grow: d.grow,
+        apples: d.apples, golds: d.golds, score: d.score,
+        food: d.food ? { x: d.food[0], y: d.food[1] } : null,
+        gold: d.gold ? { x: d.gold[0], y: d.gold[1], ttl: d.gold[2] } : null,
+        over: false, won: false, ticks: d.ticks, events: []
+      };
+    } catch { return null; }
+  }
+
+  return { SPEEDS, MODES, DIRS, create, turn, step, interval, GOLD_TICKS, freeze, thaw };
 });

@@ -13,7 +13,12 @@
   let mode = E.MODES[recall('snake.mode', '')] ? recall('snake.mode', '') : 'classic';
   let speed = E.SPEEDS[recall('snake.speed', '')] ? recall('snake.speed', '') : 'normal';
   let g = null;
-  let state = 'ready';            // ready | playing | paused | over
+  // ready: the start screen. held: the start screen with a paused game waiting on it. counting: the 3, 2, 1
+  // before a paused game moves again. playing | paused | over.
+  let state = 'ready';
+  let counting = null;            // the 3, 2, 1 that's on screen
+  const live = () => state === 'playing' || state === 'counting';
+  const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
   let acc = 0, last = performance.now();
   let particles = [], shake = 0, flash = 0, pulse = 0;
   let before = null;              // where the snake was last tick, so it can glide between squares
@@ -46,6 +51,9 @@
     g = E.create({ cols: COLS, rows: ROWS, mode, speed });
     before = null;
     state = 'ready';
+    stopCount();
+    held.show(false);
+    $('pauseBtn').textContent = '⏸';
     particles = []; shake = 0; flash = 0;
     shell.hideOver();
     document.body.dataset.state = 'ready';
@@ -57,6 +65,7 @@
   function start() {
     if (state !== 'ready') return;
     Blip.unlock();
+    paused.began();
     state = 'playing';
     acc = 0; last = performance.now();
     $('options').classList.add('hidden');
@@ -64,11 +73,63 @@
     document.body.dataset.state = 'playing';
     if (window.ArcadeStats) ArcadeStats.play();
   }
-  function pause(on = state === 'playing') {
-    if (on && state === 'playing') { state = 'paused'; message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap the board or press P to keep going.'); }
-    else if (!on && state === 'paused') { state = 'playing'; last = performance.now(); message(null); }
-    $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
+  // Whenever the game stops partway (its own pause, Back, the page closing), it's frozen and kept (paused.js).
+  function pause(on = live()) {
+    if (on && live()) {
+      stopCount();
+      state = 'paused';
+      message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap the board or press P to keep going.');
+      paused.keep();
+    } else if (!on && state === 'paused') { resume(); return; }
+    else return;
+    document.body.dataset.state = state;
+    $('pauseBtn').textContent = '▶';
   }
+  function stopCount() { if (counting) counting.cancel(); counting = null; }
+  // 3, 2, 1, and the snake moves again. A turn made during the count is remembered.
+  function resume() {
+    if (state !== 'paused' && state !== 'held') return;
+    if (!paused.pickUp()) return;
+    Blip.unlock();
+    state = 'counting';
+    document.body.dataset.state = 'playing';
+    $('pauseBtn').textContent = '⏸';
+    held.show(false);
+    message(null);
+    counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; acc = 0; last = performance.now(); } });
+  }
+  // The start screen with the paused game behind it: Continue, or New game.
+  function hold() {
+    stopCount();
+    state = 'held';
+    document.body.dataset.state = 'held';
+    $('pauseBtn').textContent = '⏸';
+    $('options').classList.add('hidden');
+    message('Snake', `${pausedLine()}.`);
+    held.show(true);
+    hud();
+    if (!TvPlay.on) held.focus();
+  }
+  const pausedLine = () => `Paused with ${plural(g.apples, 'apple')} and ${plural(g.score, 'point')}`;
+  const held = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
+  const paused = ArcadePaused.keeper('snake', {
+    at: () => (live() ? 'live' : state),
+    freeze: () => E.freeze(g),
+    line: pausedLine,
+    // A paused game comes back in the mode and at the speed it was played in.
+    load: data => {
+      const thawed = E.thaw(data, { cols: COLS, rows: ROWS });
+      if (!thawed) return false;
+      g = thawed; mode = g.mode; speed = g.speed; before = null;
+      return true;
+    },
+    hold, resume,
+    fresh: () => {
+      mode = E.MODES[recall('snake.mode', '')] ? recall('snake.mode', '') : 'classic';
+      speed = E.SPEEDS[recall('snake.speed', '')] ? recall('snake.speed', '') : 'normal';
+      reset();
+    }
+  });
   function end() {
     state = 'over';
     shake = 14; flash = 1;
@@ -80,7 +141,7 @@
   }
   function message(title, text) {
     $('stageMsg').classList.toggle('hidden', !title);
-    if (title) { $('stageMsg').firstElementChild.textContent = title; $('stageMsg').lastElementChild.textContent = text || ''; }
+    if (title) { $('stageMsg').querySelector('b').textContent = title; $('stageMsg').querySelector('span').textContent = text || ''; }
   }
   function hud() {
     $('score').textContent = g.score.toLocaleString('en-US');
@@ -89,7 +150,7 @@
   }
 
   function steer(dir) {
-    if (state === 'over') return;
+    if (state === 'over' || state === 'held') return;
     if (state === 'paused') pause(false);
     if (state === 'ready') start();
     E.turn(g, dir);
@@ -327,11 +388,17 @@
   const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
   window.addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('input, textarea, select') || help.isOpen) return;
+    // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
+    // Enter and P continue.
+    if (state === 'held' && !TvPlay.on) {
+      if (!held.focused && (e.key === ' ' || e.key === 'Enter' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); resume(); }
+      return;
+    }
     if (KEYS[e.key]) { e.preventDefault(); steer(KEYS[e.key]); return; }
     if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { e.preventDefault(); pause(); return; }
     if (e.key === ' ') {
       e.preventDefault();
-      if (state === 'ready') start(); else if (state === 'playing' || state === 'paused') pause();
+      if (state === 'ready') start(); else if (state === 'held') resume(); else if (live() || state === 'paused') pause();
     }
   });
   GameShell.swipes($('stage'), {
@@ -342,9 +409,10 @@
   for (const b of document.querySelectorAll('#pad .pad-btn')) {
     b.addEventListener('pointerdown', e => { e.preventDefault(); steer(b.dataset.dir); });
   }
-  $('pauseBtn').addEventListener('click', () => (state === 'ready' ? start() : pause()));
+  $('pauseBtn').addEventListener('click', () => (state === 'ready' ? start() : state === 'held' ? resume() : pause()));
   $('scoresBtn').addEventListener('click', () => shell.openScores(mode));
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+  window.addEventListener('pagehide', () => pause(true));
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('snake');
@@ -380,20 +448,30 @@
     stage: $('stage'),
     // Until the game-over panel is up (a moment after the crash), OK and
     // the arrows stay with the game, so a late press can't leave the page.
-    steering: () => state === 'playing' || state === 'paused' || (state === 'over' && !shell.isOver),
-    active: () => state === 'playing',
-    begin: () => start(),
-    ready: () => state === 'ready',
+    steering: () => live() || state === 'paused' || (state === 'over' && !shell.isOver),
+    active: () => live(),
+    begin: () => (state === 'held' ? resume() : start()),
+    ready: () => state === 'ready' || state === 'held',
     enter: ' ',
     buttons: { 0: ' ', 2: 'p', 9: 'p' },
     dirs: true,
     hint: 'The arrows on the remote steer the snake, and OK pauses and carries on. On a game controller, the D-pad or the left stick steers, and X or Start pauses.'
   });
 
-  // Back: a run being played goes back to the start (asking first), and
-  // from there to the arcade.
-  ArcadeBack.setup({ atMenu: () => state === 'ready', back: reset, busy: () => state === 'playing' || state === 'paused', pause: () => pause(true) });
+  // Back: a game that's going is paused and kept, and waits on the start screen. From the start screen, Back
+  // goes to the arcade. After a game has ended, Back goes to a fresh start screen.
+  ArcadeBack.setup({
+    atMenu: () => state === 'ready' || state === 'held',
+    back: () => {
+      if (live()) pause(true);
+      if (state === 'paused') hold();
+      else reset();
+    }
+  });
+
+  if (navigator.webdriver) window.SnakeTest = { game: () => g, state: () => state, engine: E };
 
   reset();
   requestAnimationFrame(frame);
+  paused.look();
 })();

@@ -17,7 +17,11 @@
 
   let mode = E.MODES[recall('blocks.mode', '')] ? recall('blocks.mode', '') : 'marathon';
   let g = null;
-  let state = 'ready';                    // ready | playing | paused | over
+  // ready: the start screen. held: the start screen with a paused game waiting on it. counting: the 3, 2, 1
+  // before a paused game moves again. playing | paused | over.
+  let state = 'ready';
+  let counting = null;                    // the 3, 2, 1 that's on screen
+  const live = () => state === 'playing' || state === 'counting';
   let last = performance.now();
   let held = null;                        // { dir, t, fired } for left/right
   let down = null;                        // { src, t, dropped } while down is held
@@ -43,6 +47,9 @@
   function reset() {
     g = E.create({ mode });
     state = 'ready';
+    stopCount();
+    heldBtns.show(false);
+    $('pauseBtn').textContent = '⏸';
     flashes = []; popups = []; sparks = []; held = null; down = null;
     shell.hideOver();
     document.body.dataset.state = 'ready';
@@ -55,6 +62,7 @@
   function start() {
     if (state !== 'ready') return;
     Blip.unlock();
+    paused.began();
     state = 'playing';
     last = performance.now();
     $('options').classList.add('hidden');
@@ -62,14 +70,66 @@
     document.body.dataset.state = 'playing';
     if (window.ArcadeStats) ArcadeStats.play();
   }
-  function pause(on = state === 'playing') {
-    if (on && state === 'playing') { state = 'paused'; held = null; down = null; message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.'); }
-    else if (!on && state === 'paused') { state = 'playing'; last = performance.now(); message(null); }
-    $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
+  // Whenever the game stops partway (its own pause, Back, the page closing), it's frozen and kept (paused.js).
+  function pause(on = live()) {
+    if (on && live()) {
+      stopCount();
+      state = 'paused'; held = null; down = null;
+      message('Paused', TvPlay.on ? 'Press OK to keep going.' : 'Tap or press P to keep going.');
+      paused.keep();
+    } else if (!on && state === 'paused') { resume(); return; }
+    else return;
+    document.body.dataset.state = state;
+    $('pauseBtn').textContent = '▶';
   }
+  function stopCount() { if (counting) counting.cancel(); counting = null; }
+  // 3, 2, 1, and the piece falls again. Nothing moves during the count.
+  function resume() {
+    if (state !== 'paused' && state !== 'held') return;
+    if (!paused.pickUp()) return;
+    Blip.unlock();
+    state = 'counting';
+    held = null; down = null;
+    document.body.dataset.state = 'playing';
+    $('pauseBtn').textContent = '⏸';
+    heldBtns.show(false);
+    message(null);
+    counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; last = performance.now(); } });
+  }
+  // The start screen with the paused game behind it: Continue, or New game.
+  function hold() {
+    stopCount();
+    state = 'held';
+    held = null; down = null;
+    document.body.dataset.state = 'held';
+    $('pauseBtn').textContent = '⏸';
+    $('options').classList.add('hidden');
+    message('Block Drop', `${pausedLine()}.`);
+    heldBtns.show(true);
+    hud();
+    if (!TvPlay.on) heldBtns.focus();
+  }
+  const points = n => `${n.toLocaleString('en-US')} point${n === 1 ? '' : 's'}`;
+  const clock = left => `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+  const pausedLine = () => (g.mode === 'rush' ? `Paused with ${clock(Math.max(0, E.RUSH_SECONDS - g.time))} left and ${points(g.score)}` : `Paused on level ${g.level} with ${points(g.score)}`);
+  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
+  const paused = ArcadePaused.keeper('blocks', {
+    at: () => (live() ? 'live' : state),
+    freeze: () => E.freeze(g),
+    line: pausedLine,
+    // A paused game comes back in the mode it was played in.
+    load: data => {
+      const thawed = E.thaw(data);
+      if (!thawed) return false;
+      g = thawed; mode = g.mode;
+      return true;
+    },
+    hold, resume,
+    fresh: () => { mode = E.MODES[recall('blocks.mode', '')] ? recall('blocks.mode', '') : 'marathon'; reset(); }
+  });
   function message(title, text) {
     $('stageMsg').classList.toggle('hidden', !title);
-    if (title) { $('stageMsg').firstElementChild.textContent = title; $('stageMsg').lastElementChild.textContent = text || ''; }
+    if (title) { $('stageMsg').querySelector('b').textContent = title; $('stageMsg').querySelector('span').textContent = text || ''; }
   }
   function hud() {
     $('score').textContent = g.score.toLocaleString('en-US');
@@ -87,6 +147,7 @@
 
   // ---- actions --------------------------------------------------------------------------------
   function act(name) {
+    if (state === 'held') return;
     if (state === 'ready') { start(); if (name !== 'left' && name !== 'right') return; }
     if (state === 'paused') { pause(false); return; }
     if (state !== 'playing') return;
@@ -335,6 +396,13 @@
   window.addEventListener('keydown', e => {
     if (help.isOpen || e.target.closest && e.target.closest('input, textarea, select')) return;
     const k = e.key;
+    // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
+    // Enter and P continue.
+    if (state === 'held' && !TvPlay.on) {
+      if (!heldBtns.focused && (k === ' ' || k === 'Enter' || k === 'p' || k === 'P')) { e.preventDefault(); resume(); }
+      return;
+    }
+    if (state === 'held') { if (k === ' ') { e.preventDefault(); resume(); } return; }
     const handled = ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', ' ', 'x', 'X', 'z', 'Z', 'c', 'C', 'Shift', 'p', 'P', 'Escape'];
     if (!handled.includes(k)) { if (state === 'ready' && k.length === 1) start(); return; }
     e.preventDefault();
@@ -381,6 +449,7 @@
     const stage = $('stage');
     let t = null;
     stage.addEventListener('pointerdown', e => {
+      if (state === 'held') return;
       if (state === 'ready') { start(); return; }
       if (state === 'paused') { pause(false); return; }
       t = { x: e.clientX, y: e.clientY, lastX: e.clientX, start: performance.now(), moved: false, pulling: false };
@@ -414,9 +483,10 @@
     stage.addEventListener('pointercancel', () => { downEnd('touch'); t = null; });
   })();
 
-  $('pauseBtn').addEventListener('click', () => (state === 'ready' ? start() : pause()));
+  $('pauseBtn').addEventListener('click', () => (state === 'ready' ? start() : state === 'held' ? resume() : pause()));
   $('scoresBtn').addEventListener('click', () => shell.openScores(mode));
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+  window.addEventListener('pagehide', () => pause(true));
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('blocks');
@@ -453,20 +523,30 @@
   TvPlay.setup({
     stage: $('stage'),
     // Until the game-over panel is up, OK and the arrows stay with the game.
-    steering: () => state === 'playing' || state === 'paused' || (state === 'over' && !shell.isOver),
-    active: () => state === 'playing',
-    begin: () => start(),
-    ready: () => state === 'ready',
+    steering: () => live() || state === 'paused' || (state === 'over' && !shell.isOver),
+    active: () => live(),
+    begin: () => (state === 'held' ? resume() : start()),
+    ready: () => state === 'ready' || state === 'held',
     enter: ' ',
     buttons: { 0: ' ', 2: 'x', 3: 'c', 4: 'z', 5: 'x', 6: 'c', 7: ' ', 9: 'p' },
     dirs: true,
     hint: 'On the remote, left and right move the piece, up turns it, down speeds it up (hold it to drop), and OK drops it the rest of the way. On a game controller, the D-pad or left stick moves, A or the right trigger drops, X or R1 turns, L1 turns back, Y or the left trigger puts the piece in the hold box, and Start pauses.'
   });
 
-  // Back: a game being played goes back to the start (asking first), and
-  // from there to the arcade.
-  ArcadeBack.setup({ atMenu: () => state === 'ready', back: reset, busy: () => state === 'playing' || state === 'paused', pause: () => pause(true) });
+  // Back: a game that's going is paused and kept, and waits on the start screen. From the start screen, Back
+  // goes to the arcade. After a game has ended, Back goes to a fresh start screen.
+  ArcadeBack.setup({
+    atMenu: () => state === 'ready' || state === 'held',
+    back: () => {
+      if (live()) pause(true);
+      if (state === 'paused') hold();
+      else reset();
+    }
+  });
+
+  if (navigator.webdriver) window.BlocksTest = { game: () => g, state: () => state, engine: E };
 
   reset();
   requestAnimationFrame(frame);
+  paused.look();
 })();
