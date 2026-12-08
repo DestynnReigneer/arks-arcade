@@ -15,9 +15,24 @@ The second half of the maintainer's preview, built on the removals below.
   player, and only a host signed in as an adult (`hostKind` is `adult`). A guest who hosts gets the "again" card
   with no question. `POST /api/removals` with `ban: true` checks both itself; `POST /api/removals/before` tells the
   card what to show ("You removed Sam 20 minutes ago for swearing.").
-- **The wait:** a row in `lobby_bans` (`waiting`). `removals.gate` in `server.js` refuses making or joining a lobby
-  in Rambler, Chess, Know-It-All, Uh-Oh: Part Deux, Dare Devil, Shuffle Scuffle and Words with Family (403, with
-  the line the player reads). Games on one device and games played alone are never refused.
+- **The wait:** a row in `lobby_bans` (`waiting`). Every lobby's create and join call `removals.enter(req, res)`
+  themselves (Rambler, Chess, Know-It-All, Uh-Oh: Part Deux, Dare Devil, Shuffle Scuffle, Words with Family), which
+  answers 403 with the line the player reads. It's a call inside each handler, not a match on the address, because
+  the arcade answers `/api/Chess/rooms/` the same as `/api/chess/rooms`. Games on one device and games played alone
+  never call it. The pages ask first (`ArcadeRemoval.mayEnter()`), so the player gets a card with OK, not a red line.
+- **Who a ban keeps out, said plainly:**
+  - A ban made for a **profile** keeps that profile out on every device, and nobody else: someone signed out on
+    the same device, or signed in as someone else, isn't kept out.
+  - So **a banned profile that signs out can come back as a guest** where the device allows guests. Guest play
+    is only offered on a device no family member owns (or an admin's), which is what limits that.
+  - A ban made for a **guest** keeps that device out while nobody is signed in on it. A guest gets around it by
+    clearing the browser's data, a private window, another browser, or signing in.
+  - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
+- **One ask a day:** a host asks once a day about one player, whatever the admin answered (`askedToday`). A player
+  who is already waiting or banned gets no second ban on top: the removal is recorded and the host is told which.
+- **A ban stands by itself:** the row keeps the host, the lobby, the reason and what was typed for Other, and a
+  removal that a waiting or running ban points at is never swept at 90 days. A waiting ban doesn't lapse by
+  itself; whether it should is the maintainer's call.
 - **The admin's answer** (`/api/removals/admin/bans`, `.../decide`, `.../end`, all `requireAdmin`): Ban with a
   length (`5m`, `1h`, `today`, `1w`, `open`), counted from the answer, or Don't ban. "The rest of today" ends at
   the server's next midnight. Only one ban is waiting or running for a player at a time.
@@ -32,8 +47,11 @@ The second half of the maintainer's preview, built on the removals below.
 - **Tests:** `test/removals.test.js` (who can ask, every lobby kind refused, only the admin answers, the answer and
   the end told once, every length), `test/ban-times-check.js` (the words for how long is left, run by
   `unit.test.js`), `test/browser/ban-request.spec.js` (the whole path in three browsers).
-- **Known and left:** a player already sitting in another lobby when a ban is asked for stays in it. Ending a
-  ban early leaves no line in the log. A ban with no end read to the host says "until the admin ends it".
+- **Ending a ban early** is a line in the admin's log ("You ended Sam's ban early.") and on the host's list.
+- **How long is left, in words:** minutes up to an hour, then "until 5:00 PM" for later the same day, "until
+  midnight", "until tomorrow", or the date (`left` and `endsWords`, on the server's clock).
+- **Known and left:** a player already sitting in another lobby when a ban is asked for stays in it. A ban with
+  no end read to the host says "until the admin ends it".
 - **New lines the maintainer hasn't seen:** "a moment ago", "1 hour ago" (how long ago), "until you end it" (the
   log, for a ban with no end), "Nobody is banned right now.", the waiting card's line for a reason with no "for"
   ("Dest removed Sam 2 times today. Away or not playing."), and the refusals only a made-up request can get.

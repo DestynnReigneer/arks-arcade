@@ -98,9 +98,30 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
   await expect(waiting).toContainText('You\'re banned from every lobby until the admin reviews the ban. You can still play on your own. I\'ll let you know what the admin decides.');
   await shot(joiner, 'player-waiting');
   await waiting.getByRole('button', { name: 'OK' }).click();
+  // Trying to get back in gets a card with OK, never the page's own red line.
   await join();
-  await expect(joiner.locator('.pl-details [data-msg]')).toHaveText('You\'re banned from every lobby until the admin reviews the ban.');
+  const refused = joiner.getByRole('dialog', { name: 'You\'re banned from every lobby until the admin reviews the ban.' });
+  await expect(refused).toBeVisible();
   await shot(joiner, 'player-refused');
+  await refused.getByRole('button', { name: 'OK' }).click();
+  await expect(joiner.locator('.pl-details [data-msg]')).toHaveText('');
+  await expect(joiner.locator('#lobby')).toBeHidden();
+  // The same card in the games that have no Remove Player of their own.
+  for (const page of ['/rambler.html', '/scuffle.html', '/crisscross.html']) {
+    await openPage(joiner, page);
+    await joiner.evaluate(() => { ArcadeRemoval.mayEnter(); });
+    const there = joiner.getByRole('dialog', { name: 'You\'re banned from every lobby until the admin reviews the ban.' });
+    await expect(there, page).toBeVisible();
+    await there.getByRole('button', { name: 'OK' }).click();
+  }
+  // Shuffle Scuffle for real: Create a game lobby gets the card and makes no lobby.
+  await openPage(joiner, '/scuffle.html');
+  await joiner.locator('#modeSeg [data-mode="host"]').click();
+  await joiner.locator('#goBtn').click();
+  const scuffled = joiner.getByRole('dialog', { name: 'You\'re banned from every lobby until the admin reviews the ban.' });
+  await expect(scuffled).toBeVisible();
+  await scuffled.getByRole('button', { name: 'OK' }).click();
+  await expect(joiner.locator('#lobby')).toBeHidden();
 
   // The host's own list says the admin hasn't answered.
   await hostPage.evaluate(() => { ArcadeProfile.open(); });
@@ -143,10 +164,21 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
   await shot(joiner, 'player-banned');
   await banned.getByRole('button', { name: 'OK' }).click();
   await join();
-  await expect(joiner.locator('.pl-details [data-msg]')).toHaveText(/^You're banned from every lobby for (60|59|58) more minutes\.$/);
+  const still = joiner.getByRole('dialog', { name: /^You're banned from every lobby for (60|59|58) more minutes\.$/ });
+  await expect(still).toBeVisible();
+  await shot(joiner, 'player-refused-banned');
+  await still.getByRole('button', { name: 'OK' }).click();
 
   // The admin ends it, and the player is told they can join again.
   await active.getByRole('button', { name: 'End the ban now' }).click();
+  await expect(admin.locator('.arm-log')).toContainText(`You ended ${sam}'s ban early.`);
+  await shot(admin, 'admin-ended-early');
+  await hostPage.evaluate(() => { ArcadeRemoval.hosted(); });
+  const after = hostPage.getByRole('dialog', { name: 'Players you removed' });
+  await expect(after).toContainText(`The admin banned ${sam} for 1 hour.`);
+  await expect(after).toContainText('The admin ended the ban early.');
+  await shot(hostPage, 'players-you-removed-ended');
+  await after.getByRole('button', { name: 'Close' }).click();
   await joiner.reload();
   const free = joiner.getByRole('dialog', { name: 'You can join lobbies again.' });
   await expect(free).toBeVisible();
