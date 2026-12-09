@@ -486,7 +486,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     hostOnly(t, h);
     const x = t.players.get(String(target || ''));
     if (!x || !x.token || x.id === t.hostId) throw fail('Choose someone else in the game.');
-    return { host: { name: h.name, profileId: h.profileId || null }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null } };
+    return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null } };
   }
   require('./removals').register(game, { title, find, remove });
 

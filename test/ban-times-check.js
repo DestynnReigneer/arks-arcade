@@ -50,6 +50,24 @@ console.log(JSON.stringify([
     db.prepare('DELETE FROM lobby_bans WHERE id = ?').run(b);
     return profileBan && guestBan;
   })()],
+  ['a ban that\'s still running is never swept, however long ago it was asked for', (() => {
+    const db = R.db.db;
+    const DAY = 24 * 60 * MIN;
+    const old = Date.now() - R.KEEP_MS - DAY;
+    // Asked 91 days ago, answered yesterday with a week: still running.
+    const id = Number(db.prepare("INSERT INTO lobby_bans (removal_id, asked_at, player_name, player_dev, state, length, decided_at, ends_at) VALUES (0, ?, 'T', ?, 'banned', '1w', ?, ?)")
+      .run(old, '77'.repeat(16), Date.now() - DAY, Date.now() + 6 * DAY).lastInsertRowid);
+    const there = () => !!db.prepare('SELECT id FROM lobby_bans WHERE id = ?').get(id);
+    R.sweep();
+    const running = there();
+    // Over, but answered yesterday: kept 90 days from the answer.
+    db.prepare('UPDATE lobby_bans SET ends_at = ? WHERE id = ?').run(Date.now() - MIN, id);
+    R.sweep();
+    const recent = there();
+    db.prepare('UPDATE lobby_bans SET decided_at = ? WHERE id = ?').run(old, id);
+    R.sweep();
+    return running && recent && !there();
+  })()],
   ['a removal that a waiting or running ban points at is never swept', (() => {
     const db = R.db.db;
     const old = Date.now() - R.KEEP_MS - 60000;

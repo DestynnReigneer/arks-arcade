@@ -186,7 +186,8 @@ function uniqueName(r, raw) {
 
 // profile: { id, name } when the person joining has one.
 // dev: the key of the device joining (arcade/removals.js), kept with the seat.
-function join(code, name, profile = null, device = null, dev = null) {
+// kid: a kid's or a teen's device, kept with the seat: a lobby whose host leaves passes to the next seat.
+function join(code, name, profile = null, device = null, dev = null, kid = false) {
   const r = room(code);
   if (r.phase !== 'lobby' && !joinsLate(r)) {
     throw fail(turns(r) ? 'That game takes turns, so it can\'t be joined partway. Catch the next one!' : 'That game has already started.', 409);
@@ -194,7 +195,7 @@ function join(code, name, profile = null, device = null, dev = null) {
   if (r.players.length >= MAX_PLAYERS) throw fail('That game is full.', 409);
   const late = r.phase !== 'lobby';
   const p = { id: makeId(), token: makeToken(), name: uniqueName(r, profile ? profile.name : name), score: 0, streak: 0, clients: 0, owner: null,
-    profileId: profile ? profile.id : null, ready: false, device: cleanDevice(device), dev: dev || null };
+    profileId: profile ? profile.id : null, ready: false, device: cleanDevice(device), dev: dev || null, kid: !!kid };
   r.players.push(p);
   // Joining late: this question is already being answered, so you start with the next one.
   if (late && r.phase === 'question') r.answers[p.id] = { choice: null, at: 0, late: true };
@@ -534,7 +535,7 @@ function find(code, playerId, token, target) {
   hostOnly(r, h);
   const t = r.players.find(p => p.id === target && p.token);
   if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
-  return { host: { name: h.name, profileId: h.profileId || null }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
+  return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
 }
 require('../arcade/removals').register('trivia', { title: 'Know-It-All', find, remove });
 

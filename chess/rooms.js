@@ -173,7 +173,8 @@ const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token, color:
 // Joining from a list or a link. Someone already in it with this profile gets
 // their own seat back.
 // dev: the key of the device joining (arcade/removals.js), kept with the seat.
-function join(code, name, profile, dev = null) {
+// kid: a kid's or a teen's device, kept with the seat like the host's.
+function join(code, name, profile, dev = null, kid = false) {
   const r = room(code);
   const mine = seatOf(r, profile);
   if (mine) { if (dev) mine.dev = dev; return ticket(r, mine); }
@@ -181,7 +182,7 @@ function join(code, name, profile, dev = null) {
   if (r.players.length >= 2) throw fail('That game already has two players.', 409);
   roomForProfile(profile);
   const p = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 2'), color: null,
-    profileId: profile ? profile.id : null, ready: false, clients: 0, dev: dev || null };
+    profileId: profile ? profile.id : null, ready: false, clients: 0, dev: dev || null, kid: !!kid };
   r.players.push(p);
   chat.note(r.code, `${p.name} joined`);
   changed(r);
@@ -479,7 +480,7 @@ function find(code, playerId, token, target) {
   const h = host(r, playerId, token);
   const t = r.players.find(p => p.id === target);
   if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
-  return { host: { name: h.name, profileId: h.profileId || null }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
+  return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
 }
 require('../arcade/removals').register('chess', { title: 'Chess', find, remove });
 

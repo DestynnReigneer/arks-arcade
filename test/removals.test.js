@@ -72,7 +72,9 @@ async function run({ base }) {
     ok('someone who isn\'t the host is refused', r.status === 403);
     ok('nobody was removed by any of those', K.players((await view()).data).some(p => p.id === mine.playerId));
 
-    r = await ask(host, room, { ...why, picture: PNG });
+    // (Only Chess adds a screenshot here: a guest's are counted by address too, three a day.)
+    const shot = K.game === 'chess';
+    r = await ask(host, room, { ...why, ...(shot ? { picture: PNG } : {}) });
     ok('the host removes a player with a reason, a note and a screenshot', r.status === 200 && r.data.id > 0, JSON.stringify(r.data));
     const id = r.data.id;
     const after = (await view()).data;
@@ -82,7 +84,7 @@ async function run({ base }) {
 
     const news = (await sam.call('/removals/news')).data.removals;
     const card = news.find(n => n.id === id);
-    ok('the removed player is told who, where and why', !!card && card.host === 'Host' && card.lobby === K.title && card.why === 'for swearing' && card.picture === true,
+    ok('the removed player is told who, where and why', !!card && card.host === 'Host' && card.lobby === K.title && card.why === 'for swearing' && card.picture === shot,
       JSON.stringify(news));
     ok('…and never the note', !JSON.stringify(news).includes('kept swearing'));
     const log = (await sam.call(`/removals/${id}/chat`)).data;
@@ -90,12 +92,13 @@ async function run({ base }) {
     const last = log.lines[log.lines.length - 1];
     ok('the log ends with the removal', last.system && last.text === 'Host removed Sam for swearing.', JSON.stringify(last));
     const pic = await sam.call(`/removals/${id}/picture`, { raw: true });
-    ok('they can open the screenshot', pic.status === 200 && pic.type === 'image/png' && pic.bytes.length > 50);
+    ok(shot ? 'they can open the screenshot' : 'there\'s no screenshot to open', shot ? pic.status === 200 && pic.type === 'image/png' && pic.bytes.length > 50 : pic.status === 404);
     ok('someone else can\'t open the chat log', (await jo.call(`/removals/${id}/chat`)).status === 404);
     ok('…or the screenshot', (await jo.call(`/removals/${id}/picture`, { raw: true })).status === 404);
     ok('…and has no news', (await jo.call('/removals/news')).data.removals.length === 0);
-    ok('the host can open both', (await host.call(`/removals/${id}/chat`)).status === 200 && (await host.call(`/removals/${id}/picture`, { raw: true })).status === 200);
-    ok('the admin can open both', (await browser(ADMIN).call(`/removals/${id}/chat`)).status === 200 && (await browser(ADMIN).call(`/removals/${id}/picture`, { raw: true })).status === 200);
+    const picOk = shot ? 200 : 404;
+    ok('the host can open both', (await host.call(`/removals/${id}/chat`)).status === 200 && (await host.call(`/removals/${id}/picture`, { raw: true })).status === picOk);
+    ok('the admin can open both', (await browser(ADMIN).call(`/removals/${id}/chat`)).status === 200 && (await browser(ADMIN).call(`/removals/${id}/picture`, { raw: true })).status === picOk);
 
     const hosted = (await host.call('/removals/hosted')).data.removals;
     ok('the host\'s own list has it, without the note', hosted.some(x => x.id === id && x.player === 'Sam' && x.lobby === K.title) && !JSON.stringify(hosted).includes('kept swearing'));
@@ -267,7 +270,7 @@ async function run({ base }) {
     // One ask a day about one player, whatever the answer was.
     seatSam = await again(Dee, null, room, sam, 'Sam');
     const b2 = (await before(Dee, room, seatSam)).data;
-    ok('the host isn\'t offered a second ask the same day', !!b2.again && b2.canAskBan === false && b2.already === null, JSON.stringify(b2));
+    ok('the host isn\'t offered a second ask the same day, and is told why', !!b2.again && b2.canAskBan === false && b2.already === null && b2.asked === true, JSON.stringify(b2));
     const second = await remove(Dee, room, seatSam, { ban: true });
     ok('…and the arcade refuses one', second.status === 403 && second.data.error === 'You already asked the admin about this player today.', JSON.stringify(second.data));
     ok('…with nobody removed or kept out by it', (await before(Dee, room, seatSam)).status === 200 && (await sam.call('/removals/banned')).data.banned === false);
@@ -401,6 +404,23 @@ async function run({ base }) {
       ok('a player who hadn\'t looked yet gets the admin\'s answer, and only that', news.answers.length === 1 && news.answers[0].banned === false && news.over.length === 0, JSON.stringify(news));
     }
 
+    {
+      // After a wait ended by itself, a new ask about that player takes the same request up again.
+      const L = await late('Late4');
+      await admin.post(`/removals/test/age/${L.ban}`);
+      const Three = await person('Ban Three');
+      const roomC = (await Three.post('/daredevil/rooms', { name: 'x', level: 'kids' })).data;
+      const sitC = async () => (await L.p.post(`/daredevil/rooms/${roomC.code}/join`, { name: 'Late4' })).data;
+      const removeC = (t, extra = {}) => Three.post('/removals', { game: 'daredevil', code: roomC.code, ...seat(roomC), seat: t.playerId, ...why, ...extra });
+      await removeC(await sitC());
+      const again = await removeC(await sitC(), { ban: true });
+      ok('a second host asks about a player whose wait ended', again.status === 200 && again.data.asked === true, JSON.stringify(again.data));
+      const rows = (await admin.call('/removals/admin/bans')).data.waiting.filter(x => x.player === 'Late4');
+      ok('…and the admin has one request for that player, the new one', rows.length === 1 && rows[0].ban === L.ban && rows[0].id === again.data.id && rows[0].host === 'Ban Three' && rows[0].lapsed === false, JSON.stringify(rows));
+      ok('…with the player kept out again', (await L.p.call('/removals/banned')).data.banned === true);
+      await admin.post(`/removals/admin/bans/${L.ban}/decide`, { ban: false });
+    }
+
     // A second host, with a player who is already waiting on the admin: no second ask on top.
     const Two = await person('Ban Two');
     const pal = browser();
@@ -439,7 +459,7 @@ async function run({ base }) {
     ok('the real device still opens its own', (await sam.call(`/removals/${first.data.id}/chat`)).status === 200);
 
     // The lists never carry the pictures or the chat logs themselves.
-    await remove(await join(), { picture: PNG });
+    await remove(await join());
     const lists = [(await host.call('/removals/hosted')).data, (await sam.call('/removals/news')).data, (await browser(ADMIN).call('/removals/admin/log')).data];
     ok('a list says whether there\'s a screenshot, and never sends one', lists.every(l => l.removals.every(x => typeof x.picture === 'boolean' && !('chat' in x))) && JSON.stringify(lists).length < 200000);
 
@@ -454,6 +474,19 @@ async function run({ base }) {
     r = await remove(s, { picture: PNG });
     ok('a fourth is refused', r.status === 429 && r.data.error === 'That\'s the most screenshots you can add in a day. Take it off, then try again.', JSON.stringify(r.data));
     ok('…and the removal goes through without it', (await remove(s)).status === 200);
+    // The seat's token sent with no cookie gets a new device key every time: the count is by address too.
+    const fresh = [];
+    for (let i = 0; i < 4; i++) {
+      const again = await join();
+      const bare = browser();   // no cookie at all
+      fresh.push((await bare.post('/removals', { game: 'daredevil', code: room.code, ...seat(room), seat: again.playerId, ...why, picture: PNG })).status);
+      await remove(again);
+    }
+    ok('a guest host can\'t get more by leaving the cookie off', fresh.every(st => st === 429), fresh.join());
+    const otherGuest = browser();
+    const room3 = (await otherGuest.post('/daredevil/rooms', { name: 'Other', level: 'kids' })).data;
+    const seat3 = (await sam.post(`/daredevil/rooms/${room3.code}/join`, { name: 'Sam' })).data;
+    ok('…or by being another guest at the same address', (await otherGuest.post('/removals', { game: 'daredevil', code: room3.code, ...seat(room3), seat: seat3.playerId, ...why, picture: PNG })).status === 429);
     ok('the page is told a guest\'s allowance', (await host.call('/removals/me')).data.pictureMax === 600 * 1024);
 
     const Pat = await person('Rem Pat'), Lee = await person('Rem Lee');

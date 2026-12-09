@@ -156,6 +156,10 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
   await expect(admin.locator('.arm-log')).toContainText(`${host} removed ${sam} from the Uh-Oh: Part Deux lobby and asked for a ban.`);
   await active.scrollIntoViewIfNeeded();
   await shot(admin, 'admin-active-and-log');
+  // At a phone's width the table scrolls sideways inside its box, and the button stays on one line.
+  const end = await active.getByRole('button', { name: 'End the ban now' }).boundingBox();
+  expect(end.height).toBeLessThanOrEqual(48);
+  expect(await admin.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 
   // The player is told, and still can't join.
   await joiner.reload();
@@ -186,6 +190,14 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
   await free.getByRole('button', { name: 'OK' }).click();
   await join();
   await expect(joiner.locator('#lobby')).toBeVisible();
+
+  // The host asked about this player today already: the next removal says so where the question was.
+  await hostPage.getByRole('button', { name: 'Remove Player' }).click();
+  const third = hostPage.getByRole('dialog', { name: `Remove ${sam} again?` });
+  await expect(third).toContainText(`You already asked the admin about ${sam} today.`);
+  await expect(third.getByRole('radiogroup', { name: `Ask the admin to ban ${sam}?` })).toHaveCount(0);
+  await shot(hostPage, 'host-already-asked');
+  await third.getByRole('button', { name: 'Cancel' }).click();
 
   expect(errors, 'page errors').toEqual([]);
   await Promise.all(ctxs.map(c => c.close()));

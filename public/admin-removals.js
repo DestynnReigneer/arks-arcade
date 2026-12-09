@@ -120,7 +120,8 @@
     css.textContent = `.arm-wait{display:grid;gap:8px;border:1px solid #3a2a5c;border-radius:12px;padding:12px;margin-top:10px}
       .arm-wait .arm-field{display:grid;gap:4px}
       .arm-tablewrap{overflow-x:auto}
-      .arm-table{width:100%;border-collapse:collapse;font-size:14.5px}
+      .arm-table{width:100%;min-width:560px;border-collapse:collapse;font-size:14.5px}
+      .arm-table .arm-btn{white-space:nowrap}
       .arm-table th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;padding:6px}
       .arm-table td{border-top:1px solid #2a1d47;padding:8px 6px;vertical-align:top}`;
     document.head.append(css);

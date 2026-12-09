@@ -28,10 +28,16 @@ The second half of the maintainer's preview, built on the removals below.
   - A ban made for a **guest** keeps that device out while nobody is signed in on it. A guest gets around it by
     clearing the browser's data, a private window, another browser, or signing in.
   - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
-- **One ask a day:** a host asks once a day about one player, whatever the admin answered (`askedToday`). A player
-  who is already waiting or banned gets no second ban on top: the removal is recorded and the host is told which.
+- **One ask a day:** a host asks once a day about one player, whatever the admin answered (`askedToday`), and the
+  card says "You already asked the admin about Sam today." where the question was. A player who is already
+  waiting or banned gets no second ban on top: the removal is recorded and the host is told which.
+- **One request per player on the admin's page:** a new ask about a player whose 24-hour wait ended takes that
+  same row up again (new host, new removal, the wait starts over), so there are never two waiting for one person.
 - **A ban stands by itself:** the row keeps the host, the lobby, the reason and what was typed for Other, and a
-  removal that a waiting or running ban points at is never swept at 90 days.
+  removal that a waiting or running ban points at is never swept at 90 days. A ban is kept 90 days from the
+  admin's answer, and one that's still running is never swept.
+- **The card agrees with the arcade:** `POST /api/removals/before` refuses a kid's host seat the way the removal
+  does, and only offers a ban the removal would take.
 - **The wait ends by itself after 24 hours** (the maintainer, 2026-12-08; `WAIT_MS`): the player can join lobbies
   again and gets "You can join lobbies again.", and the request stays under Bans waiting for your review with a
   line saying so. A ban given later starts at that moment and the player is told. A "Don't ban" that comes after
@@ -94,6 +100,16 @@ the host says why, and the removal is written down.
   or a teen's device remembers that on its host seat (`kid`), so the seat's token sent from another device
   still can't remove. A record made for a profile is only the profile's: someone signed out on the same device
   can't open it.
+- **From the second review and the play-test:** a guest's screenshots are counted by address too (`host_fp`, a
+  fingerprint the way the rate limits count a visitor), since a device's key is new whenever its cookie isn't
+  sent. A wrong admin password sent to a removal's chat log or screenshot counts toward the admin page's pause
+  (`adminSession.wrongHeader`). Every seat remembers whether it's a kid's or a teen's (`kid`, set at join in
+  Chess and Know-It-All too), so a lobby passed on to one when its host leaves can't remove.
+- **The cards** end at `--app-h`, not the bottom of the page, so Chrome's row of tabs never covers a button. A
+  card's last part (`.arm-foot`: the red line and the buttons) stays at its bottom while the rest scrolls under
+  a fade; on a sideways phone the reasons sit in two columns. A second tap on Remove Player while a card is
+  open does nothing. The reasons are one Tab stop and the arrows move through them. The chat log opens at its
+  last line. Mute and Remove Player in the lobby lists are 36px tall.
 - **`removal.js` is on every page with the profile card,** so Players you removed is in the card everywhere.
 - **Tests:** `test/removals.test.js` (every rule, in all four games), a kid host in `tv-party-arksid.test.js`,
   and `test/browser/remove-player.spec.js`.

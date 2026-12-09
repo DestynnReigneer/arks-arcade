@@ -49,7 +49,9 @@
 // player can join lobbies again and is told so, and the request stays with the
 // admin. A ban the admin gives later starts at that moment, and the player is
 // told. A "Don't ban" that comes after the wait already ended tells the player
-// nothing more, because they were already told they can join again.
+// nothing more, because they were already told they can join again. A new ask
+// about a player whose wait ended takes that same request up again, so the
+// admin's page has one request per player.
 //
 // Every lobby's create and join call enter(req, res) themselves, so there is no
 // address to spell differently and slip past.
@@ -117,6 +119,7 @@ db.db.exec(`
     note TEXT NOT NULL,
     picture BLOB,
     picture_type TEXT,
+    host_fp TEXT,
     chat TEXT NOT NULL DEFAULT '[]',
     seen INTEGER NOT NULL DEFAULT 0
   );
@@ -146,6 +149,9 @@ db.db.exec(`
   );
   CREATE INDEX IF NOT EXISTS lobby_bans_player ON lobby_bans (player_profile, player_dev);
 `);
+
+// (A database from before host_fp was added gets the column.)
+try { db.db.exec('ALTER TABLE removals ADD COLUMN host_fp TEXT'); } catch { /* it's there */ }
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -215,13 +221,16 @@ function cleanAnswers(body = {}) {
 
 const picturesTotal = () => Number(db.db.prepare('SELECT COALESCE(SUM(LENGTH(picture)), 0) AS n FROM removals').get().n) || 0;
 const dayStart = (now = Date.now()) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
-// A guest's screenshot is smaller, and each host adds only so many a day.
+// A guest's screenshot is smaller, and each host adds only so many a day. A signed-in host is counted by
+// their profile. A guest is counted by their device and by their address too (a fingerprint of it, the way
+// the rate limits count a visitor), because a device's key is new whenever its cookie isn't sent.
 function checkPicture(picture, kind, host) {
   if (!picture) return;
-  if (kind !== 'adult' && picture.bytes.length > GUEST_PICTURE) throw fail('That screenshot is too big to send. Try a smaller one.', 413);
-  const today = db.db.prepare('SELECT host_profile, host_dev FROM removals WHERE at >= ? AND picture_type IS NOT NULL').all(dayStart())
-    .filter(r => (host.profileId ? r.host_profile === host.profileId : !r.host_profile && !!host.dev && r.host_dev === host.dev)).length;
-  if (today >= PICTURES_A_DAY[kind === 'adult' ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take it off, then try again.', 429);
+  const adult = kind === 'adult' && !!host.profileId;
+  if (!adult && picture.bytes.length > GUEST_PICTURE) throw fail('That screenshot is too big to send. Try a smaller one.', 413);
+  const today = db.db.prepare('SELECT host_profile, host_dev, host_fp FROM removals WHERE at >= ? AND picture_type IS NOT NULL').all(dayStart())
+    .filter(r => (adult ? r.host_profile === host.profileId : !r.host_profile && ((!!host.dev && r.host_dev === host.dev) || (!!host.fp && r.host_fp === host.fp)))).length;
+  if (today >= PICTURES_A_DAY[adult ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take it off, then try again.', 429);
 }
 
 // "Dest removed Sam for swearing.", and "Dest removed Sam." when the reason is Other.
@@ -235,9 +244,9 @@ function record({ game, title, room, host, player, answers, now = Date.now() }) 
   // The admin page says when screenshots stopped being kept, until one is kept again.
   if (answers.picture && !picture) db.setSetting(FULL_FLAG, true);
   else if (picture && db.getSetting(FULL_FLAG, false)) db.setSetting(FULL_FLAG, false);
-  const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, player_name, player_profile, player_dev,
-      reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, player.name, player.profileId || null, player.dev || null,
+  const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, host_fp, player_name, player_profile, player_dev,
+      reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, host.fp || null, player.name, player.profileId || null, player.dev || null,
       answers.reason, answers.other, answers.note, picture ? picture.bytes : null, picture ? picture.ext : null, JSON.stringify(chat));
   return { id: Number(info.lastInsertRowid) };
 }
@@ -366,8 +375,10 @@ function sweep(now = Date.now()) {
   // A removal that a waiting or running ban points at stays, however old: the admin still has to read it.
   db.db.prepare(`DELETE FROM removals WHERE at < ? AND id NOT IN (SELECT removal_id FROM lobby_bans
     WHERE state = 'waiting' OR (state = 'banned' AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > ?)))`).run(now - KEEP_MS, now);
-  // A ban with no end stays until the admin ends it, however old.
-  db.db.prepare("DELETE FROM lobby_bans WHERE asked_at < ? AND NOT (state = 'banned' AND ended_at IS NULL AND ends_at IS NULL) AND state != 'waiting'").run(now - KEEP_MS);
+  // A ban is kept 90 days from the admin's answer, and one that's still running is never swept, however old:
+  // not one with no end, and not a long one whose ask was long ago.
+  db.db.prepare(`DELETE FROM lobby_bans WHERE COALESCE(decided_at, asked_at) < ? AND state != 'waiting'
+    AND NOT (state = 'banned' AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > ?))`).run(now - KEEP_MS, now);
 }
 
 // ---- the routes -------------------------------------------------------------------------------------
@@ -402,7 +413,7 @@ function routes({ requireAdmin, isAdminNow }) {
     mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room }) => {
       // The lobby was made on a kid's or a teen's device: its host seat can't remove, wherever the request comes from.
       if (host.kid) throw fail(KID_LINE, 403);
-      const h = { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev };
+      const h = { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev, fp: require('./live-cap').fingerprint(req.ip, 'removals') };
       const p = { name: player.name, profileId: player.profileId || null, dev: player.dev || null };
       checkPicture(answers.picture, kind, h);
       // A ban can only be asked for the second time, once a day about one player, and never about an
@@ -417,9 +428,17 @@ function routes({ requireAdmin, isAdminNow }) {
         const running = banFor({ profileId: p.profileId, dev: p.dev });
         if (running) already = running.state;
         else {
-          db.db.prepare(`INSERT INTO lobby_bans (removal_id, asked_at, player_name, player_profile, player_dev, times, host_name, host_profile, host_dev, lobby, reason, other)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-            .run(made.id, Date.now(), p.name, p.profileId, p.dev, before.length + 1, h.name, h.profileId || null, h.dev || null, mod.title, answers.reason, answers.other);
+          // One request per player on the admin's page: a wait that ended by itself is taken up again, not doubled.
+          const old = db.db.prepare("SELECT * FROM lobby_bans WHERE state = 'waiting' AND (player_profile = ? OR player_dev = ?) ORDER BY id").all(p.profileId || '-', p.dev || '-')
+            .find(b => isBanned(b, { profileId: p.profileId, dev: p.dev }) && lapsed(b));
+          if (old) {
+            db.db.prepare(`UPDATE lobby_bans SET removal_id = ?, asked_at = ?, player_name = ?, times = ?, host_name = ?, host_profile = ?, host_dev = ?, lobby = ?, reason = ?, other = ?, told = 0
+              WHERE id = ?`).run(made.id, Date.now(), p.name, before.length + 1, h.name, h.profileId || null, h.dev || null, mod.title, answers.reason, answers.other, old.id);
+          } else {
+            db.db.prepare(`INSERT INTO lobby_bans (removal_id, asked_at, player_name, player_profile, player_dev, times, host_name, host_profile, host_dev, lobby, reason, other)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+              .run(made.id, Date.now(), p.name, p.profileId, p.dev, before.length + 1, h.name, h.profileId || null, h.dev || null, mod.title, answers.reason, answers.other);
+          }
           asked = true;
           if (notifier) {
             try {
@@ -443,13 +462,18 @@ function routes({ requireAdmin, isAdminNow }) {
     const kind = await hostKind(req);
     const asking = who(req);
     const { host, player } = mod.find(String(body.code || ''), body.playerId, body.token, body.seat);
+    // The same refusals the removal itself gives, so the card never offers what the arcade won't do.
+    if (kind === 'kid' || host.kid) throw fail(KID_LINE, 403);
     const h = { profileId: host.profileId || asking.profileId, dev: asking.dev };
     const before = removedToday(h, player);
     const last = before[before.length - 1];
     const running = banFor({ profileId: player.profileId, dev: player.dev });
-    const may = kind === 'adult' && !host.kid && !!last && !running && !askedToday(h, player) && !isAdminProfile(player.profileId);
-    // already: the player is waiting on the admin or banned, which the card says in place of the question.
-    return { again: last ? { ago: ago(last.at), why: whyOf(last.reason) } : null, canAskBan: may, already: kind === 'adult' && last && running ? running.state : null };
+    const askedAlready = askedToday(h, player);
+    const may = kind === 'adult' && !!last && !running && !askedAlready && !isAdminProfile(player.profileId);
+    // already: the player is waiting on the admin or banned. asked: this host asked about them today. The
+    // card says either in place of the question.
+    return { again: last ? { ago: ago(last.at), why: whyOf(last.reason) } : null, canAskBan: may,
+      already: kind === 'adult' && last && running ? running.state : null, asked: kind === 'adult' && !!last && !running && askedAlready };
   }));
 
   // What this player hasn't been shown yet: their own removals, oldest first.
@@ -501,10 +525,16 @@ function routes({ requireAdmin, isAdminNow }) {
 
   // The chat log and the screenshot of one removal: the removed player, the
   // host who made it and the admin, nobody else.
+  // (An admin password sent here and wrong is counted like on every admin route, so this can't be used to guess it.)
+  const adminNow = async req => {
+    if (await isAdminNow(req)) return true;
+    require('./admin-session').wrongHeader(req);
+    return false;
+  };
   const allowed = async (req, more) => {
     const r = row(req.params.id, more);
     const w = who(req);
-    if (!r || !(isPlayer(r, w) || isHost(r, w) || await isAdminNow(req))) throw fail('That isn\'t yours to open.', 404);
+    if (!r || !(isPlayer(r, w) || isHost(r, w) || await adminNow(req))) throw fail('That isn\'t yours to open.', 404);
     return r;
   };
   router.get('/:id/chat', readLimiter, wrap(async req => {

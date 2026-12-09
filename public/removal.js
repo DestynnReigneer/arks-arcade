@@ -20,9 +20,9 @@
 
 window.ArcadeRemoval = (() => {
   const CSS = `
-  .arm-back{position:fixed;inset:0;z-index:2147482000;background:rgba(5,4,10,.78);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;
+  .arm-back{position:fixed;top:0;left:0;right:0;height:var(--app-h,100dvh);box-sizing:border-box;z-index:2147482000;background:rgba(5,4,10,.78);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;
     padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
-  .arm-card{background:#1b1230;color:#f3eefc;border:1px solid #3a2a5c;border-radius:16px;padding:16px;width:min(440px,100%);max-height:100%;overflow:auto;display:grid;gap:10px;
+  .arm-card{background:#1b1230;color:#f3eefc;border:1px solid #3a2a5c;border-radius:16px;padding:16px 16px 0;width:min(440px,100%);max-height:100%;box-sizing:border-box;overflow:auto;display:grid;gap:10px;
     font:16px/1.45 Nunito,system-ui,sans-serif;text-align:left;box-shadow:0 20px 60px rgba(0,0,0,.6)}
   .arm-card.wide{width:min(620px,100%)}
   .arm-card h2{margin:0;font-size:19px;font-weight:800;line-height:1.3}
@@ -44,7 +44,17 @@ window.ArcadeRemoval = (() => {
   .arm-btn[disabled]{opacity:.5;cursor:default}
   .arm-shot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .arm-shot img{height:56px;border-radius:8px;border:1px solid #3a2a5c}
-  .arm-pic{max-width:100%;border-radius:10px;border:1px solid #3a2a5c}
+  .arm-pic{max-width:100%;max-height:calc(var(--app-h,100dvh) - 150px);width:auto;height:auto;justify-self:center;object-fit:contain;border-radius:10px;border:1px solid #3a2a5c}
+  /* The last part of a card (its red line and its buttons) stays at the bottom while the rest scrolls under a fade. */
+  .arm-foot{position:sticky;bottom:0;background:#1b1230;display:grid;gap:8px;padding:6px 0 16px;z-index:1}
+  .arm-foot::before{content:"";position:absolute;left:0;right:0;top:-18px;height:18px;background:linear-gradient(rgba(27,18,48,0),#1b1230);pointer-events:none}
+  @media (orientation:landscape) and (max-height:500px){
+    .arm-reasons{grid-template-columns:1fr 1fr}
+    .arm-reasons button{min-height:30px;padding:5px 10px;font-size:14px}
+    .arm-reasons button:nth-child(2){border-top:0}
+    .arm-reasons button:nth-child(odd){border-right:1px solid #2a1d47}
+    .arm-card textarea{min-height:44px}
+  }
   .arm-log{display:grid;gap:0;font-size:14.5px}
   .arm-log > div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;border-top:1px solid #2a1d47;padding:7px 2px}
   .arm-log > div:first-child{border-top:0}
@@ -94,8 +104,17 @@ window.ArcadeRemoval = (() => {
       if (open[open.length - 1] !== entry) return;
       e.stopPropagation();
       if (e.key === 'Escape') { e.preventDefault(); close(); }
+      // A list of choices is one Tab stop, and the arrows move through it, the way radio buttons work.
+      const t = e.target;
+      if (/^Arrow(Up|Down|Left|Right)$/.test(e.key) && t && t.getAttribute && t.getAttribute('role') === 'radio') {
+        const all = [...t.parentElement.children];
+        const next = all[(all.indexOf(t) + (/Down|Right/.test(e.key) ? 1 : -1) + all.length) % all.length];
+        e.preventDefault();
+        next.focus();
+        next.click();
+      }
       if (e.key === 'Tab') {
-        const f = [...box.querySelectorAll('button:not([disabled]),input:not([type=file]),textarea')].filter(x => x.offsetParent !== null);
+        const f = [...box.querySelectorAll('button:not([disabled]):not([tabindex="-1"]),input:not([type=file]),textarea')].filter(x => x.offsetParent !== null);
         if (!f.length) return;
         const first = f[0], last = f[f.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -117,7 +136,14 @@ window.ArcadeRemoval = (() => {
     window.addEventListener('keydown', keys, true);
     window.addEventListener('keyup', quiet, true);
     document.body.append(back);
-    return { box, close, focus: el => setTimeout(() => { try { (el || box.querySelector('button')).focus({ preventScroll: true }); } catch { /* gone */ } }, 30) };
+    return { box, close, foot, focus: el => setTimeout(() => { try { (el || box.querySelector('button')).focus({ preventScroll: true }); } catch { /* gone */ } }, 30) };
+  }
+
+  // The part of a card that stays at its bottom: the red line and the buttons.
+  function foot(...els) { const f = make('div', 'arm-foot'); f.append(...els); return f; }
+  // One of a list of choices was picked: it's the one Tab stops on.
+  function choose(row, b) {
+    for (const x of row.children) { x.setAttribute('aria-checked', String(x === b)); x.tabIndex = x === b ? 0 : -1; }
   }
 
   // ---- can this host remove anyone? -------------------------------------------------------------------
@@ -173,19 +199,24 @@ window.ArcadeRemoval = (() => {
       b.type = 'button';
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(value === picked));
-      b.onclick = () => { for (const x of rowEl.children) x.setAttribute('aria-checked', String(x === b)); onPick(value); };
+      b.tabIndex = value === picked ? 0 : -1;
+      b.onclick = () => { choose(rowEl, b); onPick(value); };
       rowEl.append(b);
     }
     field.append(label, rowEl);
     return field;
   }
 
+  // One card at a time: a second tap on Remove Player while one is open, or being asked about, does nothing.
+  let asking = false;
   async function ask({ game, code, playerId, token: seatToken, seat, name }) {
+    if (asking) return false;
+    asking = true;
     // Has this host removed this player today already, and can they ask for a ban?
-    let before = { again: null, canAskBan: false, already: null };
+    let before = { again: null, canAskBan: false, already: null, asked: false };
     try { before = await call('/before', { game, code, playerId, token: seatToken, seat }); } catch { /* the plain card */ }
     return new Promise(resolve => {
-      const c = card({ onClose: () => resolve(false) });
+      const c = card({ onClose: () => { asking = false; resolve(false); } });
       const state = { more: {} };
       const title = make('h2', '', before.again ? `Remove ${name} again?` : `Remove ${name}?`);
       const last = before.again ? make('p', '', `You removed ${name} ${before.again.ago}${before.again.why ? ' ' + before.again.why : ''}.`) : null;
@@ -202,10 +233,11 @@ window.ArcadeRemoval = (() => {
         b.type = 'button';
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', 'false');
+        b.tabIndex = reasons.children.length ? -1 : 0;
         b.dataset.reason = r.id;
         b.onclick = () => {
           pick.value = r.id;
-          for (const x of reasons.children) x.setAttribute('aria-checked', String(x === b));
+          choose(reasons, b);
           what.hidden = r.id !== 'other';
           say('');
           if (r.id === 'other') other.focus();
@@ -235,7 +267,7 @@ window.ArcadeRemoval = (() => {
         if (!f) return;
         try { picture = await shrink(f); thumb.src = picture; thumb.hidden = off.hidden = false; say(''); } catch (e) { say(e.message); }
       };
-      off.onclick = () => { picture = null; thumb.hidden = off.hidden = true; thumb.removeAttribute('src'); };
+      off.onclick = () => { picture = null; thumb.hidden = off.hidden = true; thumb.removeAttribute('src'); shotBtn.focus(); };
       const sees = make('p', '', `The admin gets the lobby's chat log with this. ${name} can see the chat log and your screenshot, but not your note.`);
       const again = make('p', '', `${name} can join again.`);
       const go = btn(`Remove ${name}`, 'go');
@@ -252,8 +284,10 @@ window.ArcadeRemoval = (() => {
         go.textContent = v === 'yes' ? 'Remove and ask for a ban' : `Remove ${name}`;
       }) : null;
       // Someone already waiting on the admin or banned can't be asked about again: the card says which.
-      const alreadyLine = before.already ? make('p', '', alreadyWords(name, before.already)) : null;
-      c.box.append(title, ...(last ? [last] : []), why, what, noteLabel, shotRow, sees, ...(banPick ? [banPick, stays] : []), ...(alreadyLine ? [alreadyLine] : []), again, err, row);
+      // So can a host who asked about them earlier today: once a day about one player.
+      const alreadyLine = before.already ? make('p', '', alreadyWords(name, before.already))
+        : before.asked ? make('p', '', `You already asked the admin about ${name} today.`) : null;
+      c.box.append(title, ...(last ? [last] : []), why, what, noteLabel, shotRow, sees, ...(banPick ? [banPick, stays] : []), ...(alreadyLine ? [alreadyLine] : []), again, foot(err, row));
       c.box.setAttribute('aria-label', title.textContent);
       cancel.onclick = () => c.close();
       go.onclick = async () => {
@@ -293,7 +327,7 @@ window.ArcadeRemoval = (() => {
     ok.onclick = () => c.close();
     const row = make('div', 'arm-btns'); row.append(ok);
     c.box.append(make('h2', '', 'The admin will review the ban.'),
-      make('p', '', `${name} stays out of every lobby until then. You'll find the answer under Players you removed, in your menu.`), row);
+      make('p', '', `${name} stays out of every lobby until then. You'll find the answer under Players you removed, in your menu.`), foot(row));
     c.box.setAttribute('aria-label', 'The admin will review the ban.');
     c.focus(ok);
   }
@@ -304,7 +338,7 @@ window.ArcadeRemoval = (() => {
       const ok = btn('OK', 'go');
       ok.onclick = () => c.close();
       const row = make('div', 'arm-btns'); row.append(ok);
-      c.box.append(make('h2', '', titleText), ...(under ? [make('p', '', under)] : []), row);
+      c.box.append(make('h2', '', titleText), ...(under ? [make('p', '', under)] : []), foot(row));
       c.box.setAttribute('aria-label', titleText);
       c.focus(ok);
     });
@@ -320,7 +354,7 @@ window.ArcadeRemoval = (() => {
     const close = btn('Close', 'go');
     const row = make('div', 'arm-btns'); row.append(close);
     close.onclick = () => c.close();
-    c.box.append(sub, list, row);
+    c.box.append(sub, list, foot(row));
     c.focus(close);
     try {
       const d = await call(`/${id}/chat`);
@@ -332,6 +366,8 @@ window.ArcadeRemoval = (() => {
         line.append(make('span', 't', time(m.at)), x);
         list.append(line);
       }
+      // It opens at its last line, the removal itself.
+      c.box.scrollTop = c.box.scrollHeight;
     } catch (e) { sub.textContent = e.message; }
   }
   async function openPicture(id) {
@@ -341,7 +377,7 @@ window.ArcadeRemoval = (() => {
     const close = btn('Close', 'go');
     const row = make('div', 'arm-btns'); row.append(close);
     close.onclick = () => c.close();
-    c.box.append(img, msg, row);
+    c.box.append(img, msg, foot(row));
     c.box.setAttribute('aria-label', 'The screenshot');
     c.focus(close);
     try {
@@ -374,7 +410,7 @@ window.ArcadeRemoval = (() => {
       ok.onclick = () => c.close();
       const row = lookButtons(r);
       row.append(ok);
-      c.box.append(title, make('p', '', t.under), row);
+      c.box.append(title, make('p', '', t.under), foot(row));
       c.box.setAttribute('aria-label', t.title);
       c.focus(ok);
     });
@@ -430,7 +466,7 @@ window.ArcadeRemoval = (() => {
     const close = btn('Close', 'go');
     const row = make('div', 'arm-btns'); row.append(close);
     close.onclick = () => c.close();
-    c.box.append(msg, list, row);
+    c.box.append(msg, list, foot(row));
     c.box.setAttribute('aria-label', 'Players you removed');
     c.focus(close);
     try {

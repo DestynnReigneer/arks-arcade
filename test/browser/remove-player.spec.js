@@ -87,6 +87,9 @@ test('Uh-Oh: Part Deux: the host removes a player with a reason, and the player 
   await expect(log).toContainText('Sam: this game stinks');
   await expect(log).toContainText(`${who} removed Sam for swearing.`);
   await expect(log).not.toContainText('kept swearing at everyone');
+  // Close stays at the bottom of the card, and the log opens at its last line, the removal.
+  await expect(log.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  await expect(log.getByText(`${who} removed Sam for swearing.`)).toBeInViewport();
   await shot(joiner, 'chat-log');
   await log.getByRole('button', { name: 'Close' }).click();
   await told.getByRole('button', { name: 'OK' }).click();
@@ -105,5 +108,93 @@ test('Uh-Oh: Part Deux: the host removes a player with a reason, and the player 
 
   expect(hostProblems, 'host page problems').toEqual([]);
   expect(joinProblems, 'joiner page problems').toEqual([]);
+  await Promise.all(ctxs.map(c => c.close()));
+});
+
+// The host's card at every size a person holds: the red line and the buttons stay in reach while the rest
+// scrolls, a bad file's red line shows where the person is looking, and a double tap opens one card.
+// [width, height, how much of the bottom Chrome's row of tabs covers]
+const SIZES = [[390, 844, 0], [412, 640, 56], [320, 568, 0], [844, 390, 0], [740, 360, 0], [768, 1024, 0], [1366, 768, 0]];
+test('the host\'s card fits every size: buttons in reach, the red line in sight, one card for two taps', async ({ browser }) => {
+  test.skip(test.info().project.name !== 'phone', 'the sizes are set here, so one project is enough');
+  test.slow();
+  const ctxs = await Promise.all([browser.newContext(), browser.newContext()]);
+  const [host, joiner] = await Promise.all(ctxs.map(c => c.newPage()));
+  await asGuest(host, '/partdeux.html');
+  await host.locator('#modeSeg [data-mode="host"]').click();
+  await host.locator('#hostName').fill('Fitz');
+  await nextStep(host);
+  await host.locator('#goBtn').click();
+  await expect(host.locator('#lobby')).toBeVisible();
+  await asGuest(joiner, '/partdeux.html');
+  await joiner.locator('#modeSeg [data-mode="join"]').click();
+  await joiner.locator('#joinSetup .lb-row', { hasText: 'Fitz\'s lobby' }).click();
+  await joiner.locator('.pl-details [data-name]').fill('Sam');
+  await joiner.locator('.pl-details [data-join]').click();
+  await expect(host.getByRole('button', { name: 'Remove Player' })).toBeVisible();
+
+  for (const [w, h, tabs] of SIZES) {
+    const at = `${w}x${h}${tabs ? ' with the tab row' : ''}`;
+    await host.setViewportSize({ width: w, height: h });
+    await host.waitForTimeout(250);   // the arcade measures the new size first
+    const seen = h - tabs;
+    // (The arcade works out what Chrome's row of tabs covers by itself on a real phone; here it's told.)
+    await host.evaluate(px => {
+      let st = document.getElementById('testAppH');
+      if (!st) { st = document.createElement('style'); st.id = 'testAppH'; document.head.append(st); }
+      st.textContent = `html{--app-h:${px}px !important}`;
+    }, seen);
+    // Mute and Remove Player are big enough for a finger, with room between them.
+    const sizes = await host.evaluate(() => [...document.querySelectorAll('#lobbyPlayers .lb-mute')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.height), Math.round(r.left), Math.round(r.right), Math.round(r.top)]; }));
+    expect(sizes.length, at).toBe(2);
+    for (const sz of sizes) expect(sz[0], `${at}: a button's height`).toBeGreaterThanOrEqual(36);
+    if (sizes[0][3] === sizes[1][3]) expect(sizes[1][1] - sizes[0][2], `${at}: the gap between Mute and Remove Player`).toBeGreaterThanOrEqual(8);
+
+    // Two taps at once: one card.
+    await host.evaluate(() => { const b = [...document.querySelectorAll('#lobbyPlayers .lb-mute')].find(x => x.textContent === 'Remove Player'); b.click(); b.click(); });
+    const card = host.getByRole('dialog', { name: 'Remove Sam?' });
+    await expect(card).toBeVisible();
+    await expect(host.locator('.arm-back')).toHaveCount(1);
+
+    // The buttons are on the screen, above anything that covers its bottom, and a tap there reaches them.
+    const reach = async name => host.evaluate(([label, bottom]) => {
+      const b = [...document.querySelectorAll('.arm-card button')].find(x => x.textContent === label);
+      const r = b.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), limit: bottom, hit: top === b };
+    }, [name, seen]);
+    for (const name of ['Remove Sam', 'Cancel']) {
+      const r = await reach(name);
+      expect(r.top, `${at}: ${name} starts on the screen`).toBeGreaterThanOrEqual(0);
+      expect(r.bottom, `${at}: ${name} ends above the bottom`).toBeLessThanOrEqual(r.limit);
+      expect(r.hit, `${at}: a tap on ${name} reaches it`).toBe(true);
+    }
+    // Every reason is there, none hidden, and the list can be scrolled to each one.
+    await expect(card.getByRole('radio')).toHaveCount(11);
+    await card.getByRole('radio', { name: 'Other' }).scrollIntoViewIfNeeded();
+    await expect(card.getByRole('radio', { name: 'Other' })).toBeInViewport();
+
+    // A file that isn't a picture: the red line shows without scrolling, wherever the card was scrolled to.
+    await card.locator('input[type=file]').setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not a picture at all') });
+    const err = card.locator('.arm-err');
+    await expect(err, at).toHaveText('That picture couldn\'t be read. Try another one.');
+    await expect(err, at).toBeInViewport({ ratio: 1 });
+    const eb = await err.boundingBox();
+    expect(eb.y + eb.height, `${at}: the red line ends above the bottom`).toBeLessThanOrEqual(seen);
+
+    await shot(host, `card-${w}x${h}`);
+    // The arrows move through the reasons, which are one Tab stop.
+    await card.getByRole('radio', { name: 'Being rude' }).focus();
+    await host.keyboard.press('ArrowDown');
+    await expect(card.getByRole('radio', { name: 'Swearing' })).toHaveAttribute('aria-checked', 'true');
+    await expect(card.getByRole('radio', { name: 'Swearing' })).toBeFocused();
+    await host.keyboard.press('ArrowUp');
+    await host.keyboard.press('ArrowUp');
+    await expect(card.getByRole('radio', { name: 'Other' })).toHaveAttribute('aria-checked', 'true');
+    expect(await card.locator('[role=radio][tabindex="0"]').count(), `${at}: one Tab stop`).toBe(1);
+
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    await expect(host.locator('.arm-back')).toHaveCount(0);
+  }
   await Promise.all(ctxs.map(c => c.close()));
 });

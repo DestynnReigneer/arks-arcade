@@ -49,8 +49,9 @@ router.post('/rooms', createLimiter, async (req, res, next) => {
 
 router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
   try {
+    const kid = await require('../arcade/adult-join').kid(req);
     await removals.enter(req, res);
-    res.json(rooms.join(req.params.code, b(req).name, profileOf(req), req.arcadeDev));
+    res.json(rooms.join(req.params.code, b(req).name, profileOf(req), req.arcadeDev, kid));
   } catch (e) { next(e); }
 });
 
