@@ -127,6 +127,13 @@ if (arks) {
   require('./chess/rooms').setNotifier(push.tell);
   // Contract v16: chat messages to people who aren't looking, and new #1s for Discord's #trophies.
   require('./arcade/room-chat').setNotifier(push.tell);
+  // Something the admins should know (the screenshots store filling up): every admin who turned notifications on is told.
+  removals.setNotifier(({ body, url, tag }) => {
+    const name = String(process.env.ARCADE_NAME || '').trim().slice(0, 30) || 'The arcade';
+    const admins = require('./db').db.prepare(`SELECT p.id FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
+      WHERE a.role = 'admin' AND p.status = 'approved'`).all();
+    for (const a of admins) push.tell(a.id, { title: name, body, url, tag });
+  });
   require('./arcade/comm').setTrophyNotifier(push.trophy);
 } else {
   app.get('/api/arksid/me', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));

@@ -32,10 +32,25 @@ the host says why, and the removal is written down.
   the lobby tells the page it was removed and when a page with `removal.js` loads.
 - **The lists:** the admin page's "Removed and banned players" (`public/admin-removals.js`, top of the Arcade tab)
   and the host's "Players you removed" (in the card that opens from their name).
-- **Kept for 90 days** (`KEEP_MS`). **Screenshots:** a guest's can be 600 KB and three a day, a signed-in host's
-  1.5 MB and ten a day (`checkPicture`), and 200 MB in all. Past that last one a removal goes in without its
-  picture and the admin page says so above the log (`removals_pictures_full` in settings, cleared when one is
-  kept again). Lists never read the picture or the chat log (`COLS`); only their own two routes do.
+- **Kept for 90 days** (`KEEP_MS`).
+- **Screenshots** (the maintainer's answers, 2026-12-08): up to five with one removal. The first goes in with
+  📷 Add a screenshot, the rest with the + beside the last one, and each has its own ✕. The page makes any photo
+  or screen capture small enough by itself (`shrink`), so size is never the person's problem; the arcade takes
+  2 MB each. A guest who hosts adds 15 a day, counted by device and by address, a signed-in host 50
+  (`checkPictures`). They're kept in a table of their own, `removal_pictures`, that no list reads: a list
+  carries each removal's screenshot ids (`shots`), and `GET /api/removals/:id/picture/:shot` hands one over.
+  A removal from when there was one screenshot is moved to the table at startup (`moveOldPictures`).
+- **Seeing them:** "See the screenshot", or "See the screenshots" for more than one, opens them one under the
+  other, each made to fit the screen, with Close in reach (`openPictures`).
+- **The store is 200 MB.** Past that a removal goes in without its screenshots, the admin page says so in the
+  maintainer's words, and every admin with notifications on is told once each time it fills
+  (`removals_pictures_full` in settings; `removals.setNotifier` in `server.js`).
+- **The admin's cleanout** (`public/admin-cleanout.js`, all `requireAdmin`): Delete this screenshot (under each
+  one in the admin's viewer; the removal stays), Delete this removal (with its screenshots and chat log),
+  Delete all screenshots (the removals stay) and Delete all removals. Each asks first on a card that says what
+  goes and that it can't be undone, with Cancel in focus. Above them, "Screenshots: 42 MB of 200 MB". A removal
+  that's gone leaves the host's list, and the player's chat log and screenshots answer "This removal isn't
+  kept anymore."
 - **From the security review:** the device key is signed with the arcade's own secret (`signDev`), and a lobby's
   create and join hand it out themselves (`removals.seat(req, res)`), not a path match. A lobby made on a kid's
   or a teen's device remembers that on its host seat (`kid`), so the seat's token sent from another device

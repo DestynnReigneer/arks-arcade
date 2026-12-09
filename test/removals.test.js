@@ -171,38 +171,55 @@ async function run({ base }) {
     const lists = [(await host.call('/removals/hosted')).data, (await sam.call('/removals/news')).data, (await browser(ADMIN).call('/removals/admin/log')).data];
     ok('a list says whether there\'s a screenshot, and never sends one', lists.every(l => l.removals.every(x => typeof x.picture === 'boolean' && !('chat' in x))) && JSON.stringify(lists).length < 200000);
 
-    // A guest's screenshots: three a day, and smaller than a signed-in host's.
-    const big = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(700 * 1024)]).toString('base64');
+    // Screenshots: five with one removal, 2 MB each, and a guest host adds 15 a day (by device and by address).
+    const SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const sized = kb => 'data:image/png;base64,' + Buffer.concat([SIG, Buffer.alloc(kb * 1024)]).toString('base64');
+    const big = sized(1900), five = [PNG, PNG, PNG, PNG, PNG];
     s = await join();
-    let r = await remove(s, { picture: big });
-    ok('a guest\'s screenshot over 600 KB is refused', r.status === 413 && r.data.error === 'That screenshot is too big to send. Try a smaller one.', JSON.stringify(r.data));
-    ok('…and nobody was removed by it', (await remove(s, { picture: PNG })).status === 200);
-    ok('a third screenshot today goes in', (await remove(await join(), { picture: PNG })).status === 200);
+    let r = await remove(s, { pictures: [...five, PNG] });
+    ok('a sixth screenshot with one removal is refused', r.status === 400 && r.data.error === 'Up to 5 screenshots go with one removal.', JSON.stringify(r.data));
+    r = await remove(s, { pictures: [sized(2100)] });
+    ok('a screenshot over 2 MB is refused', r.status === 413 && r.data.error === 'That screenshot is too big to send. Try a smaller one.', JSON.stringify(r.data));
+    r = await remove(s, { pictures: ['data:image/png;base64,aGVsbG8='] });
+    ok('one that isn\'t a picture is refused', r.status === 400);
+    r = await remove(s, { pictures: [big, PNG, PNG, PNG, PNG] });
+    ok('five go with one removal, a 1.9 MB one from a guest among them', r.status === 200, JSON.stringify(r.data));
+    const bigId = r.data.id;
+    const got = (await sam.call('/removals/news')).data.removals.find(n => n.id === bigId);
+    ok('the player\'s card lists all five, and no picture itself', !!got && got.picture === true && got.shots.length === 5 && got.shots.every(Number.isInteger), JSON.stringify(got));
+    const opened = [];
+    for (const shot of got.shots) opened.push(await sam.call(`/removals/${bigId}/picture/${shot}`, { raw: true }));
+    ok('each one opens', opened.every(o => o.status === 200 && o.type === 'image/png') && opened[0].bytes.length > 1900 * 1024);
+    ok('the old address still gives the first', (await sam.call(`/removals/${bigId}/picture`, { raw: true })).bytes.length === opened[0].bytes.length);
+    ok('someone else can\'t open any', (await browser().call(`/removals/${bigId}/picture/${got.shots[2]}`, { raw: true })).status === 404);
+    ok('a screenshot can\'t be opened through another removal', (await sam.call(`/removals/${first.data.id}/picture/${got.shots[0]}`, { raw: true })).status === 404);
+    ok('ten more today go in', (await remove(await join(), { pictures: five })).status === 200 && (await remove(await join(), { pictures: [PNG, PNG, PNG, PNG] })).status === 200);
     s = await join();
-    r = await remove(s, { picture: PNG });
-    ok('a fourth is refused', r.status === 429 && r.data.error === 'That\'s the most screenshots you can add in a day. Take it off, then try again.', JSON.stringify(r.data));
+    r = await remove(s, { pictures: [PNG] });
+    ok('a sixteenth today is refused', r.status === 429 && r.data.error === 'That\'s the most screenshots you can add in a day. Take them off, then try again.', JSON.stringify(r.data));
     ok('…and the removal goes through without it', (await remove(s)).status === 200);
     // The seat's token sent with no cookie gets a new device key every time: the count is by address too.
     const fresh = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       const again = await join();
       const bare = browser();   // no cookie at all
-      fresh.push((await bare.post('/removals', { game: 'daredevil', code: room.code, ...seat(room), seat: again.playerId, ...why, picture: PNG })).status);
+      fresh.push((await bare.post('/removals', { game: 'daredevil', code: room.code, ...seat(room), seat: again.playerId, ...why, pictures: [PNG] })).status);
       await remove(again);
     }
     ok('a guest host can\'t get more by leaving the cookie off', fresh.every(st => st === 429), fresh.join());
     const otherGuest = browser();
     const room3 = (await otherGuest.post('/daredevil/rooms', { name: 'Other', level: 'kids' })).data;
     const seat3 = (await sam.post(`/daredevil/rooms/${room3.code}/join`, { name: 'Sam' })).data;
-    ok('…or by being another guest at the same address', (await otherGuest.post('/removals', { game: 'daredevil', code: room3.code, ...seat(room3), seat: seat3.playerId, ...why, picture: PNG })).status === 429);
-    ok('the page is told a guest\'s allowance', (await host.call('/removals/me')).data.pictureMax === 600 * 1024);
+    ok('…or by being another guest at the same address', (await otherGuest.post('/removals', { game: 'daredevil', code: room3.code, ...seat(room3), seat: seat3.playerId, ...why, pictures: [PNG] })).status === 429);
+    const meGuest = (await host.call('/removals/me')).data;
+    ok('the page is told the allowance: 2 MB each, five with one removal', meGuest.pictureMax === 2 * 1024 * 1024 && meGuest.picturesEach === 5);
 
     const Pat = await person('Rem Pat'), Lee = await person('Rem Lee');
     const room2 = (await Pat.post('/daredevil/rooms', { name: 'x', level: 'kids' })).data;
     const seat2 = (await Lee.post(`/daredevil/rooms/${room2.code}/join`, { name: 'x' })).data;
-    ok('a signed-in host is told the bigger allowance', (await Pat.call('/removals/me')).data.pictureMax > 600 * 1024);
+    ok('a signed-in host is told the same allowance', (await Pat.call('/removals/me')).data.pictureMax === 2 * 1024 * 1024);
     const done = await Pat.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: seat2.playerId, ...why, picture: big });
-    ok('a signed-in host\'s 700 KB screenshot is taken', done.status === 200, JSON.stringify(done.data));
+    ok('a signed-in host\'s screenshots count by themselves, not with the address\'s guests (and a page from before still sends one)', done.status === 200, JSON.stringify(done.data));
     // A shared device: someone signed out on the same device isn't the profile that was removed, or the one that hosted.
     const visitor = browser(), visitor2 = browser();
     for (const [k, v] of Lee.jar) visitor.jar.set(k, v);
@@ -211,6 +228,43 @@ async function run({ base }) {
     ok('…and isn\'t shown their card', (await visitor.call('/removals/news')).data.removals.length === 0);
     ok('the host\'s device, signed out, doesn\'t list the host\'s removals', (await visitor2.call('/removals/hosted')).data.removals.length === 0 && (await visitor2.call(`/removals/${done.data.id}/chat`)).status === 404);
     ok('the profiles themselves still can', (await Lee.call(`/removals/${done.data.id}/chat`)).status === 200 && (await Pat.call('/removals/hosted')).data.removals.some(x => x.id === done.data.id));
+
+    // ---- the admin's cleanout ----
+    const admin = browser(ADMIN);
+    let log = (await admin.call('/removals/admin/log')).data;
+    ok('the admin is told how much room screenshots take', log.space.used > 3800 * 1024 && log.space.max === 200 * 1024 * 1024 && log.picturesFull === false, JSON.stringify(log.space));
+    const kept = log.removals.length;
+    const shots = log.removals.find(x => x.id === bigId).shots;
+    const routes = [`/removals/admin/${bigId}/pictures/${shots[0]}/delete`, `/removals/admin/${bigId}/delete`, '/removals/admin/pictures/delete-all', '/removals/admin/delete-all'];
+    for (const who of [host, sam, Pat, browser()]) {
+      const tries = [];
+      for (const path of routes) tries.push((await who.post(path)).status);
+      ok('nobody but the admin can delete anything', tries.every(st => st === 401 || st === 403), tries.join());
+    }
+    ok('…and nothing went', (await admin.call('/removals/admin/log')).data.removals.length === kept && (await sam.call(`/removals/${bigId}/picture/${shots[0]}`, { raw: true })).status === 200);
+
+    ok('the admin deletes one screenshot', (await admin.post(routes[0])).status === 200);
+    log = (await admin.call('/removals/admin/log')).data;
+    ok('…and the removal stays, with the other four', log.removals.length === kept && log.removals.find(x => x.id === bigId).shots.length === 4 && log.space.used < 1900 * 1024 * 2);
+    const goneShot = await sam.call(`/removals/${bigId}/picture/${shots[0]}`);
+    ok('the player gets a plain line for the one that\'s gone', goneShot.status === 404 && goneShot.data.error === 'That screenshot isn\'t kept anymore.', JSON.stringify(goneShot.data));
+    ok('…and still opens the rest and the chat log', (await sam.call(`/removals/${bigId}/picture/${shots[1]}`, { raw: true })).status === 200 && (await sam.call(`/removals/${bigId}/chat`)).status === 200);
+    ok('deleting it twice says it\'s gone', (await admin.post(routes[0])).status === 404);
+
+    ok('the admin deletes one removal', (await admin.post(`/removals/admin/${done.data.id}/delete`)).status === 200);
+    ok('…which leaves the host\'s list', !(await Pat.call('/removals/hosted')).data.removals.some(x => x.id === done.data.id));
+    const goneChat = await Lee.call(`/removals/${done.data.id}/chat`);
+    ok('…and the player can\'t open it anymore, and is told so plainly', goneChat.status === 404 && goneChat.data.error === 'This removal isn\'t kept anymore.' && (await Lee.call(`/removals/${done.data.id}/picture`, { raw: true })).status === 404, JSON.stringify(goneChat.data));
+    ok('…with its screenshots gone too', (await admin.call('/removals/admin/log')).data.removals.length === kept - 1);
+
+    ok('the admin deletes all screenshots', (await admin.post('/removals/admin/pictures/delete-all')).status === 200);
+    log = (await admin.call('/removals/admin/log')).data;
+    ok('…and every removal stays in the log, without them', log.removals.length === kept - 1 && log.removals.every(x => x.shots.length === 0 && x.picture === false) && log.space.used === 0);
+    ok('…with the chat logs still there', (await sam.call(`/removals/${bigId}/chat`)).status === 200 && (await sam.call(`/removals/${bigId}/picture`, { raw: true })).status === 404);
+
+    ok('the admin deletes all removals', (await admin.post('/removals/admin/delete-all')).status === 200);
+    log = (await admin.call('/removals/admin/log')).data;
+    ok('…and the log is empty', log.removals.length === 0 && (await host.call('/removals/hosted')).data.removals.length === 0 && (await sam.call(`/removals/${bigId}/chat`)).status === 404);
   }
 
   return { pass, fail };

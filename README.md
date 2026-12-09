@@ -513,7 +513,8 @@ The rooms gained `screen: true` when making one (`POST /api/partdeux/rooms`, `/a
 In Chess, Know-It-All, Uh-Oh: Part Deux and Dare Devil the host has **Remove Player** beside each player in the lobby. It opens a card that asks why: one of eleven reasons (with a line of your own when the reason is Other), a note for the admin, and a screenshot if you want to add one. The removed player is told who removed them and why, can join again, and can open the lobby's chat log and the screenshot. The note is only for the admin.
 
 - A kid's or a teen's device has no Remove Player. Adults and guests who host do.
-- A guest who hosts can add three screenshots a day of up to 600 KB each; a signed-in host ten of up to 1.5 MB.
+- Up to five screenshots go with one removal, and the page shrinks a big photo by itself. A guest who hosts can add 15 a day and a signed-in host 50. The arcade keeps 200 MB of them; when that fills, new removals arrive without their screenshots, the admin page says so and the admins get a notification.
+- The admin page shows how much room screenshots take and has a cleanout: delete one screenshot, one removal, all screenshots, or all removals. Each asks first and can't be undone.
 - Every removal is kept for 90 days with the lobby's whole chat as it was. The admin page lists them under **Removed and banned players** at the top of the Arcade tab, and a host finds their own under **Players you removed**, in the card that opens from their name.
 - `POST /api/removals` does the removing for every game (`arcade/removals.js`); `GET /api/removals/news`, `/hosted`, `/:id/chat` and `/:id/picture` read them back, each only for the player, the host or the admin it belongs to.
 

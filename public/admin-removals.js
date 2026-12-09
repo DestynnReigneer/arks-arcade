@@ -31,8 +31,9 @@
     try {
       const d = await get('/log');
       const list = make('div', 'arm-log');
-      for (const r of d.removals) list.append(ArcadeRemoval.line(r, { admin: true }));
-      if (d.picturesFull) log.append(make('p', 'admin-note', 'The arcade is holding as many screenshots from removals as it keeps (200 MB), so new removals are arriving without theirs. Room comes back as removals pass 90 days.'));
+      for (const r of d.removals) list.append(AdminCleanout.row(r, refresh));
+      log.id = 'removals';
+      log.append(AdminCleanout.tools(d, refresh));
       log.append(d.removals.length ? list : make('p', 'admin-note', 'Nobody has been removed from a lobby.'));
     } catch (e) { log.append(make('p', 'admin-note', e.message)); }
     root.replaceChildren(...made, log);
