@@ -291,7 +291,7 @@ function record({ game, title, room, host, player, answers, now = Date.now() }) 
     if (!db.getSetting(FULL_FLAG, false)) {
       db.setSetting(FULL_FLAG, true);
       if (notifier) {
-        try { notifier({ body: 'The arcade screenshots storage is full (200 MB). New removals arrive without their screenshots until some are deleted.', url: '/admin.html#removals', tag: 'removal-screenshots-full' }); }
+        try { notifier({ body: 'The arcade screenshot storage is full (200 MB). New removals arrive without their screenshots until some are deleted.', url: '/admin.html#removals', tag: 'removal-screenshots-full' }); }
         catch { /* a notification never stops a removal */ }
       }
     }
@@ -398,7 +398,7 @@ function routes({ requireAdmin, isAdminNow }) {
     const r = row(req.params.id, more);
     const w = who(req);
     // One answer for a removal that was deleted, never was, or is someone else's.
-    if (!r || !(isPlayer(r, w) || isHost(r, w) || await adminNow(req))) throw fail('This removal isn\'t kept anymore.', 404);
+    if (!r || !(isPlayer(r, w) || isHost(r, w) || await adminNow(req))) throw fail('This removal no longer exists.', 404);
     return r;
   };
   router.get('/:id/chat', readLimiter, wrap(async req => {
@@ -412,7 +412,7 @@ function routes({ requireAdmin, isAdminNow }) {
       const r = await allowed(req);
       const shot = req.params.shot === undefined ? shotsOf(r)[0] : Number(req.params.shot);
       const x = shotsOf(r).includes(shot) ? db.db.prepare('SELECT picture, type FROM removal_pictures WHERE id = ? AND removal_id = ?').get(shot, r.id) : null;
-      if (!x) throw fail('That screenshot isn\'t kept anymore.', 404);
+      if (!x) throw fail('That screenshot no longer exists.', 404);
       res.type(x.type === 'png' ? 'image/png' : 'image/jpeg').set('X-Content-Type-Options', 'nosniff').send(Buffer.from(x.picture));
     } catch (e) { next(e); }
   });
@@ -439,14 +439,14 @@ function routes({ requireAdmin, isAdminNow }) {
   router.post('/admin/:id/pictures/:shot/delete', requireAdmin, wrap(req => {
     const r = row(req.params.id);
     const done = r ? db.db.prepare('DELETE FROM removal_pictures WHERE id = ? AND removal_id = ?').run(Number(req.params.shot) || 0, r.id).changes : 0;
-    if (!done) throw fail('That screenshot isn\'t kept anymore.', 404);
+    if (!done) throw fail('That screenshot no longer exists.', 404);
     roomAgain();
     return { ok: true };
   }));
   // One removal, with its screenshots and its chat log.
   router.post('/admin/:id/delete', requireAdmin, wrap(req => {
     const r = row(req.params.id);
-    if (!r) throw fail('This removal isn\'t kept anymore.', 404);
+    if (!r) throw fail('This removal no longer exists.', 404);
     db.db.prepare('DELETE FROM removal_pictures WHERE removal_id = ?').run(r.id);
     db.db.prepare('DELETE FROM removals WHERE id = ?').run(r.id);
     roomAgain();

@@ -37,7 +37,7 @@ db.prepare('DELETE FROM removal_pictures WHERE removal_id = ?').run(old);
 
 out.push(['two screenshots fit, and nobody is told', add() === 1 && add() === 1 && told.length === 0]);
 out.push(['the third doesn\'t: the removal goes in without it and the admins are told', add() === 0 && told.length === 1 &&
-  told[0].body === 'The arcade screenshots storage is full (200 MB). New removals arrive without their screenshots until some are deleted.' && told[0].url === '/admin.html#removals']);
+  told[0].body === 'The arcade screenshot storage is full (200 MB). New removals arrive without their screenshots until some are deleted.' && told[0].url === '/admin.html#removals']);
 out.push(['…once, however many more arrive', add() === 0 && add() === 0 && told.length === 1]);
 // A tiny screenshot that still squeezes in isn't "room again": the next one that doesn't fit is no news.
 const tiny = () => {

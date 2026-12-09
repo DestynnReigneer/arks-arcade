@@ -59,8 +59,8 @@ the host says why, and the removal is written down.
   one in the admin's viewer; the removal stays), Delete this removal (with its screenshots and chat log),
   Delete all screenshots (the removals stay) and Delete all removals. Each asks first on a card that says what
   goes and that it can't be undone, with Cancel in focus. Above them, "Screenshots: 42 MB of 200 MB". A removal
-  that's gone leaves the host's list, and the player's chat log and screenshots answer "This removal isn't
-  kept anymore."
+  that's gone leaves the host's list, and the player's chat log and screenshots answer "This removal no
+  longer exists."
 - **From the security review:** the device key is signed with the arcade's own secret (`signDev`), and a lobby's
   create and join hand it out themselves (`removals.seat(req, res)`), not a path match. A lobby made on a kid's
   or a teen's device remembers that on its host seat (`kid`), so the seat's token sent from another device
