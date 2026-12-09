@@ -9,8 +9,6 @@ const { test, expect } = require('@playwright/test');
 const { quietFonts, openPage, nextStep } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
-const FAKE = `http://localhost:${PORT + 1}`;   // the pretend ARKS ID (serve.js)
-const fake = (p, body) => fetch(FAKE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
 const shot = async (page, name) => {
   if (process.env.KICK_SHOTS) await page.screenshot({ path: path.join(process.env.KICK_SHOTS, `${test.info().project.name}-${name}.png`) });
 };
@@ -27,7 +25,9 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
 
   // The host signs in as an adult and makes a lobby.
   await quietFonts(hostPage);
-  expect((await fake('/test/next-once', { as })).ok).toBe(true);
+  // This browser says who it is to the pretend sign-in service itself (a cookie only it holds), so it
+  // can't take, or lose, another test's turn to sign in.
+  await ctxs[0].addCookies([{ name: 'fake_as', value: as, url: `http://127.0.0.1:${PORT + 1}` }]);   // where the arcade sends the browser to sign in
   await hostPage.goto('/auth/signin?return=/partdeux.html');
   await hostPage.waitForURL(u => new URL(u).pathname === '/partdeux.html');
   const tut = hostPage.locator('.tut-x');
