@@ -579,7 +579,9 @@ function routes({ requireAdmin, isAdminNow }) {
     const { host, player } = mod.find(String(body.code || ''), body.playerId, body.token, body.seat);
     // The same refusals the removal itself gives, so the card never offers what the arcade won't do.
     if (kind === 'kid' || host.kid) throw fail(KID_LINE, 403);
-    const h = { profileId: host.profileId || asking.profileId, dev: asking.dev };
+    // The same answer the removal itself uses for who the host is (pictureWho), so the card and the arcade agree.
+    const w = pictureWho({ kind, seatProfile: host.profileId, askProfile: asking.profileId, signedIn: asking.signedIn, dev: asking.dev });
+    const h = { profileId: w.profile, dev: w.dev };
     const before = removedToday(h, player);
     const last = before[before.length - 1];
     const running = banFor({ profileId: player.profileId, dev: player.dev });

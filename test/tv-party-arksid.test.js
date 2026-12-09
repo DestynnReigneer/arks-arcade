@@ -330,6 +330,27 @@ async function run({ base, fake }) {
       ok('Sam opens their own removal\'s chat log', (await other.call(`/api/removals/${gone.id}/chat`, { headers: samH })).status === 200);
       ok('Kim, signed in, can\'t open it with Sam\'s token', (await adult.call(`/api/removals/${gone.id}/chat`, { headers: samH })).status === 404 && (await adult.call('/api/removals/news', { headers: samH })).data.removals.length === 0);
       ok('who they are comes from the sign-in', kimId !== samId);
+      // A lobby someone else made, run from Kim's device with its host seat: the card's first question and
+      // the removal count the same host, so what the card offers is what the arcade takes.
+      const lob3 = (await other.post('/api/daredevil/rooms', { name: 'x', level: 'kids' }, samH)).data;
+      const stroller = browser();
+      const sit3 = async () => (await stroller.post(`/api/daredevil/rooms/${lob3.code}/join`, { name: 'Stroller' })).data;
+      const creds3 = { game: 'daredevil', code: lob3.code, playerId: lob3.playerId, token: lob3.token };
+      const s1 = await sit3();
+      const b0 = (await adult.post('/api/removals/before', { ...creds3, seat: s1.playerId })).data;
+      ok('the first time, the card has nothing to say', b0.again === null && b0.canAskBan === false, JSON.stringify(b0));
+      await adult.post('/api/removals', { ...creds3, seat: s1.playerId, reason: 'rude', note: 'test' });
+      const s2 = await sit3();
+      const b1 = (await adult.post('/api/removals/before', { ...creds3, seat: s2.playerId })).data;
+      ok('the second time, the card says so and offers the ban', !!b1.again && b1.canAskBan === true, JSON.stringify(b1));
+      const asked3 = await adult.post('/api/removals', { ...creds3, seat: s2.playerId, reason: 'rude', note: 'test', ban: true });
+      ok('…which the arcade takes, as the card said it would', asked3.status === 200 && asked3.data.asked === true, JSON.stringify(asked3.data));
+      const s3 = await browser().post(`/api/daredevil/rooms/${lob3.code}/join`, { name: 'Other' });
+      const b2 = (await adult.post('/api/removals/before', { ...creds3, seat: s3.data.playerId })).data;
+      const refused = await adult.post('/api/removals', { ...creds3, seat: s3.data.playerId, reason: 'rude', note: 'test', ban: true });
+      ok('and what the card doesn\'t offer, the arcade refuses', b2.canAskBan === false && refused.status === 403, JSON.stringify([b2, refused.data]));
+      const w3 = (await adm.call('/api/removals/admin/bans')).data.waiting.find(x => x.id === asked3.data.id);
+      if (w3) await adm.post(`/api/removals/admin/bans/${w3.ban}/decide`, { ban: false });
     }
 
     // This arcade keeps room for fifteen small screenshots (the test's own cap), and they're in: the removal goes in without it, and the admin is told.
