@@ -164,7 +164,8 @@ function resetTestDb() {
   for (const f of ['test.db', 'test.db-journal', 'test.db-wal', 'test.db-shm',
     'test-arksid.db', 'test-arksid.db-journal', 'test-arksid.db-wal', 'test-arksid.db-shm',
     'test-limits.db', 'test-limits.db-journal', 'test-limits.db-wal', 'test-limits.db-shm',
-    'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm']) {
+    'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm',
+    'test-renew.db', 'test-renew.db-journal', 'test-renew.db-wal', 'test-renew.db-shm']) {
     try { fs.unlinkSync(path.join(dir, f)); } catch { /* not there */ }
   }
 }

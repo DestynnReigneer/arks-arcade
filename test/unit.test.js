@@ -1569,10 +1569,17 @@ async function run() {
     ok('a token is known by its three parts and its key, whatever else it holds', odd.every(v => TD.keyIn(v) === other && TD.parse(v).key === other));
     const hidden = { headers: {}, body: { a: [[odd[0]]], b: { c: odd[1] }, d: odd[2] } };
     ok('…and every one of them is taken off a request it doesn\'t belong on', TD.strip(hidden) === 3 && hidden.body.a[0][0] === '' && !('c' in hidden.body.b) && !('d' in hidden.body));
-    let renewed = 0;
-    TD.use(() => mine, () => { renewed++; });
+    const said = [];
+    TD.use(() => mine, (q, r, token) => { said.push(token); });
     TD.strip(req(mine), {}); TD.strip(req(other), {}); TD.strip({ headers: {}, body: {} }, {});
-    ok('a request with this device\'s own token says so once, and no other request does', renewed === 1);
+    ok('a request with this device\'s own token says so once, with the token, and no other request does', said.length === 1 && said[0] === tok(mine));
+    TD.use(null);
+    // The sign-in cookie's 15 days starting again, with the clock moved by hand (its own process and database).
+    {
+      const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/cookie-renew-check.js')],
+        { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-renew.db' }, encoding: 'utf8' });
+      for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
+    }
     TD.use(null);
   }
   console.log('\n-- a paused game in Snake, Block Drop and Brick Breaker --');

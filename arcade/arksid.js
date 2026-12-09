@@ -425,11 +425,18 @@ function createArksId({ client, now = Date.now, profiles }) {
   // sign-in itself lasts is still the service's answer, asked as before.)
   const renewed = new Map();   // the cookie's fingerprint -> when its 15 days last started again
   const RENEW_MS = 24 * 60 * 60 * 1000;
-  function renewCookie(req, res, { always = false } = {}) {
+  // always: the page just asked who's signed in and was told (current() said so).
+  // profileToken: the token the request carried; the cookie is only sent again for one
+  // that really is this sign-in's (it verifies), and for a sign-in that hasn't ended.
+  function renewCookie(req, res, { always = false, profileToken = null } = {}) {
     const token = readCookie(req, COOKIE);
     if (!token || token.length > 100 || res.headersSent) return;
     const h = hash(token);
-    if (!always && now() - (renewed.get(h) || 0) < RENEW_MS) return;
+    if (!always) {
+      if (now() - (renewed.get(h) || 0) < RENEW_MS) return;
+      if (!db.db.prepare('SELECT 1 FROM arcade_signins WHERE token_hash = ? AND expires_at > ?').get(h, now())) return;
+      if (!profiles.verify(profileToken)) return;
+    }
     if (renewed.size > 5000) renewed.clear();
     renewed.set(h, now());
     res.cookie(COOKIE, token, cookieOpts(req, { maxAge: COOKIE_MS }));
@@ -439,7 +446,7 @@ function createArksId({ client, now = Date.now, profiles }) {
     if (!token || token.length > 100) return null;
     const row = db.db.prepare('SELECT key FROM arcade_signins WHERE token_hash = ?').get(hash(token));
     return row && row.key ? row.key : null;
-  }, (req, res) => renewCookie(req, res));
+  }, (req, res, profileToken) => renewCookie(req, res, { profileToken }));
   // A profile token names its sign-in (arcade/profiles.js); it works while that sign-in does.
   // Using one also asks ARKS ID about that sign-in in the background (checkSoon), like
   // the adult pass, so a sign-in that ended there ends the token soon after.

@@ -25,14 +25,11 @@ order they were clicked, and keep the rest pinned here.
   the middle). `profiles.verify()` reads a token with it too, so whatever `verify()` could accept, the check
   recognizes.
 - **The sign-in cookie's 15 days start again while it's in use** (`renewCookie` in `arcade/arksid.js`): every
-  time a page asks who's signed in, and at most once a day when a request carries this device's own token. A
+  time a page asks who's signed in, and at most once a day when a request carries this device's own token
+  (one that verifies, for a sign-in that hasn't ended). A
   sign-in lasts 15 days since it was last used, and before this the cookie ran out 15 days after signing in
   whatever happened; a page left open across that day would have had its token stop counting until a reload.
   How long the sign-in itself lasts is still the sign-in service's answer.
-- **Known and left:** a page that stays open after its sign-in has really ended (signed out somewhere else,
-  or unused for 15 days) still shows the person's name until it's reloaded, and what it saves meanwhile goes
-  in as a guest's under that name. That was so before this change too. The page only asks who's signed in when
-  it loads.
 - **An adult's pass on a kid's device** (`server.js`): a pass sent in a field called `pin` is known by what it
   looks like, not by the address it was sent to, so the answer is the same with a slash after the address or
   capitals in it.

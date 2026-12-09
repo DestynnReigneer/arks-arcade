@@ -16,8 +16,9 @@
 //                  verify could accept is something this file recognizes.
 //   use(keyOf, onMine)
 //                  keyOf(req) -> the key of the sign-in this request's cookie
-//                  belongs to, or null (arcade/arksid.js). onMine(req, res) is
-//                  called when a request carries this device's own token.
+//                  belongs to, or null (arcade/arksid.js). onMine(req, res,
+//                  token) is called when a request carries a token that names
+//                  this device's own sign-in (it isn't checked any further here).
 //   strip(req, res) takes every profile token that isn't this device's off the
 //                  request's header and body; returns how many it took
 //   middleware     strip() as an Express middleware (server.js runs it on /api,
@@ -60,12 +61,12 @@ function strip(req, res) {
   if (!keyOf || !req) return 0;
   // Asked once, and only when the request carries a token at all.
   let mine;
-  let own = false;
+  let own = null;
   const foreign = value => {
     const key = keyIn(value);
     if (!key) return false;
     if (mine === undefined) { try { mine = keyOf(req) || null; } catch { mine = null; } }
-    if (key === mine) own = true;
+    if (key === mine && own === null) own = value;
     return key !== mine;
   };
   let taken = 0;
@@ -84,7 +85,7 @@ function strip(req, res) {
       }
     }
   }
-  if (own && onMine && res) { try { onMine(req, res); } catch { /* the request goes on as it is */ } }
+  if (own !== null && onMine && res) { try { onMine(req, res, own); } catch { /* the request goes on as it is */ } }
   return taken;
 }
 
