@@ -26,7 +26,7 @@ window.AdminCleanout = (() => {
     box.append(make('p', 'admin-note', `Screenshots: ${mb(space.used)} of ${mb(space.max)}`));
     if (d.picturesFull) box.append(make('p', 'admin-note', 'The arcade screenshots storage is full (200 MB), space becomes available as screenshots are purged past the 90 day limit.'));
     const msg = make('p', 'admin-msg', '');
-    const shots = btn('Delete all screenshots'), all = btn('Delete all removals');
+    const shots = btn('Delete all screenshots', 'danger'), all = btn('Delete all removals', 'danger');
     shots.disabled = !space.used;
     all.disabled = !d.removals.length;
     const run = async (path) => { try { await post(path); await refresh(); } catch (e) { msg.textContent = e.message; } };
@@ -36,7 +36,7 @@ window.AdminCleanout = (() => {
     all.onclick = async () => {
       if (await confirm('Delete all removals?', `Every removal goes, with its screenshots and chat log.${keeps ? ' ' + keeps : ''} This can't be undone.`, 'Delete them all')) run('/delete-all');
     };
-    const row = make('div', 'arm-btns');
+    const row = make('div', 'arm-btns apart');
     row.append(shots, all);
     box.append(row, msg);
     return box;
@@ -47,17 +47,20 @@ window.AdminCleanout = (() => {
     r.onDelete = async (shot, done) => {
       if (!(await confirm('Delete this screenshot?', 'The removal stays in the log. This can\'t be undone.', 'Delete it'))) return;
       try { await post(`/${r.id}/pictures/${shot}/delete`); } catch { /* it was gone already */ }
+      r.shots = r.shots.filter(x => x !== shot);
       done();
-      refresh();
     };
     const el = ArcadeRemoval.line(r, { admin: true });
-    const del = btn('Delete this removal');
+    const del = btn('Delete this removal', 'danger');
     del.onclick = async () => {
       if (!(await confirm('Delete this removal?', `Its screenshots and chat log go too. ${r.host} and ${r.player} won't be able to open it anymore.${r.asked ? ' The ban request that came with it keeps working.' : ''} This can't be undone.`, 'Delete it'))) return;
       try { await post(`/${r.id}/delete`); } catch { /* it was gone already */ }
       refresh();
     };
-    el.querySelector('.arm-btns').append(del);
+    // On a row of its own, away from See the chat log.
+    const apart = make('div', 'arm-btns apart');
+    apart.append(del);
+    el.querySelector('.arm-btns').after(apart);
     return el;
   }
 

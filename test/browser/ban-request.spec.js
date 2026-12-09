@@ -160,6 +160,14 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
   const end = await active.getByRole('button', { name: 'End the ban now' }).boundingBox();
   expect(end.height).toBeLessThanOrEqual(48);
   expect(await admin.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+  // Where the table is wider than its box, its right edge fades and an arrow says to swipe (and no scroll bar shows).
+  if (phone) {
+    await expect(admin.locator('.arm-swipe')).toHaveClass(/more/);
+    await expect(admin.locator('.arm-swipe-hint')).toBeVisible();
+    await admin.locator('.arm-tablewrap').evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    await expect(admin.locator('.arm-swipe')).not.toHaveClass(/more/);
+    await admin.locator('.arm-tablewrap').evaluate(el => { el.scrollLeft = 0; });
+  }
 
   // The player is told, and still can't join.
   await joiner.reload();
@@ -195,9 +203,24 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
   await hostPage.getByRole('button', { name: 'Remove Player' }).click();
   const third = hostPage.getByRole('dialog', { name: `Remove ${sam} again?` });
   await expect(third).toContainText(`You already asked the admin about ${sam} today.`);
+  // It's in the part of the card that stays at the bottom, so it's in sight without scrolling.
+  await expect(third.locator('.arm-foot')).toContainText(`You already asked the admin about ${sam} today.`);
+  await expect(third.getByText(`You already asked the admin about ${sam} today.`)).toBeInViewport({ ratio: 1 });
   await expect(third.getByRole('radiogroup', { name: `Ask the admin to ban ${sam}?` })).toHaveCount(0);
   await shot(hostPage, 'host-already-asked');
   await third.getByRole('button', { name: 'Cancel' }).click();
+
+  // The admin deletes the removal the ban came from: the host's list keeps the ban's answer.
+  const log = await (await admin.request.get('/api/removals/admin/log')).json();
+  const asked = log.removals.find(x => x.asked && x.player === sam && x.host === host);
+  expect((await admin.request.post(`/api/removals/admin/${asked.id}/delete`, { data: {}, headers: { Origin: new URL(admin.url()).origin } })).ok()).toBe(true);
+  await hostPage.evaluate(() => { ArcadeRemoval.hosted(); });
+  const keptList = hostPage.getByRole('dialog', { name: 'Players you removed' });
+  await expect(keptList).toContainText(`You removed ${sam} from the Uh-Oh: Part Deux lobby and asked for a ban.`);
+  await expect(keptList).toContainText(`The admin banned ${sam} for 1 hour.`);
+  await expect(keptList).toContainText('The admin ended the ban early.');
+  await shot(hostPage, 'players-you-removed-after-delete');
+  await keptList.getByRole('button', { name: 'Close' }).click();
 
   expect(errors, 'page errors').toEqual([]);
   await Promise.all(ctxs.map(c => c.close()));

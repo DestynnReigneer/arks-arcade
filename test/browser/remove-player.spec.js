@@ -237,6 +237,28 @@ test('several screenshots go with a removal, and the admin can delete one, or th
   await file.setInputFiles([png('two.png'), png('three.png'), png('four.png'), png('five.png'), png('six.png')]);
   await expect(card.locator('.arm-thumb'), 'five at most').toHaveCount(5);
   await expect(plus, 'the + goes at five').toBeHidden();
+  // Six were picked at once: the card says why one didn't go in.
+  await expect(card.locator('.arm-err')).toHaveText('Up to 5 screenshots go with one removal.');
+  await expect(card).toContainText('Sam can see the chat log and your screenshots, but not your note.');
+  // Five on the narrowest phone: every ✕ is a finger's size and none sits on a neighbor.
+  const size = host.viewportSize();
+  await host.setViewportSize({ width: 360, height: 740 });
+  const boxes = await card.locator('.arm-thumb').evaluateAll(list => list.map(t => {
+    const i = t.querySelector('img').getBoundingClientRect(), x = t.querySelector('button').getBoundingClientRect();
+    return { img: [i.left, i.top, i.right, i.bottom], x: [x.left, x.top, x.right, x.bottom] };
+  }));
+  const over = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
+  for (const [n, b] of boxes.entries()) {
+    expect(b.x[3] - b.x[1], `✕ ${n + 1} is at least 36 tall`).toBeGreaterThanOrEqual(36);
+    expect(b.x[2] - b.x[0], `✕ ${n + 1} is at least 36 wide`).toBeGreaterThanOrEqual(36);
+    expect(Math.abs((b.img[2] - b.img[0]) - (b.img[3] - b.img[1])), `thumbnail ${n + 1} is a square`).toBeLessThan(1.5);
+    for (const [m, o] of boxes.entries()) {
+      if (m === n) continue;
+      expect(over(b.x, o.x) || over(b.x, o.img), `✕ ${n + 1} sits on screenshot ${m + 1}`).toBe(false);
+    }
+  }
+  expect(await host.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'nothing runs off the side').toBe(true);
+  await host.setViewportSize(size);
   await card.getByRole('button', { name: 'Take screenshot 2 off' }).click();
   await card.getByRole('button', { name: 'Take screenshot 4 off' }).click();
   await expect(card.locator('.arm-thumb')).toHaveCount(3);
@@ -250,7 +272,9 @@ test('several screenshots go with a removal, and the admin can delete one, or th
   // The removed player sees all three, one under the other, with Close in reach.
   const told = joiner.getByRole('dialog', { name: `${who} removed you from the lobby for swearing.` });
   await told.getByRole('button', { name: 'See the screenshots' }).click();
-  const viewer = joiner.getByRole('dialog', { name: 'The screenshots' });
+  // The card's heading says how many there are.
+  const viewer = joiner.getByRole('dialog', { name: 'Screenshots (3)' });
+  await expect(viewer.getByRole('heading', { name: 'Screenshots (3)' })).toBeVisible();
   await expect(viewer.locator('img.arm-pic')).toHaveCount(3);
   await expect.poll(() => viewer.locator('img.arm-pic').evaluateAll(list => list.every(i => i.complete && i.naturalWidth > 0))).toBe(true);
   await expect(viewer.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
@@ -268,6 +292,13 @@ test('several screenshots go with a removal, and the admin can delete one, or th
   const row = section.locator('.arm-log > div', { hasText: `${who} removed Sam` });
   await expect(row.getByRole('button', { name: 'See the screenshots' })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Delete this removal' })).toBeVisible();
+  // The delete buttons look like what they are, and Delete this removal has a row of its own.
+  for (const b of [row.getByRole('button', { name: 'Delete this removal' }), section.getByRole('button', { name: 'Delete all screenshots' }), section.getByRole('button', { name: 'Delete all removals' })]) {
+    await expect(b).toHaveClass(/danger/);
+  }
+  const chatBox = await row.getByRole('button', { name: 'See the chat log' }).boundingBox();
+  const delBox = await row.getByRole('button', { name: 'Delete this removal' }).boundingBox();
+  expect(delBox.y, 'Delete this removal sits under the other buttons, with a gap').toBeGreaterThanOrEqual(chatBox.y + chatBox.height + 8);
   await section.scrollIntoViewIfNeeded();
   await r5(admin, 'admin-delete-buttons');
   const ask = async (button, title, text, name) => {
@@ -287,14 +318,18 @@ test('several screenshots go with a removal, and the admin can delete one, or th
 
   // One screenshot: the removal stays, with the other two.
   await row.getByRole('button', { name: 'See the screenshots' }).click();
-  const adminView = admin.getByRole('dialog', { name: 'The screenshots' });
+  const adminView = admin.getByRole('dialog', { name: /^Screenshots \(\d\)$/ });
   await expect(adminView.getByRole('button', { name: 'Delete this screenshot' })).toHaveCount(3);
   await r5(admin, 'admin-viewer');
   q = await ask(adminView.getByRole('button', { name: 'Delete this screenshot' }).first(), 'Delete this screenshot?', 'The removal stays in the log. This can\'t be undone.', 'confirm-one-screenshot');
   await q.getByRole('button', { name: 'Delete it' }).click();
-  await expect(adminView).toBeHidden();
-  await row.getByRole('button', { name: 'See the screenshots' }).click();
+  // The card stays open, counts again, and the focus is on the next screenshot's button.
   await expect(adminView.locator('img.arm-pic')).toHaveCount(2);
+  await expect(adminView.getByRole('heading', { name: 'Screenshots (2)' })).toBeVisible();
+  await expect(adminView.getByRole('button', { name: 'Delete this screenshot' }).first()).toBeFocused();
+  await adminView.getByRole('button', { name: 'Close' }).click();
+  await row.getByRole('button', { name: 'See the screenshots' }).click();
+  await expect(adminView.locator('img.arm-pic'), 'and it is gone for good').toHaveCount(2);
   await adminView.getByRole('button', { name: 'Close' }).click();
 
   // The removal: it goes from the log, and from the host's own list.

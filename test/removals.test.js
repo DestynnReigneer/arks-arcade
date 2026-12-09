@@ -523,6 +523,19 @@ async function run({ base }) {
     ok('a signed-in host is told the same allowance', (await Pat.call('/removals/me')).data.pictureMax === 2 * 1024 * 1024);
     const done = await Pat.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: seat2.playerId, ...why, picture: big });
     ok('a signed-in host\'s screenshots count by themselves, not with the address\'s guests (and a page from before still sends one)', done.status === 200, JSON.stringify(done.data));
+    // A lobby made while signed in, then its host seat used with no sign-in and no cookie at all: the request
+    // counts as a guest's, and the screenshots still count against someone (the seat's profile, and the address).
+    const stored = [];
+    for (let i = 0; i < 4; i++) {
+      const again = (await Lee.post(`/daredevil/rooms/${room2.code}/join`, { name: 'x' })).data;
+      const bare = browser();
+      const sent = await bare.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: again.playerId, ...why, pictures: [PNG, PNG, PNG, PNG, PNG] });
+      stored.push(sent.status);
+      if (sent.status !== 200) await Pat.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: again.playerId, ...why });
+    }
+    const patShots = (await Pat.call('/removals/hosted')).data.removals.reduce((n, x) => n + x.shots.length, 0);
+    ok('a signed-in host\'s seat used with no sign-in doesn\'t get past the day\'s limit', stored.filter(st => st === 200).length * 5 + 1 <= 15 && patShots <= 15, `${stored.join()} ${patShots}`);
+
     // A shared device: someone signed out on the same device isn't the profile that was removed, or the one that hosted.
     const visitor = browser(), visitor2 = browser();
     for (const [k, v] of Lee.jar) visitor.jar.set(k, v);
@@ -576,6 +589,10 @@ async function run({ base }) {
     ok('…and the request still waits, with its host, lobby and reason, and no note or screenshots', waits.length === 1 && waits[0].gone === true && waits[0].host === 'Rem Pat' && waits[0].lobby === 'Dare Devil' &&
       waits[0].label === 'Swearing' && waits[0].note === '' && waits[0].shots.length === 0, JSON.stringify(waits));
     ok('…with the player still kept out', (await Lee.call('/removals/banned')).data.banned === true);
+    let patRow = (await Pat.call('/removals/hosted')).data.removals.find(x => x.ban === waits[0].ban);
+    ok('the host\'s list keeps a line for it, from the ban itself', !!patRow && patRow.gone === true && patRow.id === null && patRow.player === 'Rem Lee' && patRow.lobby === 'Dare Devil' &&
+      patRow.asked === true && patRow.answer.state === 'waiting' && patRow.why === 'for swearing', JSON.stringify(patRow));
+    ok('…and nobody else\'s list has it', !(await Lee.call('/removals/hosted')).data.removals.some(x => x.ban === waits[0].ban) && !(await browser().call('/removals/hosted')).data.removals.some(x => x.gone));
 
     ok('the admin deletes all removals', (await admin.post('/removals/admin/delete-all')).status === 200);
     waits = (await admin.call('/removals/admin/bans')).data.waiting.filter(x => x.player === 'Rem Lee');
@@ -584,6 +601,8 @@ async function run({ base }) {
       (await admin.call('/removals/admin/bans')).data.active.some(x => x.ban === waits[0].ban && x.host === 'Rem Pat' && x.label === 'Swearing'));
     const leeNews = (await Lee.call('/removals/news')).data;
     ok('…and the player is told, with the reason the ban kept', leeNews.answers.some(a => a.banned && a.why === 'for swearing'), JSON.stringify(leeNews.answers));
+    patRow = (await Pat.call('/removals/hosted')).data.removals.find(x => x.ban === waits[0].ban);
+    ok('the host\'s list has the admin\'s answer though every removal is gone', !!patRow && patRow.answer.state === 'banned' && patRow.answer.how === 'for 5 minutes');
     await admin.post(`/removals/admin/bans/${waits[0].ban}/end`);
     log = (await admin.call('/removals/admin/log')).data;
     ok('…and the log is empty', log.removals.length === 0 && (await host.call('/removals/hosted')).data.removals.length === 0 && (await sam.call(`/removals/${bigId}/chat`)).status === 404);

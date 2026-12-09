@@ -35,6 +35,7 @@
       make('div', '', `${w.host} removed ${w.player} ${w.times} times today${w.reason === 'other' ? `. Other: "${w.other}".` : w.why ? `, this time ${w.why}.` : `. ${w.label}.`}`));
     // (The note, the chat log and the screenshot are the removal's; a ban whose removal is gone has none.)
     if (!w.gone) card.append(make('div', '', `Note: "${w.note}"`), lookButtons(w));
+    else card.append(make('div', 'admin-note', 'The removal this came with was deleted.'));
     // The player waited a day and is back in the lobbies; the request is still the admin's to answer.
     if (w.lapsed) card.append(make('div', 'admin-note', `${w.player} waited 24 hours and can join lobbies again. A ban you give now starts now.`));
     let length = lengths[0].id;
@@ -69,7 +70,17 @@
       table.append(tr);
     }
     wrap.append(table);
-    return wrap;
+    // No scroll bar: when there's more to the right, that edge fades and an arrow says to swipe.
+    const outer = make('div', 'arm-swipe');
+    const hint = make('span', 'arm-swipe-hint', '›');
+    hint.setAttribute('aria-hidden', 'true');
+    outer.append(wrap, hint);
+    const mark = () => outer.classList.toggle('more', wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft > 4);
+    wrap.addEventListener('scroll', mark, { passive: true });
+    window.addEventListener('resize', mark);
+    requestAnimationFrame(mark);
+    setTimeout(mark, 300);
+    return outer;
   }
 
   // A line of the log for the admin's own answer.
@@ -122,7 +133,14 @@
     const css = document.createElement('style');
     css.textContent = `.arm-wait{display:grid;gap:8px;border:1px solid #3a2a5c;border-radius:12px;padding:12px;margin-top:10px}
       .arm-wait .arm-field{display:grid;gap:4px}
-      .arm-tablewrap{overflow-x:auto}
+      .arm-tablewrap{overflow-x:auto;scrollbar-width:none}
+      .arm-tablewrap::-webkit-scrollbar{display:none}
+      .arm-swipe{position:relative}
+      .arm-swipe.more .arm-tablewrap{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent)}
+      .arm-swipe-hint{display:none;position:absolute;right:2px;top:50%;transform:translateY(-50%);font-size:26px;font-weight:800;pointer-events:none;animation:arm-nudge 1.2s ease-in-out infinite}
+      .arm-swipe.more .arm-swipe-hint{display:block}
+      @keyframes arm-nudge{50%{transform:translate(4px,-50%)}}
+      @media (prefers-reduced-motion:reduce){.arm-swipe-hint{animation:none}}
       .arm-table{width:100%;min-width:560px;border-collapse:collapse;font-size:14.5px}
       .arm-table .arm-btn{white-space:nowrap}
       .arm-table th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;padding:6px}

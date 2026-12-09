@@ -126,6 +126,7 @@ db.db.exec(`
     picture BLOB,
     picture_type TEXT,
     host_fp TEXT,
+    host_kind TEXT,
     chat TEXT NOT NULL DEFAULT '[]',
     seen INTEGER NOT NULL DEFAULT 0
   );
@@ -166,13 +167,22 @@ db.db.exec(`
   CREATE INDEX IF NOT EXISTS removal_pictures_removal ON removal_pictures (removal_id);
 `);
 // A removal saved when there was one screenshot, kept in its own row: it moves to the table.
+// Both steps or neither: a stop between them would copy the same screenshot again at the next start.
 function moveOldPictures() {
-  db.db.exec(`INSERT INTO removal_pictures (removal_id, picture, type) SELECT id, picture, COALESCE(picture_type, 'jpg') FROM removals WHERE picture IS NOT NULL;
-    UPDATE removals SET picture = NULL WHERE picture IS NOT NULL;`);
+  db.db.exec('BEGIN');
+  try {
+    db.db.exec(`INSERT INTO removal_pictures (removal_id, picture, type) SELECT id, picture, COALESCE(picture_type, 'jpg') FROM removals WHERE picture IS NOT NULL;
+      UPDATE removals SET picture = NULL WHERE picture IS NOT NULL;`);
+    db.db.exec('COMMIT');
+  } catch (e) {
+    try { db.db.exec('ROLLBACK'); } catch { /* nothing was open */ }
+    throw e;
+  }
 }
 moveOldPictures();
 // (A database from before host_fp was added gets the column.)
 try { db.db.exec('ALTER TABLE removals ADD COLUMN host_fp TEXT'); } catch { /* it's there */ }
+try { db.db.exec('ALTER TABLE removals ADD COLUMN host_kind TEXT'); } catch { /* it's there */ }
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -259,16 +269,24 @@ const picturesTotal = () => Number(db.db.prepare('SELECT COALESCE(SUM(LENGTH(pic
 let notifier = null;
 function setNotifier(fn) { notifier = typeof fn === 'function' ? fn : null; }
 // The store just got room again (a cleanout, or the 90 days): the next time it fills is news again.
-function roomAgain() { if (db.getSetting(FULL_FLAG, false) && picturesTotal() < PICTURES_MAX) db.setSetting(FULL_FLAG, false); }
+// Only real room counts (under nine tenths, after a delete or the sweep): a small screenshot squeezing in beside
+// a full store doesn't, or the admins would be told again with every other removal.
+function roomAgain() { if (db.getSetting(FULL_FLAG, false) && picturesTotal() < PICTURES_MAX * 0.9) db.setSetting(FULL_FLAG, false); }
 const dayStart = (now = Date.now()) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
-// Each host adds only so many screenshots a day. A signed-in host is counted by their profile. A guest is
-// counted by their device and by their address too (a fingerprint of it, the way the rate limits count a
-// visitor), because a device's key is new whenever its cookie isn't sent.
+// Each host adds only so many screenshots a day, and how many goes by what kind of host is asking.
+// - Signed in as an adult: 50, counted by their profile.
+// - Anyone else: 15, counted by this device and by this address (a fingerprint of it, the way the rate
+//   limits count a visitor, because a device's key is new whenever its cookie isn't sent), and by the
+//   profile the lobby's host seat was made with, when it has one. That last one is for a seat made while
+//   signed in and then used with no sign-in at all: it would otherwise be nobody's count.
 function checkPictures(pictures, kind, host) {
   if (!pictures.length) return;
   const adult = kind === 'adult' && !!host.profileId;
-  const today = db.db.prepare(`SELECT r.host_profile, r.host_dev, r.host_fp FROM removal_pictures p JOIN removals r ON r.id = p.removal_id WHERE r.at >= ?`).all(dayStart())
-    .filter(r => (adult ? r.host_profile === host.profileId : !r.host_profile && ((!!host.dev && r.host_dev === host.dev) || (!!host.fp && r.host_fp === host.fp)))).length;
+  const mine = r => (adult ? r.host_profile === host.profileId
+    : (!!host.profileId && r.host_profile === host.profileId) ||
+      (r.host_kind !== 'adult' && ((!!host.dev && r.host_dev === host.dev) || (!!host.fp && r.host_fp === host.fp))));
+  const today = db.db.prepare(`SELECT r.host_profile, r.host_dev, r.host_fp, r.host_kind FROM removal_pictures p JOIN removals r ON r.id = p.removal_id WHERE r.at >= ?`).all(dayStart())
+    .filter(mine).length;
   if (today + pictures.length > PICTURES_A_DAY[adult ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take them off, then try again.', 429);
 }
 
@@ -292,10 +310,10 @@ function record({ game, title, room, host, player, answers, now = Date.now() }) 
         catch { /* a notification never stops a removal */ }
       }
     }
-  } else if (pictures.length && db.getSetting(FULL_FLAG, false)) db.setSetting(FULL_FLAG, false);
-  const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, host_fp, player_name, player_profile, player_dev,
-      reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, host.fp || null, player.name, player.profileId || null, player.dev || null,
+  }
+  const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, host_fp, host_kind, player_name, player_profile, player_dev,
+      reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, host.fp || null, host.kind === 'adult' ? 'adult' : 'guest', player.name, player.profileId || null, player.dev || null,
       answers.reason, answers.other, answers.note, null, pictures.length ? pictures[0].ext : null, JSON.stringify(chat));
   for (const x of pictures) db.db.prepare('INSERT INTO removal_pictures (removal_id, picture, type) VALUES (?, ?, ?)').run(Number(info.lastInsertRowid), x.bytes, x.ext);
   return { id: Number(info.lastInsertRowid) };
@@ -471,7 +489,7 @@ function routes({ requireAdmin, isAdminNow }) {
     mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room }) => {
       // The lobby was made on a kid's or a teen's device: its host seat can't remove, wherever the request comes from.
       if (host.kid) throw fail(KID_LINE, 403);
-      const h = { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev, fp: require('./live-cap').fingerprint(req.ip, 'removals') };
+      const h = { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev, fp: require('./live-cap').fingerprint(req.ip, 'removals'), kind };
       const p = { name: player.name, profileId: player.profileId || null, dev: player.dev || null };
       checkPictures(answers.pictures, kind, h);
       // A ban can only be asked for the second time, once a day about one player, and never about an
@@ -618,7 +636,14 @@ function routes({ requireAdmin, isAdminNow }) {
     const w = who(req);
     const rows = db.db.prepare(`SELECT ${COLS} FROM removals WHERE at > ? AND (host_profile = ? OR host_dev = ?) ORDER BY id DESC LIMIT 100`)
       .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isHost(r, w));
-    return { removals: rows.map(forHost) };
+    // A ban this host asked for whose removal was deleted since: the list keeps a line for it, from the ban's
+    // own row, because the host was told the answer would be here.
+    const kept = db.db.prepare('SELECT * FROM lobby_bans WHERE asked_at > ? AND (host_profile = ? OR host_dev = ?) AND removal_id NOT IN (SELECT id FROM removals) ORDER BY id DESC LIMIT 100')
+      .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-')
+      .filter(b => (b.host_profile ? same(b.host_profile, w.profileId) : same(b.host_dev, w.dev)))
+      .map(b => ({ id: null, ban: b.id, at: b.asked_at, player: b.player_name, lobby: b.lobby, reason: b.reason, label: (reasonOf(b.reason) || {}).label || '', why: whyOf(b.reason),
+        other: b.other, picture: false, shots: [], asked: true, gone: true, answer: { state: b.state, how: b.state === 'banned' ? howLong(b.length) : '', early: !!b.early } }));
+    return { removals: [...rows.map(forHost), ...kept].sort((a, b) => b.at - a.at) };
   }));
 
   // The admin page's log.
@@ -715,5 +740,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { _checkPictures: checkPictures, WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };

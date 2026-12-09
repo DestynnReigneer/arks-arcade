@@ -43,10 +43,14 @@ window.ArcadeRemoval = (() => {
   .arm-btn:focus-visible,.arm-card select:focus-visible,.arm-card input:focus-visible,.arm-card textarea:focus-visible{outline:3px solid #2de2c7;outline-offset:2px}
   .arm-btn[disabled]{opacity:.5;cursor:default}
   .arm-shot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .arm-thumbs{display:contents}
-  .arm-thumb{position:relative;display:inline-flex}
-  .arm-thumb img{height:56px;max-width:96px;object-fit:cover;border-radius:8px;border:1px solid #3a2a5c}
-  .arm-thumb .arm-btn{position:absolute;top:-8px;right:-8px;min-height:28px;min-width:28px;padding:0 6px;border-radius:999px;font-size:13px;background:#120a22}
+  /* Each screenshot is a square with its own X under it, five to a row on the narrowest phone, so no X sits on a neighbor. */
+  .arm-thumbs{flex:1 0 100%;display:grid;grid-template-columns:repeat(5,minmax(0,56px));gap:6px}
+  .arm-thumbs:empty{display:none}
+  .arm-thumb{display:grid;gap:4px;min-width:0}
+  .arm-thumb img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid #3a2a5c;display:block}
+  .arm-thumb .arm-btn{min-height:36px;min-width:0;width:100%;padding:0;font-size:14px}
+  .arm-btn.danger{border-color:#ff6b7d;color:#ff9aa7}
+  .arm-btns.apart,.arm-log .x .arm-btns.apart{margin-top:14px;gap:12px}
   .arm-shots{display:grid;gap:12px;justify-items:center}
   .arm-shots figure{margin:0;display:grid;gap:6px;justify-items:center;max-width:100%}
   .arm-pic{max-width:100%;max-height:calc(var(--app-h,100dvh) - 150px);width:auto;height:auto;justify-self:center;object-fit:contain;border-radius:10px;border:1px solid #3a2a5c}
@@ -279,6 +283,7 @@ window.ArcadeRemoval = (() => {
           thumbs.append(one);
         });
         shotBtn.hidden = pictures.length > 0;
+        seesShots();
         more.hidden = !pictures.length || pictures.length >= maxPictures();
       };
       shotBtn.onclick = more.onclick = () => file.click();
@@ -287,12 +292,14 @@ window.ArcadeRemoval = (() => {
         file.value = '';
         say('');
         for (const f of chosen) {
-          if (pictures.length >= maxPictures()) break;
+          if (pictures.length >= maxPictures()) { say(`Up to ${maxPictures()} screenshots go with one removal.`); break; }
           try { pictures.push(await shrink(f)); } catch (e) { say(e.message); }
         }
         drawShots();
       };
-      const sees = make('p', '', `The admin gets the lobby's chat log with this. ${name} can see the chat log and your screenshot, but not your note.`);
+      const sees = make('p', '', '');
+      const seesShots = () => { sees.textContent = `The admin gets the lobby's chat log with this. ${name} can see the chat log and your ${pictures.length > 1 ? 'screenshots' : 'screenshot'}, but not your note.`; };
+      seesShots();
       const again = make('p', '', `${name} can join again.`);
       const go = btn(`Remove ${name}`, 'go');
       const cancel = btn('Cancel');
@@ -312,7 +319,7 @@ window.ArcadeRemoval = (() => {
       const alreadyLine = before.already ? make('p', '', alreadyWords(name, before.already))
         : before.asked === 'other' ? make('p', '', `Another host already asked the admin about ${name} today.`)
         : before.asked ? make('p', '', `You already asked the admin about ${name} today.`) : null;
-      c.box.append(title, ...(last ? [last] : []), why, what, noteLabel, shotRow, sees, ...(banPick ? [banPick, stays] : []), ...(alreadyLine ? [alreadyLine] : []), again, foot(err, row));
+      c.box.append(title, ...(last ? [last] : []), why, what, noteLabel, shotRow, sees, ...(banPick ? [banPick, stays] : []), again, foot(...(alreadyLine ? [alreadyLine] : []), err, row));
       c.box.setAttribute('aria-label', title.textContent);
       cancel.onclick = () => c.close();
       go.onclick = async () => {
@@ -419,8 +426,11 @@ window.ArcadeRemoval = (() => {
     const close = btn('Close', 'go');
     const row = make('div', 'arm-btns'); row.append(close);
     close.onclick = () => c.close();
-    c.box.append(list, msg, foot(row));
-    c.box.setAttribute('aria-label', r.shots.length > 1 ? 'The screenshots' : 'The screenshot');
+    // The heading says how many there are: "Screenshots (5)", or "Screenshot" for one.
+    const head = make('h2', '', '');
+    const count = () => { const n = list.children.length || r.shots.length; head.textContent = n > 1 ? `Screenshots (${n})` : 'Screenshot'; c.box.setAttribute('aria-label', head.textContent); };
+    c.box.append(head, list, msg, foot(row));
+    count();
     c.focus(close);
     for (const [i, shot] of r.shots.entries()) {
       const fig = make('figure');
@@ -434,8 +444,15 @@ window.ArcadeRemoval = (() => {
         const blob = await res.blob();
         img.src = await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
         if (onDelete) {
-          const del = btn('Delete this screenshot');
-          del.onclick = () => onDelete(shot, () => c.close());
+          const del = btn('Delete this screenshot', 'danger');
+          // Once it's gone the card stays, counts again, and the focus goes to the next one's button, or to Close.
+          del.onclick = () => onDelete(shot, () => {
+            const next = fig.nextElementSibling || fig.previousElementSibling;
+            fig.remove();
+            if (!list.children.length) { c.close(); return; }
+            count();
+            ((next && next.querySelector('button')) || close).focus();
+          });
           fig.append(del);
         }
       } catch (e) { fig.remove(); msg.textContent = e.message; }
@@ -507,7 +524,8 @@ window.ArcadeRemoval = (() => {
         : r.answer.state === 'banned' ? `The admin banned ${r.player} ${r.answer.how}.` : `The admin didn\'t ban ${r.player}.`));
       if (r.answer.early) x.append(make('div', '', 'The admin ended the ban early.'));
     }
-    x.append(lookButtons(r));
+    // (A removal the admin deleted has no chat log or screenshots left to open.)
+    if (!r.gone) x.append(lookButtons(r));
     row.append(make('span', 't', stamp(r.at)), x);
     return row;
   }
