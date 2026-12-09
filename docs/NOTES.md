@@ -119,6 +119,80 @@ the host says why, and the removal is written down.
   and so on), the list lines for the reasons with no "for" ("Away or not playing.", 'Other: "..."'), "You haven't
   removed anyone.", "Nobody has been removed from a lobby.", and the refusals only a made-up request can get.
 
+## Tower Defense: eight more towers, and upgrades that say what they give (2026-12-08)
+
+- **Twelve towers.** Sniper, Poison, Flame, Rocket, Gold Mine, Rally Flag, Net and Laser join the first four,
+  whose numbers didn't change (a unit test holds them). Each new one's rule is in `towers-engine.js` beside its
+  numbers:
+  - **Sniper:** one hit on the monster with the most health in reach.
+  - **Poison:** a dart, then damage every second for a few seconds, armor or not, wherever the monster goes
+    (under a bridge and in a tunnel too). It picks a monster that isn't poisoned yet. Poison from several towers
+    doesn't add up on one monster, so Poison alone can't stop an ogre.
+  - **Flame** and **Laser** have no shots: they hurt every frame. Armor takes a share of each second from them
+    (never more than three quarters) instead of a bite out of each hit.
+  - **Rocket:** like the Cannon from far away, with nothing hit inside two squares (a red ring on the map),
+    by its aim or by its blast.
+  - **Gold Mine:** pays once for each wave: when it's cleared, or at the call when the next wave is called
+    while monsters are still on the road (`payMines`). What it paid floats over the mine for a couple of
+    seconds, drawn over the wave's banner and moved above it when it would sit on it. It's priced to earn its cost back in about seven waves, and a
+    game that opens with mines does worse against the same waves, so they don't snowball.
+  - **Rally Flag:** each tower takes the best flag it stands near and no more. It speeds up the Flame and the
+    Laser too. It gives nothing to another flag or a Gold Mine.
+  - **Net:** a flying monster it pulls down stays down, walks at 0.6 of its speed, and goes under a bridge like
+    the rest. One pulled down while it's over a bridge lands on the bridge and stays in reach until it's off it. Towers that can't hit flying monsters lose to them without a Net (a unit test plays it).
+- **Balance** was checked with a bot that plays each mix on nine maps against tougher and tougher monsters.
+  The first four alone hold to about 1.7 times the health; a mix with one of the new towers holds to between
+  1.5 and 1.8 times.
+- **The card's wording is Dest's (2026-12-08):** a tower slower than one shot a second says "1 shot/3.6 sec"
+  (the Cannon too), the Net "1 net every 2 sec", the Laser "Damage 12-50/sec", the Rocket "Can't hit within 2
+  squares of tower", and Poison "Damage: PHY- 2, DOT- 10/sec for 5 sec" (PHY is physical damage and DOT is
+  damage over time; How to play's "More towers" page says so, the card doesn't). The keyboard's line starts
+  "Use 1-9, 0, Q and W to pick a tower, or select the location and the tower you want to place."
+- **The card.** "Reach" where it said Range and "shots/sec" where it said "/sec". Under the numbers, a green
+  line "Next level: ..." lists only the numbers that change (`statBits` in `towers.js` makes both lines, so
+  they can't disagree). Nothing is said at the top level. While the card is open, a white dashed ring shows the
+  reach after the upgrade. The Gold Mine, the Rally Flag and the Net leave "Monsters defeated" out.
+- **Twelve buttons on every screen.** Upright phone: six across, two rows, picture over name over price. An
+  upright tablet: all twelve in one row. Beside the map (a computer, a tablet turned sideways): four across,
+  three rows, and the keyboard's line moved under the map to make the room. A phone turned sideways: four
+  across, three rows. On a phone turned sideways and on the TV, a picked tower's card takes the towers' place
+  until it's put away, as it already covers them on an upright phone.
+- **Upright phones keep 22-pixel squares.** The gold, lives, wave and score stand in a column beside the map on
+  every upright phone up to 960 tall now (it was only the short ones), because two rows of towers take the height
+  that row used. On a short phone (700 tall or less) the towers and the lines around them are smaller too.
+  `fit.spec.js` holds the 22 pixels, and now expects the card in the towers' place on a phone turned sideways.
+- **Keys:** 1 to 9, then 0, Q and W, in the row's order (- and = were already the speed).
+- **How to play** has a "More towers" page that uses each new tower's own line. Every step now opens at the
+  top of the card (`tutorial.js`); a long one on a short screen used to open scrolled down.
+- **A tower picked from the row says what it does** (its own line, word for word) on a strip over one end of
+  the map, `#towerSay`. It takes the end where it covers less of the road, counting the squares by a way in
+  most of all (`sayEnd`), so monsters walking in are never under it; that is usually the castle's end. Taps go
+  through it. With a mouse, a drag or the TV's cursor it also steps away from the square being looked at. It's
+  three lines at the most on a 360-wide phone. A tower you can't pay for yet says it for six seconds. A finger has no hover to read the tip from.
+- **A Rally Flag's help shows.** A helped tower flies a small red pennant at its corner all the time
+  (`t.boost`, worked out when a tower is built, upgraded or sold as well as every step). A picked flag puts a
+  red ring on each tower it helps, and a picked tower puts one on each flag helping it.
+- **The pop-up message shows over the map** in this game (`toast` in `towers.js` places the arcade's own
+  pop-up at 62% of the map's height, under the wave's banner), with taps going through it. At the bottom of the
+  screen it sat on the second row of towers and took their taps.
+- **Round three, from the second play-test.** On the TV the page no longer slides the gold, lives, wave and
+  score under the top bar when the highlight goes to the second row of towers (a scroll listener in
+  `towers.js` puts them back just under the bar). Where a picked tower's card takes the towers' place (a phone
+  turned sideways, a computer window 700 tall or less), the card doesn't open by itself after a build, as on an
+  upright phone. The short upright phone's card has the count beside the name and Upgrade and Sell side by side
+  with a 14-pixel gap. A sideways phone up to 400 tall uses the smaller rows. A computer window 700 tall or
+  less has a shorter map, so the keyboard's line fits under it. Gold Mines side by side stack their numbers. A
+  picked flag's rings are dotted pink, unlike the Rocket's red ring.
+- **Round two, from the play-test (2026-12-08).** A phone turned sideways keeps all twelve towers on the screen
+  under a two-line next-wave list (the short how-to line there, and smaller rows at 370 tall or less). A short
+  computer window (700 tall or less) puts a picked tower's card in the towers' place, and a taller one (up to
+  800) lets the next wave's list step aside while a card is open. On an upright phone 700 tall or less and on
+  an upright tablet, the card puts Upgrade and Sell beside the name so it ends under the wave button. Upgrade
+  and Sell are 44 tall wherever a layout doesn't say otherwise. The stat phrases are in `STAT_WORDS` in
+  `towers.js`, one line each.
+- **Tests:** each tower's rule in `test/unit.test.js` ("the eight newer towers"), and the twelve buttons, the
+  card's two lines and the keys in `towers-build.spec.js`. `TowersTest` gained `game`, `build` and `pick`.
+
 ## Space Sharks, a new game (2026-12-07)
 
 The maintainer asked for a space shooter with no last stage and a leaderboard, and picked the name. It's our own
