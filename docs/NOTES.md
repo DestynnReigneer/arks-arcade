@@ -21,11 +21,28 @@ order they were clicked, and keep the rest pinned here.
 - **What stays the same:** an arcade without the sign-in service (nothing is registered, nothing is taken, and
   the test suite's pretend profiles work as before), a person signed in on two devices (each device has its own
   token), a TV, two tabs, and signing out and in again. Nobody is signed out by this.
+- **One answer to "is this a token":** `parse()` in `arcade/token-device.js` (three parts, a sign-in's key in
+  the middle). `profiles.verify()` reads a token with it too, so whatever `verify()` could accept, the check
+  recognizes.
+- **The sign-in cookie's 15 days start again while it's in use** (`renewCookie` in `arcade/arksid.js`): every
+  time a page asks who's signed in, and at most once a day when a request carries this device's own token. A
+  sign-in lasts 15 days since it was last used, and before this the cookie ran out 15 days after signing in
+  whatever happened; a page left open across that day would have had its token stop counting until a reload.
+  How long the sign-in itself lasts is still the sign-in service's answer.
+- **Known and left:** a page that stays open after its sign-in has really ended (signed out somewhere else,
+  or unused for 15 days) still shows the person's name until it's reloaded, and what it saves meanwhile goes
+  in as a guest's under that name. That was so before this change too. The page only asks who's signed in when
+  it loads.
+- **An adult's pass on a kid's device** (`server.js`): a pass sent in a field called `pin` is known by what it
+  looks like, not by the address it was sent to, so the answer is the same with a slash after the address or
+  capitals in it.
 - **Tests:** `test/unit.test.js` ("a profile token only counts on its own device", with made-up requests) and
-  `test/token-device.test.js` (real requests against the pretend sign-in service: every game's lobby, joining,
-  scores, paused games, the Continue row, the trophy page, the profile's own settings and feedback, each tried
-  with the token on its own device, with no cookie, beside someone else's cookie, on the same person's other
-  device and on a signed-out device).
+  `test/token-device.test.js`, which gets a sign-in service and an arcade of its own (so limits the other
+  suites used up don't matter) and sends real requests: every game's lobby, joining, scores, paused games, the
+  Continue row, the trophy page, the profile's own settings and feedback (both where the sign-in service keeps
+  it and where the arcade does), each tried with the token on its own device, with no cookie, beside someone
+  else's cookie, on the same person's other device and on a signed-out device. It also checks the cookie's
+  renewal and the adult pass on a kid's device under eight spellings of the address.
 - **For new tests:** a suite that signs in through the pretend sign-in service has to send a token together with
   the cookies it came with, the way a browser does. `test/token-cookie.js` does that for the suites that make
   bare fetches.

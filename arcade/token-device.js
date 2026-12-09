@@ -10,9 +10,15 @@
 // any game looks at it. What's left is a request with no profile: a guest's,
 // or one the route turns away because it needs a profile.
 //
-//   use(keyOf)     keyOf(req) -> the key of the sign-in this request's cookie
-//                  belongs to, or null (arcade/arksid.js)
-//   strip(req)     takes every profile token that isn't this device's off the
+//   parse(token)   { id, key, sig } for text shaped like a profile token, or
+//                  null. The one place that says what a token looks like:
+//                  profiles.verify() reads a token with it too, so anything
+//                  verify could accept is something this file recognizes.
+//   use(keyOf, onMine)
+//                  keyOf(req) -> the key of the sign-in this request's cookie
+//                  belongs to, or null (arcade/arksid.js). onMine(req, res) is
+//                  called when a request carries this device's own token.
+//   strip(req, res) takes every profile token that isn't this device's off the
 //                  request's header and body; returns how many it took
 //   middleware     strip() as an Express middleware (server.js runs it on /api,
 //                  after the body is read)
@@ -21,30 +27,45 @@
 // there are no sign-in cookies to compare with (and the test suite's pretend
 // profiles work as before).
 
-// "<profile id>.<sign-in key>.<signature>" (tokenFor in arcade/profiles.js).
+// "<profile id>.<sign-in key>.<signature>" (tokenFor in arcade/profiles.js):
+// three parts with dots between, the middle one a sign-in's 24-character key.
 // A seat's token in a room is a different thing with a different shape, and is
 // never touched.
-const SHAPE = /^[A-Za-z0-9_-]{1,64}\.([0-9a-f]{24})\.[A-Za-z0-9_-]{43}$/;
+const KEY = /^[0-9a-f]{24}$/;
 const HEADER = 'x-profile-token';
 
+function parse(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  const [id, key, sig] = parts;
+  if (!id || !sig || !KEY.test(key)) return null;
+  return { id, key, sig };
+}
+
 let keyOf = null;
-function use(fn) { keyOf = typeof fn === 'function' ? fn : null; }
+let onMine = null;
+function use(fn, mine) {
+  keyOf = typeof fn === 'function' ? fn : null;
+  onMine = keyOf && typeof mine === 'function' ? mine : null;
+}
 
 // The sign-in key a profile token names, or null when the text isn't one.
 function keyIn(value) {
-  if (typeof value !== 'string' || value.length > 200) return null;
-  const m = SHAPE.exec(value);
-  return m ? m[1] : null;
+  if (typeof value !== 'string') return null;
+  const t = parse(value);
+  return t ? t.key : null;
 }
 
-function strip(req) {
+function strip(req, res) {
   if (!keyOf || !req) return 0;
   // Asked once, and only when the request carries a token at all.
   let mine;
+  let own = false;
   const foreign = value => {
     const key = keyIn(value);
     if (!key) return false;
     if (mine === undefined) { try { mine = keyOf(req) || null; } catch { mine = null; } }
+    if (key === mine) own = true;
     return key !== mine;
   };
   let taken = 0;
@@ -63,12 +84,13 @@ function strip(req) {
       }
     }
   }
+  if (own && onMine && res) { try { onMine(req, res); } catch { /* the request goes on as it is */ } }
   return taken;
 }
 
 function middleware(req, res, next) {
-  strip(req);
+  strip(req, res);
   next();
 }
 
-module.exports = { use, strip, middleware, keyIn };
+module.exports = { parse, use, strip, middleware, keyIn };

@@ -163,7 +163,8 @@ function resetTestDb() {
   const dir = path.join(ROOT, 'data');
   for (const f of ['test.db', 'test.db-journal', 'test.db-wal', 'test.db-shm',
     'test-arksid.db', 'test-arksid.db-journal', 'test-arksid.db-wal', 'test-arksid.db-shm',
-    'test-limits.db', 'test-limits.db-journal', 'test-limits.db-wal', 'test-limits.db-shm']) {
+    'test-limits.db', 'test-limits.db-journal', 'test-limits.db-wal', 'test-limits.db-shm',
+    'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm']) {
     try { fs.unlinkSync(path.join(dir, f)); } catch { /* not there */ }
   }
 }
@@ -235,12 +236,20 @@ ${'='.repeat(60)}`);
     const partyResult = await require('./tv-party-arksid.test.js').run({ base: ID_BASE, root: ROOT, fake });
     total += partyResult.pass + partyResult.fail;
     failed += partyResult.fail;
-    // The check itself, with every token sent exactly as the test says (after the suites above, so it doesn't change what they count).
+    tokenCookie.restore();
+    // The check itself, with every token sent exactly as the test says. It gets a sign-in
+    // service and an arcade of its own, so the limits the suites above used up (notes an
+    // hour, tries at a pass, the admin's wrong tries) and what they left behind don't matter.
+    await stopServer(server2); server2 = null;
+    fake.close(); fake = null;
     console.log(`\n${'='.repeat(60)}\n  token-device\n${'='.repeat(60)}`);
-    const deviceResult = await require('./token-device.test.js').run({ base: ID_BASE, fake, fetch: tokenCookie.bare });
+    const TD_PORT = process.env.TEST_PORT ? PORT + 3 : await freePort(), TD_BASE = `http://localhost:${TD_PORT}`;
+    fake = await startFakeArksId({ secret, arcadeBase: TD_BASE });
+    server2 = await startServer(TD_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-token.db' });
+    await waitForHealth(TD_BASE);
+    const deviceResult = await require('./token-device.test.js').run({ base: TD_BASE, fake, fetch, admin: 'test-admin-token' });
     total += deviceResult.pass + deviceResult.fail;
     failed += deviceResult.fail;
-    tokenCookie.restore();
     // Limits last as long as a server does, so the tests that use one up get a
     // server of their own, on its own database.
     console.log(`\n${'='.repeat(60)}\n  limits\n${'='.repeat(60)}`);

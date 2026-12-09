@@ -172,7 +172,7 @@ router.get('/posts', (req, res) => {
 router.post('/feedback', express.json({ limit: extras.BODY_LIMIT }), async (req, res, next) => {
   try {
     // This route read its own body, so the check server.js runs for the rest happens here.
-    require('./token-device').strip(req);
+    require('./token-device').strip(req, res);
     const body = req.body || {};
     const kind = FEEDBACK_KINDS.includes(body.kind) ? body.kind : 'message';
     const message = clean(body.message, 5000);

@@ -1528,6 +1528,9 @@ async function run() {
     // arcade/token-device.js takes a profile token off a request unless it names the sign-in this request's
     // cookie belongs to. Checked here with made-up requests; test/token-device.test.js sends real ones.
     const TD = require(path.join(ROOT, 'arcade/token-device.js'));
+    // profiles.verify() reads a token with this file's parse(), so there is one answer to "is this a token".
+    const verifySource = require('node:fs').readFileSync(path.join(ROOT, 'arcade/profiles.js'), 'utf8');
+    ok('reading a token and checking its device share one parser', verifySource.includes("require('./token-device').parse(token)") && !/split\('\.'\)/.test(verifySource));
     const mine = 'ab'.repeat(12), other = 'cd'.repeat(12), sig = 'S'.repeat(43);
     const tok = key => `0123456789abcdef.${key}.${sig}`;
     const seatToken = 'f'.repeat(48);
@@ -1546,8 +1549,8 @@ async function run() {
     TD.use(() => null);
     const signedOut = req(mine);
     ok('with no sign-in cookie every profile token is taken off', TD.strip(signedOut) === 5 && !('token' in signedOut.body));
-    const seat = { headers: {}, body: { playerId: 'p1', token: seatToken, name: 'a.b.c', word: `x.${mine}.short` } };
-    ok('a seat\'s token and other text are never touched', TD.strip(seat) === 0 && seat.body.token === seatToken && seat.body.name === 'a.b.c' && seat.body.word === `x.${mine}.short`);
+    const seat = { headers: {}, body: { playerId: 'p1', token: seatToken, name: 'a.b.c', word: `x.${mine}` } };
+    ok('a seat\'s token and other text are never touched', TD.strip(seat) === 0 && seat.body.token === seatToken && seat.body.name === 'a.b.c' && seat.body.word === `x.${mine}`);
     let asked = 0;
     TD.use(() => { asked++; return mine; });
     TD.strip({ headers: {}, body: { name: 'Sam', score: 3 } });
@@ -1560,7 +1563,16 @@ async function run() {
     for (let i = 0; i < 20000; i++) deep = { in: deep };
     TD.use(() => mine);
     ok('a very deep body is walked without running out of stack', TD.strip({ headers: {}, body: deep }) === 1);
-    ok('text that isn\'t a token has no sign-in key', [null, 7, '', 'a.b', `a.${mine}`, `a.${mine.toUpperCase()}.${sig}`, `a.${mine}.${sig}x`, `a b.${mine}.${sig}`, 'x'.repeat(300)].every(v => TD.keyIn(v) === null) && TD.keyIn(tok(mine)) === mine);
+    ok('text that isn\'t a token has no sign-in key', [null, 7, '', 'a.b', `a.${mine}`, `a.${mine.toUpperCase()}.${sig}`, `a.${mine}.`, `.${mine}.${sig}`, `a.${mine}.${sig}.x`, 'x'.repeat(300)].every(v => TD.keyIn(v) === null) && TD.keyIn(tok(mine)) === mine);
+    // Anything with three parts and a sign-in's key in the middle is taken for a token, whatever the other parts hold.
+    const odd = [`a b.${other}.x`, `id/with+signs.${other}.${'s'.repeat(300)}`, `é.${other}.=`];
+    ok('a token is known by its three parts and its key, whatever else it holds', odd.every(v => TD.keyIn(v) === other && TD.parse(v).key === other));
+    const hidden = { headers: {}, body: { a: [[odd[0]]], b: { c: odd[1] }, d: odd[2] } };
+    ok('…and every one of them is taken off a request it doesn\'t belong on', TD.strip(hidden) === 3 && hidden.body.a[0][0] === '' && !('c' in hidden.body.b) && !('d' in hidden.body));
+    let renewed = 0;
+    TD.use(() => mine, () => { renewed++; });
+    TD.strip(req(mine), {}); TD.strip(req(other), {}); TD.strip({ headers: {}, body: {} }, {});
+    ok('a request with this device\'s own token says so once, and no other request does', renewed === 1);
     TD.use(null);
   }
   console.log('\n-- a paused game in Snake, Block Drop and Brick Breaker --');

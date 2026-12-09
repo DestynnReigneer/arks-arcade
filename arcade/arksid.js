@@ -418,12 +418,28 @@ function createArksId({ client, now = Date.now, profiles }) {
   }
   // A profile token only counts on the device that is signed in as that person
   // (arcade/token-device.js): this says which sign-in a request's cookie belongs to.
+  // A sign-in lasts 15 days since it was last used, so the cookie's own 15 days start
+  // again while it's in use: when a page asks who's signed in, and at most once a day
+  // when a request carries this device's token. A page left open and still used keeps
+  // its sign-in, the way the sign-in service keeps the session going. (How long the
+  // sign-in itself lasts is still the service's answer, asked as before.)
+  const renewed = new Map();   // the cookie's fingerprint -> when its 15 days last started again
+  const RENEW_MS = 24 * 60 * 60 * 1000;
+  function renewCookie(req, res, { always = false } = {}) {
+    const token = readCookie(req, COOKIE);
+    if (!token || token.length > 100 || res.headersSent) return;
+    const h = hash(token);
+    if (!always && now() - (renewed.get(h) || 0) < RENEW_MS) return;
+    if (renewed.size > 5000) renewed.clear();
+    renewed.set(h, now());
+    res.cookie(COOKIE, token, cookieOpts(req, { maxAge: COOKIE_MS }));
+  }
   require('./token-device').use(req => {
     const token = readCookie(req, COOKIE);
     if (!token || token.length > 100) return null;
     const row = db.db.prepare('SELECT key FROM arcade_signins WHERE token_hash = ?').get(hash(token));
     return row && row.key ? row.key : null;
-  });
+  }, (req, res) => renewCookie(req, res));
   // A profile token names its sign-in (arcade/profiles.js); it works while that sign-in does.
   // Using one also asks ARKS ID about that sign-in in the background (checkSoon), like
   // the adult pass, so a sign-in that ended there ends the token soon after.
@@ -586,6 +602,7 @@ function createArksId({ client, now = Date.now, profiles }) {
         signedIn: !!me
       };
       if (me) {
+        renewCookie(req, res, { always: true });
         const p = profiles.pub(me.profile);
         Object.assign(out, { profile: p, token: profiles.tokenFor(me.profile, me.key), role: me.account.role, adult: GROWN_UP.includes(me.account.role), still: !!me.account.still });
         // A TV (contract v14) counts as an adult only during adults' night.

@@ -1,12 +1,11 @@
 'use strict';
 
 // A profile token only counts on the device that is signed in as that person
-// (arcade/token-device.js). Runs against the arcade signing in through the
-// pretend sign-in service. Every request here is made with the fetch underneath
-// the suite's cookie helper (test/token-cookie.js), so a token goes out with
-// exactly the cookies the test gives it.
+// (arcade/token-device.js). Runs against an arcade of its own that signs in
+// through the pretend sign-in service, with plain fetch, so a token goes out
+// with exactly the cookies the test gives it.
 
-async function run({ base, fake, fetch: bare }) {
+async function run({ base, fake, fetch: bare, admin: ADMIN }) {
   let pass = 0;
   let fail = 0;
   const ok = (label, cond, extra = '') => {
@@ -45,8 +44,9 @@ async function run({ base, fake, fetch: bare }) {
   }
 
   // One request: a token (in the header, or wherever `body` puts it) and the cookies of one device, or none.
-  async function ask(path, { method = 'GET', token, cookie, body } = {}) {
+  async function ask(path, { method = 'GET', token, cookie, body, admin = false } = {}) {
     const headers = {};
+    if (admin) headers['X-Admin-Token'] = ADMIN;
     if (token) headers['X-Profile-Token'] = token;
     if (cookie) headers.Cookie = cookie;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -54,7 +54,7 @@ async function run({ base, fake, fetch: bare }) {
     const text = await res.text();
     let data = null;
     try { data = JSON.parse(text); } catch { data = text; }
-    return { status: res.status, data, text };
+    return { status: res.status, data, text, setCookie: res.headers.getSetCookie().join('\n') };
   }
 
   console.log('\n-- a profile token only counts on its own device --');
@@ -63,6 +63,8 @@ async function run({ base, fake, fetch: bare }) {
   const kim2 = await kimLaptop.signIn('kim');
   const alex = await alexPhone.signIn('alex');
   ok('each device that signs in gets a token of its own', !!kim.token && !!kim2.token && !!alex.token && kim.token !== kim2.token && kim.id === kim2.id && kim.id !== alex.id);
+  const TD = require('../arcade/token-device');
+  ok('the check knows a real token when it sees one', [kim, kim2, alex].every(p => TD.keyIn(p.token) && TD.parse(p.token).id === p.id));
 
   // The ways a token can arrive. Each is tried five ways: on its own device (counts), with no cookie at all,
   // beside another person's cookie, beside the same person's cookie from another device, and with no token.
@@ -120,12 +122,51 @@ async function run({ base, fake, fetch: bare }) {
     ok(`joining a ${game} lobby with a token from another device takes a guest's seat`, !!code && joined.status < 300 && room.text.includes('Walk-in') && !room.text.includes('"Kim"'), `${made.status} ${joined.status} ${room.text.slice(0, 200)}`);
   }
 
-  // Feedback reads its own, bigger body, so it has its own check. (The suites before this one may have used up
-  // what a device without a profile can send in an hour; being told so shows the same thing.)
+  // Feedback reads its own, bigger body, so it has its own check.
   const note = `token device ${Date.now()}`;
   const sent = await ask('/api/comm/feedback', { method: 'POST', cookie: alexPhone.cookie(), body: { kind: 'message', message: note, profileToken: kim.token } });
   const kimsNotes = await ask('/api/comm/mine', { method: 'POST', cookie: kimPhone.cookie(), body: { token: kim.token } });
-  ok('feedback sent with a token from another device isn\'t signed with that profile', (sent.status < 300 || /Without a profile/.test(sent.text)) && kimsNotes.status === 200 && !kimsNotes.text.includes(note), `${sent.status} ${sent.text.slice(0, 120)}`);
+  ok('feedback sent with a token from another device isn\'t signed with that profile', sent.status < 300 && kimsNotes.status === 200 && !kimsNotes.text.includes(note), `${sent.status} ${sent.text.slice(0, 120)}`);
+
+  // The same, with the note kept by the arcade itself (a sign-in service without the feedback inbox): there the
+  // name on the note comes from the token. Sent as the admin too, who has no hourly limit on notes, so the
+  // suites before this one can't have used it up.
+  fake.inboxMissing = true;
+  try {
+    const kept = `kept here ${Date.now()}`;
+    const copied = await ask('/api/comm/feedback', { method: 'POST', admin: true, body: { kind: 'message', message: `${kept} copied`, from: 'Walk-in', profileToken: kim.token } });
+    const beside = await ask('/api/comm/feedback', { method: 'POST', admin: true, cookie: alexPhone.cookie(), body: { kind: 'message', message: `${kept} beside`, from: 'Walk-in', profileToken: kim.token } });
+    const own = await ask('/api/comm/feedback', { method: 'POST', admin: true, cookie: kimPhone.cookie(), body: { kind: 'message', message: `${kept} own`, from: 'Walk-in', profileToken: kim.token } });
+    const items = (await ask('/api/comm/admin/feedback', { admin: true })).data.items || [];
+    const from = end => (items.find(i => i.message === `${kept} ${end}`) || {}).from;
+    ok('a note the arcade keeps itself is signed with the profile only from that profile\'s own device', copied.status === 201 && beside.status === 201 && own.status === 201 &&
+      from('copied') === 'Walk-in' && from('beside') === 'Walk-in' && from('own') === 'Kim', `${copied.status} ${beside.status} ${own.status} ${from('copied')} ${from('beside')} ${from('own')}`);
+  } finally { fake.inboxMissing = false; }
+
+  // A sign-in lasts 15 days since it was last used, so the cookie's 15 days start again while it's in use.
+  const days = c => { const m = /arcade_me=[^;]+;[^\n]*Max-Age=(\d+)/i.exec(c); return m ? Number(m[1]) / 86400 : 0; };
+  const tablet = device();
+  const onTablet = await tablet.signIn('kim');
+  const meAgain = await ask('/api/arksid/me', { cookie: tablet.cookie() });
+  ok('asking who\'s signed in starts the cookie\'s 15 days again', days(meAgain.setCookie) === 15, meAgain.setCookie.slice(0, 160));
+  // (Using the device's own token does it too, once a day at the most; test/unit.test.js checks that a request
+  // with the device's own token is the one that says so. Right after the page asked, it has been done today.)
+  const nextUse = await ask('/api/trophies?summary=1', { token: onTablet.token, cookie: tablet.cookie() });
+  ok('…and it isn\'t sent again with every request after that', nextUse.data && nextUse.data.you === true && !/arcade_me=/.test(nextUse.setCookie), nextUse.setCookie.slice(0, 120));
+  const noRenew = await ask('/api/trophies?summary=1', { token: onTablet.token, cookie: alexPhone.cookie() });
+  const guestAsk = await ask('/api/trophies?summary=1', { cookie: nobody.cookie() });
+  ok('a token on someone else\'s device, or no token, renews nothing', !/arcade_me=/.test(noRenew.setCookie) && !/arcade_me=/.test(guestAsk.setCookie));
+
+  // A kid's device and an adult's pass: the answer is the same however the address is spelled.
+  const kidTablet = device();
+  await kidTablet.signIn('milo');
+  const kimPass = (await ask('/api/arksid/adult-pass', { method: 'POST', cookie: kimPhone.cookie(), body: {} })).data.pass;
+  const adultSays = await ask('/api/adult-check', { method: 'POST', cookie: kimPhone.cookie(), body: { pin: kimPass } });
+  const spellings = ['/api/adult-check', '/api/adult-check/', '/api/ADULT-CHECK', '/api/Adult-Check/', '/api/rambler/unlock', '/api/rambler/unlock/', '/api/rambler/UNLOCK', '/api/Rambler/Unlock/'];
+  const kidSays = [];
+  for (const path of spellings) for (const pin of [kimPass, [kimPass]]) kidSays.push(await ask(path, { method: 'POST', cookie: kidTablet.cookie(), body: { pin } }));
+  ok('an adult\'s pass checks out on the adult\'s own device', !!kimPass && adultSays.data && adultSays.data.ok === true, JSON.stringify(adultSays.data));
+  ok('on a kid\'s device it never does, with a slash after the address or capitals in it', kidSays.every(r => r.status === 200 && r.data && r.data.ok === false), kidSays.map(r => `${r.status}:${r.data && r.data.ok}`).join(' '));
 
   // What must keep working.
   const again = await ask('/api/trophies?summary=1', { token: kim2.token, cookie: kimLaptop.cookie() });
