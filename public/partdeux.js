@@ -486,18 +486,31 @@
   }
 
   // Tap a playable card to play it. Tap any other card to see what it does.
+  // A card with a picker (a wild's color, a gift's card and who gets it) is only sent if it's still that
+  // player's hand when the picker is answered: a move still on its way when the picker opened can pass the
+  // turn meanwhile, and the card would go out for a hand that's gone (the arcade answered 400).
+  let picking = false;
   async function tapCard(c, canPlay) {
     Blip.unlock();
     if (!canPlay) return openSheet(c);
+    if (sending || picking) return;
+    const stillMine = () => (myHand() || []).some(x => x.id === c.id);
+    if (c.kind === 'wild' || c.kind === 'wild4' || c.kind === 'gift') {
+      picking = true;
+      try { return await pickThenPlay(c, stillMine); } finally { picking = false; }
+    }
+    return pickThenPlay(c, stillMine);
+  }
+  async function pickThenPlay(c, stillMine) {
     if (c.kind === 'wild' || c.kind === 'wild4') {
       const color = await pickColor();
-      if (!color) return;
+      if (!color || !stillMine()) return;
       Blip.tone(520, 0.08, { type: 'triangle' });
       return send({ action: 'play', cardId: c.id, color });
     }
     if (c.kind === 'gift') {
       const pickedGift = await pickGift(c);
-      if (!pickedGift) return;
+      if (!pickedGift || !stillMine()) return;
       return send({ action: 'play', cardId: c.id, ...pickedGift });
     }
     Blip.tone(c.kind === 'num' ? 560 : 700, 0.06, { type: 'triangle', volume: 0.1 });
