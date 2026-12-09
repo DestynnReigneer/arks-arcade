@@ -37,7 +37,8 @@ The second half of the maintainer's preview, built on the removals below.
   same row up again (new host, new removal, the wait starts over), so there are never two waiting for one person.
 - **A ban stands by itself:** the row keeps the host, the lobby, the reason and what was typed for Other, and a
   removal that a waiting or running ban points at is never swept at 90 days. A ban is kept 90 days from the
-  admin's answer, and one that's still running is never swept.
+  admin's answer, and one that's still running is never swept. A request the admin never answers goes 90 days after its
+  24-hour wait ended, with its removal and screenshot.
 - **The card agrees with the arcade:** `POST /api/removals/before` refuses a kid's host seat the way the removal
   does, and only offers a ban the removal would take.
 - **The wait ends by itself after 24 hours** (the maintainer, 2026-12-08; `WAIT_MS`): the player can join lobbies

@@ -68,6 +68,23 @@ console.log(JSON.stringify([
     R.sweep();
     return running && recent && !there();
   })()],
+  ['a request the admin never answers goes 90 days after its wait ended, with its removal', (() => {
+    const db = R.db.db;
+    const DAY = 24 * 60 * MIN;
+    const mk = at => {
+      const rid = Number(db.prepare("INSERT INTO removals (at, game, title, room, host_name, player_name, reason, note, picture, picture_type) VALUES (?, 'chess', 'Chess', 'ZZZZ', 'H', 'P', 'rude', 'n', ?, 'png')").run(at, Buffer.from('picture')).lastInsertRowid);
+      const bid = Number(db.prepare("INSERT INTO lobby_bans (removal_id, asked_at, player_name, player_dev, host_name, lobby, reason) VALUES (?, ?, 'P', ?, 'H', 'Chess', 'rude')").run(rid, at, '55'.repeat(16)).lastInsertRowid);
+      return { rid, bid };
+    };
+    const has = x => [!!db.prepare('SELECT id FROM removals WHERE id = ?').get(x.rid), !!db.prepare('SELECT id FROM lobby_bans WHERE id = ?').get(x.bid)];
+    // 90 days and 12 hours old: its wait ended under 90 days ago, so it stays. 91 days and an hour: it goes.
+    const young = mk(Date.now() - R.KEEP_MS - DAY / 2), old = mk(Date.now() - R.KEEP_MS - R.WAIT_MS - 60 * MIN);
+    R.sweep();
+    const kept = has(young), gone = has(old);
+    db.prepare('DELETE FROM lobby_bans WHERE id = ?').run(young.bid);
+    db.prepare('DELETE FROM removals WHERE id = ?').run(young.rid);
+    return kept[0] && kept[1] && !gone[0] && !gone[1];
+  })()],
   ['a removal that a waiting or running ban points at is never swept', (() => {
     const db = R.db.db;
     const old = Date.now() - R.KEEP_MS - 60000;

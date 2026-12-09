@@ -376,13 +376,17 @@ const forHost = r => ({ id: r.id, at: r.at, player: r.player_name, lobby: r.titl
 const forAdmin = r => ({ ...forHost(r), host: r.host_name, note: r.note });
 
 function sweep(now = Date.now()) {
-  // A removal that a waiting or running ban points at stays, however old: the admin still has to read it.
-  db.db.prepare(`DELETE FROM removals WHERE at < ? AND id NOT IN (SELECT removal_id FROM lobby_bans
-    WHERE state = 'waiting' OR (state = 'banned' AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > ?)))`).run(now - KEEP_MS, now);
+  // The bans first, so a removal whose ban just went can go in the same pass.
   // A ban is kept 90 days from the admin's answer, and one that's still running is never swept, however old:
   // not one with no end, and not a long one whose ask was long ago.
   db.db.prepare(`DELETE FROM lobby_bans WHERE COALESCE(decided_at, asked_at) < ? AND state != 'waiting'
     AND NOT (state = 'banned' AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > ?))`).run(now - KEEP_MS, now);
+  // A request the admin never answered goes 90 days after its wait ended (the player has been back in the
+  // lobbies since then), and its removal and screenshot with it.
+  db.db.prepare("DELETE FROM lobby_bans WHERE state = 'waiting' AND asked_at < ?").run(now - WAIT_MS - KEEP_MS);
+  // A removal that a waiting or running ban points at stays, however old: the admin still has to read it.
+  db.db.prepare(`DELETE FROM removals WHERE at < ? AND id NOT IN (SELECT removal_id FROM lobby_bans
+    WHERE state = 'waiting' OR (state = 'banned' AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > ?)))`).run(now - KEEP_MS, now);
 }
 
 // ---- the routes -------------------------------------------------------------------------------------
