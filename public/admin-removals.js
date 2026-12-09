@@ -126,7 +126,7 @@
   }
 
   // Deleting removals never ends a ban or a request: the Delete all removals card says so.
-  AdminCleanout.keep('Bans and requests waiting for you keep working.');
+  AdminCleanout.keep('Bans and requests remain while waiting for your review.');
   window.AdminRemovals = { refresh };
 
   document.addEventListener('DOMContentLoaded', () => {

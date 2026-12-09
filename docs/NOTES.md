@@ -42,8 +42,8 @@ The second half of the maintainer's preview, built on the removals below.
 - **The cleanout and bans:** deleting a removal never ends a ban or a request. The ban row carries its host,
   lobby and reason, so a request whose removal was deleted still waits under Bans waiting for your review with
   who, where and why, and without the note, chat log and screenshots. The Delete all removals card says "Bans
-  and requests waiting for you keep working.", and a single removal's card says "The ban request that came with
-  it keeps working." when it has one.
+  and requests remain while waiting for your review.", and a single removal's card says "The ban request that came with
+  it remains active." when it has one.
 - **The card agrees with the arcade:** `POST /api/removals/before` refuses a kid's host seat the way the removal
   does, and only offers a ban the removal would take.
 - **The wait ends by itself after 24 hours** (the maintainer, 2026-12-08; `WAIT_MS`): the player can join lobbies
