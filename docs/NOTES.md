@@ -31,6 +31,11 @@ order they were clicked, and keep the rest pinned here.
 - **Balance** was checked with a bot that plays each mix on nine maps against tougher and tougher monsters.
   The first four alone hold to about 1.7 times the health; a mix with one of the new towers holds to between
   1.5 and 1.8 times.
+- **The card's wording is Dest's (2026-12-08):** a tower slower than one shot a second says "1 shot/3.6 sec"
+  (the Cannon too), the Net "1 net every 2 sec", the Laser "Damage 12-50/sec", the Rocket "Can't hit within 2
+  squares of tower", and Poison "Damage: PHY- 2, DOT- 10/sec for 5 sec" (PHY is physical damage and DOT is
+  damage over time; How to play's "More towers" page says so, the card doesn't). The keyboard's line starts
+  "Use 1-9, 0, Q and W to pick a tower, or select the location and the tower you want to place."
 - **The card.** "Reach" where it said Range and "shots/sec" where it said "/sec". Under the numbers, a green
   line "Next level: ..." lists only the numbers that change (`statBits` in `towers.js` makes both lines, so
   they can't disagree). Nothing is said at the top level. While the card is open, a white dashed ring shows the

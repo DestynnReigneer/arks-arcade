@@ -478,18 +478,22 @@
 
   // The card's words for a tower's numbers, each phrase in one place. s is the level's numbers
   // (towers-engine.js) and far is its reach with higher ground counted.
+  // (The wording is Dest's, 2026-12-08. On the Poison card PHY is the dart's own hit and DOT is the poison;
+  // How to play says what the letters mean.)
+  const every = rate => Math.round(10 / rate) / 10;   // seconds between shots, to one decimal ("2", "3.6")
   const STAT_WORDS = {
     damage: s => `Damage ${s.damage}`,
+    dot: s => `Damage: PHY- ${s.damage}, DOT- ${s.poison}/sec for ${s.lasts} sec`,
     burn: s => `Damage ${s.burn}/sec`,
-    beam: s => `Damage ${s.beam} to ${s.peak}/sec`,
+    beam: s => `Damage ${s.beam}-${s.peak}/sec`,
     pays: s => `Pays ${s.pays} gold after every wave`,
     reach: (s, far) => `Reach ${far}`,
-    rate: s => `${s.rate} ${s.rate === 1 ? 'shot' : 'shots'}/sec`,
+    // One a second or faster counts shots in a second; slower counts the seconds for one shot.
+    rate: (s, far, type) => (type === 'net' ? `1 net every ${every(s.rate)} sec` : s.rate < 1 ? `1 shot/${every(s.rate)} sec` : `${s.rate} ${s.rate === 1 ? 'shot' : 'shots'}/sec`),
     splash: s => `Blast ${s.splash}`,
     slow: s => `Slows ${Math.round(s.slow * 100)}%`,
     chain: s => `Jumps ×${s.chain}`,
-    poison: s => `Poison ${s.poison}/sec for ${s.lasts} sec`,
-    near: s => `Can't hit closer than ${s.near}`,
+    near: s => `Can't hit within ${s.near} squares of tower`,
     boost: s => `Towers near it shoot ${Math.round(s.boost * 100)}% faster`
   };
   const NEXT_WORDS = gains => `Next level: ${gains.join(', ')}`;
@@ -497,8 +501,8 @@
   const tenth = n => Math.round(n * 10) / 10;
   function statBits(type, level, high) {
     const s = E.TOWERS[type].levels[level], far = tenth(E.reachAt(type, level, high));
-    const has = { damage: s.damage != null, burn: s.burn, beam: s.beam, pays: s.pays, reach: far, rate: s.rate, splash: s.splash, slow: s.slow, chain: s.chain, poison: s.poison, near: s.near, boost: s.boost };
-    return Object.keys(STAT_WORDS).filter(k => has[k]).map(k => [k, STAT_WORDS[k](s, far)]);
+    const has = { damage: s.damage != null && !s.poison, dot: s.poison, burn: s.burn, beam: s.beam, pays: s.pays, reach: far, rate: s.rate, splash: s.splash, slow: s.slow, chain: s.chain, near: s.near, boost: s.boost };
+    return Object.keys(STAT_WORDS).filter(k => has[k]).map(k => [k, STAT_WORDS[k](s, far, type)]);
   }
 
   // On a phone held upright the map gets all the room there is, so a picked
@@ -2032,7 +2036,8 @@
       emoji: '🎯', title: 'More towers',
       html: `<table>
           ${TYPES.slice(4).map(type => `<tr><td>${E.TOWERS[type].emoji} ${E.TOWERS[type].label}</td><td>${E.TOWERS[type].blurb}</td></tr>`).join('')}
-        </table>`
+        </table>
+        <p>On the Poison card, PHY is physical damage and DOT is damage over time.</p>`
     },
     {
       emoji: '🔀', title: 'Bridges and forks',

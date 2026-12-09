@@ -107,6 +107,37 @@ test('a picked tower\'s card says what the upgrade gives, and the keys pick all 
   await expect(page.locator('#info .kills')).toHaveCount(0);
   const mine = (await state(page)).picked;
   await page.evaluate(([x, y]) => TowersTest.pick(x, y), [mine.x, mine.y]);
+  // The other cards, in the words they were given. Slower than one shot a second counts the seconds for a shot.
+  // (Read from the numbers, so a change in balance doesn't break the wording's test. No higher ground on these squares.)
+  const T = await page.evaluate(() => TowersEngine.TOWERS);
+  const every = rate => String(Math.round(10 / rate) / 10);
+  const flat = async type => {
+    const sq = await page.evaluate(() => { const g = TowersTest.game(); for (let y = 0; y < 10; y++) for (let x = 0; x < 18; x++) if (TowersEngine.canBuild(g, x, y) && !TowersEngine.isHigh(g, x, y)) return { x, y }; return null; });
+    await page.evaluate(([t, x, y]) => { TowersTest.build(t, x, y); TowersTest.pick(x, y); }, [type, sq.x, sq.y]);
+    const text = await stats.evaluate(el => [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(''));
+    const next = await stats.locator('.tower-next').textContent();
+    await page.evaluate(([x, y]) => TowersTest.pick(x, y), [sq.x, sq.y]);
+    return { text, next };
+  };
+  const [p0, p1] = T.poison.levels;
+  expect(await flat('poison')).toEqual({
+    text: `Damage: PHY- ${p0.damage}, DOT- ${p0.poison}/sec for ${p0.lasts} sec · Reach ${p0.range} · 1 shot/sec`,
+    next: `Next level: Damage: PHY- ${p1.damage}, DOT- ${p1.poison}/sec for ${p1.lasts} sec, Reach ${p1.range}, ${p1.rate} shots/sec`
+  });
+  const [l0, l1] = T.laser.levels;
+  expect(await flat('laser')).toEqual({ text: `Damage ${l0.beam}-${l0.peak}/sec · Reach ${l0.range}`, next: `Next level: Damage ${l1.beam}-${l1.peak}/sec, Reach ${l1.range}` });
+  const [r0, r1] = T.rocket.levels;
+  expect(await flat('rocket')).toEqual({
+    text: `Damage ${r0.damage} · Reach ${r0.range} · 1 shot/${every(r0.rate)} sec · Blast ${r0.splash} · Can't hit within ${r0.near} squares of tower`,
+    next: `Next level: Damage ${r1.damage}, Reach ${r1.range}, 1 shot/${every(r1.rate)} sec, Blast ${r1.splash}`
+  });
+  const [n0, n1] = T.net.levels;
+  expect(await flat('net')).toEqual({ text: `Reach ${n0.range} · 1 net every ${every(n0.rate)} sec`, next: `Next level: Reach ${n1.range}, 1 net every ${every(n1.rate)} sec` });
+  expect([every(0.5), every(0.65), every(0.8), every(0.28)]).toEqual(['2', '1.5', '1.3', '3.6']);
+  const [s0, s1] = T.sniper.levels;
+  expect(await flat('sniper')).toEqual({ text: `Damage ${s0.damage} · Reach ${s0.range} · 1 shot/${every(s0.rate)} sec`, next: `Next level: Damage ${s1.damage}, Reach ${s1.range}, 1 shot/${every(s1.rate)} sec` });
+  expect(await flat('cannon')).toEqual({ text: 'Damage 24 · Reach 2.3 · 1 shot/1.7 sec · Blast 0.9', next: 'Next level: Damage 40, Reach 2.5, 1 shot/1.5 sec, Blast 1' });
+  await expect(page.locator('.keys-hint')).toContainText('Use 1-9, 0, Q and W to pick a tower, or select the location and the tower you want to place.');
   // A tower picked from the row says what it does on a strip over the map, in its own line, and taps go through it.
   const say = page.locator('#towerSay');
   await expect(say).toBeHidden();
