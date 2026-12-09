@@ -52,7 +52,7 @@ out.push(['a small one squeezing in beside a full store doesn\'t make the next r
   const rid = Number(db.prepare("INSERT INTO removals (at, game, title, room, host_name, host_profile, host_kind, player_name, reason, note) VALUES (?, 'chess', 'Chess', 'ZZZZ', 'H', 'prof-shots', 'guest', 'P', 'rude', 'n')").run(Date.now()).lastInsertRowid);
   made.push(rid);
   for (let i = 0; i < 15; i++) db.prepare("INSERT INTO removal_pictures (removal_id, picture, type) VALUES (?, ?, 'png')").run(rid, Buffer.from('x'));
-  const tryIt = (kind, host) => { try { R._checkPictures([{ bytes: PNG, ext: 'png' }], kind, host); return true; } catch (e) { return e.status; } };
+  const tryIt = (kind, host) => { try { R._checkPictures([{ bytes: PNG, ext: 'png' }], R.pictureWho({ kind, seatProfile: host.profileId, dev: host.dev, fp: host.fp })); return true; } catch (e) { return e.status; } };
   out.push(['a seat made by a profile and used with no sign-in is counted by that profile', tryIt('guest', { profileId: 'prof-shots', dev: null, fp: null }) === 429 &&
     tryIt('guest', { profileId: 'prof-other', dev: null, fp: null }) === true && tryIt('adult', { profileId: 'prof-shots', dev: null, fp: null }) === true]);
 }

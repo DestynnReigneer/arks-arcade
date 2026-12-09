@@ -286,12 +286,39 @@ async function run({ base, fake }) {
       ok('the same host can ask about a guest', fine.status === 200 && fine.data.asked === true, JSON.stringify(fine.data));
     }
 
-    // This arcade keeps 1 byte of screenshots (the test's own cap): the removal goes in without it, and the admin is told.
-    const gHost = browser();
-    const gl = (await gHost.post('/api/chess/rooms', { name: 'Guest Host', color: 'white' })).data;
+    // Signed in as an adult through the sign-in service, with the cookie only: no profile is ever sent, and the
+    // lobby is made the same way. That's a guest's allowance (15 a day), not no allowance.
+    {
+      const adult = await signIn('kim');
+      fake.next = was;
+      const PNG5 = Array(5).fill(require('./removals.test.js').PNG);
+      const lob = (await adult.post('/api/daredevil/rooms', { name: 'Kim', level: 'kids' })).data;
+      const walker = browser();
+      const sent = [];
+      for (let i = 0; i < 4; i++) {
+        const sat = (await walker.post(`/api/daredevil/rooms/${lob.code}/join`, { name: 'Walker' })).data;
+        const r = await adult.post('/api/removals', { game: 'daredevil', code: lob.code, playerId: lob.playerId, token: lob.token, seat: sat.playerId, reason: 'rude', note: 'test', pictures: PNG5 });
+        sent.push(r.status);
+        if (r.status !== 200) await adult.post('/api/removals', { game: 'daredevil', code: lob.code, playerId: lob.playerId, token: lob.token, seat: sat.playerId, reason: 'rude', note: 'test' });
+      }
+      ok('an adult signed in with the cookie only, sending no profile, has the day\'s limit like anyone', sent.join() === '200,200,200,429', sent.join());
+      ok('…and the page is told they can remove and ask', (await adult.call('/api/removals/me')).data.canRemove === true);
+      // The same with the profile sent is the adult's own allowance: not refused at 15 (the store is what stops it here).
+      const kimH = await profileOf(adult);
+      const sat = (await walker.post(`/api/daredevil/rooms/${lob.code}/join`, { name: 'Walker' })).data;
+      const more = await adult.post('/api/removals', { game: 'daredevil', code: lob.code, playerId: lob.playerId, token: lob.token, seat: sat.playerId, reason: 'rude', note: 'test', pictures: PNG5 }, kimH);
+      ok('with their profile sent they count as the adult they are', more.status === 200, JSON.stringify(more.data));
+    }
+
+    // This arcade keeps room for fifteen small screenshots (the test's own cap), and they're in: the removal goes in without it, and the admin is told.
+    // (A signed-in adult with their profile: this address's guests have had their fifteen for today.)
+    const gHost = await signIn('kim');
+    fake.next = was;
+    const gHostIs = await profileOf(gHost);
+    const gl = (await gHost.post('/api/chess/rooms', { name: 'Guest Host', color: 'white' }, gHostIs)).data;
     const gs = (await guest.post(`/api/chess/rooms/${gl.code}/join`, { name: 'Visitor' })).data;
     const PNG = require('./removals.test.js').PNG;
-    const went = await gHost.post('/api/removals', { game: 'chess', code: gl.code, playerId: gl.playerId, token: gl.token, seat: gs.playerId, reason: 'rude', note: 'test', picture: PNG });
+    const went = await gHost.post('/api/removals', { game: 'chess', code: gl.code, playerId: gl.playerId, token: gl.token, seat: gs.playerId, reason: 'rude', note: 'test', picture: PNG }, gHostIs);
     // The admin signs in with ARKS ID (the password's tries are used up by the suites before this one).
     const boss = browser();
     fake.next = 'sam';

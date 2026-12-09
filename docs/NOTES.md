@@ -103,8 +103,13 @@ the host says why, and the removal is written down.
 - **Screenshots** (the maintainer's answers, 2026-12-08): up to five with one removal. The first goes in with
   📷 Add a screenshot, the rest with the + beside the last one, and each has its own ✕. The page makes any photo
   or screen capture small enough by itself (`shrink`), so size is never the person's problem; the arcade takes
-  2 MB each. A guest who hosts adds 15 a day, counted by device and by address, a signed-in host 50
-  (`checkPictures`). They're kept in a table of their own, `removal_pictures`, that no list reads: a list
+  2 MB each. A guest who hosts adds 15 a day, a signed-in adult host 50.
+  **One function, `pictureWho`, says which of the two a removal is and every identity it counts under** (the
+  profile of the host's seat or of the request, the device, the address), and that one answer both checks the
+  limit and labels the saved row. A host is the adult kind only when the request is signed in as an adult and a
+  profile is known; anything else is the guest kind. A saved row counts under every identity it carries, so an
+  adult's screenshots at an address count toward that address's guests too. `test/picture-limit-check.js` runs
+  all 36 ways a removal can arrive. They're kept in a table of their own, `removal_pictures`, that no list reads: a list
   carries each removal's screenshot ids (`shots`), and `GET /api/removals/:id/picture/:shot` hands one over.
   A removal from when there was one screenshot is moved to the table at startup (`moveOldPictures`).
 - **Seeing them:** "See the screenshot", or "See the screenshots" for more than one, opens them one under the

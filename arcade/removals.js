@@ -273,21 +273,31 @@ function setNotifier(fn) { notifier = typeof fn === 'function' ? fn : null; }
 // a full store doesn't, or the admins would be told again with every other removal.
 function roomAgain() { if (db.getSetting(FULL_FLAG, false) && picturesTotal() < PICTURES_MAX * 0.9) db.setSetting(FULL_FLAG, false); }
 const dayStart = (now = Date.now()) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
-// Each host adds only so many screenshots a day, and how many goes by what kind of host is asking.
-// - Signed in as an adult: 50, counted by their profile.
-// - Anyone else: 15, counted by this device and by this address (a fingerprint of it, the way the rate
-//   limits count a visitor, because a device's key is new whenever its cookie isn't sent), and by the
-//   profile the lobby's host seat was made with, when it has one. That last one is for a seat made while
-//   signed in and then used with no sign-in at all: it would otherwise be nobody's count.
-function checkPictures(pictures, kind, host) {
+// ---- whose screenshots these are ---------------------------------------------------------------------
+// The one place that says, for a removal, which kind of host it counts as for the day's limit and every
+// identity it counts under. The same answer checks the limit and labels the saved row, so the two can
+// never disagree (they did, three different ways, when each was worked out by itself).
+//   kind         what the request is: 'adult' (signed in as an adult or the admin) or anything else
+//   seatProfile  the profile the lobby's host seat was made with, if any
+//   askProfile   the profile the request itself carries, if any
+//   dev, fp      this device's key, and a fingerprint of the address (the way the rate limits count a visitor)
+// A host counts as an adult only when the request is signed in as one AND a profile is known, from the
+// seat or from the request. Signed in with no profile anywhere, or not signed in on a seat a profile made,
+// is the guest's allowance, so no mix of the four gets more than a signed-in adult with a profile does.
+function pictureWho({ kind, seatProfile = null, askProfile = null, dev = null, fp = null }) {
+  const profile = seatProfile || askProfile || null;
+  const adult = kind === 'adult' && !!profile;
+  return { kind: adult ? 'adult' : 'guest', limit: PICTURES_A_DAY[adult ? 'adult' : 'guest'], profile, dev: dev || null, fp: fp || null };
+}
+// Today's screenshots under any identity this removal has: its profile, its device, its address. A saved
+// row counts under every identity it carries, whatever kind it was saved as.
+function picturesToday(w, now = Date.now()) {
+  return db.db.prepare(`SELECT r.host_profile, r.host_dev, r.host_fp FROM removal_pictures p JOIN removals r ON r.id = p.removal_id WHERE r.at >= ?`).all(dayStart(now))
+    .filter(r => (!!w.profile && r.host_profile === w.profile) || (!!w.dev && r.host_dev === w.dev) || (!!w.fp && r.host_fp === w.fp)).length;
+}
+function checkPictures(pictures, w) {
   if (!pictures.length) return;
-  const adult = kind === 'adult' && !!host.profileId;
-  const mine = r => (adult ? r.host_profile === host.profileId
-    : (!!host.profileId && r.host_profile === host.profileId) ||
-      (r.host_kind !== 'adult' && ((!!host.dev && r.host_dev === host.dev) || (!!host.fp && r.host_fp === host.fp))));
-  const today = db.db.prepare(`SELECT r.host_profile, r.host_dev, r.host_fp, r.host_kind FROM removal_pictures p JOIN removals r ON r.id = p.removal_id WHERE r.at >= ?`).all(dayStart())
-    .filter(mine).length;
-  if (today + pictures.length > PICTURES_A_DAY[adult ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take them off, then try again.', 429);
+  if (picturesToday(w) + pictures.length > w.limit) throw fail('That\'s the most screenshots you can add in a day. Take them off, then try again.', 429);
 }
 
 // "Dest removed Sam for swearing.", and "Dest removed Sam." when the reason is Other.
@@ -489,9 +499,11 @@ function routes({ requireAdmin, isAdminNow }) {
     mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room }) => {
       // The lobby was made on a kid's or a teen's device: its host seat can't remove, wherever the request comes from.
       if (host.kid) throw fail(KID_LINE, 403);
-      const h = { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev, fp: require('./live-cap').fingerprint(req.ip, 'removals'), kind };
+      // One answer for the limit and for the row's labels (pictureWho).
+      const w = pictureWho({ kind, seatProfile: host.profileId, askProfile: asking.profileId, dev: asking.dev, fp: require('./live-cap').fingerprint(req.ip, 'removals') });
+      const h = { name: host.name, profileId: w.profile, dev: w.dev, fp: w.fp, kind: w.kind };
       const p = { name: player.name, profileId: player.profileId || null, dev: player.dev || null };
-      checkPictures(answers.pictures, kind, h);
+      checkPictures(answers.pictures, w);
       // A ban can only be asked for the second time, once a day about one player, and never about an
       // admin. All of it is checked here, not on the page.
       const before = removedToday(h, p);
@@ -655,7 +667,9 @@ function routes({ requireAdmin, isAdminNow }) {
       ...(b.early ? [{ ban: b.id, at: b.ended_at, player: b.player_name, ended: true }] : [])
     ]),
     // Screenshots have reached the most the arcade keeps, so the newest removals arrived without theirs.
-    picturesFull: !!db.getSetting(FULL_FLAG, false),
+    // "Full" only while a new screenshot would really be turned away: less room left than one takes.
+    // (The settings flag is only for telling the admins once; it clears at nine tenths.)
+    picturesFull: PICTURES_MAX - picturesTotal() < ONE_PICTURE,
     space: { used: picturesTotal(), max: PICTURES_MAX }
   })));
 
@@ -740,5 +754,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { _checkPictures: checkPictures, WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };
