@@ -39,6 +39,23 @@ out.push(['two screenshots fit, and nobody is told', add() === 1 && add() === 1 
 out.push(['the third doesn\'t: the removal goes in without it and the admins are told', add() === 0 && told.length === 1 &&
   told[0].body === 'The arcade screenshots storage is full (200 MB). New removals arrive without their screenshots until some are deleted.' && told[0].url === '/admin.html#removals']);
 out.push(['…once, however many more arrive', add() === 0 && add() === 0 && told.length === 1]);
+// A tiny screenshot that still squeezes in isn't "room again": the next one that doesn't fit is no news.
+const tiny = () => {
+  const r = R.record({ game: 'chess', title: 'Chess', room: 'ZZZZ', host: { name: 'H', dev: 'c1'.repeat(16) }, player: { name: 'P', dev: 'c2'.repeat(16) },
+    answers: { reason: 'rude', other: '', note: 'n', pictures: [{ bytes: Buffer.from('x'), ext: 'png' }] } });
+  made.push(r.id);
+  return db.prepare('SELECT COUNT(*) AS n FROM removal_pictures WHERE removal_id = ?').get(r.id).n;
+};
+out.push(['a small one squeezing in beside a full store doesn\'t make the next refusal news', tiny() === 1 && add() === 0 && tiny() === 1 && add() === 0 && told.length === 1]);
+// The day's count for a request that isn't signed in, on a seat made by a profile: by that profile, with no device or address to go by.
+{
+  const rid = Number(db.prepare("INSERT INTO removals (at, game, title, room, host_name, host_profile, host_kind, player_name, reason, note) VALUES (?, 'chess', 'Chess', 'ZZZZ', 'H', 'prof-shots', 'guest', 'P', 'rude', 'n')").run(Date.now()).lastInsertRowid);
+  made.push(rid);
+  for (let i = 0; i < 15; i++) db.prepare("INSERT INTO removal_pictures (removal_id, picture, type) VALUES (?, ?, 'png')").run(rid, Buffer.from('x'));
+  const tryIt = (kind, host) => { try { R._checkPictures([{ bytes: PNG, ext: 'png' }], kind, host); return true; } catch (e) { return e.status; } };
+  out.push(['a seat made by a profile and used with no sign-in is counted by that profile', tryIt('guest', { profileId: 'prof-shots', dev: null, fp: null }) === 429 &&
+    tryIt('guest', { profileId: 'prof-other', dev: null, fp: null }) === true && tryIt('adult', { profileId: 'prof-shots', dev: null, fp: null }) === true]);
+}
 // Room again (a cleanout), then full again: that's news again.
 for (const id of made) db.prepare('DELETE FROM removal_pictures WHERE removal_id = ?').run(id);
 R.sweep();

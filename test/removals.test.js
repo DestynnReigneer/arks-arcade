@@ -220,6 +220,19 @@ async function run({ base }) {
     ok('a signed-in host is told the same allowance', (await Pat.call('/removals/me')).data.pictureMax === 2 * 1024 * 1024);
     const done = await Pat.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: seat2.playerId, ...why, picture: big });
     ok('a signed-in host\'s screenshots count by themselves, not with the address\'s guests (and a page from before still sends one)', done.status === 200, JSON.stringify(done.data));
+    // A lobby made while signed in, then its host seat used with no sign-in and no cookie at all: the request
+    // counts as a guest's, and the screenshots still count against someone (the seat's profile, and the address).
+    const stored = [];
+    for (let i = 0; i < 4; i++) {
+      const again = (await Lee.post(`/daredevil/rooms/${room2.code}/join`, { name: 'x' })).data;
+      const bare = browser();
+      const sent = await bare.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: again.playerId, ...why, pictures: [PNG, PNG, PNG, PNG, PNG] });
+      stored.push(sent.status);
+      if (sent.status !== 200) await Pat.post('/removals', { game: 'daredevil', code: room2.code, ...seat(room2), seat: again.playerId, ...why });
+    }
+    const patShots = (await Pat.call('/removals/hosted')).data.removals.reduce((n, x) => n + x.shots.length, 0);
+    ok('a signed-in host\'s seat used with no sign-in doesn\'t get past the day\'s limit', stored.filter(st => st === 200).length * 5 + 1 <= 15 && patShots <= 15, `${stored.join()} ${patShots}`);
+
     // A shared device: someone signed out on the same device isn't the profile that was removed, or the one that hosted.
     const visitor = browser(), visitor2 = browser();
     for (const [k, v] of Lee.jar) visitor.jar.set(k, v);
