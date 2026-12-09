@@ -389,6 +389,20 @@ test('Tower Defense with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#gold')).not.toHaveText('190');
   // Back on the map afterwards.
   await expect(page.locator('#stage')).toBeFocused();
+  // The highlight on the last tower of the second row: the gold, lives, wave and score stay under the top bar,
+  // and the towers and the tips under them are still on the screen.
+  await page.evaluate(() => { const g = TowersTest.game(); const f = TowersTest.free(); TowersTest.pick(f.x, f.y); void g; });
+  await expect(page.locator('#buildRow button.can').first()).toBeVisible();
+  await page.locator('#buildRow button', { hasText: 'Laser' }).evaluate(el => { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center', inline: 'nearest' }); });
+  await page.waitForTimeout(300);
+  const where = await page.evaluate(() => {
+    const r = s => document.querySelector(s).getBoundingClientRect();
+    return { bar: r('.ah-bar').bottom, hud: r('#hud').top, laser: r('#buildRow button:last-child').bottom, h: innerHeight };
+  });
+  expect(where.hud).toBeGreaterThanOrEqual(where.bar);
+  expect(where.laser).toBeLessThanOrEqual(where.h);
+  await page.evaluate(() => { const p = TowersTest.state().picked; if (p) TowersTest.pick(p.x, p.y); });
+  await page.locator('#stage').focus();
   // A controller's X calls the first wave now.
   await plugInPad(page);
   const played = activity(page);

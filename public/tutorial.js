@@ -63,13 +63,16 @@ const Tutorial = (() => {
       root.querySelector('.tut-back').style.visibility = index === 0 ? 'hidden' : 'visible';
       root.querySelector('.tut-next').textContent = index === steps.length - 1 ? "Let's play!" : 'Next';
       [...root.querySelectorAll('.tut-dot')].forEach((d, n) => d.classList.toggle('on', n === index));
+      // A long step on a short screen scrolls inside the card: every step opens at its top.
+      root.querySelector('.tut-card').scrollTop = 0;
     }
 
     function open(at = 0) {
       if (!root) build();
       root.hidden = false;
       show(at);
-      root.querySelector('.tut-next').focus();
+      root.querySelector('.tut-next').focus({ preventScroll: true });
+      root.querySelector('.tut-card').scrollTop = 0;
     }
 
     function close() {
