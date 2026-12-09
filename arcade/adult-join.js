@@ -43,6 +43,12 @@ async function adult(req, profile = null) {
   return !!(me && !me.tv && ADULTS.includes(me.account && me.account.role));
 }
 
+// Who is signed in on this device through the sign-in service: { account, profile, tv } or null.
+async function me(req) {
+  if (!whoIs) return null;
+  try { return (await whoIs(req)) || null; } catch { return null; }
+}
+
 function refuse(isKid, adult) {
   if (adult && isKid) throw Object.assign(new Error('Adult games aren\'t available on a kid\'s account.'), { status: 403 });
 }
@@ -52,4 +58,4 @@ async function refuseKids(req, adult) {
   refuse(await kid(req), adult);
 }
 
-module.exports = { use, kid, adult, refuse, refuseKids };
+module.exports = { use, kid, adult, me, refuse, refuseKids };
