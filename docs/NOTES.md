@@ -1,11 +1,34 @@
 # Status and to-dos
 
-Last updated 2026-12-07. Update this file whenever a piece of work lands or
+Last updated 2026-12-09. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## A profile token only counts on the device that is signed in as that person (2026-12-09)
+
+- **The rule:** the arcade hands a profile token to the page that asks who's signed in, and that page holds the
+  sign-in cookie. The token names that sign-in. A token that arrives without the cookie of its own sign-in is
+  taken off the request before any game looks at it, so the request is a guest's, or is turned away where a
+  profile is needed. Nothing is written under a profile by such a request.
+- **Where:** `arcade/token-device.js` (`strip(req)`), run on everything under `/api` right after the body is read
+  (`server.js`), and once more in the feedback route, which reads its own bigger body (`arcade/comm.js`). It
+  takes the token off the `X-Profile-Token` header and off the body wherever it sits, by the token's own shape,
+  so a route added later is covered without doing anything. A seat's token in a room has a different shape and
+  is never touched. `arcade/arksid.js` says which sign-in a request's cookie belongs to.
+- **What stays the same:** an arcade without the sign-in service (nothing is registered, nothing is taken, and
+  the test suite's pretend profiles work as before), a person signed in on two devices (each device has its own
+  token), a TV, two tabs, and signing out and in again. Nobody is signed out by this.
+- **Tests:** `test/unit.test.js` ("a profile token only counts on its own device", with made-up requests) and
+  `test/token-device.test.js` (real requests against the pretend sign-in service: every game's lobby, joining,
+  scores, paused games, the Continue row, the trophy page, the profile's own settings and feedback, each tried
+  with the token on its own device, with no cookie, beside someone else's cookie, on the same person's other
+  device and on a signed-out device).
+- **For new tests:** a suite that signs in through the pretend sign-in service has to send a token together with
+  the cookies it came with, the way a browser does. `test/token-cookie.js` does that for the suites that make
+  bare fetches.
 
 ## Tower Defense: eight more towers, and upgrades that say what they give (2026-12-08)
 

@@ -33,6 +33,11 @@ app.use(security.writesFromHere);
 // bigger limit (arcade/comm.js). Everything else stays small.
 const smallJson = express.json({ limit: '200kb' });
 app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/comm/feedback' ? next() : smallJson(req, res, next)));
+// A profile token only counts on the device that is signed in as that person: one
+// that arrives without its own sign-in's cookie is taken off the request here,
+// before any game looks at it (arcade/token-device.js). Feedback reads its own
+// body, so its route does the same after reading it (arcade/comm.js).
+app.use('/api', require('./arcade/token-device').middleware);
 // A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15),
 // whatever adult pass it sends: a pass anyone can get as a guest is no gate on its
 // own. So a request from such a device has its pass taken away here, before any

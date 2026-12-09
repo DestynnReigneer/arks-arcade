@@ -416,6 +416,14 @@ function createArksId({ client, now = Date.now, profiles }) {
     }).catch(() => { askAgainAt = now() + 30 * 1000; /* ARKS ID is away: the sign-in keeps working until it would have ended anyway */ })
       .finally(() => checking.delete(sessionId));
   }
+  // A profile token only counts on the device that is signed in as that person
+  // (arcade/token-device.js): this says which sign-in a request's cookie belongs to.
+  require('./token-device').use(req => {
+    const token = readCookie(req, COOKIE);
+    if (!token || token.length > 100) return null;
+    const row = db.db.prepare('SELECT key FROM arcade_signins WHERE token_hash = ?').get(hash(token));
+    return row && row.key ? row.key : null;
+  });
   // A profile token names its sign-in (arcade/profiles.js); it works while that sign-in does.
   // Using one also asks ARKS ID about that sign-in in the background (checkSoon), like
   // the adult pass, so a sign-in that ended there ends the token soon after.

@@ -215,6 +215,9 @@ function resetTestDb() {
     // for this long (three minutes outside the tests).
     server2 = await startServer(ID_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-arksid.db', FEEDBACK_PICTURES_MAX_BYTES: '1', TEST_PASS_CHECK_MS: '1000' });
     await waitForHealth(ID_BASE);
+    // A profile token only counts beside its own sign-in cookie, so these suites'
+    // bare fetches send the cookie along the way a browser would (test/token-cookie.js).
+    const tokenCookie = require('./token-cookie').install(ID_BASE);
     console.log(`\n${'='.repeat(60)}\n  arksid\n${'='.repeat(60)}`);
     const result = await require('./arksid.test.js').run({ base: ID_BASE, root: ROOT, fake, admin: 'test-admin-token' });
     total += result.pass + result.fail;
@@ -232,6 +235,12 @@ ${'='.repeat(60)}`);
     const partyResult = await require('./tv-party-arksid.test.js').run({ base: ID_BASE, root: ROOT, fake });
     total += partyResult.pass + partyResult.fail;
     failed += partyResult.fail;
+    // The check itself, with every token sent exactly as the test says (after the suites above, so it doesn't change what they count).
+    console.log(`\n${'='.repeat(60)}\n  token-device\n${'='.repeat(60)}`);
+    const deviceResult = await require('./token-device.test.js').run({ base: ID_BASE, fake, fetch: tokenCookie.bare });
+    total += deviceResult.pass + deviceResult.fail;
+    failed += deviceResult.fail;
+    tokenCookie.restore();
     // Limits last as long as a server does, so the tests that use one up get a
     // server of their own, on its own database.
     console.log(`\n${'='.repeat(60)}\n  limits\n${'='.repeat(60)}`);
