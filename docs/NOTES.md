@@ -28,8 +28,10 @@ The second half of the maintainer's preview, built on the removals below.
   - A ban made for a **guest** keeps that device out while nobody is signed in on it. A guest gets around it by
     clearing the browser's data, a private window, another browser, or signing in.
   - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
-- **One ask a day:** a host asks once a day about one player, whatever the admin answered (`askedToday`), and the
-  card says "You already asked the admin about Sam today." where the question was. A player who is already
+- **One ask a day about one player** (the maintainer, 2026-12-08): once any host has asked about a player
+  today, nobody asks again that day, whatever the admin answered and whether it's still waiting or lapsed
+  (`askedToday`). Other hosts can still remove that player. The card says "You already asked the admin about
+  Sam today." or "Another host already asked the admin about Sam today." where the question was. A player who is already
   waiting or banned gets no second ban on top: the removal is recorded and the host is told which.
 - **One request per player on the admin's page:** a new ask about a player whose 24-hour wait ended takes that
   same row up again (new host, new removal, the wait starts over), so there are never two waiting for one person.

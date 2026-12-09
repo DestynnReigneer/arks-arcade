@@ -42,8 +42,9 @@
 // a ban made for a profile never keeps out someone else on the same device, and
 // a guest's ban never keeps out someone signed in there. (So a banned profile
 // that signs out is a guest again, and a banned guest who signs in is that
-// person.) An admin is never kept out, and can't be asked about. A host asks
-// once a day about one player. Only the admin decides or ends a ban.
+// person.) An admin is never kept out, and can't be asked about. The admin is
+// asked once a day about one player, whichever host asks first; other hosts
+// can still remove that player. Only the admin decides or ends a ban.
 //
 // The wait ends by itself after 24 hours (the maintainer, 2026-12-08): the
 // player can join lobbies again and is told so, and the request stays with the
@@ -327,11 +328,14 @@ function banFor(w, now = Date.now()) {
 }
 const bannedLine = (b, now = Date.now()) => (b.state === 'waiting' ? 'You\'re banned from every lobby until the admin reviews the ban.'
   : `You\'re banned from every lobby ${left(b.ends_at, now)}.`);
-// Has this host already asked the admin about this player today? Once a day, whatever the answer was.
+// Has the admin already been asked about this player today? One ask a day about one player, by any host
+// and whatever the answer was (the maintainer, 2026-12-08). Answers 'you' when it was this host, 'other'
+// when it was another, and null when nobody has.
 function askedToday(host, player, now = Date.now()) {
-  return db.db.prepare('SELECT host_profile, host_dev, player_profile, player_dev FROM lobby_bans WHERE asked_at >= ?').all(dayStart(now)).some(b =>
-    (host.profileId ? same(b.host_profile, host.profileId) : !b.host_profile && same(b.host_dev, host.dev)) &&
-    (player.profileId ? same(b.player_profile, player.profileId) : !b.player_profile && same(b.player_dev, player.dev)));
+  const rows = db.db.prepare('SELECT host_profile, host_dev, player_profile, player_dev FROM lobby_bans WHERE asked_at >= ?').all(dayStart(now))
+    .filter(b => (player.profileId ? same(b.player_profile, player.profileId) : !b.player_profile && same(b.player_dev, player.dev)));
+  if (!rows.length) return null;
+  return rows.some(b => (host.profileId ? same(b.host_profile, host.profileId) : !b.host_profile && same(b.host_dev, host.dev))) ? 'you' : 'other';
 }
 // How many times today this host removed this player before now (by profile, or by device for a guest).
 function removedToday(host, player, now = Date.now()) {
@@ -420,7 +424,8 @@ function routes({ requireAdmin, isAdminNow }) {
       // admin. All of it is checked here, not on the page.
       const before = removedToday(h, p);
       if (wantsBan && !before.length) throw fail('You can ask for a ban the second time you remove the same player.', 403);
-      if (wantsBan && askedToday(h, p)) throw fail('You already asked the admin about this player today.', 403);
+      const askedBy = wantsBan ? askedToday(h, p) : null;
+      if (askedBy) throw fail(askedBy === 'you' ? 'You already asked the admin about this player today.' : 'Another host already asked the admin about this player today.', 403);
       if (wantsBan && isAdminProfile(p.profileId)) throw fail('That player can\'t be banned.', 403);
       made = record({ game: body.game, title: mod.title, room, answers, host: h, player: p });
       if (wantsBan) {
@@ -470,10 +475,10 @@ function routes({ requireAdmin, isAdminNow }) {
     const running = banFor({ profileId: player.profileId, dev: player.dev });
     const askedAlready = askedToday(h, player);
     const may = kind === 'adult' && !!last && !running && !askedAlready && !isAdminProfile(player.profileId);
-    // already: the player is waiting on the admin or banned. asked: this host asked about them today. The
-    // card says either in place of the question.
+    // already: the player is waiting on the admin or banned. asked: the admin was asked about them today,
+    // by this host ('you') or another ('other'). The card says either in place of the question.
     return { again: last ? { ago: ago(last.at), why: whyOf(last.reason) } : null, canAskBan: may,
-      already: kind === 'adult' && last && running ? running.state : null, asked: kind === 'adult' && !!last && !running && askedAlready };
+      already: kind === 'adult' && last && running ? running.state : null, asked: kind === 'adult' && !!last && !running && askedAlready ? askedAlready : false };
   }));
 
   // What this player hasn't been shown yet: their own removals, oldest first.

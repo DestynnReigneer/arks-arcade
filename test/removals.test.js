@@ -270,7 +270,7 @@ async function run({ base }) {
     // One ask a day about one player, whatever the answer was.
     seatSam = await again(Dee, null, room, sam, 'Sam');
     const b2 = (await before(Dee, room, seatSam)).data;
-    ok('the host isn\'t offered a second ask the same day, and is told why', !!b2.again && b2.canAskBan === false && b2.already === null && b2.asked === true, JSON.stringify(b2));
+    ok('the host isn\'t offered a second ask the same day, and is told why', !!b2.again && b2.canAskBan === false && b2.already === null && b2.asked === 'you', JSON.stringify(b2));
     const second = await remove(Dee, room, seatSam, { ban: true });
     ok('…and the arcade refuses one', second.status === 403 && second.data.error === 'You already asked the admin about this player today.', JSON.stringify(second.data));
     ok('…with nobody removed or kept out by it', (await before(Dee, room, seatSam)).status === 200 && (await sam.call('/removals/banned')).data.banned === false);
@@ -409,9 +409,9 @@ async function run({ base }) {
       const L = await late('Late4');
       await admin.post(`/removals/test/age/${L.ban}`);
       const Three = await person('Ban Three');
-      const roomC = (await Three.post('/daredevil/rooms', { name: 'x', level: 'kids' })).data;
-      const sitC = async () => (await L.p.post(`/daredevil/rooms/${roomC.code}/join`, { name: 'Late4' })).data;
-      const removeC = (t, extra = {}) => Three.post('/removals', { game: 'daredevil', code: roomC.code, ...seat(roomC), seat: t.playerId, ...why, ...extra });
+      const roomC = (await Three.post('/trivia/rooms', { name: 'x', settings: {} })).data;
+      const sitC = async () => (await L.p.post(`/trivia/rooms/${roomC.code}/join`, { name: 'Late4' })).data;
+      const removeC = (t, extra = {}) => Three.post('/removals', { game: 'trivia', code: roomC.code, ...seat(roomC), seat: t.playerId, ...why, ...extra });
       await removeC(await sitC());
       const again = await removeC(await sitC(), { ban: true });
       ok('a second host asks about a player whose wait ended', again.status === 200 && again.data.asked === true, JSON.stringify(again.data));
@@ -424,18 +424,29 @@ async function run({ base }) {
     // A second host, with a player who is already waiting on the admin: no second ask on top.
     const Two = await person('Ban Two');
     const pal = browser();
-    const roomB = (await Two.post('/daredevil/rooms', { name: 'x', level: 'kids' })).data;
-    const sitB = async () => (await pal.post(`/daredevil/rooms/${roomB.code}/join`, { name: 'Pal' })).data;
-    const removeB = (t, extra = {}) => Two.post('/removals', { game: 'daredevil', code: roomB.code, ...seat(roomB), seat: t.playerId, ...why, ...extra });
+    const roomB = (await Two.post('/trivia/rooms', { name: 'x', settings: {} })).data;
+    const sitB = async () => (await pal.post(`/trivia/rooms/${roomB.code}/join`, { name: 'Pal' })).data;
+    const removeB = (t, extra = {}) => Two.post('/removals', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: t.playerId, ...why, ...extra });
     await removeB(await sitB());
     const inB = await sitB();                       // seated in the second lobby before the ban is asked for
     const sitA = async () => (await pal.post(`/partdeux/rooms/${room.code}/join`, { name: 'Pal' })).data;
     await remove(await sitA());
     ok('the first host asks', (await remove(await sitA(), { ban: true })).data.asked === true);
-    const bB = (await Two.post('/removals/before', { game: 'daredevil', code: roomB.code, ...seat(roomB), seat: inB.playerId })).data;
+    const bB = (await Two.post('/removals/before', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: inB.playerId })).data;
     ok('the second host is told the player is already waiting', bB.canAskBan === false && bB.already === 'waiting', JSON.stringify(bB));
     const onTop = await removeB(inB, { ban: true });
-    ok('…and an ask on top records the removal and no second ban', onTop.status === 200 && onTop.data.asked === false && onTop.data.already === 'waiting', JSON.stringify(onTop.data));
+    ok('…and an ask on top is refused: the admin is asked once a day about one player', onTop.status === 403 && onTop.data.error === 'Another host already asked the admin about this player today.', JSON.stringify(onTop.data));
+    ok('…while the second host can still remove the player', (await removeB(inB)).status === 200);
+    // The same after the admin said no: Sal was asked about by the first host today, and refused.
+    const salB1 = (await Sal.post(`/trivia/rooms/${roomB.code}/join`, { name: 'x' })).data;
+    await Two.post('/removals', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: salB1.playerId, ...why });
+    const salB2 = (await Sal.post(`/trivia/rooms/${roomB.code}/join`, { name: 'x' })).data;
+    const bSal = (await Two.post('/removals/before', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: salB2.playerId })).data;
+    ok('after a "Don\'t ban", another host isn\'t offered an ask about that player today', !!bSal.again && bSal.canAskBan === false && bSal.asked === 'other' && bSal.already === null, JSON.stringify(bSal));
+    const salAsk = await Two.post('/removals', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: salB2.playerId, ...why, ban: true });
+    ok('…and the arcade refuses one', salAsk.status === 403 && salAsk.data.error === 'Another host already asked the admin about this player today.', JSON.stringify(salAsk.data));
+    ok('…with the player not kept out', (await Sal.call('/removals/banned')).data.banned === false);
+    ok('…and still removable', (await Two.post('/removals', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: salB2.playerId, ...why })).status === 200);
     ok('…so one ban is waiting for that player, not two', (await admin.call('/removals/admin/bans')).data.waiting.filter(x => x.player === 'Pal').length === 1);
   }
 

@@ -284,8 +284,9 @@ window.ArcadeRemoval = (() => {
         go.textContent = v === 'yes' ? 'Remove and ask for a ban' : `Remove ${name}`;
       }) : null;
       // Someone already waiting on the admin or banned can't be asked about again: the card says which.
-      // So can a host who asked about them earlier today: once a day about one player.
+      // And the admin is asked once a day about one player, whichever host asked.
       const alreadyLine = before.already ? make('p', '', alreadyWords(name, before.already))
+        : before.asked === 'other' ? make('p', '', `Another host already asked the admin about ${name} today.`)
         : before.asked ? make('p', '', `You already asked the admin about ${name} today.`) : null;
       c.box.append(title, ...(last ? [last] : []), why, what, noteLabel, shotRow, sees, ...(banPick ? [banPick, stays] : []), ...(alreadyLine ? [alreadyLine] : []), again, foot(err, row));
       c.box.setAttribute('aria-label', title.textContent);
