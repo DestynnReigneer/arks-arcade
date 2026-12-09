@@ -32,9 +32,16 @@ const GAMES = [
   {
     name: 'Brick Breaker', path: '/bricks.html', id: 'bricks', hook: 'BricksTest', startKey: ' ', title: 'Brick Breaker',
     line: /Paused on level 1 with [\d,]+ points?\./,
-    // (The paddle follows the ball, so it can't be lost meanwhile; the paddle can be moved during the count.)
+    // (The paddle follows the ball, and a ball that gets near the bottom is sent back up, so it can't be lost
+    // meanwhile even when a slow machine holds the timer back: a lost ball goes back on the paddle, and
+    // Continue has no count there. The paddle can be moved during the count.)
     skip: ['paddle'],
-    score: page => page.evaluate(() => setInterval(() => { const g = BricksTest.game(); if (g.balls[0] && BricksTest.state() === 'playing') g.paddle.x = g.balls[0].x; }, 8))
+    score: page => page.evaluate(() => setInterval(() => {
+      const g = BricksTest.game();
+      if (!g.balls[0] || BricksTest.state() !== 'playing') return;
+      g.paddle.x = g.balls[0].x;
+      for (const ball of g.balls) if (!ball.stuck && ball.vy > 0 && ball.y > g.paddle.y - 60) ball.vy = -ball.vy;
+    }, 8))
   }
 ];
 
