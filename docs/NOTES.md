@@ -47,9 +47,7 @@ the host says why, and the removal is written down.
   A removal from when there was one screenshot is moved to the table at startup (`moveOldPictures`).
 - **Signed in is who you are here:** on a device signed in through the sign-in service, removals use that
   account's profile and don't look at a profile token sent beside it (`who`, `signedIn`), for the limit, whose
-  removal it is, the host's list and reading a record. Not signed in, the token says who, as everywhere else in
-  the arcade. (The rest of the arcade still takes a profile token beside a sign-in as it comes; that's a
-  separate fix.)
+  removal it is, the host's list and reading a record. Not signed in, the token says who.
 - **The admin page's "full" line** shows from the moment a removal's screenshots were dropped for lack of room
   until the store is smaller than it was then (`removals_pictures_dropped`).
 - **Seeing them:** "See the screenshot", or "See the screenshots" for more than one, opens them one under the
