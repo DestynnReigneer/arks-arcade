@@ -286,28 +286,50 @@ async function run({ base, fake }) {
       ok('the same host can ask about a guest', fine.status === 200 && fine.data.asked === true, JSON.stringify(fine.data));
     }
 
-    // Signed in as an adult through the sign-in service, with the cookie only: no profile is ever sent, and the
-    // lobby is made the same way. That's a guest's allowance (15 a day), not no allowance.
+    // Signed in as an adult through the sign-in service: the account is who counts, with or without a profile
+    // token beside it, and a token for someone else is not looked at.
     {
-      const adult = await signIn('kim');
+      const adult = await signIn('kim'), other = await signIn('sam'), adm = await signIn('sam');
       fake.next = was;
+      await adm.call('/api/admin/session');
+      const kimH = await profileOf(adult), samH = await profileOf(other);
+      const kimId = kimH['X-Profile-Token'].split('.')[0], samId = samH['X-Profile-Token'].split('.')[0];
       const PNG5 = Array(5).fill(require('./removals.test.js').PNG);
+      const full = async () => (await adm.call('/api/removals/admin/log')).data.picturesFull;
+      const had = new Set((await adm.call('/api/removals/admin/log')).data.removals.map(x => x.id));
+      const fresh = list => list.filter(x => !had.has(x.id));
+      // The lobby is made with the cookie only, and every removal is sent with Sam's profile token.
       const lob = (await adult.post('/api/daredevil/rooms', { name: 'Kim', level: 'kids' })).data;
       const walker = browser();
-      const sent = [];
+      const sent = [], fulls = [await full()];
       for (let i = 0; i < 4; i++) {
         const sat = (await walker.post(`/api/daredevil/rooms/${lob.code}/join`, { name: 'Walker' })).data;
-        const r = await adult.post('/api/removals', { game: 'daredevil', code: lob.code, playerId: lob.playerId, token: lob.token, seat: sat.playerId, reason: 'rude', note: 'test', pictures: PNG5 });
+        const r = await adult.post('/api/removals', { game: 'daredevil', code: lob.code, playerId: lob.playerId, token: lob.token, seat: sat.playerId, reason: 'rude', note: 'test', pictures: PNG5 }, samH);
         sent.push(r.status);
-        if (r.status !== 200) await adult.post('/api/removals', { game: 'daredevil', code: lob.code, playerId: lob.playerId, token: lob.token, seat: sat.playerId, reason: 'rude', note: 'test' });
+        fulls.push(await full());
       }
-      ok('an adult signed in with the cookie only, sending no profile, has the day\'s limit like anyone', sent.join() === '200,200,200,429', sent.join());
-      ok('…and the page is told they can remove and ask', (await adult.call('/api/removals/me')).data.canRemove === true);
-      // The same with the profile sent is the adult's own allowance: not refused at 15 (the store is what stops it here).
-      const kimH = await profileOf(adult);
-      const sat = (await walker.post(`/api/daredevil/rooms/${lob.code}/join`, { name: 'Walker' })).data;
-      const more = await adult.post('/api/removals', { game: 'daredevil', code: lob.code, playerId: lob.playerId, token: lob.token, seat: sat.playerId, reason: 'rude', note: 'test', pictures: PNG5 }, kimH);
-      ok('with their profile sent they count as the adult they are', more.status === 200, JSON.stringify(more.data));
+      ok('signed in as Kim and sending Sam\'s profile token, the removals go through as Kim\'s', sent.join() === '200,200,200,200', sent.join());
+      const kims = fresh((await adult.call('/api/removals/hosted')).data.removals);
+      const sams = fresh((await other.call('/api/removals/hosted', { headers: samH })).data.removals);
+      ok('…they\'re on Kim\'s list, not Sam\'s', kims.length === 4 && sams.length === 0, `${kims.length} ${sams.length}`);
+      ok('…with Sam\'s token Kim still reads Kim\'s list, not Sam\'s', fresh((await adult.call('/api/removals/hosted', { headers: samH })).data.removals).length === 4);
+      const log = (await adm.call('/api/removals/admin/log')).data;
+      log.removals = fresh(log.removals);
+      ok('the admin\'s rows for them are four, three with their five screenshots', log.removals.length === 4 && log.removals.filter(x => x.shots.length === 5).length === 3 && log.removals.filter(x => x.shots.length === 0).length === 1,
+        JSON.stringify(log.removals.map(x => x.shots.length)));
+      // The store here holds fifteen of these screenshots: "full" shows from the removal that lost its
+      // screenshots, not before, and goes when the admin makes room.
+      ok('the admin page says full only from the removal whose screenshots were dropped', fulls.join() === 'false,false,false,false,true', fulls.join());
+      const shot = log.removals.find(x => x.shots.length === 5);
+      ok('the admin deletes one screenshot', (await adm.post(`/api/removals/admin/${shot.id}/pictures/${shot.shots[0]}/delete`)).status === 200);
+      ok('…and it no longer says full', (await full()) === false);
+      // A removal where Sam is the player: Kim, signed in, can't open it by sending Sam's token.
+      const lob2 = (await walker.post('/api/daredevil/rooms', { name: 'Walker', level: 'kids' })).data;
+      const samSeat = (await other.post(`/api/daredevil/rooms/${lob2.code}/join`, { name: 'x' }, samH)).data;
+      const gone = (await walker.post('/api/removals', { game: 'daredevil', code: lob2.code, playerId: lob2.playerId, token: lob2.token, seat: samSeat.playerId, reason: 'rude', note: 'test' })).data;
+      ok('Sam opens their own removal\'s chat log', (await other.call(`/api/removals/${gone.id}/chat`, { headers: samH })).status === 200);
+      ok('Kim, signed in, can\'t open it with Sam\'s token', (await adult.call(`/api/removals/${gone.id}/chat`, { headers: samH })).status === 404 && (await adult.call('/api/removals/news', { headers: samH })).data.removals.length === 0);
+      ok('who they are comes from the sign-in', kimId !== samId);
     }
 
     // This arcade keeps room for fifteen small screenshots (the test's own cap), and they're in: the removal goes in without it, and the admin is told.
@@ -318,7 +340,7 @@ async function run({ base, fake }) {
     const gl = (await gHost.post('/api/chess/rooms', { name: 'Guest Host', color: 'white' }, gHostIs)).data;
     const gs = (await guest.post(`/api/chess/rooms/${gl.code}/join`, { name: 'Visitor' })).data;
     const PNG = require('./removals.test.js').PNG;
-    const went = await gHost.post('/api/removals', { game: 'chess', code: gl.code, playerId: gl.playerId, token: gl.token, seat: gs.playerId, reason: 'rude', note: 'test', picture: PNG }, gHostIs);
+    const went = await gHost.post('/api/removals', { game: 'chess', code: gl.code, playerId: gl.playerId, token: gl.token, seat: gs.playerId, reason: 'rude', note: 'test', pictures: [PNG, PNG] }, gHostIs);
     // The admin signs in with ARKS ID (the password's tries are used up by the suites before this one).
     const boss = browser();
     fake.next = 'sam';
@@ -328,7 +350,7 @@ async function run({ base, fake }) {
     await boss.call('/api/admin/session');
     const adminLog = (await boss.call('/api/removals/admin/log')).data;
     ok('past the cap, a removal goes in without its screenshot', went.status === 200 && ((adminLog.removals || []).find(x => x.id === went.data.id) || {}).picture === false, JSON.stringify([went.data, adminLog]).slice(0, 300));
-    ok('…and the admin page is told screenshots aren\'t being kept', adminLog.picturesFull === true);
+    ok('…and the admin page is told screenshots aren\'t being kept', adminLog.picturesFull === true, JSON.stringify(adminLog.space));
   }
 
   return { pass, fail };

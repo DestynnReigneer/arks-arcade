@@ -70,6 +70,14 @@ out.push(['screenshots: every saved row is labeled the way it was counted', labe
   out.push(['screenshots: a row counts under every identity it has, whatever kind saved it', refused && R.picturesToday(guest) === 15 && R.picturesToday(adult) === 15]);
 }
 
+// Signed in through the sign-in service, the account's own profile is the one that counts, whatever the seat
+// was made with: nobody adds to their allowance by sitting on a seat another profile made.
+{
+  const w = R.pictureWho({ kind: 'adult', seatProfile: 'tbl-someone', askProfile: 'tbl-me', signedIn: true, dev: null, fp: null });
+  const v = R.pictureWho({ kind: 'guest', seatProfile: 'tbl-someone', askProfile: null, signedIn: true, dev: null, fp: null });
+  out.push(['screenshots: signed in, it counts under the signed-in profile, not the seat\'s', w.profile === 'tbl-me' && w.kind === 'adult' && v.profile === 'tbl-someone' && v.kind === 'guest']);
+}
+
 for (const id of made) { db.prepare('DELETE FROM removal_pictures WHERE removal_id = ?').run(id); db.prepare('DELETE FROM removals WHERE id = ?').run(id); }
 R.sweep();
 console.log(JSON.stringify(out));

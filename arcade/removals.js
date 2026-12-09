@@ -79,7 +79,8 @@ const ONE_PICTURE = 2 * 1024 * 1024;      // one screenshot, after the page has 
 const PICTURES_EACH = 5;                  // with one removal
 const BODY_LIMIT = '15mb';                // five of them as text, and the rest of the card
 const PICTURES_A_DAY = { adult: 50, guest: 15 };
-const FULL_FLAG = 'removals_pictures_full';
+const FULL_FLAG = 'removals_pictures_full';          // the admins were told; re-armed at nine tenths
+const DROPPED_FLAG = 'removals_pictures_dropped';    // a removal lost its screenshots for lack of room: how big the store was then
 // Every column but the two big ones (the screenshot and the chat log), which only their own routes read.
 const COLS = 'id, at, game, title, room, host_name, host_profile, host_dev, player_name, player_profile, player_dev, reason, other, note, picture_type, seen, (SELECT GROUP_CONCAT(p.id) FROM removal_pictures p WHERE p.removal_id = removals.id) AS shots';
 const DEV_COOKIE = 'arcade_seat';
@@ -222,7 +223,19 @@ function seat(req, res) {
   return dev;
 }
 const profileOf = req => require('./profiles').verify(req.get('X-Profile-Token')) || null;
-const who = req => { const p = profileOf(req); return { profileId: p ? p.id : null, dev: DEV_RE.test(req.arcadeDev || '') ? req.arcadeDev : null }; };
+// Who is asking, for everything here: the limit, whose removal it is, the host's list, reading a record.
+// A device signed in through the sign-in service is that person and nobody else: a profile token sent
+// beside the sign-in is not looked at, so someone signed in can't act as a profile whose token they hold.
+// (req.arcadeMe is set by signedIn(), which every route here runs first.) Not signed in, the token says who.
+const who = req => {
+  const me = req.arcadeMe || null;
+  const p = me ? (me.profile || null) : profileOf(req);
+  return { profileId: p ? p.id : null, dev: DEV_RE.test(req.arcadeDev || '') ? req.arcadeDev : null, signedIn: !!me };
+};
+async function signedIn(req) {
+  if (req.arcadeMe === undefined) req.arcadeMe = await adultJoin.me(req);
+  return req.arcadeMe;
+}
 
 // What kind of host this is: 'kid' (a kid's or a teen's device, who can't remove
 // anyone), 'adult' (signed in as an adult or the admin) or 'guest' (everyone else).
@@ -271,7 +284,14 @@ function setNotifier(fn) { notifier = typeof fn === 'function' ? fn : null; }
 // The store just got room again (a cleanout, or the 90 days): the next time it fills is news again.
 // Only real room counts (under nine tenths, after a delete or the sweep): a small screenshot squeezing in beside
 // a full store doesn't, or the admins would be told again with every other removal.
-function roomAgain() { if (db.getSetting(FULL_FLAG, false) && picturesTotal() < PICTURES_MAX * 0.9) db.setSetting(FULL_FLAG, false); }
+function roomAgain() {
+  const total = picturesTotal();
+  if (db.getSetting(FULL_FLAG, false) && total < PICTURES_MAX * 0.9) db.setSetting(FULL_FLAG, false);
+  // The admin page's line: from the moment a removal's screenshots were dropped until the store is
+  // smaller than it was then (a delete, or the sweep taking old ones).
+  const at = db.getSetting(DROPPED_FLAG, false);
+  if (at !== false && at !== null && total < Number(at)) db.setSetting(DROPPED_FLAG, false);
+}
 const dayStart = (now = Date.now()) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
 // ---- whose screenshots these are ---------------------------------------------------------------------
 // The one place that says, for a removal, which kind of host it counts as for the day's limit and every
@@ -284,8 +304,10 @@ const dayStart = (now = Date.now()) => { const d = new Date(now); d.setHours(0, 
 // A host counts as an adult only when the request is signed in as one AND a profile is known, from the
 // seat or from the request. Signed in with no profile anywhere, or not signed in on a seat a profile made,
 // is the guest's allowance, so no mix of the four gets more than a signed-in adult with a profile does.
-function pictureWho({ kind, seatProfile = null, askProfile = null, dev = null, fp = null }) {
-  const profile = seatProfile || askProfile || null;
+// signedIn: the request is signed in through the sign-in service, so askProfile is that account's own:
+// it counts under that, whatever profile the seat was made with.
+function pictureWho({ kind, seatProfile = null, askProfile = null, signedIn = false, dev = null, fp = null }) {
+  const profile = (signedIn ? askProfile : null) || seatProfile || askProfile || null;
   const adult = kind === 'adult' && !!profile;
   return { kind: adult ? 'adult' : 'guest', limit: PICTURES_A_DAY[adult ? 'adult' : 'guest'], profile, dev: dev || null, fp: fp || null };
 }
@@ -313,6 +335,7 @@ function record({ game, title, room, host, player, answers, now = Date.now() }) 
   // The admin page says when screenshots stopped being kept, and the admins are told the first time
   // the store fills, not again until it has had room and fills again.
   if (asked.length && !fits) {
+    db.setSetting(DROPPED_FLAG, picturesTotal());
     if (!db.getSetting(FULL_FLAG, false)) {
       db.setSetting(FULL_FLAG, true);
       if (notifier) {
@@ -429,6 +452,7 @@ function removedToday(host, player, now = Date.now()) {
 // computer or by yourself never calls it. An admin is never turned away.
 async function enter(req, res) {
   seat(req, res);
+  await signedIn(req);   // so who() knows the account behind a sign-in, and no token beside it speaks for someone else
   const b = banFor(who(req));
   if (!b) return;
   let admin = false;
@@ -471,6 +495,8 @@ function sweep(now = Date.now()) {
 function routes({ requireAdmin, isAdminNow }) {
   const router = express.Router();
   router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  // Who is signed in on this device, looked up once for every route here (who() reads it).
+  router.use(async (req, res, next) => { try { await signedIn(req); } catch { req.arcadeMe = null; } next(); });
   const readLimiter = rateLimit({ windowMs: 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 2000 : 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
   // (The tests remove far more people from one address than a host ever would.)
   const removeLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 400 : 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
@@ -500,7 +526,7 @@ function routes({ requireAdmin, isAdminNow }) {
       // The lobby was made on a kid's or a teen's device: its host seat can't remove, wherever the request comes from.
       if (host.kid) throw fail(KID_LINE, 403);
       // One answer for the limit and for the row's labels (pictureWho).
-      const w = pictureWho({ kind, seatProfile: host.profileId, askProfile: asking.profileId, dev: asking.dev, fp: require('./live-cap').fingerprint(req.ip, 'removals') });
+      const w = pictureWho({ kind, seatProfile: host.profileId, askProfile: asking.profileId, signedIn: asking.signedIn, dev: asking.dev, fp: require('./live-cap').fingerprint(req.ip, 'removals') });
       const h = { name: host.name, profileId: w.profile, dev: w.dev, fp: w.fp, kind: w.kind };
       const p = { name: player.name, profileId: player.profileId || null, dev: player.dev || null };
       checkPictures(answers.pictures, w);
@@ -667,9 +693,8 @@ function routes({ requireAdmin, isAdminNow }) {
       ...(b.early ? [{ ban: b.id, at: b.ended_at, player: b.player_name, ended: true }] : [])
     ]),
     // Screenshots have reached the most the arcade keeps, so the newest removals arrived without theirs.
-    // "Full" only while a new screenshot would really be turned away: less room left than one takes.
-    // (The settings flag is only for telling the admins once; it clears at nine tenths.)
-    picturesFull: PICTURES_MAX - picturesTotal() < ONE_PICTURE,
+    // "Full" from the moment a removal's screenshots were dropped for lack of room until room is made.
+    picturesFull: ![false, null].includes(db.getSetting(DROPPED_FLAG, false)),
     space: { used: picturesTotal(), max: PICTURES_MAX }
   })));
 
