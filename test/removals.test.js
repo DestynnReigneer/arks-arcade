@@ -568,14 +568,14 @@ async function run({ base }) {
     log = (await admin.call('/removals/admin/log')).data;
     ok('…and the removal stays, with the other four', log.removals.length === kept && log.removals.find(x => x.id === bigId).shots.length === 4 && log.space.used < 1900 * 1024 * 2);
     const goneShot = await sam.call(`/removals/${bigId}/picture/${shots[0]}`);
-    ok('the player gets a plain line for the one that\'s gone', goneShot.status === 404 && goneShot.data.error === 'That screenshot isn\'t kept anymore.', JSON.stringify(goneShot.data));
+    ok('the player gets a plain line for the one that\'s gone', goneShot.status === 404 && goneShot.data.error === 'That screenshot no longer exists.', JSON.stringify(goneShot.data));
     ok('…and still opens the rest and the chat log', (await sam.call(`/removals/${bigId}/picture/${shots[1]}`, { raw: true })).status === 200 && (await sam.call(`/removals/${bigId}/chat`)).status === 200);
     ok('deleting it twice says it\'s gone', (await admin.post(routes[0])).status === 404);
 
     ok('the admin deletes one removal', (await admin.post(`/removals/admin/${done.data.id}/delete`)).status === 200);
     ok('…which leaves the host\'s list', !(await Pat.call('/removals/hosted')).data.removals.some(x => x.id === done.data.id));
     const goneChat = await Lee.call(`/removals/${done.data.id}/chat`);
-    ok('…and the player can\'t open it anymore, and is told so plainly', goneChat.status === 404 && goneChat.data.error === 'This removal isn\'t kept anymore.' && (await Lee.call(`/removals/${done.data.id}/picture`, { raw: true })).status === 404, JSON.stringify(goneChat.data));
+    ok('…and the player can\'t open it anymore, and is told so plainly', goneChat.status === 404 && goneChat.data.error === 'This removal no longer exists.' && (await Lee.call(`/removals/${done.data.id}/picture`, { raw: true })).status === 404, JSON.stringify(goneChat.data));
     ok('…with its screenshots gone too', (await admin.call('/removals/admin/log')).data.removals.length === kept - 1);
 
     ok('the admin deletes all screenshots', (await admin.post('/removals/admin/pictures/delete-all')).status === 200);

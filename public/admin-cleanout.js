@@ -24,7 +24,7 @@ window.AdminCleanout = (() => {
     const box = make('div', 'arm-clean');
     const space = d.space || { used: 0, max: 0 };
     box.append(make('p', 'admin-note', `Screenshots: ${mb(space.used)} of ${mb(space.max)}`));
-    if (d.picturesFull) box.append(make('p', 'admin-note', 'The arcade screenshots storage is full (200 MB), space becomes available as screenshots are purged past the 90 day limit.'));
+    if (d.picturesFull) box.append(make('p', 'admin-note', 'The arcade screenshot storage is full (200 MB), space becomes available as screenshots are purged past the 90 day limit.'));
     const msg = make('p', 'admin-msg', '');
     const shots = btn('Delete all screenshots', 'danger'), all = btn('Delete all removals', 'danger');
     shots.disabled = !space.used;
