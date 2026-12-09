@@ -12,7 +12,7 @@
 //   ArcadeRemoval.mayEnter()           asked before making or joining a lobby: false, with a card, for someone
 //                                      waiting on the admin's answer to a ban or banned
 //   ArcadeRemoval.hosted()             Players you removed, the host's own list
-//   ArcadeRemoval.openChat(id), openPicture(id)   one removal's chat log and screenshot
+//   ArcadeRemoval.openChat(id), openPictures(r)   one removal's chat log and its screenshots
 //   ArcadeRemoval.line(r, { admin })   a row of a list (the admin page uses it too)
 //
 // A page that draws Remove Player listens for the window's 'arcade-removal' event
@@ -43,7 +43,12 @@ window.ArcadeRemoval = (() => {
   .arm-btn:focus-visible,.arm-card select:focus-visible,.arm-card input:focus-visible,.arm-card textarea:focus-visible{outline:3px solid #2de2c7;outline-offset:2px}
   .arm-btn[disabled]{opacity:.5;cursor:default}
   .arm-shot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .arm-shot img{height:56px;border-radius:8px;border:1px solid #3a2a5c}
+  .arm-thumbs{display:contents}
+  .arm-thumb{position:relative;display:inline-flex}
+  .arm-thumb img{height:56px;max-width:96px;object-fit:cover;border-radius:8px;border:1px solid #3a2a5c}
+  .arm-thumb .arm-btn{position:absolute;top:-8px;right:-8px;min-height:28px;min-width:28px;padding:0 6px;border-radius:999px;font-size:13px;background:#120a22}
+  .arm-shots{display:grid;gap:12px;justify-items:center}
+  .arm-shots figure{margin:0;display:grid;gap:6px;justify-items:center;max-width:100%}
   .arm-pic{max-width:100%;max-height:calc(var(--app-h,100dvh) - 150px);width:auto;height:auto;justify-self:center;object-fit:contain;border-radius:10px;border:1px solid #3a2a5c}
   /* The last part of a card (its red line and its buttons) stays at the bottom while the rest scrolls under a fade. */
   .arm-foot{position:sticky;bottom:0;background:#1b1230;display:grid;gap:8px;padding:6px 0 16px;z-index:1}
@@ -156,18 +161,20 @@ window.ArcadeRemoval = (() => {
   ready.then(() => { style(); document.documentElement.classList.toggle('no-remove', blocked()); });
 
   // ---- a screenshot, shrunk to fit --------------------------------------------------------------------
-  // A little under what the arcade takes from this host (a guest's allowance is smaller).
-  const maxPicture = () => Math.floor(((me && me.pictureMax) || 600 * 1024) * 0.93);
+  // Any phone photo or full-screen capture goes through: it's made smaller until it's a little under what
+  // the arcade takes (2 MB), never turned away for its size.
+  const maxPicture = () => Math.floor(((me && me.pictureMax) || 2 * 1024 * 1024) * 0.93);
+  const maxPictures = () => (me && me.picturesEach) || 5;
   function shrink(file) {
     return new Promise((resolve, reject) => {
       const url = new FileReader();
-      url.onerror = () => reject(new Error('That picture couldn\'t be read. Try another one.'));
+      url.onerror = () => reject(new Error('That screenshot couldn\'t be read. Try another one.'));
       url.onload = () => {
         const img = new Image();
-        img.onerror = () => reject(new Error('That picture couldn\'t be read. Try another one.'));
+        img.onerror = () => reject(new Error('That screenshot couldn\'t be read. Try another one.'));
         img.onload = () => {
-          let side = 1600, q = 0.85, out = '';
-          for (let i = 0; i < 6; i++) {
+          let side = 2400, q = 0.88, out = '';
+          for (let i = 0; i < 14; i++) {
             const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
             const c = document.createElement('canvas');
             c.width = Math.max(1, Math.round(img.naturalWidth * k));
@@ -175,7 +182,7 @@ window.ArcadeRemoval = (() => {
             c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
             out = c.toDataURL('image/jpeg', q);
             if (out.length * 0.75 <= maxPicture()) break;
-            side = Math.round(side * 0.75); q = Math.max(0.5, q - 0.1);
+            side = Math.max(480, Math.round(side * 0.8)); q = Math.max(0.45, q - 0.06);
           }
           resolve(out);
         };
@@ -251,23 +258,40 @@ window.ArcadeRemoval = (() => {
       const noteLabel = make('label', '', 'Add a note for the admin');
       const note = make('textarea'); note.maxLength = (me && me.noteMax) || 500;
       noteLabel.append(note);
+      // Up to five screenshots: the first with Add a screenshot, the rest with the + beside the last one.
       const shotRow = make('div', 'arm-shot');
       const shotBtn = btn('📷 Add a screenshot');
-      const file = make('input'); file.type = 'file'; file.accept = 'image/png,image/jpeg'; file.hidden = true;
-      const thumb = make('img'); thumb.alt = 'The screenshot you added'; thumb.hidden = true;
-      const off = btn('✕'); off.setAttribute('aria-label', 'Take the screenshot off'); off.hidden = true;
-      shotRow.append(shotBtn, file, thumb, off);
-      let picture = null;
+      const more = btn('+'); more.setAttribute('aria-label', 'Add another screenshot'); more.title = 'Add another screenshot'; more.hidden = true;
+      const file = make('input'); file.type = 'file'; file.accept = 'image/png,image/jpeg'; file.multiple = true; file.hidden = true;
+      const thumbs = make('div', 'arm-thumbs');
+      shotRow.append(shotBtn, file, thumbs, more);
+      const pictures = [];
       const err = make('p', 'arm-err'); err.setAttribute('aria-live', 'polite'); err.hidden = true;
       const say = text => { err.textContent = text || ''; err.hidden = !text; };
-      shotBtn.onclick = () => file.click();
-      file.onchange = async () => {
-        const f = file.files && file.files[0];
-        file.value = '';
-        if (!f) return;
-        try { picture = await shrink(f); thumb.src = picture; thumb.hidden = off.hidden = false; say(''); } catch (e) { say(e.message); }
+      const drawShots = () => {
+        thumbs.replaceChildren();
+        pictures.forEach((src, i) => {
+          const one = make('span', 'arm-thumb');
+          const img = make('img'); img.src = src; img.alt = `Screenshot ${i + 1} of ${pictures.length}`;
+          const off = btn('✕'); off.setAttribute('aria-label', `Take screenshot ${i + 1} off`);
+          off.onclick = () => { pictures.splice(i, 1); drawShots(); (pictures.length ? more : shotBtn).focus(); };
+          one.append(img, off);
+          thumbs.append(one);
+        });
+        shotBtn.hidden = pictures.length > 0;
+        more.hidden = !pictures.length || pictures.length >= maxPictures();
       };
-      off.onclick = () => { picture = null; thumb.hidden = off.hidden = true; thumb.removeAttribute('src'); shotBtn.focus(); };
+      shotBtn.onclick = more.onclick = () => file.click();
+      file.onchange = async () => {
+        const chosen = [...(file.files || [])];
+        file.value = '';
+        say('');
+        for (const f of chosen) {
+          if (pictures.length >= maxPictures()) break;
+          try { pictures.push(await shrink(f)); } catch (e) { say(e.message); }
+        }
+        drawShots();
+      };
       const sees = make('p', '', `The admin gets the lobby's chat log with this. ${name} can see the chat log and your screenshot, but not your note.`);
       const again = make('p', '', `${name} can join again.`);
       const go = btn(`Remove ${name}`, 'go');
@@ -299,7 +323,7 @@ window.ArcadeRemoval = (() => {
         go.disabled = true;
         try {
           const done = await call('', { game, code, playerId, token: seatToken, seat, reason: pick.value, other: other.value, note: note.value,
-            ...(picture ? { picture } : {}), ...state.more });
+            ...(pictures.length ? { pictures } : {}), ...state.more });
           const asked = !!state.more.ban;
           resolve(true);
           c.close();
@@ -345,6 +369,21 @@ window.ArcadeRemoval = (() => {
     });
   }
 
+  // A card that asks before something that can't be undone. Cancel has the focus.
+  function confirm(titleText, text, yes) {
+    return new Promise(resolve => {
+      let answer = false;
+      const c = card({ onClose: () => resolve(answer) });
+      const go = btn(yes, 'go'), cancel = btn('Cancel');
+      go.onclick = () => { answer = true; c.close(); };
+      cancel.onclick = () => c.close();
+      const row = make('div', 'arm-btns'); row.append(go, cancel);
+      c.box.append(make('h2', '', titleText), make('p', '', text), foot(row));
+      c.box.setAttribute('aria-label', titleText);
+      c.focus(cancel);
+    });
+  }
+
   // ---- one removal's chat log and screenshot ----------------------------------------------------------
   async function openChat(id) {
     const c = card({ wide: true });
@@ -371,27 +410,40 @@ window.ArcadeRemoval = (() => {
       c.box.scrollTop = c.box.scrollHeight;
     } catch (e) { sub.textContent = e.message; }
   }
-  async function openPicture(id) {
+  // A removal's screenshots, one under the other, each made to fit the screen, with Close in reach.
+  // onDelete (the admin page): a button under each one, and what to do once it's gone.
+  async function openPictures(r, { onDelete } = {}) {
     const c = card({ wide: true });
-    const img = make('img', 'arm-pic'); img.alt = 'The screenshot the host added';
+    const list = make('div', 'arm-shots');
     const msg = make('p', '', '');
     const close = btn('Close', 'go');
     const row = make('div', 'arm-btns'); row.append(close);
     close.onclick = () => c.close();
-    c.box.append(img, msg, foot(row));
-    c.box.setAttribute('aria-label', 'The screenshot');
+    c.box.append(list, msg, foot(row));
+    c.box.setAttribute('aria-label', r.shots.length > 1 ? 'The screenshots' : 'The screenshot');
     c.focus(close);
-    try {
-      // Asked for with this person's profile, then shown from memory (the page only shows its own pictures).
-      const res = await fetch(`/api/removals/${id}/picture`, { headers: headers() });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'That didn\'t work. Try again.');
-      const blob = await res.blob();
-      img.src = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
-    } catch (e) { img.hidden = true; msg.textContent = e.message; }
+    for (const [i, shot] of r.shots.entries()) {
+      const fig = make('figure');
+      const img = make('img', 'arm-pic'); img.alt = r.shots.length > 1 ? `Screenshot ${i + 1} of ${r.shots.length} the host added` : 'The screenshot the host added';
+      fig.append(img);
+      list.append(fig);
+      try {
+        // Asked for with this person's profile, then shown from memory (the page only shows its own pictures).
+        const res = await fetch(`/api/removals/${r.id}/picture/${shot}`, { headers: headers() });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'That didn\'t work. Try again.');
+        const blob = await res.blob();
+        img.src = await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
+        if (onDelete) {
+          const del = btn('Delete this screenshot');
+          del.onclick = () => onDelete(shot, () => c.close());
+          fig.append(del);
+        }
+      } catch (e) { fig.remove(); msg.textContent = e.message; }
+    }
   }
   const lookButtons = r => {
     const row = make('div', 'arm-btns');
-    if (r.picture) { const b = btn('See the screenshot'); b.onclick = () => openPicture(r.id); row.append(b); }
+    if (r.shots && r.shots.length) { const b = btn(r.shots.length > 1 ? 'See the screenshots' : 'See the screenshot'); b.onclick = () => openPictures(r, r.onDelete ? { onDelete: r.onDelete } : {}); row.append(b); }
     const b = btn('See the chat log'); b.onclick = () => openChat(r.id); row.append(b);
     return row;
   };
@@ -479,5 +531,5 @@ window.ArcadeRemoval = (() => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => news()); else news();
 
-  return { ready, allowed, blocked, ask, news, mayEnter, hosted, openChat, openPicture, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
+  return { confirm, ready, allowed, blocked, ask, news, mayEnter, hosted, openChat, openPictures, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
 })();

@@ -1529,6 +1529,12 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed);
   }
+  // Removals' screenshots store (arcade/removals.js): old rows, and telling the admins when it fills, in its own process too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/removal-store-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('removals: ' + label, passed);
+  }
   console.log('\n-- a paused game in Snake, Block Drop and Brick Breaker --');
   {
     // Each engine freezes a game to plain data and thaws it again (public/paused.js keeps the copy). A thawed

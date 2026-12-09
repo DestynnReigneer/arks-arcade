@@ -102,17 +102,20 @@
     const log = section('Removed and banned players');
     try {
       const d = await api('/log');
-      const rows = [...d.removals.map(r => ({ at: r.at, el: () => ArcadeRemoval.line(r, { admin: true }) })),
+      const rows = [...d.removals.map(r => ({ at: r.at, el: () => AdminCleanout.row(r, refresh) })),
         ...(d.answers || []).map(a => ({ at: a.at, el: () => answerLine(a) }))].sort((p, q) => q.at - p.at);
       const list = make('div', 'arm-log');
-      if (d.picturesFull) log.append(make('p', 'admin-note', 'The arcade is holding as many screenshots from removals as it keeps (200 MB), so new removals are arriving without theirs. Room comes back as removals pass 90 days.'));
       for (const r of rows) list.append(r.el());
+      log.id = 'removals';
+      log.append(AdminCleanout.tools(d, refresh));
       log.append(rows.length ? list : make('p', 'admin-note', 'Nobody has been removed from a lobby.'));
     } catch (e) { log.append(make('p', 'admin-note', e.message)); }
     root.replaceChildren(...out, log);
     if (location.hash === '#bans' && document.getElementById('bans')) document.getElementById('bans').scrollIntoView({ block: 'start' });
   }
 
+  // Deleting removals never ends a ban or a request: the Delete all removals card says so.
+  AdminCleanout.keep('Bans and requests waiting for you keep working.');
   window.AdminRemovals = { refresh };
 
   document.addEventListener('DOMContentLoaded', () => {

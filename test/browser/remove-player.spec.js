@@ -177,7 +177,7 @@ test('the host\'s card fits every size: buttons in reach, the red line in sight,
     // A file that isn't a picture: the red line shows without scrolling, wherever the card was scrolled to.
     await card.locator('input[type=file]').setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not a picture at all') });
     const err = card.locator('.arm-err');
-    await expect(err, at).toHaveText('That picture couldn\'t be read. Try another one.');
+    await expect(err, at).toHaveText('That screenshot couldn\'t be read. Try another one.');
     await expect(err, at).toBeInViewport({ ratio: 1 });
     const eb = await err.boundingBox();
     expect(eb.y + eb.height, `${at}: the red line ends above the bottom`).toBeLessThanOrEqual(seen);
@@ -196,5 +196,112 @@ test('the host\'s card fits every size: buttons in reach, the red line in sight,
     await card.getByRole('button', { name: 'Cancel' }).click();
     await expect(host.locator('.arm-back')).toHaveCount(0);
   }
+  await Promise.all(ctxs.map(c => c.close()));
+});
+
+// Up to five screenshots with a removal, everyone who may see them sees them all, and the admin's cleanout.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const png = name => ({ name, mimeType: 'image/png', buffer: PNG });
+test('several screenshots go with a removal, and the admin can delete one, or the removal', async ({ browser }) => {
+  test.slow();
+  const who = test.info().project.name === 'phone' ? 'Shay' : 'Shay2';
+  const r5 = async (page, name) => {
+    if (process.env.KICK_SHOTS) await page.screenshot({ path: path.join(process.env.KICK_SHOTS, 'r5', `${test.info().project.name}-${name}.png`) });
+  };
+  const ctxs = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+  const [host, joiner, admin] = await Promise.all(ctxs.map(c => c.newPage()));
+  await asGuest(host, '/partdeux.html');
+  await host.locator('#modeSeg [data-mode="host"]').click();
+  await host.locator('#hostName').fill(who);
+  await nextStep(host);
+  await host.locator('#goBtn').click();
+  await expect(host.locator('#lobby')).toBeVisible();
+  await asGuest(joiner, '/partdeux.html');
+  await joiner.locator('#modeSeg [data-mode="join"]').click();
+  await joiner.locator('#joinSetup .lb-row', { hasText: `${who}'s lobby` }).click();
+  await joiner.locator('.pl-details [data-name]').fill('Sam');
+  await joiner.locator('.pl-details [data-join]').click();
+  await expect(joiner.locator('#lobby')).toBeVisible();
+
+  // The host's card: the first with Add a screenshot, more with the +, each with its own ✕, five at most.
+  await host.getByRole('button', { name: 'Remove Player' }).click();
+  const card = host.getByRole('dialog', { name: 'Remove Sam?' });
+  const file = card.locator('input[type=file]');
+  const plus = card.getByRole('button', { name: 'Add another screenshot' });
+  await expect(plus).toBeHidden();
+  await file.setInputFiles(png('one.png'));
+  await expect(card.locator('.arm-thumb')).toHaveCount(1);
+  await expect(card.getByRole('button', { name: '📷 Add a screenshot' })).toBeHidden();
+  await expect(plus).toBeVisible();
+  await expect(plus).toHaveText('+');
+  await file.setInputFiles([png('two.png'), png('three.png'), png('four.png'), png('five.png'), png('six.png')]);
+  await expect(card.locator('.arm-thumb'), 'five at most').toHaveCount(5);
+  await expect(plus, 'the + goes at five').toBeHidden();
+  await card.getByRole('button', { name: 'Take screenshot 2 off' }).click();
+  await card.getByRole('button', { name: 'Take screenshot 4 off' }).click();
+  await expect(card.locator('.arm-thumb')).toHaveCount(3);
+  await expect(plus).toBeVisible();
+  await card.getByRole('radio', { name: 'Swearing' }).click();
+  await card.getByLabel('Add a note for the admin').fill('three screenshots of it');
+  await r5(host, 'host-card-three-screenshots');
+  await card.getByRole('button', { name: 'Remove Sam' }).click();
+  await expect(card).toBeHidden();
+
+  // The removed player sees all three, one under the other, with Close in reach.
+  const told = joiner.getByRole('dialog', { name: `${who} removed you from the lobby for swearing.` });
+  await told.getByRole('button', { name: 'See the screenshots' }).click();
+  const viewer = joiner.getByRole('dialog', { name: 'The screenshots' });
+  await expect(viewer.locator('img.arm-pic')).toHaveCount(3);
+  await expect.poll(() => viewer.locator('img.arm-pic').evaluateAll(list => list.every(i => i.complete && i.naturalWidth > 0))).toBe(true);
+  await expect(viewer.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  await expect(viewer.getByRole('button', { name: 'Delete this screenshot' })).toHaveCount(0);
+  await r5(joiner, 'viewer-three-screenshots');
+  await viewer.getByRole('button', { name: 'Close' }).click();
+  await told.getByRole('button', { name: 'OK' }).click();
+
+  // The admin page: how much room they take, and the cleanout. Each asks first, with Cancel in focus.
+  expect((await admin.request.post('/api/admin/login', { data: { password: 'browser-test-admin' } })).ok()).toBe(true);
+  await quietFonts(admin);
+  await openPage(admin, '/admin.html');
+  const section = admin.locator('#removals');
+  await expect(section).toContainText(/Screenshots: [\d.]+ MB of 200 MB/);
+  const row = section.locator('.arm-log > div', { hasText: `${who} removed Sam` });
+  await expect(row.getByRole('button', { name: 'See the screenshots' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Delete this removal' })).toBeVisible();
+  await section.scrollIntoViewIfNeeded();
+  await r5(admin, 'admin-delete-buttons');
+  const ask = async (button, title, text, name) => {
+    await button.click();
+    const q = admin.getByRole('dialog', { name: title });
+    await expect(q).toContainText(text);
+    await expect(q.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await r5(admin, name);
+    return q;
+  };
+  let q = await ask(section.getByRole('button', { name: 'Delete all screenshots' }), 'Delete all screenshots?', 'Every removal stays in the log, without its screenshots. This can\'t be undone.', 'confirm-all-screenshots');
+  await q.getByRole('button', { name: 'Cancel' }).click();
+  q = await ask(section.getByRole('button', { name: 'Delete all removals' }), 'Delete all removals?', 'Every removal goes, with its screenshots and chat log.', 'confirm-all-removals');
+  await expect(q).toContainText('This can\'t be undone.');
+  await q.getByRole('button', { name: 'Cancel' }).click();
+  await expect(row, 'Cancel deletes nothing').toBeVisible();
+
+  // One screenshot: the removal stays, with the other two.
+  await row.getByRole('button', { name: 'See the screenshots' }).click();
+  const adminView = admin.getByRole('dialog', { name: 'The screenshots' });
+  await expect(adminView.getByRole('button', { name: 'Delete this screenshot' })).toHaveCount(3);
+  await r5(admin, 'admin-viewer');
+  q = await ask(adminView.getByRole('button', { name: 'Delete this screenshot' }).first(), 'Delete this screenshot?', 'The removal stays in the log. This can\'t be undone.', 'confirm-one-screenshot');
+  await q.getByRole('button', { name: 'Delete it' }).click();
+  await expect(adminView).toBeHidden();
+  await row.getByRole('button', { name: 'See the screenshots' }).click();
+  await expect(adminView.locator('img.arm-pic')).toHaveCount(2);
+  await adminView.getByRole('button', { name: 'Close' }).click();
+
+  // The removal: it goes from the log, and from the host's own list.
+  q = await ask(row.getByRole('button', { name: 'Delete this removal' }), 'Delete this removal?', `Its screenshots and chat log go too. ${who} and Sam won't be able to open it anymore. This can't be undone.`, 'confirm-one-removal');
+  await q.getByRole('button', { name: 'Delete it' }).click();
+  await expect(row).toHaveCount(0);
+  await host.evaluate(() => { ArcadeRemoval.hosted(); });
+  await expect(host.getByRole('dialog', { name: 'Players you removed' })).toContainText('You haven\'t removed anyone.');
   await Promise.all(ctxs.map(c => c.close()));
 });
