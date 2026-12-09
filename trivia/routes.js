@@ -106,8 +106,9 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
   router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
     try {
       const r = rooms.room(req.params.code);
-      await require('../arcade/adult-join').refuseKids(req, !!bank.LEVELS[r.settings.level].adult);
-      res.json(rooms.join(req.params.code, (req.body || {}).name, profileOf(req), req.get('X-Trivia-Device'), require('../arcade/removals').seat(req, res)));
+      const kid = await require('../arcade/adult-join').kid(req);
+      require('../arcade/adult-join').refuse(kid, !!bank.LEVELS[r.settings.level].adult);
+      res.json(rooms.join(req.params.code, (req.body || {}).name, profileOf(req), req.get('X-Trivia-Device'), require('../arcade/removals').seat(req, res), kid));
     } catch (e) { next(e); }
   });
   // Taking turns: another player on this device, or taking one off again.

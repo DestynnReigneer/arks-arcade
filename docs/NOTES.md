@@ -41,6 +41,16 @@ the host says why, and the removal is written down.
   or a teen's device remembers that on its host seat (`kid`), so the seat's token sent from another device
   still can't remove. A record made for a profile is only the profile's: someone signed out on the same device
   can't open it.
+- **From the second review and the play-test:** a guest's screenshots are counted by address too (`host_fp`, a
+  fingerprint the way the rate limits count a visitor), since a device's key is new whenever its cookie isn't
+  sent. A wrong admin password sent to a removal's chat log or screenshot counts toward the admin page's pause
+  (`adminSession.wrongHeader`). Every seat remembers whether it's a kid's or a teen's (`kid`, set at join in
+  Chess and Know-It-All too), so a lobby passed on to one when its host leaves can't remove.
+- **The cards** end at `--app-h`, not the bottom of the page, so Chrome's row of tabs never covers a button. A
+  card's last part (`.arm-foot`: the red line and the buttons) stays at its bottom while the rest scrolls under
+  a fade; on a sideways phone the reasons sit in two columns. A second tap on Remove Player while a card is
+  open does nothing. The reasons are one Tab stop and the arrows move through them. The chat log opens at its
+  last line. Mute and Remove Player in the lobby lists are 36px tall.
 - **`removal.js` is on every page with the profile card,** so Players you removed is in the card everywhere.
 - **Tests:** `test/removals.test.js` (every rule, in all four games), a kid host in `tv-party-arksid.test.js`,
   and `test/browser/remove-player.spec.js`.

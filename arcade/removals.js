@@ -95,12 +95,16 @@ db.db.exec(`
     note TEXT NOT NULL,
     picture BLOB,
     picture_type TEXT,
+    host_fp TEXT,
     chat TEXT NOT NULL DEFAULT '[]',
     seen INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS removals_player ON removals (player_profile, player_dev);
   CREATE INDEX IF NOT EXISTS removals_host ON removals (host_profile, host_dev);
 `);
+
+// (A database from before host_fp was added gets the column.)
+try { db.db.exec('ALTER TABLE removals ADD COLUMN host_fp TEXT'); } catch { /* it's there */ }
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -170,13 +174,16 @@ function cleanAnswers(body = {}) {
 
 const picturesTotal = () => Number(db.db.prepare('SELECT COALESCE(SUM(LENGTH(picture)), 0) AS n FROM removals').get().n) || 0;
 const dayStart = (now = Date.now()) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
-// A guest's screenshot is smaller, and each host adds only so many a day.
+// A guest's screenshot is smaller, and each host adds only so many a day. A signed-in host is counted by
+// their profile. A guest is counted by their device and by their address too (a fingerprint of it, the way
+// the rate limits count a visitor), because a device's key is new whenever its cookie isn't sent.
 function checkPicture(picture, kind, host) {
   if (!picture) return;
-  if (kind !== 'adult' && picture.bytes.length > GUEST_PICTURE) throw fail('That screenshot is too big to send. Try a smaller one.', 413);
-  const today = db.db.prepare('SELECT host_profile, host_dev FROM removals WHERE at >= ? AND picture_type IS NOT NULL').all(dayStart())
-    .filter(r => (host.profileId ? r.host_profile === host.profileId : !r.host_profile && !!host.dev && r.host_dev === host.dev)).length;
-  if (today >= PICTURES_A_DAY[kind === 'adult' ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take it off, then try again.', 429);
+  const adult = kind === 'adult' && !!host.profileId;
+  if (!adult && picture.bytes.length > GUEST_PICTURE) throw fail('That screenshot is too big to send. Try a smaller one.', 413);
+  const today = db.db.prepare('SELECT host_profile, host_dev, host_fp FROM removals WHERE at >= ? AND picture_type IS NOT NULL').all(dayStart())
+    .filter(r => (adult ? r.host_profile === host.profileId : !r.host_profile && ((!!host.dev && r.host_dev === host.dev) || (!!host.fp && r.host_fp === host.fp)))).length;
+  if (today >= PICTURES_A_DAY[adult ? 'adult' : 'guest']) throw fail('That\'s the most screenshots you can add in a day. Take it off, then try again.', 429);
 }
 
 // "Dest removed Sam for swearing.", and "Dest removed Sam." when the reason is Other.
@@ -190,9 +197,9 @@ function record({ game, title, room, host, player, answers, now = Date.now() }) 
   // The admin page says when screenshots stopped being kept, until one is kept again.
   if (answers.picture && !picture) db.setSetting(FULL_FLAG, true);
   else if (picture && db.getSetting(FULL_FLAG, false)) db.setSetting(FULL_FLAG, false);
-  const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, player_name, player_profile, player_dev,
-      reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, player.name, player.profileId || null, player.dev || null,
+  const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, host_fp, player_name, player_profile, player_dev,
+      reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, host.fp || null, player.name, player.profileId || null, player.dev || null,
       answers.reason, answers.other, answers.note, picture ? picture.bytes : null, picture ? picture.ext : null, JSON.stringify(chat));
   return { id: Number(info.lastInsertRowid) };
 }
@@ -247,9 +254,10 @@ function routes({ requireAdmin, isAdminNow }) {
     mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room }) => {
       // The lobby was made on a kid's or a teen's device: its host seat can't remove, wherever the request comes from.
       if (host.kid) throw fail(KID_LINE, 403);
-      checkPicture(answers.picture, kind, { profileId: host.profileId || asking.profileId, dev: asking.dev });
+      const fp = require('./live-cap').fingerprint(req.ip, 'removals');
+      checkPicture(answers.picture, kind, { profileId: host.profileId || asking.profileId, dev: asking.dev, fp });
       made = record({ game: body.game, title: mod.title, room, answers,
-        host: { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev },
+        host: { name: host.name, profileId: host.profileId || asking.profileId, dev: asking.dev, fp },
         player: { name: player.name, profileId: player.profileId || null, dev: player.dev || null } });
       return made;
     });
@@ -272,10 +280,16 @@ function routes({ requireAdmin, isAdminNow }) {
 
   // The chat log and the screenshot of one removal: the removed player, the
   // host who made it and the admin, nobody else.
+  // (An admin password sent here and wrong is counted like on every admin route, so this can't be used to guess it.)
+  const adminNow = async req => {
+    if (await isAdminNow(req)) return true;
+    require('./admin-session').wrongHeader(req);
+    return false;
+  };
   const allowed = async (req, more) => {
     const r = row(req.params.id, more);
     const w = who(req);
-    if (!r || !(isPlayer(r, w) || isHost(r, w) || await isAdminNow(req))) throw fail('That isn\'t yours to open.', 404);
+    if (!r || !(isPlayer(r, w) || isHost(r, w) || await adminNow(req))) throw fail('That isn\'t yours to open.', 404);
     return r;
   };
   router.get('/:id/chat', readLimiter, wrap(async req => {

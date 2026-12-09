@@ -239,6 +239,22 @@ async function run({ base, fake }) {
       const t = await elsewhere.post('/api/removals', { game, code: l.code, playerId: l.playerId, token: l.token, seat: g.playerId, reason: 'rude', note: 'test' });
       ok(`${game}: a kid's host seat can't remove from another device`, !!l.code && !!g.playerId && t.status === 403, JSON.stringify([l, g, t.data]).slice(0, 240));
     }
+    // A lobby an adult or a guest made, passed on to a kid when its host leaves: the kid's seat can't remove either.
+    for (const [game, make] of [['trivia', { name: 'First', settings: {} }], ['partdeux', { name: 'First', level: 'kids' }], ['daredevil', { name: 'First', level: 'kids' }]]) {
+      const first = browser(), third = browser();
+      const l = (await first.post(`/api/${game}/rooms`, make)).data;
+      const k = (await kid.post(`/api/${game}/rooms/${l.code}/join`, { name: 'Milo' })).data;
+      const g = (await third.post(`/api/${game}/rooms/${l.code}/join`, { name: 'Third' })).data;
+      await first.post(`/api/${game}/rooms/${l.code}/leave`, { playerId: l.playerId, token: l.token });
+      const view = (await kid.call(`/api/${game}/rooms/${l.code}?playerId=${k.playerId}&token=${k.token}`)).data;
+      const isHost = view.host === true || view.youAreHost === true;
+      const own = await kid.post('/api/removals', { game, code: l.code, playerId: k.playerId, token: k.token, seat: g.playerId, reason: 'rude', note: 'test' });
+      const away = await elsewhere.post('/api/removals', { game, code: l.code, playerId: k.playerId, token: k.token, seat: g.playerId, reason: 'rude', note: 'test' });
+      ok(`${game}: the lobby passed to the kid`, isHost, JSON.stringify(view).slice(0, 160));
+      ok(`${game}: a kid who inherits a lobby can't remove, from their device or another`, own.status === 403 && away.status === 403, `${own.status} ${away.status} ${JSON.stringify(away.data)}`);
+      const still = (await kid.call(`/api/${game}/rooms/${l.code}?playerId=${k.playerId}&token=${k.token}`)).data;
+      ok(`${game}: …and the other player is still there`, (still.players || still.seats || []).some(x => x.id === g.playerId));
+    }
     const after = (await kid.call(`/api/chess/rooms/${lobby.code}?playerId=${lobby.playerId}&token=${lobby.token}`)).data;
     ok('the guest is still there after all of it', after.seats.some(x => x.id === sat.playerId));
 

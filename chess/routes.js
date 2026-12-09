@@ -47,7 +47,12 @@ router.post('/rooms', createLimiter, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.post('/rooms/:code/join', createLimiter, wrap((req, res) => rooms.join(req.params.code, b(req).name, profileOf(req), removals.seat(req, res))));
+router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
+  try {
+    const kid = await require('../arcade/adult-join').kid(req);
+    res.json(rooms.join(req.params.code, b(req).name, profileOf(req), removals.seat(req, res), kid));
+  } catch (e) { next(e); }
+});
 
 // List Hosted Games: the lobbies this person can see and join.
 router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profileOf(req)) })));
