@@ -511,6 +511,8 @@ function routes({ requireAdmin, isAdminNow }) {
   // The host's Remove Player, for every game. It can carry a screenshot, so it
   // reads a bigger body than the rest of the arcade (see server.js).
   router.post('/', removeLimiter, express.json({ limit: BODY_LIMIT }), wrap(async (req, res) => {
+    // This route read its own body, so the check server.js runs for the rest happens here.
+    require('./token-device').strip(req, res);
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const mod = games.get(typeof body.game === 'string' ? body.game : '');
     if (!mod) throw fail('That game has no lobby to remove someone from.', 404);

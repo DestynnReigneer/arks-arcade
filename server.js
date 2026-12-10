@@ -37,18 +37,27 @@ app.use((req, res, next) => (req.method === 'POST' && (req.path === '/api/comm/f
 // Every device gets a key of its own, so a guest's seat in a lobby can be told from another guest's.
 const removals = require('./arcade/removals');
 app.use('/api', removals.deviceKey);
+// A profile token only counts on the device that is signed in as that person: one
+// that arrives without its own sign-in's cookie is taken off the request here,
+// before any game looks at it (arcade/token-device.js). Feedback and removals read
+// their own bodies, so their routes do the same after reading them.
+app.use('/api', require('./arcade/token-device').middleware);
 // A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15),
 // whatever adult pass it sends: a pass anyone can get as a guest is no gate on its
 // own. So a request from such a device has its pass taken away here, before any
 // game looks at it, wherever it carries it (arcade/adult-join.js says who's a kid).
+// (A pass in a field called `pin` is known by what it looks like, "ap…" or "ag…" and a dot, not by
+// which address it was sent to, so the answer is the same however the address is spelled. The
+// admin page's recovery PIN travels in a `pin` field too, and is six digits.)
+const isAdultPass = v => v != null && /^a[pg]\./.test(String(v));
 app.use('/api', async (req, res, next) => {
   const body = req.body && typeof req.body === 'object' ? req.body : null;
-  const carries = req.get('X-Adult-Pin') || (body && (body.adultPin || (body.pin && /\/(unlock|adult-check)$/.test(req.path))));
+  const carries = req.get('X-Adult-Pin') || (body && (body.adultPin || isAdultPass(body.pin)));
   if (!carries) return next();
   try {
     if (await require('./arcade/adult-join').kid(req)) {
       delete req.headers['x-adult-pin'];
-      if (body) { delete body.adultPin; if (/\/(unlock|adult-check)$/.test(req.path)) delete body.pin; }
+      if (body) { delete body.adultPin; if (isAdultPass(body.pin)) delete body.pin; }
     }
   } catch { /* the games still check the pass itself */ }
   next();

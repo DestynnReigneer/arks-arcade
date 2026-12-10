@@ -95,10 +95,10 @@ function boardName(id) {
 // a sign-in that ended, makes old tokens stop working). Only tokens tied to a
 // sign-in count: the two-part ones the old picker handed out are refused.
 function verify(token) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 3) return null;
-  const [id, key, sig] = parts;
-  if (!id || !sig || !/^[0-9a-f]{24}$/.test(key)) return null;
+  // (What a token looks like is said in one place, shared with the check that a token is on its own device.)
+  const parsed = require('./token-device').parse(token);
+  if (!parsed) return null;
+  const { id, key, sig } = parsed;
   const r = row(id);
   if (!r || r.status !== 'approved') return null;
   const alive = testSignins() ? key === TEST_SIGNIN : !!signinAlive && signinAlive(r, key);

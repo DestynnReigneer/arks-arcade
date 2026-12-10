@@ -164,7 +164,9 @@ function resetTestDb() {
   const dir = path.join(ROOT, 'data');
   for (const f of ['test.db', 'test.db-journal', 'test.db-wal', 'test.db-shm',
     'test-arksid.db', 'test-arksid.db-journal', 'test-arksid.db-wal', 'test-arksid.db-shm',
-    'test-limits.db', 'test-limits.db-journal', 'test-limits.db-wal', 'test-limits.db-shm']) {
+    'test-limits.db', 'test-limits.db-journal', 'test-limits.db-wal', 'test-limits.db-shm',
+    'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm',
+    'test-renew.db', 'test-renew.db-journal', 'test-renew.db-wal', 'test-renew.db-shm']) {
     try { fs.unlinkSync(path.join(dir, f)); } catch { /* not there */ }
   }
 }
@@ -216,6 +218,9 @@ function resetTestDb() {
     // for this long (three minutes outside the tests).
     server2 = await startServer(ID_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-arksid.db', FEEDBACK_PICTURES_MAX_BYTES: '1', REMOVAL_PICTURES_MAX_BYTES: String(15 * Buffer.from(require('./removals.test.js').PNG.split(',')[1], 'base64').length + 30), TEST_PASS_CHECK_MS: '1000' });
     await waitForHealth(ID_BASE);
+    // A profile token only counts beside its own sign-in cookie, so these suites'
+    // bare fetches send the cookie along the way a browser would (test/token-cookie.js).
+    const tokenCookie = require('./token-cookie').install(ID_BASE);
     console.log(`\n${'='.repeat(60)}\n  arksid\n${'='.repeat(60)}`);
     const result = await require('./arksid.test.js').run({ base: ID_BASE, root: ROOT, fake, admin: 'test-admin-token' });
     total += result.pass + result.fail;
@@ -233,6 +238,20 @@ ${'='.repeat(60)}`);
     const partyResult = await require('./tv-party-arksid.test.js').run({ base: ID_BASE, root: ROOT, fake });
     total += partyResult.pass + partyResult.fail;
     failed += partyResult.fail;
+    tokenCookie.restore();
+    // The check itself, with every token sent exactly as the test says. It gets a sign-in
+    // service and an arcade of its own, so the limits the suites above used up (notes an
+    // hour, tries at a pass, the admin's wrong tries) and what they left behind don't matter.
+    await stopServer(server2); server2 = null;
+    fake.close(); fake = null;
+    console.log(`\n${'='.repeat(60)}\n  token-device\n${'='.repeat(60)}`);
+    const TD_PORT = process.env.TEST_PORT ? PORT + 3 : await freePort(), TD_BASE = `http://localhost:${TD_PORT}`;
+    fake = await startFakeArksId({ secret, arcadeBase: TD_BASE });
+    server2 = await startServer(TD_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-token.db' });
+    await waitForHealth(TD_BASE);
+    const deviceResult = await require('./token-device.test.js').run({ base: TD_BASE, fake, fetch, admin: 'test-admin-token' });
+    total += deviceResult.pass + deviceResult.fail;
+    failed += deviceResult.fail;
     // Limits last as long as a server does, so the tests that use one up get a
     // server of their own, on its own database.
     console.log(`\n${'='.repeat(60)}\n  limits\n${'='.repeat(60)}`);

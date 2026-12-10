@@ -1523,6 +1523,65 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
   }
+  console.log('\n-- a profile token only counts on its own device --');
+  {
+    // arcade/token-device.js takes a profile token off a request unless it names the sign-in this request's
+    // cookie belongs to. Checked here with made-up requests; test/token-device.test.js sends real ones.
+    const TD = require(path.join(ROOT, 'arcade/token-device.js'));
+    // profiles.verify() reads a token with this file's parse(), so there is one answer to "is this a token".
+    const verifySource = require('node:fs').readFileSync(path.join(ROOT, 'arcade/profiles.js'), 'utf8');
+    ok('reading a token and checking its device share one parser', verifySource.includes("require('./token-device').parse(token)") && !/split\('\.'\)/.test(verifySource));
+    const mine = 'ab'.repeat(12), other = 'cd'.repeat(12), sig = 'S'.repeat(43);
+    const tok = key => `0123456789abcdef.${key}.${sig}`;
+    const seatToken = 'f'.repeat(48);
+    const req = (key, extra = {}) => ({ headers: { 'x-profile-token': tok(key), cookie: 'arcade_me=x' }, body: { token: tok(key), profileToken: tok(key), playerId: 'p1', deep: { list: [tok(key), 'hello', { again: tok(key) }] }, ...extra } });
+    TD.use(null);
+    const off = req(other);
+    ok('without the sign-in service nothing is taken off a request', TD.strip(off) === 0 && off.headers['x-profile-token'] === tok(other) && off.body.token === tok(other));
+    TD.use(() => mine);
+    const own = req(mine);
+    ok('a token that names this device\'s sign-in is left where it is, header and body', TD.strip(own) === 0 && own.headers['x-profile-token'] === tok(mine) &&
+      own.body.token === tok(mine) && own.body.profileToken === tok(mine) && own.body.deep.list[2].again === tok(mine));
+    const copied = req(other);
+    ok('one that names another sign-in is taken off, wherever it sits', TD.strip(copied) === 5 && !('x-profile-token' in copied.headers) && !('token' in copied.body) &&
+      !('profileToken' in copied.body) && copied.body.deep.list[0] === '' && !('again' in copied.body.deep.list[2]), JSON.stringify(copied));
+    ok('…and the rest of the request stays', copied.body.playerId === 'p1' && copied.body.deep.list[1] === 'hello' && copied.headers.cookie === 'arcade_me=x');
+    TD.use(() => null);
+    const signedOut = req(mine);
+    ok('with no sign-in cookie every profile token is taken off', TD.strip(signedOut) === 5 && !('token' in signedOut.body));
+    const seat = { headers: {}, body: { playerId: 'p1', token: seatToken, name: 'a.b.c', word: `x.${mine}` } };
+    ok('a seat\'s token and other text are never touched', TD.strip(seat) === 0 && seat.body.token === seatToken && seat.body.name === 'a.b.c' && seat.body.word === `x.${mine}`);
+    let asked = 0;
+    TD.use(() => { asked++; return mine; });
+    TD.strip({ headers: {}, body: { name: 'Sam', score: 3 } });
+    TD.strip(req(mine));
+    ok('the sign-in is only looked up for a request that carries a token, and once', asked === 1);
+    TD.use(() => { throw new Error('no database'); });
+    const broken = req(mine);
+    ok('if the sign-in can\'t be looked up, the token doesn\'t count', TD.strip(broken) === 5);
+    let deep = { token: tok(other) };
+    for (let i = 0; i < 20000; i++) deep = { in: deep };
+    TD.use(() => mine);
+    ok('a very deep body is walked without running out of stack', TD.strip({ headers: {}, body: deep }) === 1);
+    ok('text that isn\'t a token has no sign-in key', [null, 7, '', 'a.b', `a.${mine}`, `a.${mine.toUpperCase()}.${sig}`, `a.${mine}.`, `.${mine}.${sig}`, `a.${mine}.${sig}.x`, 'x'.repeat(300)].every(v => TD.keyIn(v) === null) && TD.keyIn(tok(mine)) === mine);
+    // Anything with three parts and a sign-in's key in the middle is taken for a token, whatever the other parts hold.
+    const odd = [`a b.${other}.x`, `id/with+signs.${other}.${'s'.repeat(300)}`, `é.${other}.=`];
+    ok('a token is known by its three parts and its key, whatever else it holds', odd.every(v => TD.keyIn(v) === other && TD.parse(v).key === other));
+    const hidden = { headers: {}, body: { a: [[odd[0]]], b: { c: odd[1] }, d: odd[2] } };
+    ok('…and every one of them is taken off a request it doesn\'t belong on', TD.strip(hidden) === 3 && hidden.body.a[0][0] === '' && !('c' in hidden.body.b) && !('d' in hidden.body));
+    const said = [];
+    TD.use(() => mine, (q, r, token) => { said.push(token); });
+    TD.strip(req(mine), {}); TD.strip(req(other), {}); TD.strip({ headers: {}, body: {} }, {});
+    ok('a request with this device\'s own token says so once, with the token, and no other request does', said.length === 1 && said[0] === tok(mine));
+    TD.use(null);
+    // The sign-in cookie's 15 days starting again, with the clock moved by hand (its own process and database).
+    {
+      const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/cookie-renew-check.js')],
+        { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-renew.db' }, encoding: 'utf8' });
+      for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
+    }
+    TD.use(null);
+  }
   // How long a ban lasts and how much is left, in words (arcade/removals.js), in its own process too.
   {
     const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/ban-times-check.js')],

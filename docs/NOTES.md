@@ -1,12 +1,48 @@
 # Status and to-dos
 
-Last updated 2026-12-07. Update this file whenever a piece of work lands or
+Last updated 2026-12-09. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## A profile token only counts on the device that is signed in as that person (2026-12-09)
+
+- **The rule:** the arcade hands a profile token to the page that asks who's signed in, and that page holds the
+  sign-in cookie. The token names that sign-in. A token that arrives without the cookie of its own sign-in is
+  taken off the request before any game looks at it, so the request is a guest's, or is turned away where a
+  profile is needed. Nothing is written under a profile by such a request.
+- **Where:** `arcade/token-device.js` (`strip(req)`), run on everything under `/api` right after the body is read
+  (`server.js`), and once more in the feedback route, which reads its own bigger body (`arcade/comm.js`). It
+  takes the token off the `X-Profile-Token` header and off the body wherever it sits, by the token's own shape,
+  so a route added later is covered without doing anything. A seat's token in a room has a different shape and
+  is never touched. `arcade/arksid.js` says which sign-in a request's cookie belongs to.
+- **What stays the same:** an arcade without the sign-in service (nothing is registered, nothing is taken, and
+  the test suite's pretend profiles work as before), a person signed in on two devices (each device has its own
+  token), a TV, two tabs, and signing out and in again. Nobody is signed out by this.
+- **One answer to "is this a token":** `parse()` in `arcade/token-device.js` (three parts, a sign-in's key in
+  the middle). `profiles.verify()` reads a token with it too, so whatever `verify()` could accept, the check
+  recognizes.
+- **The sign-in cookie's 15 days start again while it's in use** (`renewCookie` in `arcade/arksid.js`): every
+  time a page asks who's signed in, and at most once a day when a request carries this device's own token
+  (one that verifies, for a sign-in that hasn't ended). A
+  sign-in lasts 15 days since it was last used, and before this the cookie ran out 15 days after signing in
+  whatever happened; a page left open across that day would have had its token stop counting until a reload.
+  How long the sign-in itself lasts is still the sign-in service's answer.
+- **An adult's pass on a kid's device** (`server.js`): a pass sent in a field called `pin` is known by what it
+  looks like, not by the address it was sent to, so the answer is the same with a slash after the address or
+  capitals in it.
+- **Tests:** `test/unit.test.js` ("a profile token only counts on its own device", with made-up requests) and
+  `test/token-device.test.js`, which gets a sign-in service and an arcade of its own (so limits the other
+  suites used up don't matter) and sends real requests: every game's lobby, joining, scores, paused games, the
+  Continue row, the trophy page, the profile's own settings and feedback (both where the sign-in service keeps
+  it and where the arcade does), each tried with the token on its own device, with no cookie, beside someone
+  else's cookie, on the same person's other device and on a signed-out device. It also checks the cookie's
+  renewal and the adult pass on a kid's device under eight spellings of the address.
+- **For new tests:** a suite that signs in through the pretend sign-in service has to send a token together with
+  the cookies it came with, the way a browser does. `test/token-cookie.js` does that for the suites that make
+  bare fetches.
 ## Asking the admin for a ban (2026-12-08)
 
 The second half of the maintainer's preview, built on the removals below.
