@@ -312,7 +312,8 @@
     $('lobbyCount').textContent = `${snap.seats.length} of ${snap.max || 2} players`;
     if (S.room) ArcadeQR.lobbyButton($('lobbySeats'), 'chess.html', S.room.code);
     LobbyUI.seats($('lobbySeats'), snap.seats, { max: snap.max || 2, canMute: host, onMute: (seat, on) => mute(seat, on),
-      onRemove: seat => roomCall('remove', { seat }).then(applySnap, e => toast(e.message)) });
+      // Remove Player asks the host why first (removal.js); the lobby's own updates show the seat gone.
+      onRemove: seat => ArcadeRemoval.ask({ game: 'chess', ...S.room, seat, name: (snap.seats.find(s => s.id === seat) || {}).name || 'this player' }) });
     $('lobbyHost').classList.toggle('hidden', !host);
     $('lobbyGuest').classList.toggle('hidden', host);
     if (host) {
@@ -356,7 +357,8 @@
     S.es = new EventSource(`/api/chess/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
     S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
     S.es.addEventListener('closed', () => { leaveRoom(); show('setup'); toast('The host closed the lobby.'); });
-    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); toast('The host removed you from the lobby.'); });
+    // The card saying who removed them and why comes from removal.js.
+    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;

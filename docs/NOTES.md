@@ -7,6 +7,82 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Removing a player, with a reason (2026-12-08)
+
+From the maintainer's second preview, with every line approved. Remove Player used to take someone out at once; now
+the host says why, and the removal is written down.
+
+- **`arcade/removals.js`** holds the rules for every game with Remove Player (Chess, Know-It-All, Uh-Oh: Part Deux,
+  Dare Devil). Each game registers its own `remove(code, playerId, token, seat, made)`, and `POST /api/removals` is
+  the only way in: the games' own `/rooms/:code/remove` routes are gone, so a removal can't skip the reason.
+- **The card** (`public/removal.js`, `ArcadeRemoval.ask`): a reason (eleven, as a list), What happened? when the
+  reason is Other, a note for the admin, an optional screenshot (shrunk in the page, checked like a feedback
+  screenshot on the server). The three red lines are the same on the page and the server.
+- **Who can:** a kid's or a teen's device can't (`adultJoin.kid`); the page hides the button (`html.no-remove`)
+  and the server refuses. Adults and guests can.
+- **The record** (table `removals`): host, player, game, lobby, time, reason, note, the screenshot and the
+  lobby's whole chat (`roomChat.log`), ending with "Dest removed Sam for swearing." Away or not playing reads
+  "because they were away or not playing" ("because you were ..." to the player) and Making room for someone
+  reads "to make room for someone" (the maintainer's words); Other ends the sentence at the name.
+- **Who someone is:** their profile, and their device. A device gets a random key in a cookie the page can't
+  read (`arcade_seat`, set the first time it makes or joins a lobby), kept with its seat (`dev`), because a guest
+  has nothing else. The removed player (by profile on any device, or by device for a guest), the host who made it
+  and the admin can open a removal's chat log and screenshot; nobody else can.
+- **The removed player's card** comes from `ArcadeRemoval.news()` (what they haven't been shown yet), called when
+  the lobby tells the page it was removed and when a page with `removal.js` loads.
+- **The lists:** the admin page's "Removed and banned players" (`public/admin-removals.js`, top of the Arcade tab)
+  and the host's "Players you removed" (in the card that opens from their name).
+- **Kept for 90 days** (`KEEP_MS`).
+- **Screenshots** (the maintainer's answers, 2026-12-08): up to five with one removal. The first goes in with
+  📷 Add a screenshot, the rest with the + beside the last one, and each has its own ✕. The page makes any photo
+  or screen capture small enough by itself (`shrink`), so size is never the person's problem; the arcade takes
+  2 MB each. A guest who hosts adds 15 a day, a signed-in adult host 50.
+  **One function, `pictureWho`, says which of the two a removal is and every identity it counts under** (the
+  profile of the host's seat or of the request, the device, the address), and that one answer both checks the
+  limit and labels the saved row. A host is the adult kind only when the request is signed in as an adult and a
+  profile is known; anything else is the guest kind. A saved row counts under every identity it carries, so an
+  adult's screenshots at an address count toward that address's guests too. `test/picture-limit-check.js` runs
+  all 36 ways a removal can arrive. They're kept in a table of their own, `removal_pictures`, that no list reads: a list
+  carries each removal's screenshot ids (`shots`), and `GET /api/removals/:id/picture/:shot` hands one over.
+  A removal from when there was one screenshot is moved to the table at startup (`moveOldPictures`).
+- **Signed in is who you are here:** on a device signed in through the sign-in service, removals use that
+  account's profile and don't look at a profile token sent beside it (`who`, `signedIn`), for the limit, whose
+  removal it is, the host's list and reading a record. Not signed in, the token says who.
+- **The admin page's "full" line** shows from the moment a removal's screenshots were dropped for lack of room
+  until the store is smaller than it was then (`removals_pictures_dropped`).
+- **Seeing them:** "See the screenshot", or "See the screenshots" for more than one, opens them one under the
+  other, each made to fit the screen, with Close in reach (`openPictures`).
+- **The store is 200 MB.** Past that a removal goes in without its screenshots, the admin page says so in the
+  maintainer's words, and every admin with notifications on is told once each time it fills
+  (`removals_pictures_full` in settings; `removals.setNotifier` in `server.js`).
+- **The admin's cleanout** (`public/admin-cleanout.js`, all `requireAdmin`): Delete this screenshot (under each
+  one in the admin's viewer; the removal stays), Delete this removal (with its screenshots and chat log),
+  Delete all screenshots (the removals stay) and Delete all removals. Each asks first on a card that says what
+  goes and that it can't be undone, with Cancel in focus. Above them, "Screenshots: 42 MB of 200 MB". A removal
+  that's gone leaves the host's list, and the player's chat log and screenshots answer "This removal no
+  longer exists."
+- **From the security review:** the device key is signed with the arcade's own secret (`signDev`), and a lobby's
+  create and join hand it out themselves (`removals.seat(req, res)`), not a path match. A lobby made on a kid's
+  or a teen's device remembers that on its host seat (`kid`), so the seat's token sent from another device
+  still can't remove. A record made for a profile is only the profile's: someone signed out on the same device
+  can't open it.
+- **From the second review and the play-test:** a guest's screenshots are counted by address too (`host_fp`, a
+  fingerprint the way the rate limits count a visitor), since a device's key is new whenever its cookie isn't
+  sent. A wrong admin password sent to a removal's chat log or screenshot counts toward the admin page's pause
+  (`adminSession.wrongHeader`). Every seat remembers whether it's a kid's or a teen's (`kid`, set at join in
+  Chess and Know-It-All too), so a lobby passed on to one when its host leaves can't remove.
+- **The cards** end at `--app-h`, not the bottom of the page, so Chrome's row of tabs never covers a button. A
+  card's last part (`.arm-foot`: the red line and the buttons) stays at its bottom while the rest scrolls under
+  a fade; on a sideways phone the reasons sit in two columns. A second tap on Remove Player while a card is
+  open does nothing. The reasons are one Tab stop and the arrows move through them. The chat log opens at its
+  last line. Mute and Remove Player in the lobby lists are 36px tall.
+- **`removal.js` is on every page with the profile card,** so Players you removed is in the card everywhere.
+- **Tests:** `test/removals.test.js` (every rule, in all four games), a kid host in `tv-party-arksid.test.js`,
+  and `test/browser/remove-player.spec.js`.
+- **New lines the maintainer hasn't seen:** how each reason reads in a sentence ("for being rude", "for cheating"
+  and so on), the list lines for the reasons with no "for" ("Away or not playing.", 'Other: "..."'), "You haven't
+  removed anyone.", "Nobody has been removed from a lobby.", and the refusals only a made-up request can get.
+
 ## Tower Defense: eight more towers, and upgrades that say what they give (2026-12-08)
 
 - **Twelve towers.** Sniper, Poison, Flame, Rocket, Gold Mine, Rally Flag, Net and Laser join the first four,

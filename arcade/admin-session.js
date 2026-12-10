@@ -204,4 +204,10 @@ function routes() {
   return router;
 }
 
-module.exports = { isAdmin, isAdminNow, requireAdmin, routes, useArksId, useNotify, end, resetTries };
+// A route that lets the admin in beside other people (arcade/removals.js) calls this when the admin's
+// password was sent and was wrong, so those tries count toward the pause like any other.
+function wrongHeader(req) {
+  if (req.get('X-Admin-Token') && !pausedFor(req.ip) && !isAdmin(req)) countWrong(req.ip);
+}
+
+module.exports = { isAdmin, isAdminNow, wrongHeader, requireAdmin, routes, useArksId, useNotify, end, resetTries };

@@ -77,10 +77,11 @@ const turns = r => r.settings.style === 'turns';
 // screen: this device shows the game (a TV) and doesn't play.
 // profile: { id, name } when the host has one.
 // device: the random key the page keeps for not repeating questions (store.memoryKeys).
-function create({ name, settings, screen = false, profile = null, device = null }) {
+// kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
+function create({ name, settings, screen = false, profile = null, device = null, kid = false }) {
   if (rooms.size >= MAX_ROOMS) throw fail('Too many trivia games running. Try again later.', 503);
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile && !screen ? profile.name : name, screen ? 'TV' : 'Host'), score: 0, streak: 0, clients: 0, owner: null,
-    profileId: profile && !screen ? profile.id : null, ready: true, device: cleanDevice(device) };
+    profileId: profile && !screen ? profile.id : null, ready: true, device: cleanDevice(device), kid: !!kid };
   const r = {
     code: makeCode(), hostId: host.id, players: screen ? [] : [host], screen: screen ? { ...host, screen: true } : null,
     settings: cleanSettings(settings),
@@ -101,7 +102,7 @@ function create({ name, settings, screen = false, profile = null, device = null 
 function pack(r) {
   const seat = p => ({
     id: p.id, token: p.token || null, name: p.name, score: p.score, streak: p.streak, owner: p.owner || null,
-    profileId: p.profileId || null, ready: !!p.ready, device: p.device || null
+    profileId: p.profileId || null, ready: !!p.ready, device: p.device || null, dev: p.dev || null, kid: !!p.kid
   });
   return {
     code: r.code, hostId: r.hostId, players: r.players.map(seat), screen: r.screen ? seat(r.screen) : null, settings: r.settings,
@@ -118,7 +119,7 @@ function restore(now = Date.now()) {
   const seat = p => ({
     id: String(p.id), token: p.token ? String(p.token) : null, name: cleanName(p.name, 'Player'), score: Number(p.score) || 0,
     streak: Number(p.streak) || 0, clients: 0, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready,
-    device: cleanDevice(p.device)
+    device: cleanDevice(p.device), dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, kid: !!p.kid
   });
   // A room that can't be put back together is left out and removed (room-store.js), so it can't stop the arcade from starting.
   const back = saved.restoreEach(({ code, data, savedAt }) => {
@@ -184,7 +185,9 @@ function uniqueName(r, raw) {
 }
 
 // profile: { id, name } when the person joining has one.
-function join(code, name, profile = null, device = null) {
+// dev: the key of the device joining (arcade/removals.js), kept with the seat.
+// kid: a kid's or a teen's device, kept with the seat: a lobby whose host leaves passes to the next seat.
+function join(code, name, profile = null, device = null, dev = null, kid = false) {
   const r = room(code);
   if (r.phase !== 'lobby' && !joinsLate(r)) {
     throw fail(turns(r) ? 'That game takes turns, so it can\'t be joined partway. Catch the next one!' : 'That game has already started.', 409);
@@ -192,7 +195,7 @@ function join(code, name, profile = null, device = null) {
   if (r.players.length >= MAX_PLAYERS) throw fail('That game is full.', 409);
   const late = r.phase !== 'lobby';
   const p = { id: makeId(), token: makeToken(), name: uniqueName(r, profile ? profile.name : name), score: 0, streak: 0, clients: 0, owner: null,
-    profileId: profile ? profile.id : null, ready: false, device: cleanDevice(device) };
+    profileId: profile ? profile.id : null, ready: false, device: cleanDevice(device), dev: dev || null, kid: !!kid };
   r.players.push(p);
   // Joining late: this question is already being answered, so you start with the next one.
   if (late && r.phase === 'question') r.answers[p.id] = { choice: null, at: 0, late: true };
@@ -232,17 +235,20 @@ function mute(code, playerId, token, target, on) {
   touch(r);
 }
 // The host taking someone (and the players on their device) out of the lobby.
-function remove(code, playerId, token, target) {
+// Only through arcade/removals.js, which has checked the host's reason and note: made() writes the record.
+function remove(code, playerId, token, target, made) {
   const r = room(code);
-  hostOnly(r, authenticate(r, playerId, token));
+  const h = authenticate(r, playerId, token);
+  hostOnly(r, h);
   if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
   const t = r.players.find(p => p.id === target && p.token);
   if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  const done = made ? made({ host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null }, room: r.code }) : null;
   r.players = r.players.filter(x => x.id !== t.id && x.owner !== t.id);
   r.muted.delete(t.id);
   for (const c of r.clients) {
     if (c.playerId !== t.id) continue;
-    try { c.res.write('event: removed\ndata: {}\n\n'); c.res.end(); } catch { /* gone */ }
+    try { c.res.write(`event: removed\ndata: ${JSON.stringify(done ? { removal: done.id } : {})}\n\n`); c.res.end(); } catch { /* gone */ }
   }
   chat.note(r.code, `${t.name} was removed.`);
   touch(r);
@@ -521,5 +527,7 @@ if (typeof sweeper.unref === 'function') sweeper.unref();
 // The rooms that were open when the arcade last stopped.
 const cameBack = restore();
 if (cameBack) console.log(`Know-It-All picked ${cameBack} room${cameBack === 1 ? '' : 's'} back up.`);
+
+require('../arcade/removals').register('trivia', { title: 'Know-It-All', remove });
 
 module.exports = { create, join, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };

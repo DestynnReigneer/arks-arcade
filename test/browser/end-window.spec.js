@@ -702,6 +702,11 @@ test('Rambler solo: the round\'s results stay on the page under the window', asy
 // the card next to the one meant).
 async function playCards(page, steps, max = 400, inPage = false) {
   for (let i = 0; i < max && !(await card(page).isVisible()); i++) {
+    // Uh-Oh's gift card opens a picker over the hand and waits for it. A person can't reach the hand
+    // under it, but a click made in the page can: it played a second card, and the gift that was then
+    // picked went out for a card or a turn that was gone (the arcade answered 400 or 409). So the
+    // picker is the caller's to answer before anything else is tapped.
+    if (await page.locator('#giftPick:not(.hidden)').isVisible().catch(() => false)) return;
     let did = false;
     for (const sel of steps) {
       const b = page.locator(sel).first();

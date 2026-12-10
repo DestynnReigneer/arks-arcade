@@ -181,7 +181,8 @@
     const { code, playerId, token } = S.table;
     S.es = new EventSource(`${API}/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
     S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
-    S.es.addEventListener('removed', () => { closeRoom(); show('setup'); toast('The host removed you from the lobby.'); });
+    // The card saying who removed them and why comes from removal.js.
+    S.es.addEventListener('removed', () => { closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => { closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
@@ -201,7 +202,12 @@
 
   const roomCreds = () => ({ playerId: S.table.playerId, token: S.table.token });
 
+  // One move at a time: a second tap before the arcade has answered the first isn't sent. It used to
+  // go out as a second move, which the arcade turned down ("It's not your turn.") in a message.
+  let sending = false;
   async function send(body) {
+    if (sending) return;
+    sending = true;
     try {
       if (S.table.kind === 'local') {
         const snap = await api(`/local/${S.table.id}/act`, { method: 'POST', body: { ...body, as: body.as || S.viewer }, headers: { 'X-Table-Token': S.table.token } });
@@ -210,7 +216,7 @@
         // A phone passed around plays for whoever's hand it's showing.
         applySnap(await api(`/rooms/${S.table.code}/act`, { method: 'POST', body: { ...roomCreds(), as: body.as || S.snap.as || undefined, ...body } }));
       }
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message); } finally { sending = false; }
   }
 
   // ---- drawing everything ----------------------------------------------------------------
@@ -479,18 +485,31 @@
   }
 
   // Tap a playable card to play it. Tap any other card to see what it does.
+  // A card with a picker (a wild's color, a gift's card and who gets it) is only sent if it's still that
+  // player's hand when the picker is answered: a move still on its way when the picker opened can pass the
+  // turn meanwhile, and the card would go out for a hand that's gone (the arcade answered 400).
+  let picking = false;
   async function tapCard(c, canPlay) {
     Blip.unlock();
     if (!canPlay) return openSheet(c);
+    if (sending || picking) return;
+    const stillMine = () => (myHand() || []).some(x => x.id === c.id);
+    if (c.kind === 'wild' || c.kind === 'wild4' || c.kind === 'gift') {
+      picking = true;
+      try { return await pickThenPlay(c, stillMine); } finally { picking = false; }
+    }
+    return pickThenPlay(c, stillMine);
+  }
+  async function pickThenPlay(c, stillMine) {
     if (c.kind === 'wild' || c.kind === 'wild4') {
       const color = await pickColor();
-      if (!color) return;
+      if (!color || !stillMine()) return;
       Blip.tone(520, 0.08, { type: 'triangle' });
       return send({ action: 'play', cardId: c.id, color });
     }
     if (c.kind === 'gift') {
       const pickedGift = await pickGift(c);
-      if (!pickedGift) return;
+      if (!pickedGift || !stillMine()) return;
       return send({ action: 'play', cardId: c.id, ...pickedGift });
     }
     Blip.tone(c.kind === 'num' ? 560 : 700, 0.06, { type: 'triangle', volume: 0.1 });

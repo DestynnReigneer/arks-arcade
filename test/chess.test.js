@@ -123,8 +123,9 @@ async function run({ base }) {
     // The host takes someone out of a seat in the lobby.
     const h3 = (await api('/chess/rooms', 'POST', { name: 'Host Three' })).data;
     const g3 = (await api(`${room(h3.code)}/join`, 'POST', { name: 'Sneaky' })).data;
-    ok('only the host can take someone out', (await api(`${room(h3.code)}/remove`, 'POST', { ...seat(g3), seat: h3.playerId })).status === 403);
-    s = (await api(`${room(h3.code)}/remove`, 'POST', { ...seat(h3), seat: g3.playerId })).data;
+    ok('only the host can take someone out', (await api('/removals', 'POST', { game: 'chess', code: h3.code, ...seat(g3), seat: h3.playerId, reason: 'rude', note: 'test' })).status === 403);
+    await api('/removals', 'POST', { game: 'chess', code: h3.code, ...seat(h3), seat: g3.playerId, reason: 'rude', note: 'test' });
+    s = (await api(`${room(h3.code)}?playerId=${h3.playerId}&token=${h3.token}`)).data;
     ok('the host can take someone out of a seat in the lobby', s.seats.length === 1 && s.chat.some(m => m.system && m.text === 'Sneaky was removed.'));
     ok('…and their seat stops working', (await api(`${room(h3.code)}/chat`, 'POST', { ...seat(g3), text: 'hi' })).status === 403);
     await api(`${room(h3.code)}/leave`, 'POST', seat(h3));
