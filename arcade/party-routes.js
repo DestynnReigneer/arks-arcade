@@ -59,7 +59,7 @@ function makeRoutes({ tables, config }) {
       const body = req.body || {};
       assertLevelAllowed(body.level, req);
       const kid = await adultJoin.kid(req);
-      removals.seat(req, res);
+      await removals.enter(req, res);
       // screen: a TV hosts the room and shows the table; it doesn't play.
       const { table, player } = tables.createRoom({ name: body.name, level: body.level, drinking: body.drinking, options: body.options, screen: body.screen === true,
         profile: profileOf(req), kid });
@@ -76,7 +76,7 @@ function makeRoutes({ tables, config }) {
       // adult in between. An adult's sign-in is kept with the seat, for the day the host does.
       const kid = await adultJoin.kid(req);
       adultJoin.refuse(kid, tables.isAdult(tables.room(req.params.code).level));
-      removals.seat(req, res);
+      await removals.enter(req, res);
       const { table, player } = tables.joinRoom(req.params.code, body.name, profileOf(req), kid, req.arcadeDev);
       res.status(201).json({ code: table.id, playerId: player.id, token: player.token });
     } catch (e) { next(e); }

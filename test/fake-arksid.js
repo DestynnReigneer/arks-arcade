@@ -106,8 +106,13 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       const c = code();
       // A browser test can sign one person in with the next sign-in someone taps (fake.once, set by
       // POST /test/next-once), without the silent sign-ins of other tests picking them up.
-      const who = u.pathname === '/signin' && q.get('silent') !== '1' && fake.once ? fake.once : fake.next;
-      if (who === fake.once) fake.once = null;
+      // A browser can also say who it is itself, with a fake_as cookie: nothing is shared, so two tests
+      // signing in at the same moment can't take each other's turn (fake.once is one slot for all of them).
+      const tapped = u.pathname === '/signin' && q.get('silent') !== '1';
+      const asked = tapped ? (/(?:^|;\s*)fake_as=([a-z]+)/.exec(String(req.headers.cookie || '')) || [])[1] : null;
+      const own = asked && Object.hasOwn(users, asked) ? asked : null;
+      const who = own || (tapped && fake.once ? fake.once : fake.next);
+      if (!own && who === fake.once) fake.once = null;
       if (u.pathname === '/signin') codes.set(c, who); else deviceCodes.set(c, fake.deviceOwner);
       let browser = (/(?:^|;\s*)fake_browser=([0-9a-f]{16})/.exec(req.headers.cookie || '') || [])[1];
       const fresh = !browser;

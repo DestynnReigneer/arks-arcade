@@ -1944,6 +1944,7 @@ async function startPressed() {
 
     if (S.mode === 'room' && TV) {
       // The TV hosts as its screen.
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const data = await api('/rooms', {
         method: 'POST',
         body: {
@@ -1957,6 +1958,7 @@ async function startPressed() {
     }
 
     if (S.mode === 'room') {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const data = await api('/rooms', {
         method: 'POST',
         body: {
@@ -2076,6 +2078,7 @@ async function joinHosted() {
   if (!l) return;
   say($('hostedMsg'), '');
   try {
+    if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
     const data = await api(`/rooms/${l.code}/join`, {
       method: 'POST',
       body: { name: S.player ? S.player.name : $('hostedName').value || guestName() }

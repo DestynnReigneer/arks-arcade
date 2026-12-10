@@ -95,7 +95,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
       requireLevel(settings.level, req);
       // screen: this device (a TV) shows the game and doesn't play.
       const kid = await require('../arcade/adult-join').kid(req);
-      require('../arcade/removals').seat(req, res);
+      await require('../arcade/removals').enter(req, res);
       res.status(201).json(rooms.create({ name: body.name, settings, screen: body.screen === true,
         profile: profileOf(req), device: req.get('X-Trivia-Device'), kid }));
     } catch (e) { next(e); }
@@ -108,7 +108,8 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
       const r = rooms.room(req.params.code);
       const kid = await require('../arcade/adult-join').kid(req);
       require('../arcade/adult-join').refuse(kid, !!bank.LEVELS[r.settings.level].adult);
-      res.json(rooms.join(req.params.code, (req.body || {}).name, profileOf(req), req.get('X-Trivia-Device'), require('../arcade/removals').seat(req, res), kid));
+      await require('../arcade/removals').enter(req, res);
+      res.json(rooms.join(req.params.code, (req.body || {}).name, profileOf(req), req.get('X-Trivia-Device'), req.arcadeDev, kid));
     } catch (e) { next(e); }
   });
   // Taking turns: another player on this device, or taking one off again.

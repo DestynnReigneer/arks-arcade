@@ -53,7 +53,7 @@ window.AdminCleanout = (() => {
     const el = ArcadeRemoval.line(r, { admin: true });
     const del = btn('Delete this removal', 'danger');
     del.onclick = async () => {
-      if (!(await confirm('Delete this removal?', `Its screenshots and chat log go too. ${r.host} and ${r.player} won't be able to open it anymore. This can't be undone.`, 'Delete it'))) return;
+      if (!(await confirm('Delete this removal?', `Its screenshots and chat log go too. ${r.host} and ${r.player} won't be able to open it anymore.${r.asked ? ' The ban request that came with it remains active.' : ''} This can't be undone.`, 'Delete it'))) return;
       try { await post(`/${r.id}/delete`); } catch { /* it was gone already */ }
       refresh();
     };

@@ -183,6 +183,7 @@
       if (S.mode.startsWith('tv')) return await hostOnTv(S.mode);
       if (S.mode === 'solo' || S.mode === 'local') return await startLocal();
       if (S.mode === 'host') {
+        if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
         const r = await api('/api/trivia/rooms', { name: $('hostName').value, settings: settings() }, { ...pinHeaders(), ...profileHeaders(), ...deviceHeaders() });
         enterRoom(r);
         return;
@@ -262,6 +263,7 @@
     if (!l) return;
     $('detailsMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api(`/api/trivia/rooms/${l.code}/join`, { name: $('joinName').value }, { ...profileHeaders(), ...deviceHeaders() });
       closeDetails(); enterRoom(r);
     } catch (e) { $('detailsMsg').textContent = e.message; }

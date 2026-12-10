@@ -145,6 +145,7 @@
         return applySnap(r);
       }
       if (S.mode === 'host') {
+        if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
         const r = await api('/rooms', { method: 'POST', body: { name: $('hostName').value, level: S.level, drinking, options }, headers: { ...pinHeaders(), ...lobby().headers() } });
         enterRoom(r);
         return;

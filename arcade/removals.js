@@ -33,10 +33,35 @@
 // screenshot, or every removal, from the admin page.
 //
 // Each game registers how to look a seat up and how to take it out:
-//   register(game, { title, remove(code, playerId, token, seat, made) })
-// made({ host, player, room }) writes the record and gives back { id }.
+//   register(game, { title, find(code, playerId, token, seat), remove(code, playerId, token, seat, made) })
+// find gives { host, player } for the host asking; made({ host, player, room })
+// writes the record and gives back { id }.
 //
-// Records, chat logs and screenshots are kept for 90 days.
+// Asking for a ban. The second time in a day that the same host removes the
+// same player, a host signed in as an adult can ask the admin to ban them (a
+// guest who hosts can't). From that moment the player is kept out of every
+// lobby in the arcade, joining and hosting, until the admin answers: Ban, for a
+// length the admin picks, or Don't ban. Games played alone are never part of
+// it. A ban follows the player's profile, and a guest's follows their device:
+// a ban made for a profile never keeps out someone else on the same device, and
+// a guest's ban never keeps out someone signed in there. (So a banned profile
+// that signs out is a guest again, and a banned guest who signs in is that
+// person.) An admin is never kept out, and can't be asked about. The admin is
+// asked once a day about one player, whichever host asks first; other hosts
+// can still remove that player. Only the admin decides or ends a ban.
+//
+// The wait ends by itself after 24 hours (the maintainer, 2026-12-08): the
+// player can join lobbies again and is told so, and the request stays with the
+// admin. A ban the admin gives later starts at that moment, and the player is
+// told. A "Don't ban" that comes after the wait already ended tells the player
+// nothing more, because they were already told they can join again. A new ask
+// about a player whose wait ended takes that same request up again, so the
+// admin's page has one request per player.
+//
+// Every lobby's create and join call enter(req, res) themselves, so there is no
+// address to spell differently and slip past.
+//
+// Records, chat logs, screenshots and bans are kept for 90 days.
 
 const crypto = require('node:crypto');
 const express = require('express');
@@ -108,6 +133,29 @@ db.db.exec(`
   );
   CREATE INDEX IF NOT EXISTS removals_player ON removals (player_profile, player_dev);
   CREATE INDEX IF NOT EXISTS removals_host ON removals (host_profile, host_dev);
+  CREATE TABLE IF NOT EXISTS lobby_bans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    removal_id INTEGER NOT NULL,
+    asked_at INTEGER NOT NULL,
+    player_name TEXT NOT NULL,
+    player_profile TEXT,
+    player_dev TEXT,
+    times INTEGER NOT NULL DEFAULT 2,
+    host_name TEXT NOT NULL DEFAULT '',
+    host_profile TEXT,
+    host_dev TEXT,
+    lobby TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    other TEXT NOT NULL DEFAULT '',
+    early INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'waiting',
+    length TEXT,
+    decided_at INTEGER,
+    ends_at INTEGER,
+    ended_at INTEGER,
+    told INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS lobby_bans_player ON lobby_bans (player_profile, player_dev);
 `);
 
 db.db.exec(`
@@ -198,8 +246,8 @@ async function hostKind(req) {
 
 // ---- the games --------------------------------------------------------------------------------------
 const games = new Map();
-function register(game, { title, remove }) {
-  games.set(game, { title, remove });
+function register(game, { title, find, remove }) {
+  games.set(game, { title, find, remove });
 }
 
 // ---- the card's answers -----------------------------------------------------------------------------
@@ -314,16 +362,131 @@ const same = (a, b) => !!a && !!b && a === b;
 const isPlayer = (r, w) => same(r.player_profile, w.profileId) || (!r.player_profile && same(r.player_dev, w.dev));
 const isHost = (r, w) => same(r.host_profile, w.profileId) || (!r.host_profile && same(r.host_dev, w.dev));
 
+// ---- bans --------------------------------------------------------------------------------------------
+// The lengths the admin picks from. 5 minutes is the one already picked.
+const WAIT_MS = 24 * 60 * 60 * 1000;   // how long a player is kept out waiting for the admin
+const LENGTHS = [['5m', '5 minutes', 5 * 60 * 1000], ['1h', '1 hour', 60 * 60 * 1000], ['today', 'the rest of today', 0], ['1w', '1 week', 7 * 24 * 60 * 60 * 1000], ['open', '', 0]];
+const lengthOf = id => LENGTHS.find(l => l[0] === id) || null;
+// The arcade's own day, the way the daily games count it: this server's local date.
+const nextMidnight = (now = Date.now()) => { const d = new Date(now); d.setHours(24, 0, 0, 0); return d.getTime(); };
+const endsFor = (length, now) => (length === 'open' ? null : length === 'today' ? nextMidnight(now) : now + lengthOf(length)[2]);
+// "for 1 hour", "for the rest of today", and for a ban with no end "until the admin ends it" ("until you end it" to the admin).
+const howLong = (length, toAdmin = false) => (length === 'open' ? (toAdmin ? 'until you end it' : 'until the admin ends it') : `for ${lengthOf(length)[1]}`);
+const dateWords = at => new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+const clockWords = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+// Which day a ban ends on, seen from now: later today, at midnight tonight, tomorrow, or a later date.
+function endDay(ends, now) {
+  const tonight = nextMidnight(now);
+  if (ends < tonight) return 'today';
+  if (ends === tonight) return 'midnight';
+  return ends <= nextMidnight(tonight + 1000) ? 'tomorrow' : 'later';
+}
+// How much of a ban is left: "for 52 more minutes", "until 5:00 PM", "until midnight", "until tomorrow",
+// "until December 15", "until the admin ends it".
+function left(ends, now = Date.now()) {
+  if (ends == null) return 'until the admin ends it';
+  const mins = Math.max(1, Math.ceil((ends - now) / 60000));
+  if (mins <= 60) return mins === 1 ? 'for 1 more minute' : `for ${mins} more minutes`;
+  return { today: `until ${clockWords(ends)}`, midnight: 'until midnight', tomorrow: 'until tomorrow', later: `until ${dateWords(ends)}` }[endDay(ends, now)];
+}
+// The same for the admin's table: "In 52 minutes", "Today at 5:00 PM", "At midnight", "Tomorrow", "December 15", "When you end it".
+function endsWords(ends, now = Date.now()) {
+  if (ends == null) return 'When you end it';
+  const mins = Math.max(1, Math.ceil((ends - now) / 60000));
+  if (mins <= 60) return mins === 1 ? 'In 1 minute' : `In ${mins} minutes`;
+  return { today: `Today at ${clockWords(ends)}`, midnight: 'At midnight', tomorrow: 'Tomorrow', later: dateWords(ends) }[endDay(ends, now)];
+}
+// "20 minutes ago", for the host's second card.
+function ago(at, now = Date.now()) {
+  const mins = Math.floor((now - at) / 60000);
+  if (mins < 1) return 'a moment ago';
+  if (mins < 60) return mins === 1 ? '1 minute ago' : `${mins} minutes ago`;
+  const hours = Math.floor(mins / 60);
+  return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
+}
+
+const banRow = id => (/^\d{1,12}$/.test(String(id)) ? db.db.prepare('SELECT * FROM lobby_bans WHERE id = ?').get(Number(id)) : null);
+const banOfRemoval = id => db.db.prepare('SELECT * FROM lobby_bans WHERE removal_id = ?').get(id) || null;
+// A profile's ban is the profile's, wherever they sign in, and nobody else's on that device. A guest's
+// ban is the device's, for as long as nobody is signed in there.
+const isBanned = (b, w) => (b.player_profile ? same(b.player_profile, w.profileId) : !w.profileId && same(b.player_dev, w.dev));
+// The same person the news is for: the answer to a ban is shown to whoever the ban was for.
+// Is this profile an admin's? (Only known with the sign-in service on.)
+function isAdminProfile(profileId) {
+  if (!profileId) return false;
+  try {
+    const r = db.db.prepare(`SELECT a.role FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user WHERE p.id = ?`).get(profileId);
+    return !!r && r.role === 'admin';
+  } catch { return false; }   // no accounts table: no sign-in service
+}
+// Keeping the player out right now: waiting on the admin (for a day at most), or banned and not over.
+const lapsed = (b, now = Date.now()) => b.state === 'waiting' && b.asked_at + WAIT_MS <= now;
+const running = (b, now = Date.now()) => (b.state === 'waiting' ? !lapsed(b, now) : b.state === 'banned' && !b.ended_at && (b.ends_at == null || b.ends_at > now));
+// The ban keeping this person out of lobbies right now, if any.
+function banFor(w, now = Date.now()) {
+  if (!w.profileId && !w.dev) return null;
+  return db.db.prepare("SELECT * FROM lobby_bans WHERE state IN ('waiting', 'banned') AND ended_at IS NULL AND (player_profile = ? OR player_dev = ?) ORDER BY id DESC")
+    .all(w.profileId || '-', w.dev || '-').find(b => isBanned(b, w) && running(b, now)) || null;
+}
+const bannedLine = (b, now = Date.now()) => (b.state === 'waiting' ? 'You\'re banned from every lobby until the admin reviews the ban.'
+  : `You\'re banned from every lobby ${left(b.ends_at, now)}.`);
+// Has the admin already been asked about this player today? One ask a day about one player, by any host
+// and whatever the answer was (the maintainer, 2026-12-08). Answers 'you' when it was this host, 'other'
+// when it was another, and null when nobody has.
+function askedToday(host, player, now = Date.now()) {
+  const rows = db.db.prepare('SELECT host_profile, host_dev, player_profile, player_dev FROM lobby_bans WHERE asked_at >= ?').all(dayStart(now))
+    .filter(b => (player.profileId ? same(b.player_profile, player.profileId) : !b.player_profile && same(b.player_dev, player.dev)));
+  if (!rows.length) return null;
+  return rows.some(b => (host.profileId ? same(b.host_profile, host.profileId) : !b.host_profile && same(b.host_dev, host.dev))) ? 'you' : 'other';
+}
+// How many times today this host removed this player before now (by profile, or by device for a guest).
+function removedToday(host, player, now = Date.now()) {
+  if ((!host.profileId && !host.dev) || (!player.profileId && !player.dev)) return [];
+  return db.db.prepare(`SELECT ${COLS} FROM removals WHERE at >= ? ORDER BY id`).all(dayStart(now)).filter(r =>
+    (host.profileId ? same(r.host_profile, host.profileId) : !r.host_profile && same(r.host_dev, host.dev)) &&
+    (player.profileId ? same(r.player_profile, player.profileId) : !r.player_profile && same(r.player_dev, player.dev)));
+}
+
+// Every lobby, in every game: making one and joining one call this first. It hands the device its
+// key, and turns away someone waiting on the admin or banned. A game on one device, against the
+// computer or by yourself never calls it. An admin is never turned away.
+async function enter(req, res) {
+  seat(req, res);
+  await signedIn(req);   // so who() knows the account behind a sign-in, and no token beside it speaks for someone else
+  const b = banFor(who(req));
+  if (!b) return;
+  let admin = false;
+  try { admin = await require('./admin-session').isAdminNow(req); } catch { admin = false; }
+  if (admin) return;
+  throw Object.assign(fail(bannedLine(b), 403), { banned: true });
+}
+
+
 // What the removed player is shown. Never the note.
-const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyYouOf(r.reason), picture: shotsOf(r).length > 0, shots: shotsOf(r) });
+const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyYouOf(r.reason), picture: shotsOf(r).length > 0, shots: shotsOf(r), asked: !!banOfRemoval(r.id) });
+// What became of the ban a removal asked for: { state, how, early } or null when none was asked.
+function answerOf(r, toAdmin = false) {
+  const b = banOfRemoval(r.id);
+  return b ? { state: b.state, how: b.state === 'banned' ? howLong(b.length, toAdmin) : '', early: !!b.early } : null;
+}
 // A line of the host's own list.
 const forHost = r => ({ id: r.id, at: r.at, player: r.player_name, lobby: r.title, reason: r.reason, label: (reasonOf(r.reason) || {}).label || '',
-  why: whyOf(r.reason), other: r.other, picture: shotsOf(r).length > 0, shots: shotsOf(r) });
+  why: whyOf(r.reason), other: r.other, picture: shotsOf(r).length > 0, shots: shotsOf(r), asked: !!banOfRemoval(r.id), answer: answerOf(r) });
 // A line of the admin's log, note and all.
 const forAdmin = r => ({ ...forHost(r), host: r.host_name, note: r.note });
 
 function sweep(now = Date.now()) {
-  db.db.prepare('DELETE FROM removals WHERE at < ?').run(now - KEEP_MS);
+  // The bans first, so a removal whose ban just went can go in the same pass.
+  // A ban is kept 90 days from the admin's answer, and one that's still running is never swept, however old:
+  // not one with no end, and not a long one whose ask was long ago.
+  db.db.prepare(`DELETE FROM lobby_bans WHERE COALESCE(decided_at, asked_at) < ? AND state != 'waiting'
+    AND NOT (state = 'banned' AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > ?))`).run(now - KEEP_MS, now);
+  // A request the admin never answered goes 90 days after its wait ended (the player has been back in the
+  // lobbies since then), and its removal and screenshot with it.
+  db.db.prepare("DELETE FROM lobby_bans WHERE state = 'waiting' AND asked_at < ?").run(now - WAIT_MS - KEEP_MS);
+  // A removal that a waiting or running ban points at stays, however old: the admin still has to read it.
+  db.db.prepare(`DELETE FROM removals WHERE at < ? AND id NOT IN (SELECT removal_id FROM lobby_bans
+    WHERE state = 'waiting' OR (state = 'banned' AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > ?)))`).run(now - KEEP_MS, now);
   db.db.prepare('DELETE FROM removal_pictures WHERE removal_id NOT IN (SELECT id FROM removals)').run();
   roomAgain();
 }
@@ -342,7 +505,7 @@ function routes({ requireAdmin, isAdminNow }) {
   // Can this device's host remove players at all? The pages hide the button when not.
   router.get('/me', readLimiter, wrap(async req => {
     const kind = await hostKind(req);
-    return { canRemove: kind !== 'kid', pictureMax: ONE_PICTURE, picturesEach: PICTURES_EACH, reasons: REASONS.map(({ id, label }) => ({ id, label })), noteMax: NOTE_MAX, otherMax: OTHER_MAX };
+    return { canRemove: kind !== 'kid', canAskBan: kind === 'adult', pictureMax: ONE_PICTURE, picturesEach: PICTURES_EACH, reasons: REASONS.map(({ id, label }) => ({ id, label })), noteMax: NOTE_MAX, otherMax: OTHER_MAX };
   }));
 
   // The host's Remove Player, for every game. It can carry a screenshot, so it
@@ -356,20 +519,78 @@ function routes({ requireAdmin, isAdminNow }) {
     const answers = cleanAnswers(body);
     seat(req, res);
     const asking = who(req);
-    let made = null;
+    const wantsBan = body.ban === true;
+    if (wantsBan && kind !== 'adult') throw fail('Only an adult who is signed in can ask for a ban.', 403);
+    let made = null, asked = false, already = null;
     mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room }) => {
       // The lobby was made on a kid's or a teen's device: its host seat can't remove, wherever the request comes from.
       if (host.kid) throw fail(KID_LINE, 403);
-      const fp = require('./live-cap').fingerprint(req.ip, 'removals');
       // One answer for the limit and for the row's labels (pictureWho).
-      const w = pictureWho({ kind, seatProfile: host.profileId, askProfile: asking.profileId, signedIn: asking.signedIn, dev: asking.dev, fp });
+      const w = pictureWho({ kind, seatProfile: host.profileId, askProfile: asking.profileId, signedIn: asking.signedIn, dev: asking.dev, fp: require('./live-cap').fingerprint(req.ip, 'removals') });
+      const h = { name: host.name, profileId: w.profile, dev: w.dev, fp: w.fp, kind: w.kind };
+      const p = { name: player.name, profileId: player.profileId || null, dev: player.dev || null };
       checkPictures(answers.pictures, w);
-      made = record({ game: body.game, title: mod.title, room, answers,
-        host: { name: host.name, profileId: w.profile, dev: w.dev, fp: w.fp, kind: w.kind },
-        player: { name: player.name, profileId: player.profileId || null, dev: player.dev || null } });
+      // A ban can only be asked for the second time, once a day about one player, and never about an
+      // admin. All of it is checked here, not on the page.
+      const before = removedToday(h, p);
+      if (wantsBan && !before.length) throw fail('You can ask for a ban the second time you remove the same player.', 403);
+      const askedBy = wantsBan ? askedToday(h, p) : null;
+      if (askedBy) throw fail(askedBy === 'you' ? 'You already asked the admin about this player today.' : 'Another host already asked the admin about this player today.', 403);
+      if (wantsBan && isAdminProfile(p.profileId)) throw fail('That player can\'t be banned.', 403);
+      made = record({ game: body.game, title: mod.title, room, answers, host: h, player: p });
+      if (wantsBan) {
+        // Someone already waiting on the admin, or banned, isn't given a second ban on top: the host is told which.
+        const running = banFor({ profileId: p.profileId, dev: p.dev });
+        if (running) already = running.state;
+        else {
+          // One request per player on the admin's page: a wait that ended by itself is taken up again, not doubled.
+          const old = db.db.prepare("SELECT * FROM lobby_bans WHERE state = 'waiting' AND (player_profile = ? OR player_dev = ?) ORDER BY id").all(p.profileId || '-', p.dev || '-')
+            .find(b => isBanned(b, { profileId: p.profileId, dev: p.dev }) && lapsed(b));
+          if (old) {
+            db.db.prepare(`UPDATE lobby_bans SET removal_id = ?, asked_at = ?, player_name = ?, times = ?, host_name = ?, host_profile = ?, host_dev = ?, lobby = ?, reason = ?, other = ?, told = 0
+              WHERE id = ?`).run(made.id, Date.now(), p.name, before.length + 1, h.name, h.profileId || null, h.dev || null, mod.title, answers.reason, answers.other, old.id);
+          } else {
+            db.db.prepare(`INSERT INTO lobby_bans (removal_id, asked_at, player_name, player_profile, player_dev, times, host_name, host_profile, host_dev, lobby, reason, other)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+              .run(made.id, Date.now(), p.name, p.profileId, p.dev, before.length + 1, h.name, h.profileId || null, h.dev || null, mod.title, answers.reason, answers.other);
+          }
+          asked = true;
+          if (notifier) {
+            try {
+              notifier({ body: `${h.name} asked to ban ${p.name} from the ${mod.title} lobby. ${p.name} stays out of every lobby until you decide.`,
+                url: '/admin.html#bans', tag: `ban-${made.id}` });
+            } catch { /* a notification never stops a removal */ }
+          }
+        }
+      }
       return made;
     });
-    return { ok: true, id: made ? made.id : null };
+    // already: the player was waiting on the admin or banned, so no new ask was recorded.
+    return { ok: true, id: made ? made.id : null, asked, already };
+  }));
+
+  // Before the card opens: has this host removed this player today, and can they ask for a ban?
+  router.post('/before', readLimiter, wrap(async req => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const mod = games.get(typeof body.game === 'string' ? body.game : '');
+    if (!mod) throw fail('That game has no lobby to remove someone from.', 404);
+    const kind = await hostKind(req);
+    const asking = who(req);
+    const { host, player } = mod.find(String(body.code || ''), body.playerId, body.token, body.seat);
+    // The same refusals the removal itself gives, so the card never offers what the arcade won't do.
+    if (kind === 'kid' || host.kid) throw fail(KID_LINE, 403);
+    // The same answer the removal itself uses for who the host is (pictureWho), so the card and the arcade agree.
+    const w = pictureWho({ kind, seatProfile: host.profileId, askProfile: asking.profileId, signedIn: asking.signedIn, dev: asking.dev });
+    const h = { profileId: w.profile, dev: w.dev };
+    const before = removedToday(h, player);
+    const last = before[before.length - 1];
+    const running = banFor({ profileId: player.profileId, dev: player.dev });
+    const askedAlready = askedToday(h, player);
+    const may = kind === 'adult' && !!last && !running && !askedAlready && !isAdminProfile(player.profileId);
+    // already: the player is waiting on the admin or banned. asked: the admin was asked about them today,
+    // by this host ('you') or another ('other'). The card says either in place of the question.
+    return { again: last ? { ago: ago(last.at), why: whyOf(last.reason) } : null, canAskBan: may,
+      already: kind === 'adult' && last && running ? running.state : null, asked: kind === 'adult' && !!last && !running && askedAlready ? askedAlready : false };
   }));
 
   // What this player hasn't been shown yet: their own removals, oldest first.
@@ -378,7 +599,40 @@ function routes({ requireAdmin, isAdminNow }) {
     const w = who(req);
     const rows = db.db.prepare(`SELECT ${COLS} FROM removals WHERE seen = 0 AND at > ? AND (player_profile = ? OR player_dev = ?) ORDER BY id`)
       .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isPlayer(r, w));
-    return { removals: rows.map(forPlayer) };
+    // The admin's answer to a ban, and a ban that's over, each shown once.
+    const mine = db.db.prepare('SELECT * FROM lobby_bans WHERE told < 2 AND (player_profile = ? OR player_dev = ?) ORDER BY id')
+      .all(w.profileId || '-', w.dev || '-').filter(b => isBanned(b, w));
+    const whyOfBan = b => whyYouOf(b.reason);
+    const now = Date.now();
+    const answers = [], over = [];
+    for (const b of mine) {
+      // Still waiting: nothing new. The wait ended by itself: they can join again.
+      if (b.state === 'waiting') { if (lapsed(b, now)) over.push({ id: b.id }); continue; }
+      if (b.state === 'denied') { if (b.told < 1) answers.push({ id: b.id, banned: false }); }
+      else if (!running(b, now)) over.push({ id: b.id });
+      else if (b.told < 1) answers.push({ id: b.id, banned: true, how: howLong(b.length), why: whyOfBan(b) });
+    }
+    return { removals: rows.map(forPlayer), answers, over };
+  }));
+  // The player has been shown an answer (level 1) or that the ban is over (level 2).
+  router.post('/bans/:id/told', readLimiter, wrap(req => {
+    const b = banRow(req.params.id);
+    const level = (req.body || {}).over === true || (b && b.state === 'denied') ? 2 : 1;
+    if (b && (b.state !== 'waiting' || lapsed(b)) && isBanned(b, who(req))) db.db.prepare('UPDATE lobby_bans SET told = MAX(told, ?) WHERE id = ?').run(b.state === 'waiting' ? 2 : level, b.id);
+    return { ok: true };
+  }));
+  // For the tests only: makes a waiting ban a day old, since no test can wait that long.
+  if (process.env.NODE_ENV === 'test') {
+    router.post('/test/age/:id', wrap(req => {
+      db.db.prepare("UPDATE lobby_bans SET asked_at = asked_at - ? WHERE id = ? AND state = 'waiting'").run(WAIT_MS + 60000, Number(req.params.id) || 0);
+      return { ok: true };
+    }));
+  }
+  // Is this person kept out of lobbies right now? (The pages ask before offering a lobby.)
+  router.get('/banned', readLimiter, wrap(async req => {
+    const b = banFor(who(req));
+    if (!b || await isAdminNow(req)) return { banned: false };
+    return { banned: true, line: bannedLine(b) };
   }));
   router.post('/:id/seen', readLimiter, wrap(req => {
     const r = row(req.params.id);
@@ -422,17 +676,67 @@ function routes({ requireAdmin, isAdminNow }) {
     const w = who(req);
     const rows = db.db.prepare(`SELECT ${COLS} FROM removals WHERE at > ? AND (host_profile = ? OR host_dev = ?) ORDER BY id DESC LIMIT 100`)
       .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isHost(r, w));
-    return { removals: rows.map(forHost) };
+    // A ban this host asked for whose removal was deleted since: the list keeps a line for it, from the ban's
+    // own row, because the host was told the answer would be here.
+    const kept = db.db.prepare('SELECT * FROM lobby_bans WHERE asked_at > ? AND (host_profile = ? OR host_dev = ?) AND removal_id NOT IN (SELECT id FROM removals) ORDER BY id DESC LIMIT 100')
+      .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-')
+      .filter(b => (b.host_profile ? same(b.host_profile, w.profileId) : same(b.host_dev, w.dev)))
+      .map(b => ({ id: null, ban: b.id, at: b.asked_at, player: b.player_name, lobby: b.lobby, reason: b.reason, label: (reasonOf(b.reason) || {}).label || '', why: whyOf(b.reason),
+        other: b.other, picture: false, shots: [], asked: true, gone: true, answer: { state: b.state, how: b.state === 'banned' ? howLong(b.length) : '', early: !!b.early } }));
+    return { removals: [...rows.map(forHost), ...kept].sort((a, b) => b.at - a.at) };
   }));
 
   // The admin page's log.
   router.get('/admin/log', requireAdmin, wrap(() => ({
     removals: db.db.prepare(`SELECT ${COLS} FROM removals WHERE at > ? ORDER BY id DESC LIMIT 300`).all(Date.now() - KEEP_MS).map(forAdmin),
+    // The admin's answers are lines of the log too, at the time they were given, and so is ending a ban early.
+    answers: db.db.prepare("SELECT * FROM lobby_bans WHERE state != 'waiting' AND decided_at > ? ORDER BY id DESC LIMIT 300").all(Date.now() - KEEP_MS).flatMap(b => [
+      { ban: b.id, at: b.decided_at, player: b.player_name, host: b.host_name, banned: b.state === 'banned', how: b.state === 'banned' ? howLong(b.length, true) : '' },
+      ...(b.early ? [{ ban: b.id, at: b.ended_at, player: b.player_name, ended: true }] : [])
+    ]),
     // Screenshots have reached the most the arcade keeps, so the newest removals arrived without theirs.
     // "Full" from the moment a removal's screenshots were dropped for lack of room until room is made.
     picturesFull: ![false, null].includes(db.getSetting(DROPPED_FLAG, false)),
     space: { used: picturesTotal(), max: PICTURES_MAX }
   })));
+
+  // The bans waiting for the admin, and the ones running now.
+  router.get('/admin/bans', requireAdmin, wrap(() => {
+    const now = Date.now();
+    const all = db.db.prepare("SELECT * FROM lobby_bans WHERE state IN ('waiting', 'banned') AND ended_at IS NULL ORDER BY id").all().filter(b => b.state === 'waiting' || running(b, now));
+    // A ban carries who, where and why itself, so it reads the same if its removal is ever gone;
+    // the note, the chat log and the screenshot come from the removal.
+    const own = b => ({ id: null, at: b.asked_at, player: b.player_name, host: b.host_name, lobby: b.lobby, reason: b.reason,
+      label: (reasonOf(b.reason) || {}).label || '', why: whyOf(b.reason), other: b.other, note: '', picture: false, shots: [], gone: true });
+    return {
+      lengths: LENGTHS.map(([id, words]) => ({ id, label: id === 'open' ? 'Until I end it' : words.charAt(0).toUpperCase() + words.slice(1) })),
+      waiting: all.filter(b => b.state === 'waiting').map(b => { const r = row(b.removal_id); return { ...(r ? forAdmin(r) : own(b)), ban: b.id, times: b.times, lapsed: lapsed(b, now) }; }),
+      active: all.filter(b => b.state === 'banned').map(b => ({ ban: b.id, player: b.player_name, host: b.host_name,
+        label: (reasonOf(b.reason) || {}).label || '', other: b.other, reason: b.reason, askedAt: b.asked_at, ends: endsWords(b.ends_at, now) }))
+    };
+  }));
+  // Ban, for the length picked, counted from now; or Don't ban.
+  router.post('/admin/bans/:id/decide', requireAdmin, wrap(req => {
+    const b = banRow(req.params.id);
+    if (!b || b.state !== 'waiting') throw fail('That one has been answered already.', 409);
+    const body = req.body || {};
+    const now = Date.now();
+    if (body.ban !== true) {
+      db.db.prepare("UPDATE lobby_bans SET state = 'denied', decided_at = ? WHERE id = ? AND state = 'waiting'").run(now, b.id);
+      return { ok: true };
+    }
+    const length = typeof body.length === 'string' ? lengthOf(body.length) : null;
+    if (!length) throw fail('Choose how long first.');
+    // told goes back to 0: someone already told "you can join again" when the wait ended is told about the ban too.
+    db.db.prepare("UPDATE lobby_bans SET state = 'banned', length = ?, decided_at = ?, ends_at = ?, told = 0 WHERE id = ? AND state = 'waiting'").run(length[0], now, endsFor(length[0], now), b.id);
+    return { ok: true };
+  }));
+  router.post('/admin/bans/:id/end', requireAdmin, wrap(req => {
+    const b = banRow(req.params.id);
+    if (!b || b.state !== 'banned' || !running(b)) throw fail('That ban is over already.', 409);
+    db.db.prepare('UPDATE lobby_bans SET ended_at = ?, early = 1 WHERE id = ?').run(Date.now(), b.id);
+    return { ok: true };
+  }));
 
   // The admin's cleanout. Each of these is asked about on the page first; none can be undone.
   // One screenshot: the removal stays in the log.
@@ -477,5 +781,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, register, routes, deviceKey, seat, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };
