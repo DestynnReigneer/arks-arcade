@@ -64,7 +64,7 @@ router.get('/turns', readLimit, wrap(req => {
   return { yourTurn: profile ? games.turnCount(profile.id) : 0 };
 }));
 
-router.post('/games', newLimit, (req, res, next) => {
+router.post('/games', newLimit, async (req, res, next) => {
   try {
     const b = body(req);
     if (b.kind === 'local') {
@@ -74,6 +74,9 @@ router.post('/games', newLimit, (req, res, next) => {
     }
     const w = needProfile(req);
     adultGate(req, b.dictionary, w.profile);
+    // A lobby for other people (a game on this device, above, is never refused): someone waiting on the
+    // admin's answer to a ban, or banned, can't make or join one (arcade/removals.js).
+    await require('../arcade/removals').enter(req, res);
     const id = games.createOnline({ host: w.profile, seats: b.seats, openSeats: b.openSeats, dictionary: b.dictionary });
     res.status(201).json({ id, game: games.open(id, w) });
   } catch (e) { next(e); }
@@ -81,12 +84,15 @@ router.post('/games', newLimit, (req, res, next) => {
 
 // A lobby, from the list, a link or its QR code: who's in it so far, then taking a seat.
 router.get('/lobby/:code', readLimit, wrap(req => games.lobbyPreview(req.params.code)));
-router.post('/lobby/:code/join', newLimit, wrap(req => {
-  const w = needProfile(req);
-  adultGate(req, games.lobbyPreview(req.params.code).dictionary, w.profile);
-  const id = games.join(req.params.code, w.profile);
-  return { id, game: games.open(id, w) };
-}));
+router.post('/lobby/:code/join', newLimit, async (req, res, next) => {
+  try {
+    const w = needProfile(req);
+    adultGate(req, games.lobbyPreview(req.params.code).dictionary, w.profile);
+    await require('../arcade/removals').enter(req, res);
+    const id = games.join(req.params.code, w.profile);
+    res.json({ id, game: games.open(id, w) });
+  } catch (e) { next(e); }
+});
 
 // Everything about one game goes through this: the game must exist, and an
 // unfiltered one needs an ARKS ID adult pass from whoever is asking.

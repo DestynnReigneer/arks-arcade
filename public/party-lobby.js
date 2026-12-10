@@ -104,6 +104,7 @@ window.PartyLobby = (() => {
       if (!current) return;
       q('[data-msg]').textContent = '';
       try {
+        if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
         const r = await post(`/rooms/${current.code}/join`, { name: q('[data-name]').value });
         close(); stop(); enterRoom(r);
       } catch (e) { q('[data-msg]').textContent = e.message; }
@@ -144,8 +145,8 @@ window.PartyLobby = (() => {
         if (!p.host && p.device) { const t = make('span', 'tag', p.ready ? 'ready' : 'not ready'); li.append(t); }
         if (p.mutedChat) li.append(make('span', 'tag', '🔇'));
         if (snap.youAreHost && p.device && p.id !== snap.you) {
-          for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat })], ['Remove Player', () => roomPost('remove', { seat: p.id })]]) {
-            const b = make('button', 'lb-mute', label);
+          for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat })], ['Remove Player', () => ArcadeRemoval.ask({ game, ...creds(), seat: p.id, name: p.name })]]) {
+            const b = make('button', 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : ''), label);
             b.type = 'button';
             b.style.marginLeft = '8px';
             b.addEventListener('click', act);

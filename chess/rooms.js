@@ -69,7 +69,7 @@ db.db.exec(`
 function save(r) {
   const data = {
     code: r.code, phase: r.phase, hostId: r.hostId, settings: r.settings, muted: [...r.muted], ip: r.ip || '',
-    players: r.players.map(({ id, token, name, color, profileId, ready }) => ({ id, token, name, color, profileId, ready: !!ready })),
+    players: r.players.map(({ id, token, name, color, profileId, ready, dev, kid }) => ({ id, token, name, color, profileId, ready: !!ready, dev: dev || null, kid: !!kid })),
     state: r.state, moves: r.moves, lastMove: r.lastMove, ended: r.ended, drawOffer: r.drawOffer,
     rematch: [...r.rematch], lastActivity: r.lastActivity
   };
@@ -129,7 +129,8 @@ function roomForProfile(profile) {
 
 // profile: { id, name } when the host has one.
 // ip: who's asking, for the per-address cap.
-function create({ name, color, profile, ip = '' }) {
+// kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
+function create({ name, color, profile, ip = '', kid = false }) {
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of chess games. Try again later.', 503);
   // Counted the way the rate limiter counts a visitor, and only a fingerprint of the address is kept.
   ip = require('../arcade/live-cap').fingerprint(ip, 'chess');
@@ -138,7 +139,7 @@ function create({ name, color, profile, ip = '' }) {
   }
   roomForProfile(profile);
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), color: null,
-    profileId: profile ? profile.id : null, ready: true, clients: 0 };
+    profileId: profile ? profile.id : null, ready: true, clients: 0, kid: !!kid };
   const r = { code: makeCode(), phase: 'lobby', hostId: host.id,
     settings: { color: COLORS.includes(color) ? color : 'w' },
     players: [host], muted: new Set(), clients: new Set(), lastActivity: Date.now(), ip };
@@ -171,15 +172,17 @@ const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token, color:
 
 // Joining from a list or a link. Someone already in it with this profile gets
 // their own seat back.
-function join(code, name, profile) {
+// dev: the key of the device joining (arcade/removals.js), kept with the seat.
+// kid: a kid's or a teen's device, kept with the seat like the host's.
+function join(code, name, profile, dev = null, kid = false) {
   const r = room(code);
   const mine = seatOf(r, profile);
-  if (mine) return ticket(r, mine);
+  if (mine) { if (dev) mine.dev = dev; return ticket(r, mine); }
   if (r.phase !== 'lobby') throw fail('That game has already started.', 409);
   if (r.players.length >= 2) throw fail('That game already has two players.', 409);
   roomForProfile(profile);
   const p = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 2'), color: null,
-    profileId: profile ? profile.id : null, ready: false, clients: 0 };
+    profileId: profile ? profile.id : null, ready: false, clients: 0, dev: dev || null, kid: !!kid };
   r.players.push(p);
   chat.note(r.code, `${p.name} joined`);
   changed(r);
@@ -252,18 +255,20 @@ function mute(code, playerId, token, target, on) {
   return snapshot(r, playerId);
 }
 
-// The host taking someone out of a seat in the lobby.
-function remove(code, playerId, token, target) {
+// The host taking someone out of a seat in the lobby. Only through arcade/removals.js,
+// which has checked the host's reason and note: made() writes the record.
+function remove(code, playerId, token, target, made) {
   const r = room(code);
-  host(r, playerId, token);
+  const h = host(r, playerId, token);
   if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
   const t = r.players.find(p => p.id === target);
   if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  const done = made ? made({ host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null }, room: r.code }) : null;
   r.players = r.players.filter(p => p.id !== t.id);
   r.muted.delete(t.id);
   for (const c of r.clients) {
     if (c.playerId !== t.id) continue;
-    try { c.res.write('event: removed\ndata: {}\n\n'); c.res.end(); } catch { /* gone */ }
+    try { c.res.write(`event: removed\ndata: ${JSON.stringify(done ? { removal: done.id } : {})}\n\n`); c.res.end(); } catch { /* gone */ }
   }
   chat.note(r.code, `${t.name} was removed.`);
   changed(r);
@@ -468,6 +473,16 @@ function sweep(now = Date.now()) {
 load();
 const sweeper = setInterval(sweep, SWEEP_MS);
 if (typeof sweeper.unref === 'function') sweeper.unref();
+
+// Who a seat is, for the host asking (arcade/removals.js).
+function find(code, playerId, token, target) {
+  const r = room(code);
+  const h = host(r, playerId, token);
+  const t = r.players.find(p => p.id === target);
+  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
+}
+require('../arcade/removals').register('chess', { title: 'Chess', find, remove });
 
 module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, move, act, snapshot, room,
   authenticate, subscribe, mine, lobbies, sweep, setNotifier, _rooms: rooms };

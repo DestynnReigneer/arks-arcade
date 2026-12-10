@@ -32,11 +32,15 @@ app.use(security.writesFromHere);
 // Feedback can carry a screenshot, so its route reads its own body with a
 // bigger limit (arcade/comm.js). Everything else stays small.
 const smallJson = express.json({ limit: '200kb' });
-app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/comm/feedback' ? next() : smallJson(req, res, next)));
+// Removing a player can carry one too (arcade/removals.js).
+app.use((req, res, next) => (req.method === 'POST' && (req.path === '/api/comm/feedback' || req.path === '/api/removals') ? next() : smallJson(req, res, next)));
+// Every device gets a key of its own, so a guest's seat in a lobby can be told from another guest's.
+const removals = require('./arcade/removals');
+app.use('/api', removals.deviceKey);
 // A profile token only counts on the device that is signed in as that person: one
 // that arrives without its own sign-in's cookie is taken off the request here,
-// before any game looks at it (arcade/token-device.js). Feedback reads its own
-// body, so its route does the same after reading it (arcade/comm.js).
+// before any game looks at it (arcade/token-device.js). Feedback and removals read
+// their own bodies, so their routes do the same after reading them.
 app.use('/api', require('./arcade/token-device').middleware);
 // A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15),
 // whatever adult pass it sends: a pass anyone can get as a guest is no gate on its
@@ -132,6 +136,14 @@ if (arks) {
   require('./chess/rooms').setNotifier(push.tell);
   // Contract v16: chat messages to people who aren't looking, and new #1s for Discord's #trophies.
   require('./arcade/room-chat').setNotifier(push.tell);
+  // Something the admins should know (a ban waiting for review, the screenshots store filling up): every admin who
+  // turned notifications on is told.
+  removals.setNotifier(({ body, url, tag }) => {
+    const name = String(process.env.ARCADE_NAME || '').trim().slice(0, 30) || 'The arcade';
+    const admins = require('./db').db.prepare(`SELECT p.id FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
+      WHERE a.role = 'admin' AND p.status = 'approved'`).all();
+    for (const a of admins) push.tell(a.id, { title: name, body, url, tag });
+  });
   require('./arcade/comm').setTrophyNotifier(push.trophy);
 } else {
   app.get('/api/arksid/me', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));
@@ -274,6 +286,9 @@ comm.setFeedbackNotify(notifyText);
 comm.setAdminCheck(async req => require('./arcade/admin-session').isAdminNow(req));
 app.use('/api/comm/admin', comm.adminRouter(requireAdmin));
 app.use('/api/comm', comm.router);
+// A host removing a player from a lobby, with a reason (arcade/removals.js).
+app.use('/api/removals', removals.routes({ requireAdmin, isAdminNow: adminSession.isAdminNow }));
+removals.start();
 
 // The arcade's name for the hub page, from ARCADE_NAME in .env. With ARKS ID
 // on, a game can also be turned off from its admin console, for everyone or

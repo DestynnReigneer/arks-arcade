@@ -63,7 +63,8 @@ const SUITES = [
   ['boards', require('./boards.test.js')],
   ['tv', require('./tv.test.js')],
   ['tv-party', require('./tv-party.test.js')],
-  ['party-lobby', require('./party-lobby.test.js')]
+  ['party-lobby', require('./party-lobby.test.js')],
+  ['removals', require('./removals.test.js')]
 ];
 
 // A throwaway brand/ and media/ folder, so the tests can check what the
@@ -215,7 +216,7 @@ function resetTestDb() {
     // feedback pictures folder is full (only read when NODE_ENV is test).
     // TEST_PASS_CHECK_MS: using an adult pass asks ARKS ID about its sign-in when nobody has
     // for this long (three minutes outside the tests).
-    server2 = await startServer(ID_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-arksid.db', FEEDBACK_PICTURES_MAX_BYTES: '1', TEST_PASS_CHECK_MS: '1000' });
+    server2 = await startServer(ID_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-arksid.db', FEEDBACK_PICTURES_MAX_BYTES: '1', REMOVAL_PICTURES_MAX_BYTES: String(15 * Buffer.from(require('./removals.test.js').PNG.split(',')[1], 'base64').length + 30), TEST_PASS_CHECK_MS: '1000' });
     await waitForHealth(ID_BASE);
     // A profile token only counts beside its own sign-in cookie, so these suites'
     // bare fetches send the cookie along the way a browser would (test/token-cookie.js).

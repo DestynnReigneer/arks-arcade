@@ -57,7 +57,7 @@ async function run({ base }) {
     console.log(`\n-- ${game}: Ready, the chat, Mute and Remove --`);
     ok('the host can\'t start until everyone is ready', (await api(`${room(host.code)}/start`, 'POST', seat(host))).status === 409);
     ok('someone else can\'t mute', (await api(`${room(host.code)}/mute`, 'POST', { ...seat(bob), seat: host.playerId, on: true })).status === 403);
-    ok('…or remove', (await api(`${room(host.code)}/remove`, 'POST', { ...seat(bob), seat: host.playerId })).status === 403);
+    ok('…or remove', (await api('/removals', 'POST', { game, code: host.code, ...seat(bob), seat: host.playerId, reason: 'rude', note: 'test' }, bob.h || {})).status === 403);
     ok('a player can chat', (await api(`${room(host.code)}/chat`, 'POST', { ...seat(bob), text: 'deal me in' })).status === 200);
     await api(`${room(host.code)}/mute`, 'POST', { ...seat(host), seat: bob.playerId, on: true });
     ok('a muted player\'s chat is refused', (await api(`${room(host.code)}/chat`, 'POST', { ...seat(bob), text: 'hey' })).status === 403);
@@ -65,7 +65,7 @@ async function run({ base }) {
     await api(`${room(host.code)}/lobby-ready`, 'POST', { ...seat(bob), ready: true });
     const s = (await view(game, host.code, host)).data;
     ok('Ready shows for the host', s.allReady === true);
-    await api(`${room(host.code)}/remove`, 'POST', { ...seat(host), seat: bob.playerId });
+    await api('/removals', 'POST', { game, code: host.code, ...seat(host), seat: bob.playerId, reason: 'rude', note: 'test' }, Ann.h);
     ok('the host can remove a player, whose seat stops working', (await api(`${room(host.code)}/chat`, 'POST', { ...seat(bob), text: 'still here?' })).status === 403);
     ok('…and who\'s gone from the lobby', !(await view(game, host.code, host)).data.players.some(p => p.id === bob.playerId));
     ok('…and the chat says so in the words the player sees', (await view(game, host.code, host)).data.chat.some(m => m.system && /Bob was removed\.$/.test(m.text)));

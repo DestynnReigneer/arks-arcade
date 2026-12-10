@@ -195,6 +195,7 @@
       if (S.mode === 'tvphones') {
         // The TV hosts as its screen.
         if (window.ArcadeStats) ArcadeStats.play();
+        if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
         enterRoom(await api('/api/scuffle/rooms', {
           name: (ArcadeTV.state.tv && ArcadeTV.state.tv.name) || 'TV', screen: true,
           settings: { rounds: S.rounds, seconds: S.seconds, dictionary: S.dict }
@@ -202,6 +203,7 @@
         return;
       }
       if (S.mode === 'host') {
+        if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
         const r = await api('/api/scuffle/rooms', {
           name: $('hostName').value || myName(),
           settings: { rounds: S.rounds, seconds: S.seconds, dictionary: S.dict }
@@ -272,6 +274,7 @@
     if (!l) return;
     $('detailsMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api(`/api/scuffle/rooms/${l.code}/join`, { name: token() ? myName() : $('joinName').value || myName() });
       closeDetails(); enterRoom(r);
     } catch (e) { $('detailsMsg').textContent = e.message; }

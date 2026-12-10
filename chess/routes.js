@@ -34,17 +34,26 @@ const chatLimiter = rateLimit({
   message: { error: 'Slow down a little, then try again.' }
 });
 
+const removals = require('../arcade/removals');
 const b = req => req.body || {};
 const auth = req => [req.params.code, b(req).playerId, b(req).token];
 const wrap = fn => (req, res, next) => { try { res.json(fn(req, res)); } catch (e) { next(e); } };
 
-router.post('/rooms', createLimiter, (req, res, next) => {
+router.post('/rooms', createLimiter, async (req, res, next) => {
   try {
-    res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile: profileOf(req), ip: req.ip }));
+    const kid = await require('../arcade/adult-join').kid(req);
+    await removals.enter(req, res);
+    res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile: profileOf(req), ip: req.ip, kid }));
   } catch (e) { next(e); }
 });
 
-router.post('/rooms/:code/join', createLimiter, wrap(req => rooms.join(req.params.code, b(req).name, profileOf(req))));
+router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
+  try {
+    const kid = await require('../arcade/adult-join').kid(req);
+    await removals.enter(req, res);
+    res.json(rooms.join(req.params.code, b(req).name, profileOf(req), req.arcadeDev, kid));
+  } catch (e) { next(e); }
+});
 
 // List Hosted Games: the lobbies this person can see and join.
 router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profileOf(req)) })));
@@ -61,7 +70,7 @@ router.post('/rooms/:code/ready', seatLimiter, wrap(req => rooms.ready(...auth(r
 router.post('/rooms/:code/start', seatLimiter, wrap(req => rooms.start(...auth(req))));
 router.post('/rooms/:code/chat', chatLimiter, wrap(req => rooms.say(...auth(req), b(req).text)));
 router.post('/rooms/:code/mute', seatLimiter, wrap(req => rooms.mute(...auth(req), b(req).seat, !!b(req).on)));
-router.post('/rooms/:code/remove', seatLimiter, wrap(req => rooms.remove(...auth(req), b(req).seat)));
+// Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
 router.post('/rooms/:code/leave', wrap(req => rooms.leave(...auth(req))));
 
 router.post('/rooms/:code/move', wrap(req => {

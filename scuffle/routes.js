@@ -67,10 +67,12 @@ const creds = req => [req.params.code, body(req).playerId, body(req).token];
 // List Hosted Games: every room, for anyone to find and join. The page asks every few seconds.
 const listLimit = limiter(600, 10, 'Slow down a little, then try again.');
 router.get('/lobbies', listLimit, (req, res) => res.json({ lobbies: rooms.lobbies() }));
-router.post('/rooms', roomLimit, (req, res, next) => {
+router.post('/rooms', roomLimit, async (req, res, next) => {
   try {
     const settings = rooms.cleanSettings(body(req).settings || {});
     assertDictionary(settings.dictionary, req);
+    // Someone waiting on the admin's answer to a ban, or banned, can't make or join a lobby (arcade/removals.js).
+    await require('../arcade/removals').enter(req, res);
     // screen: a TV hosts the room and shows it; it doesn't play.
     res.status(201).json(rooms.create({ name: body(req).name, settings, screen: body(req).screen === true }));
   } catch (e) { next(e); }
@@ -82,6 +84,7 @@ router.post('/rooms/:code/join', roomLimit, async (req, res, next) => {
     // switch to the unfiltered list between the check and the join.
     const kid = await adultJoin.kid(req);
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.dictionary === 'adult');
+    await require('../arcade/removals').enter(req, res);
     res.json(rooms.join(req.params.code, body(req).name, kid));
   } catch (e) { next(e); }
 });

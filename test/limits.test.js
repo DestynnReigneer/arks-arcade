@@ -24,6 +24,22 @@ async function run({ base }) {
     return { status: res.status, data };
   }
 
+  console.log('\n-- limits: a wrong admin password on a removal\'s chat log counts --');
+  {
+    const host = (await api('/api/chess/rooms', 'POST', { name: 'Host', color: 'white' })).data;
+    const sat = (await api(`/api/chess/rooms/${host.code}/join`, 'POST', { name: 'Sam' })).data;
+    const gone = (await api('/api/removals', 'POST', { game: 'chess', code: host.code, playerId: host.playerId, token: host.token, seat: sat.playerId, reason: 'rude', note: 'test' })).data;
+    ok('there\'s a removal to try it on', gone.id > 0, JSON.stringify(gone));
+    const right = { 'X-Admin-Token': 'test-admin-token' }, wrong = { 'X-Admin-Token': 'not-the-password' };
+    ok('the right password opens the chat log', (await api(`/api/removals/${gone.id}/chat`, 'GET', undefined, right)).status === 200);
+    const tries = [];
+    for (let k = 0; k < 12; k++) tries.push((await api(`/api/removals/${gone.id}/${k % 2 ? 'picture' : 'chat'}`, 'GET', undefined, wrong)).status);
+    ok('a wrong one opens nothing', tries.every(s => s === 404), tries.join());
+    const after = await api('/api/removals/admin/log', 'GET', undefined, right);
+    ok('…and after ten of them the address has to wait, even with the right one', after.status === 429, `${after.status} ${JSON.stringify(after.data).slice(0, 100)}`);
+    ok('…on the chat log too', (await api(`/api/removals/${gone.id}/chat`, 'GET', undefined, right)).status === 404);
+  }
+
   console.log('\n-- limits: joining over and over --');
   for (const [name, game] of [['Rambler', 'rambler'], ['Shuffle Scuffle', 'scuffle'], ['Know-It-All', 'trivia'], ['Uh-Oh: Part Deux', 'partdeux'], ['Dare Devil', 'daredevil']]) {
     const tries = [];

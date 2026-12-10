@@ -461,8 +461,10 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
 const listLimiter = limit(10, 600, 'Slow down a little, then try again.');
 router.get('/lobbies', listLimiter, (req, res) => res.json({ lobbies: rooms.lobbies() }));
 
-router.post('/rooms', roomLimiter, (req, res, next) => {
+router.post('/rooms', roomLimiter, async (req, res, next) => {
   try {
+    // Someone waiting on the admin's answer to a ban, or banned, can't make or join a lobby (arcade/removals.js).
+    await require('../arcade/removals').enter(req, res);
     const body = req.body || {};
     const profile = profileOf(body.profile);
     assertProfileAllowed(profile, req);
@@ -493,6 +495,7 @@ router.post('/rooms/:code/join', joinLimiter, async (req, res, next) => {
     // switch to the unfiltered list between the check and the join.
     const kid = await adultJoin.kid(req);
     adultJoin.refuse(kid, rooms.requireRoom(req.params.code).settings.profile === 'adult');
+    await require('../arcade/removals').enter(req, res);
     const { room, player } = rooms.joinRoom(req.params.code, (req.body || {}).name, kid);
     res.status(201).json({
       code: room.code,
