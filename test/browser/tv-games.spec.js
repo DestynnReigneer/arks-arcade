@@ -347,6 +347,10 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   await page.keyboard.up('ArrowLeft');
   expect(await page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(before);
   await expect.poll(() => page.evaluate(() => SharksTest.game().shots), { timeout: 15000 }).toBeGreaterThan(0);
+  // OK drops a shark bomb, since the ship shoots by itself.
+  await page.evaluate(() => { SharksTest.game().bombs = 2; });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => SharksTest.game().bombs)).toBe(1);
   // The controller's Start pauses, and OK carries on.
   await plugInPad(page);
   await padPress(page, 9);

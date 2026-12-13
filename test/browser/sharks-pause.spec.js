@@ -183,7 +183,7 @@ test('someone signed in keeps the paused game with their profile, and it is hand
   await page.keyboard.press('p');
   await expect.poll(() => calls.filter(c => c === 'PUT test.token').length).toBe(1);
   expect(stored.detail).toMatch(/^Paused on stage 1 with [\d,]+ points?$/);
-  expect(stored.state.v).toBe(1);
+  expect(stored.state.v).toBe(2);
   expect(stored.stamp).toMatch(/^[a-f0-9]{24}$/);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('paused.sharks.pp1')).sent)).toBe(true);
   // It's kept under that person on the device, so a guest there isn't handed it.

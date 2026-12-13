@@ -7,6 +7,59 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Space Sharks: power-ups, a boss shark, two new sharks and combos (2026-12-13)
+
+The maintainer picked these on 2026-12-13. Everything is in `public/sharks-engine.js` (its top comment tells the
+whole game again) and drawn in `public/sharks.js`; all of it is our own design, drawn in code. **The wording is a
+draft waiting for the maintainer.**
+
+- **Capsules:** every 15 sharks taken out (`CAPSULE_EVERY`, counting bombed sharks, pups and swim-by sharks), a
+  capsule drops from the 15th and floats down at 70 units a second. The ship catches it by touching it; missed, it
+  falls off the bottom. What's in it is picked by the game's seeded generator with weights spread 3, rapid 3,
+  shield 2, bomb 2 (`CAPSULE_WEIGHTS`), leaving out anything already full, counting capsules still falling. With
+  everything full no capsule drops. Each has its own color and a picture drawn in code: gold spread (a fan),
+  green rapid (two arrows up), light blue shield (a ring), pink bomb.
+- **Spread shot:** three ways, then five (`SPREADS`). **Rapid fire:** `SHOT_GAP` halved and twice as many volleys in
+  the air (4, not 2), since the game's limit on shots in the air would otherwise hide the faster gap. One level.
+- **Shield:** a bubble that takes one hit, a bullet, a shark ramming or a tow beam, then pops with a second of
+  safety. **Shark bomb:** up to 3. The 💣 Shark bomb button under the game (it answers on touch, so a second
+  finger can use it while the first steers), B on a keyboard, OK on a TV remote (the ship shoots by itself there),
+  Y or L1 on a controller. It wipes out every shark on the screen, paid as normal (slot or moving, times the
+  combo), and their shots; a splitter bombed doesn't split; the boss loses 6 (`BOMB_HURT`). The count shows on the
+  button and as bomb pictures at the bottom right of the game, beside the spread and rapid pictures.
+- **Getting hit, in order:** a shield pops first and nothing else is lost (the combo is kept). Otherwise the ship
+  goes as before (one of two, or your only one), the newest power-up goes (`gains` is the order they came in, so
+  five ways drops to three, or rapid fire goes), and the combo starts over. Bombs are kept. A tow beam counts the
+  same way.
+- **The combo:** each shot that hits something (a shark, or the boss anywhere) adds one to `chain`; ×2 at 10 in a
+  row, ×3 at 20, ×4 at 30 (`comboOf`). A volley leaving the screen with none of its shots hitting starts it over
+  (so a spread's side shots missing don't), and so does losing a ship. Every shark's points, bombed sharks, a fin
+  and the boss are multiplied; the swim-by's bonus isn't. "COMBO ×2" shows top left with a bar toward the next.
+- **The schedule:** swim-bys moved to stages 5, 15, 25 and so on (`isBonus`: `stage % 10 === 5`), and the boss is
+  on 10, 20, 30 and so on (`isBoss`). `fights()` skips both when picking the formation.
+- **Old Ironjaw, the boss:** a giant shark from above with an iron jaw in two riveted plates and two big fins.
+  Its mouth is the only place that hurts it, and only while the jaws are open (more than 60%); the rest of it
+  stops the shot. The fins can be shot off. It has four moves, picked by the seeded generator: an aimed burst from
+  the mouth (jaws open, 3/4/5 shots), fans from each fin it still has (5/6/7 shots, a second fan from level 2), a
+  call for 2/3/4 pups (never more than 6 at once), and a roar with the jaws wide open. It slows down while its jaws
+  are open. Level 1 at stage 10, 2 at 20, 3 from 30 on (`bossLevel`, levelling off like `tune`): health 30/40/50,
+  each fin 12/16/20, shorter rests at each level. Points: 1,000 a fin and 5,000 for the boss, times the level and
+  the combo. A health bar with its name sits at the top.
+- **New sharks:** armored (steel gray, three hits, 100 and 200, plates and cracks that grow with each hit) and
+  splitters (lime green with a seam, one hit, 70 and 140). A splitter that's shot breaks into two pups (small,
+  1.45 times as fast, 30 and 60) that dive at the ship and leave out the bottom, and don't come back. `rowsFor`
+  swaps reef sharks for splitters from stage 3 (2, rising to 6) and tiger sharks for armored ones from stage 6 (2,
+  rising to 6), spread across the columns, levelling off at stage 30.
+- **A paused game:** `freeze`/`thaw` carry all of it (power-ups, bombs, shield, combo, capsules, the boss, the
+  new kinds); `thaw` checks every new field. `FROZEN` went to 2, so a game paused before this version isn't
+  picked up (the page clears it and starts fresh).
+- **Tests:** `test/unit.test.js` ("space sharks": capsules every 15 and their weights, catching and missing, spread
+  and rapid, the shield, dropping a level, the bomb and the bomb on a boss, the schedule, the boss's mouth and fins,
+  beating it, armored and splitter sharks, the combo and its reset, freeze and thaw with the new state);
+  `tv-games.spec.js` checks OK drops a bomb on a TV, `fit.spec.js` that the bomb button is on the screen.
+- **Known and left:** the end window's line doesn't mention bosses beaten. The capsule picture is the only thing
+  saying which power-up it is (no letter).
+
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
 - **The rule:** the arcade hands a profile token to the page that asks who's signed in, and that page holds the
