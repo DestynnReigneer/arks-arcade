@@ -17,7 +17,13 @@ draft waiting for the maintainer.**
   game, and big blasts come from shooting the right thing at the right time, so the bomb button, B, the TV's OK
   bomb, the controller's Y/L1 bomb, the bomb count and the bomb capsule went. On a TV, OK now acts as Space (it
   carries on from a pause; the ship already shoots by itself), and Y and L1 shoot like the other buttons. The game
-  takes back the height the bomb row used (`fitCanvas` measures what's under the game).
+  takes back the height the bomb row used: its old cap (68% of the window) is gone, so `fitCanvas` alone decides
+  (the room under the score row, above what Chrome's tab row covers). On an upright phone the page's 40px bottom
+  padding goes and the bug-report button waits in the top bar's menu. The game is sized again when anything above
+  it changes height (a `ResizeObserver` on those elements) and when the fonts arrive, since it used to keep a height
+  worked out before the top bar settled, 13px short. At 412x640 it's 467 tall (was 433), at 412x860 with the
+  bottom 136 covered 551 (was 504, and it ends 16px above the tab row); at 390x844 it's as wide as the screen
+  allows already, so it stays 531.
 - **Capsules:** every 15 sharks taken out (`CAPSULE_EVERY`, counting splashed sharks, pups and swim-by sharks), a
   capsule drops from the 15th and floats down at 70 units a second. The ship catches it by touching it; missed, it
   falls off the bottom. What's in it is picked by the game's seeded generator with weights spread 3, rapid 3,
@@ -45,9 +51,15 @@ draft waiting for the maintainer.**
     reaches for 1.
   - **Splash kills** (a burst, lightning, a spike: `hit(g, e, how)` with `how` set) pay their normal points times
     the combo, but only your own shots add to the chain. A splitter taken out by a splash doesn't split.
-  - Each special has a floating label when it goes off, and its own look drawn in code: a yellow battery strapped
-    on a glowing shark, an icy comet on a pale blue glow, a purple squid, a round spiny yellow puffer, ice blocks,
-    ink blots with a dotted edge, and lightning bolts drawn one jump after another.
+  - Each special has a floating label when it goes off, and its own look drawn in code and its own color: an
+    electric-blue battery strapped on a blue-glowing shark, a big white ice comet with a periwinkle tail (drawn over
+    the sharks so its tail shows), a coral squid, a round spiny orange puffer, ice blocks, ink blots with a dotted
+    edge, and lightning bolts drawn one jump after another. Blast shots are red-orange, so none of them is the
+    spread shot's gold.
+  - **Floating words** have a dark outline, so they read over ice, sharks of their own color and bursts. A new word
+    is measured at the size it's drawn and moved up off any word it would touch, or down when that would reach the
+    band at the top (the combo at its biggest pulse, the boss's name and bar); words drift up only to that band,
+    and one drifting into a word already stopped there stops under it (`floatTop`, `float` in `sharks.js`).
 - **Spread shot:** three ways, then five (`SPREADS`). **Rapid fire:** `SHOT_GAP` halved and twice as many volleys in
   the air (4, not 2), since the game's limit on shots in the air would otherwise hide the faster gap. One level.
 - **Shield:** a bubble that takes one hit, a bullet, a shark ramming or a tow beam, then pops with a second of

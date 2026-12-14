@@ -7,11 +7,13 @@
 (() => {
   const { $ } = ArcadeKit;
   const E = SharksEngine;
-  const COLORS = { reef: '#2de2e6', tiger: '#ff9f2c', hammer: '#c86bff', armor: '#9fb4d6', split: '#b6ff4a', pup: '#b6ff4a', squid: '#c08cff', puffer: '#ffd166' };
+  const COLORS = { reef: '#2de2e6', tiger: '#ff9f2c', hammer: '#c86bff', armor: '#9fb4d6', split: '#b6ff4a', pup: '#b6ff4a', squid: '#ff7a8a', puffer: '#ff8c42' };
   // Each capsule's color, and the label that floats up when the ship catches it.
-  const CAPSULE_COLORS = { spread: '#ffd23f', rapid: '#3ddc84', shield: '#9ff6ff', blast: '#ff7a2c' };
+  const CAPSULE_COLORS = { spread: '#ffd23f', rapid: '#3ddc84', shield: '#9ff6ff', blast: '#ff4d2e' };
   // The specials: each one's color, and the label that floats up when it goes off.
-  const SPECIAL_COLORS = { battery: '#ffe14d', comet: '#bff3ff', squid: '#c08cff', puffer: '#ffd166' };
+  // (Each its own color: electric blue, white ice, coral and orange, none of them the spread shot's gold.)
+  const SPECIAL_COLORS = { battery: '#8fdcff', comet: '#ffffff', squid: '#ff7a8a', puffer: '#ff8c42' };
+  const COMET_TAIL = '#8c9dff';   // the comet's periwinkle tail and glow
   const SPECIAL_SAYS = { battery: 'Chain lightning!', comet: 'Frozen solid!', squid: 'Ink cloud!', puffer: 'Spikes!' };
   const fmt = n => n.toLocaleString('en-US');
 
@@ -36,16 +38,38 @@
   const mult = () => E.comboOf(g.chain);
   // How much bigger words are drawn on a small screen (as in draw()).
   const bigNow = () => Math.min(1.8, Math.max(1, 0.85 / scale()));
-  // A label floating up. One that would land on another moves up above it.
+  // Floating words: their font, and the highest a word's middle can be. Above that is the band at the top (the
+  // combo at its biggest pulse with its bar, the boss's name and bar, the swim-by's count).
+  const floatFont = () => `700 ${11 * bigNow()}px system-ui, sans-serif`;
+  const floatTop = () => { const b = bigNow(); return 18 + 22.5 * b; };
+  // A label floating up. One that would land on another moves up above it, or down when that would reach the band.
   function float(f) {
-    const step = 13 * bigNow();
-    for (let i = 0; i < 6 && floats.some(o => Math.abs(o.x - f.x) < 50 && Math.abs(o.y - f.y) < step); i++) f.y -= step;
+    // (Measured at the size it's drawn, so a long label and a short one are judged by their real width.)
+    const b = bigNow(), step = 13 * b, top = floatTop();
+    view.ctx.font = floatFont();
+    f.w = view.ctx.measureText(f.text).width + 4 * b;
+    f.x = Math.max(f.w / 2 + 2, Math.min(E.W - f.w / 2 - 2, f.x));
+    const clash = y => floats.some(o => Math.abs(o.x - f.x) < (o.w + f.w) / 2 && Math.abs(o.y - y) < step);
+    const from = Math.max(top, f.y);
+    let y = from;
+    // Up first; a word never goes above the band at the top (the combo and the boss's bar), so it moves down instead.
+    for (let i = 1; i <= 6 && clash(y); i++) y = from - i * step;
+    if (y < top || clash(y)) { y = from; for (let i = 1; i <= 10 && clash(y); i++) y = from + i * step; }
+    f.y = y;
     floats.push(f);
   }
   let last = performance.now(), particles = [], floats = [], flash = 0, shake = 0, banner = null, scroll = 0, bump = 0, tinkAt = 0;
 
   const shell = GameShell.create({ game: 'sharks', boards: { classic: 'Classic' }, mount: $('stage'), onAgain: () => newGame(), onSetup: () => newGame() });
-  const view = GameShell.fitCanvas($('canvas'), { aspect: E.W / E.H, maxHeight: () => Math.max(320, window.innerHeight * 0.68) });
+  // As tall as the room under the score row allows (fitCanvas measures what's below and what the browser's bars cover).
+  const view = GameShell.fitCanvas($('canvas'), { aspect: E.W / E.H });
+  // Things above the game settle after it was first sized (the top bar's spacer, the title, the score row), which
+  // moves it without changing its size, so it's sized again whenever one of them changes height or the fonts arrive.
+  {
+    const above = new ResizeObserver(() => view.resize());
+    for (const n of document.body.children) if (n.compareDocumentPosition($('stage')) & Node.DOCUMENT_POSITION_FOLLOWING) above.observe(n);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => view.resize());
+  }
   const scale = () => view.size.w / E.W;
 
   function newGame() {
@@ -216,7 +240,14 @@
     }
     for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
     particles = particles.filter(p => p.life > 0);
-    for (const f of floats) { f.y -= 22 * dt; f.life -= dt; }
+    // Words drift up until the band at the top, and one that drifts into a word stopped above it stops under it.
+    const fTop = floatTop(), fStep = 13 * bigNow();
+    floats.sort((a, b) => a.y - b.y);
+    floats.forEach((f, i) => {
+      let y = Math.max(fTop, f.y - 22 * dt);
+      for (let j = 0; j < i; j++) { const o = floats[j]; if (Math.abs(o.x - f.x) < (o.w + f.w) / 2 && o.y < f.y) y = Math.max(y, Math.min(f.y, o.y + fStep)); }
+      f.y = y; f.life -= dt;
+    });
     floats = floats.filter(f => f.life > 0);
     if (banner && state === 'playing') { banner.t -= dt; if (banner.t <= 0) banner = null; }
     flash = Math.max(0, flash - dt * 2);
@@ -251,7 +282,7 @@
         float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text: 'Shield popped!', life: 1.2, color: CAPSULE_COLORS.shield });
       } else if (ev.t === 'blast') {
         // a blast shot bursting where it hit
-        rings.push({ x: ev.x, y: ev.y, r: E.BLAST_R, life: 0.28, dur: 0.28, color: '255,122,44' });
+        rings.push({ x: ev.x, y: ev.y, r: E.BLAST_R, life: 0.28, dur: 0.28, color: '255,77,46' });
         burst(ev.x, ev.y, CAPSULE_COLORS.blast, 8);
         if (now() - tinkAt > 0.05) { tinkAt = now(); Blip.noise(0.08, 0.06); }
       } else if (ev.t === 'blastEnd') {
@@ -403,15 +434,18 @@
     ctx.fillStyle = '#ffffff';
     const ex = e.kind === 'hammer' ? r * 0.92 : r * 0.82, ey = e.kind === 'hammer' ? r * 0.86 : r * 0.26;
     ctx.fillRect(ex - 1.2, -ey - 1.2, 2.4, 2.4); ctx.fillRect(ex - 1.2, ey - 1.2, 2.4, 2.4);
-    if (e.carry) carried(ctx, e.carry, r, now);
     ctx.restore();
+  }
+  // What a shark carries is drawn after every shark, so the comet's tail shows over the shark behind it.
+  function carriedOn(ctx, e, now) {
+    ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.ang); carried(ctx, e.carry, e.r, now); ctx.restore();
   }
 
   // What a shark carries, strapped across its back (drawn in the shark's own turned space, nose toward +x).
   function carried(ctx, kind, r, now) {
     const pulse = 0.5 + Math.sin(now * 9) * 0.5;
     if (kind === 'battery') {
-      // a fat yellow cell with a terminal at the front, two straps, and a bolt on it
+      // a fat electric-blue cell with a terminal at the front and a bolt on it
       const w = r * 1.15, h = r * 0.78;
       ctx.fillStyle = '#1a1a2a';
       ctx.fillRect(-w * 0.55 - 1, -h / 2 - 1, w + 2, h + 2);
@@ -423,20 +457,28 @@
       // sparks jumping off the terminal
       if (Math.floor(now * 14) % 3 === 0) { ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(w * 0.62, 0); ctx.lineTo(w * 0.85, -r * 0.25 * pulse); ctx.lineTo(w * 0.95, r * 0.1); ctx.stroke(); }
     } else {
-      // a frozen comet: an icy ball with a frosty tail streaming back
-      ctx.fillStyle = 'rgba(191,243,255,0.55)';
-      ctx.beginPath(); ctx.moveTo(r * 0.3, -r * 0.32); ctx.lineTo(-r * 0.95, 0); ctx.lineTo(r * 0.3, r * 0.32); ctx.closePath(); ctx.fill();
-      const ball = ctx.createRadialGradient(r * 0.25, -r * 0.1, 0, r * 0.3, 0, r * 0.45);
-      ball.addColorStop(0, '#ffffff'); ball.addColorStop(1, '#5fd2ff');
+      // a frozen comet: a big white ice ball with a long periwinkle tail streaming back past the shark's tail
+      const R = r * 0.9;
+      for (const [w, len, rgb] of [[1.1, 3.4, '140,157,255'], [0.75, 2.9, '184,196,255'], [0.38, 2.4, '255,255,255']]) {
+        const tail = ctx.createLinearGradient(r * 0.2, 0, -r * len, 0);
+        tail.addColorStop(0, `rgba(${rgb},1)`); tail.addColorStop(0.6, `rgba(${rgb},0.6)`); tail.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = tail;
+        ctx.beginPath(); ctx.moveTo(r * 0.2, -R * w); ctx.quadraticCurveTo(-r * len * 0.4, -R * w * 0.7, -r * len, Math.sin(now * 7) * r * 0.15); ctx.quadraticCurveTo(-r * len * 0.4, R * w * 0.7, r * 0.2, R * w); ctx.closePath(); ctx.fill();
+      }
+      const ball = ctx.createRadialGradient(r * 0.1, -R * 0.3, 0, r * 0.2, 0, R);
+      ball.addColorStop(0, '#ffffff'); ball.addColorStop(0.55, '#e4f0ff'); ball.addColorStop(1, COMET_TAIL);
       ctx.fillStyle = ball;
-      ctx.beginPath(); ctx.arc(r * 0.3, 0, r * (0.4 + pulse * 0.05), 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.beginPath(); ctx.arc(r * 0.2, 0, R * (1 + pulse * 0.06), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#1a1a2a'; ctx.lineWidth = 1.2; ctx.stroke();
+      // frost cracks on it, so it reads as ice and not a light
+      ctx.strokeStyle = 'rgba(80,96,200,0.8)'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(r * 0.2 - R * 0.5, -R * 0.1); ctx.lineTo(r * 0.2, R * 0.15); ctx.lineTo(r * 0.2 + R * 0.45, -R * 0.35); ctx.moveTo(r * 0.2, R * 0.15); ctx.lineTo(r * 0.2 + R * 0.1, R * 0.6); ctx.stroke();
     }
   }
 
   // A glow around a shark carrying something, so it stands out in the line even on a small screen.
   function carryGlow(ctx, e, now) {
-    const pulse = 0.5 + Math.sin(now * 6 + e.id) * 0.5, rgb = e.carry === 'battery' ? '255,225,77' : '159,236,255';
+    const pulse = 0.5 + Math.sin(now * 6 + e.id) * 0.5, rgb = e.carry === 'battery' ? '143,220,255' : '140,157,255';
     const glow = ctx.createRadialGradient(e.x, e.y, e.r * 0.4, e.x, e.y, e.r * 2.1);
     glow.addColorStop(0, `rgba(${rgb},${0.28 + pulse * 0.22})`); glow.addColorStop(1, `rgba(${rgb},0)`);
     ctx.fillStyle = glow;
@@ -474,7 +516,7 @@
     }
     ctx.lineCap = 'butt';
     const body = ctx.createLinearGradient(0, -r * 0.5, 0, r * 0.5);
-    body.addColorStop(0, '#3a1f66'); body.addColorStop(0.5, color); body.addColorStop(1, '#3a1f66');
+    body.addColorStop(0, '#5a1a26'); body.addColorStop(0.5, color); body.addColorStop(1, '#5a1a26');
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(r * 1.35, 0); ctx.quadraticCurveTo(r * 0.4, -r * 0.62, -r * 0.4, -r * 0.42); ctx.lineTo(-r * 0.4, r * 0.42); ctx.quadraticCurveTo(r * 0.4, r * 0.62, r * 1.35, 0); ctx.fill();
     ctx.fillStyle = color;
@@ -501,7 +543,7 @@
       ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.18) * r * 0.9, Math.sin(a - 0.18) * r * 0.9); ctx.lineTo(Math.cos(a) * r * 1.4, Math.sin(a) * r * 1.4); ctx.lineTo(Math.cos(a + 0.18) * r * 0.9, Math.sin(a + 0.18) * r * 0.9); ctx.closePath(); ctx.fill();
     }
     const body = ctx.createRadialGradient(r * 0.2, -r * 0.3, r * 0.1, 0, 0, r);
-    body.addColorStop(0, '#fff1b0'); body.addColorStop(1, '#e0a020');
+    body.addColorStop(0, '#ffd9b0'); body.addColorStop(1, '#e8651a');
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(120,70,0,0.45)';
@@ -748,8 +790,9 @@
       else shark(ctx, e, now);
       if (e.frozen > 0) iceBlock(ctx, e, now);
     }
+    for (const e of g.enemies) if (e.carry && e.state !== 'dead' && e.state !== 'wait') carriedOn(ctx, e, now);
     // a puffer's spikes, pointing the way they fly
-    ctx.fillStyle = '#fff3c4'; ctx.strokeStyle = '#e0a020'; ctx.lineWidth = 1;
+    ctx.fillStyle = '#fff3c4'; ctx.strokeStyle = '#e8651a'; ctx.lineWidth = 1;
     for (const k of g.spikes) {
       ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(Math.atan2(k.vy, k.vx)); ctx.scale(big, big);
       ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-5, -2.5); ctx.lineTo(-5, 2.5); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -779,7 +822,7 @@
     const hot = g.blast > 0 && !g.bonus;
     for (const s of g.pshots) {
       ctx.fillStyle = hot ? '#ffb15c' : '#fff36b'; ctx.fillRect(s.x - (hot ? 2 : 1.5), s.y - 7, hot ? 4 : 3, 12);
-      ctx.fillStyle = hot ? 'rgba(255,122,44,0.45)' : 'rgba(255,243,107,0.35)'; ctx.fillRect(s.x - (hot ? 4 : 3), s.y - 5, hot ? 8 : 6, 12);
+      ctx.fillStyle = hot ? 'rgba(255,77,46,0.45)' : 'rgba(255,243,107,0.35)'; ctx.fillRect(s.x - (hot ? 4 : 3), s.y - 5, hot ? 8 : 6, 12);
     }
 
     // the ship, or both
@@ -801,7 +844,9 @@
     ctx.globalAlpha = 1;
     ctx.font = `700 ${11 * big}px system-ui, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const f of floats) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }
+    // Each word with a dark outline, so it reads over anything: ice, a shark of its own color, the stars.
+    ctx.font = floatFont(); ctx.lineJoin = 'round'; ctx.lineWidth = 3.2 * big; ctx.strokeStyle = 'rgba(6,6,16,0.92)';
+    for (const f of floats) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }
     ctx.globalAlpha = 1;
 
     // ships waiting their turn, bottom left; the swim-by's count, top right
