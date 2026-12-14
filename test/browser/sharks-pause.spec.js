@@ -408,7 +408,9 @@ test('there is no bomb button, and blast shots and the specials go off on the pa
   const sum = s => ({ blast: s.blast, inks: s.inks.length, spikes: s.spikes.length, zaps: s.zaps.length, carry: s.enemies.filter(e => e.carry).map(e => e.carry).join(), frozen: s.enemies.filter(e => e.frozen > 0).length });
   expect(await page.evaluate(() => { const g = SharksTest.game(); return { blast: g.blast, inks: g.inks.length, spikes: g.spikes.length, zaps: g.zaps.length, carry: g.enemies.filter(e => e.carry).map(e => e.carry).join(), frozen: g.enemies.filter(e => e.frozen > 0).length }; })).toEqual(sum(kept1));
   await page.locator('#continueBtn').click();
-  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+  // (The 3, 2, 1 counts in frames, at most 0.05 seconds each, so on a slow machine drawing few frames it takes much
+  // longer than 2.4 seconds: the same 20 seconds the other tests here give it.)
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   await page.waitForTimeout(500);
   expect(problems, problems.join('\n')).toEqual([]);
 });
