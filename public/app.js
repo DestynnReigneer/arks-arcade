@@ -27,6 +27,8 @@
     SPEED_BONUS_MAX: 300,
     SPEED_BONUS_PER_SEC: 3
   };
+  // The Points chart in the top bar's menu (points.js) shows these.
+  window.WordlessScoring = SCORING;
 
   function computeScoreClient({ won, guesses, hintsUsed, elapsedMs }) {
     if (!won) return 0;

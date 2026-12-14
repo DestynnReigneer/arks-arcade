@@ -1,11 +1,45 @@
 # Status and to-dos
 
-Last updated 2026-12-09. Update this file whenever a piece of work lands or
+Last updated 2026-12-14. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## A Points chart in every game's menu (2026-12-14)
+
+The maintainer asked for a short chart of how scoring works in each game, like a casino's payout chart, opened from
+the top bar's menu (the waffle). **The wording is new and waits for the maintainer's approval before merging.**
+
+- **`public/points.js` and `points.css`:** one popup for every game. `topbar.js` loads the script and puts
+  **💯 Points** in the menu on a page that has a chart (`ArcadePoints.has()`). The chart is a title, a table and at
+  most one tip line. It scrolls inside itself (a fade at an edge with more to see, no scroll bar), and the page
+  behind doesn't scroll.
+- **Closing:** its ✕, Esc, a tap outside it, and Back (the device's, the browser's and the TV remote's). Opening
+  it adds one step to the browser's history, like the big QR code and the hold menu, and Back uses that step up.
+  The step doesn't carry ArcadeBack's mark, so ArcadeBack never takes the game a screen back for it. Closing it
+  any other way takes the step back off. The keys belong to the chart while it's open (the arrows scroll it).
+- **The game waits** the way it does for How to play: `Tutorial.cover(on)` (new, in `tutorial.js`) makes every
+  game's `help.isOpen` true while the chart is up, and the 3D cabinet games pause on the `arcade:points` event
+  (`cab-frame.js`), the way their ? button pauses them; Resume carries on.
+- **The numbers come from the games:** the engines' own constants (new names for numbers that were inline:
+  `SnakeEngine.APPLE_POINTS`, `STAR_POINTS`, `STAR_EVERY`; Block Drop's `LINE_POINTS`, `TSPIN_POINTS`, `B2B`,
+  `COMBO_POINTS`, `PERFECT_POINTS` and the drop points; `BricksEngine.POINTS`; `TowersEngine.SCORE`;
+  `ChessEngine.WIN_POINTS` and `winPoints()`, which `chess.js` now calls), a cabinet game's object (`scoring` on
+  Bucket Drop, the Launcher and Big Swing, `allAboard` and `sizes` on the Train Station), `window.WordlessScoring`
+  and Rambler's `pointsFor`, `TriviaRules`, and each game's `/config` (Words with Family, Shuffle Scuffle, Dare
+  Devil's `chickenCost` and `chickenSips`, and Spin & Solve's new `scoring`). Two numbers can't be read by the page and are typed in
+  `TYPED` (Rambler's theme double and Bucket Drop's jackpot step); `test/points.test.js` checks them.
+- **Charts:** Wordless, Rambler, Words with Family, Shuffle Scuffle, Spin & Solve, Know-It-All, Snake, Block Drop,
+  Brick Breaker, Tower Defense, Chess, Dare Devil, Bucket Drop, the Train Station, the Launcher and Big Swing.
+  **No chart:** the Racer, Sudoku and Clueless Crosswords (scored by time), Uh-Oh: Part Deux (no score), Tumbler
+  Rumble and Dino Dash (the score is a count of locks or how far you ran, with nothing else to chart). **Space
+  Sharks is left out until its bomb is redesigned (PR #236);** adding it is a builder under `sharks` in `CHARTS`.
+- **Tests:** `test/points.test.js` (every chart built from the real games, page against server where both keep a
+  copy, a Snake apple and a Brick Breaker brick played for real, the live `/config` answers, and the wording rules)
+  and `test/browser/points.spec.js` (Snake paused and Back closing only the chart, Tower Defense scrolling at
+  360x640, the ✕, Esc and a tap outside, and no Points on Sudoku).
 
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 

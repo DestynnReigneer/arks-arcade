@@ -7,6 +7,8 @@
   var PZ = 6.4, BY = 0.42, D = 2.2, WALL = -8.9, REST = -1.15;
   var KINDS = { OUT: ['OUT', '#ff4d6d', '#3a0716'], '1B': ['1B', '#00ffc2', '#05362c'], '2B': ['2B', '#5ab0ff', '#08223f'], '3B': ['3B', '#c08bff', '#2a0f47'] };
   var POOL = ['1B', '1B', '2B', '2B', '3B', 'OUT', 'OUT'];
+  // How many bases each hit moves every runner (a runner who gets home is a run), and the game's limits.
+  var BASES = { '1B': 1, '2B': 2, '3B': 3, HR: 4 }, OUTS = 3, STRIKES = 3, BIG_WIN = 10;
   // The bat's thickness along its length (from the knob at the pivot to the end of the barrel), matching the model.
   var PROF = [[0, 0.168], [0.04, 0.182], [0.09, 0.14], [0.13, 0.087], [0.9, 0.09], [1.3, 0.119], [1.8, 0.189], [2.2, 0.235], [2.52, 0.241], [2.65, 0.21], [2.7, 0.05]];
   var BAT = 2.7, BALL = 0.2;
@@ -17,6 +19,8 @@
 
   var g = {
     id: 'bigswing', name: 'Big Swing', track: 'ballpark',
+    // What the Points chart (points.js) reads, so it shows the game's own numbers.
+    scoring: { bases: BASES, outs: OUTS, strikes: STRIKES, bigWin: BIG_WIN },
     tvHint: 'Hold OK to pull the bat back and let go to swing. On a game controller, A, X, R1 or the right trigger works too, and Start pauses.',
     pad: [['HOLD TO PULL, LET GO TO SWING', 'hold']],
     init: function () {
@@ -143,7 +147,7 @@
     nextPitch: function (secs) { this.phase = 'wait'; this.wait = secs || 2.1; this.shuffleT = 0.9; },
     out: function (text, sub) {
       this.outs++; this.strikes = 0; this.redraw();
-      if (this.outs >= 3) {
+      if (this.outs >= OUTS) {
         this.over = true; this.result = 'Three outs. ' + this.runs + (this.runs === 1 ? ' run' : ' runs') + (this.big ? ' and the Big Win!' : '.');
         CAB.call('THREE OUTS', '', 'Game over: ' + this.runs + (this.runs === 1 ? ' run' : ' runs'), 3); S.fx.sad();
       } else { CAB.call(text, '', sub || (this.outs + (this.outs === 1 ? ' out' : ' outs')), 1.7); S.fx.sad(); }
@@ -151,12 +155,12 @@
     },
     strike: function () {
       S.fx.mitt(); this.strikes++; this.redraw();
-      if (this.strikes >= 3) { this.out('STRIKE THREE!', 'You\'re out'); return; }
+      if (this.strikes >= STRIKES) { this.out('STRIKE THREE!', 'You\'re out'); return; }
       CAB.toast((this.swung ? 'Swing and a miss! Strike ' : 'Strike ') + this.strikes, true);
       this.nextPitch(1.9);
     },
     hit: function (kind) {
-      var n = { '1B': 1, '2B': 2, '3B': 3, HR: 4 }[kind], scored = 0, on = this.on, next = [0, 0, 0], loaded = on[0] && on[1] && on[2];
+      var n = BASES[kind], scored = 0, on = this.on, next = [0, 0, 0], loaded = on[0] && on[1] && on[2];
       for (var i = 2; i >= 0; i--) if (on[i]) { var to = i + n; if (to >= 3) scored++; else next[to] = 1; }
       if (n >= 4) scored++; else next[n - 1] = 1;
       this.on = next; this.runs += scored; this.strikes = 0; this.lights();
@@ -164,7 +168,7 @@
       CAB.call(name, n === 4 ? 'huge' : 'good', scored ? '+' + scored + (scored === 1 ? ' run' : ' runs') + ' scored' : 'Runner on ' + ['first', 'second', 'third'][n - 1], n === 4 ? 2.6 : 1.7);
       S.fx.cheer(n === 4 ? 2.5 : 0.7 + n * 0.3); this.hype = n === 4 ? 4 : 1.5 + n * 0.5;
       if (n >= 2) setTimeout(function () { S.fx.organRally(); }, 500);
-      if (!this.big && this.runs >= 10) { this.big = true; var self = this; setTimeout(function () { CAB.call('BIG WIN!', 'huge', '10 runs!', 2.6); S.fx.fanfare(); S.fx.coins(2); self.hrBulbs.mode = 'flash'; }, 1900); }
+      if (!this.big && this.runs >= BIG_WIN) { this.big = true; var self = this; setTimeout(function () { CAB.call('BIG WIN!', 'huge', BIG_WIN + ' runs!', 2.6); S.fx.fanfare(); S.fx.coins(2); self.hrBulbs.mode = 'flash'; }, 1900); }
       this.nextPitch(n === 4 ? 3.2 : 2.4);
     },
     // the crowd bounces more when something good happens (drawn once per frame)

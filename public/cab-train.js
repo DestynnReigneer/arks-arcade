@@ -106,6 +106,8 @@
     // made-up names until the page sets the arcade's own from the admin page (arcade/train-cars.js)
     cars: [['Comet', 'easy'], ['Blaze', 'hard'], ['Pixel', 'easy'], ['Rocket', 'med'], ['Nova', 'easy'], ['Turbo', 'hard'], ['Jinx', 'easy'], ['Zap', 'med']],
     sizes: { easy: [2.2, 5, 0x00e6b0], med: [1.5, 15, 0x3d8bff], hard: [0.95, 40, 0xff2ec4] },
+    // Lighting every car pays this once a level (the Points chart reads it too).
+    allAboard: 250,
     init: function () {
       var s = this.scene = CAB.scene({ bg: 0x0a0418, near: 26, far: 70, span: 14, key: 1.1 });
       var cam = this.cam = new THREE.PerspectiveCamera(44, 1, 0.1, 200);
@@ -377,8 +379,8 @@
             this.lineUp(); S.fx.chirp(); setTimeout(function () { CAB.toast('All change! The cars swapped places.'); }, 500);
           }
           if (!this.bonus && carObjs.every(function (c) { return c.lit; })) {
-            this.bonus = true; this.score += 250; var me = this; this.levelUpT = 3.6;
-            setTimeout(function () { CAB.call('ALL ABOARD!', 'huge', '+250, every car lit', 2.6); S.fx.whistle(); S.fx.fanfare(); S.fx.coins(2); me.signBulbs.mode = 'flash'; me.say('BOLT', 'ALL ABOARD! Okay, I take back everything I said. Most of it.'); }, 700);
+            this.bonus = true; this.score += this.allAboard; var me = this; this.levelUpT = 3.6;
+            setTimeout(function () { CAB.call('ALL ABOARD!', 'huge', '+' + me.allAboard + ', every car lit', 2.6); S.fx.whistle(); S.fx.fanfare(); S.fx.coins(2); me.signBulbs.mode = 'flash'; me.say('BOLT', 'ALL ABOARD! Okay, I take back everything I said. Most of it.'); }, 700);
           }
           this.ballSt = null; this.reload();
         } else if (pm.y < 0.3 || b.t > 3) {

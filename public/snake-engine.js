@@ -21,6 +21,8 @@
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
   const GOLD_TICKS = 55;
+  // What each thing eaten is worth, before the speed's multiplier (the Points chart reads these too).
+  const APPLE_POINTS = 10, STAR_POINTS = 50, STAR_EVERY = 5;
 
   function create({ cols = 20, rows = 20, mode = 'classic', speed = 'normal', rand = Math.random } = {}) {
     const x = Math.floor(cols / 2), y = Math.floor(rows / 2);
@@ -96,18 +98,18 @@
     const mult = SPEEDS[g.speed].mult;
     if (same(g.food, { x, y })) {
       g.apples++;
-      g.score += 10 * mult;
+      g.score += APPLE_POINTS * mult;
       g.grow += 1;
       g.events.push('eat');
       g.food = null;
       g.food = emptyCell(g);
-      if (g.apples % 5 === 0 && !g.gold) {
+      if (g.apples % STAR_EVERY === 0 && !g.gold) {
         g.gold = emptyCell(g);
         if (g.gold) { g.gold.ttl = GOLD_TICKS; g.events.push('gold-appears'); }
       }
     } else if (g.gold && same(g.gold, { x, y })) {
       g.golds++;
-      g.score += 50 * mult;
+      g.score += STAR_POINTS * mult;
       g.grow += 2;
       g.gold = null;
       g.events.push('gold');
@@ -156,9 +158,9 @@
       if (!whole(d.grow, 0, cells) || !whole(d.apples, 0, cells) || !whole(d.golds, 0, cells) || !whole(d.ticks, 0, 1e9)) return null;
       // The points are what the apples and stars paid, and the snake is as long as what it ate.
       const mult = SPEEDS[d.speed].mult;
-      if (d.score !== (d.apples * 10 + d.golds * 50) * mult) return null;
+      if (d.score !== (d.apples * APPLE_POINTS + d.golds * STAR_POINTS) * mult) return null;
       if (d.snake.length + d.grow !== 3 + d.apples + d.golds * 2) return null;
-      if (d.golds > Math.floor(d.apples / 5)) return null;
+      if (d.golds > Math.floor(d.apples / STAR_EVERY)) return null;
       if (d.food !== null && (!cell(d.food) || taken.has(d.food[1] * cols + d.food[0]))) return null;
       if (d.gold !== null && (!cell(d.gold) || taken.has(d.gold[1] * cols + d.gold[0]) || !whole(d.gold[2], 1, GOLD_TICKS))) return null;
       if (d.food && d.gold && d.food[0] === d.gold[0] && d.food[1] === d.gold[1]) return null;
@@ -174,5 +176,5 @@
     } catch { return null; }
   }
 
-  return { SPEEDS, MODES, DIRS, create, turn, step, interval, GOLD_TICKS, freeze, thaw };
+  return { SPEEDS, MODES, DIRS, create, turn, step, interval, GOLD_TICKS, APPLE_POINTS, STAR_POINTS, STAR_EVERY, freeze, thaw };
 });

@@ -9,6 +9,10 @@ const crypto = require('node:crypto');
 const cards = require('./cards');
 
 const LENGTHS = { quick: 15, standard: 30, long: 50 };
+// What chickening out costs when it isn't Drinking mode (the Points chart reads it from /config).
+const CHICKEN_COST = 1;
+// ...and what it costs in Drinking mode instead.
+const CHICKEN_SIPS = 3;
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -91,10 +95,10 @@ function chicken(game, pid) {
   p.chickens++;
   if (game.drinking) {
     say(game, `${p.name} chickened out 🐔`);
-    callout(game, p.id, 'Chicken! 🐔 Drink 3 sips.');
+    callout(game, p.id, `Chicken! 🐔 Drink ${CHICKEN_SIPS} sips.`);
   } else {
-    p.score = Math.max(0, p.score - 1);
-    say(game, `${p.name} chickened out 🐔 −1`);
+    p.score = Math.max(0, p.score - CHICKEN_COST);
+    say(game, `${p.name} chickened out 🐔 −${CHICKEN_COST}`);
   }
   return next(game);
 }
@@ -138,4 +142,4 @@ function snapshot(game) {
   };
 }
 
-module.exports = { LENGTHS, createGame, draw, done, chicken, removePlayer, snapshot };
+module.exports = { LENGTHS, CHICKEN_COST, CHICKEN_SIPS, createGame, draw, done, chicken, removePlayer, snapshot };

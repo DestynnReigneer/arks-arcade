@@ -9,5 +9,5 @@ const tables = require('./tables');
 
 module.exports = makeRoutes({
   tables,
-  config: () => ({ levels: Object.values(cards.LEVELS), types: cards.TYPES, lengths: engine.LENGTHS })
+  config: () => ({ levels: Object.values(cards.LEVELS), types: cards.TYPES, lengths: engine.LENGTHS, chickenCost: engine.CHICKEN_COST, chickenSips: engine.CHICKEN_SIPS })
 });

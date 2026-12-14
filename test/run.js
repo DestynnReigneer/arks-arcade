@@ -64,7 +64,8 @@ const SUITES = [
   ['tv', require('./tv.test.js')],
   ['tv-party', require('./tv-party.test.js')],
   ['party-lobby', require('./party-lobby.test.js')],
-  ['removals', require('./removals.test.js')]
+  ['removals', require('./removals.test.js')],
+  ['points', require('./points.test.js')]
 ];
 
 // A throwaway brand/ and media/ folder, so the tests can check what the

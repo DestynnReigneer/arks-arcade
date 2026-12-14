@@ -78,6 +78,12 @@
   // The mist (mist.js): slow clouds of the three colors behind the page, through the
   // logo and the waffle. A page can pick another strength with data-mist on <body>.
   if (!document.body.dataset.mist) document.body.dataset.mist = 'whisper-medium';
+  // The Points chart (points.js): Points in the menu below, on the games that have one.
+  if (!document.querySelector('script[src="points.js"]')) {
+    const points = document.createElement('script');
+    points.src = 'points.js';
+    document.head.appendChild(points);
+  }
   if (!document.querySelector('script[src="mist.js"]')) {
     const mist = document.createElement('script');
     mist.src = 'mist.js';
@@ -207,6 +213,8 @@
     }
     const gameHelp = document.getElementById('helpBtn');
     if (phone() && gameHelp) list.push({ icon: '?', label: 'How to play', run: () => gameHelp.click() });
+    // How scoring works in this game, as a chart (points.js), on every game that has one.
+    if (window.ArcadePoints && window.ArcadePoints.has()) list.push({ icon: '💯', label: 'Points', run: () => window.ArcadePoints.open() });
     for (const b of btns) {
       if (b === mute || b === music || b.id === 'helpBtn' || b.hidden || b.style.display === 'none') continue;
       // A game can keep an item for phones and small tablets only (data-menu="phone",
