@@ -33,12 +33,7 @@
   html.tv .held-btns { gap: 20px; margin-top: 16px; }
   html.tv .held-btns button { min-height: 76px; padding: 16px 36px; font-size: 28px; }
   @media (max-width: 340px) { .hud b { font-size: 12.5px; } }
-  /* The shark bomb button, under the game: one short row, so the game keeps its height. */
-  .bomb-pad { margin-top: 8px; }
-  .bomb-btn { height: 44px; flex-direction: row; gap: 8px; font-size: 16px; font-weight: 700; }
-  .bomb-btn b { color: #ff4f7a; font-variant-numeric: tabular-nums; }
-  .bomb-btn.empty { opacity: 0.45; }
-  /* How to play's Power-ups page: a little tighter, so Back and Next fit a small phone without scrolling. */
+  /* How to play's Power-ups and Specials pages: a little tighter, so Back and Next fit a small phone without scrolling. */
   .tut-body .sh-snug { line-height: 1.45; }
   .tut-body .sh-snug p { margin-bottom: 6px; }
   .tut-body .sh-snug td { padding: 4px 3px; }
@@ -86,9 +81,8 @@
     </div>
   </div>
 </div>
-<div class="pad bomb-pad"><button type="button" class="pad-btn bomb-btn empty" id="bombBtn" title="Shark bomb (B)">💣 Shark bomb <b id="bombCount">×0</b></button></div>
 <div class="turn-msg" id="turnMsg" role="status">Turn your device upright to play.</div>
-<p class="hint center keys-hint">Mouse or <b>← →</b> to move, hold <b>Space</b> or the mouse button to shoot, <b>B</b> for a shark bomb, <b>P</b> to pause.</p>
+<p class="hint center keys-hint">Mouse or <b>← →</b> to move, hold <b>Space</b> or the mouse button to shoot, <b>P</b> to pause.</p>
 
 <script src="feedback.js"></script>
 <script src="avatars.js"></script>

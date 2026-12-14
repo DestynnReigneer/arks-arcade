@@ -28,27 +28,39 @@
 // by the seeded generator, weighted toward what's useful (nothing you already
 // have the most of): spread shot (three ways, then five), rapid fire (shots
 // twice as fast, and twice as many in the air), a shield (takes one hit
-// instead of the ship) or a shark bomb (up to three held; it wipes out every
-// shark on the screen, paid as normal, and takes a chunk off a boss). A bomb
-// asked for while it can't go off (the stage's banner, the boss swimming in, a
-// stage just cleared) waits, still held, and goes off as soon as it can. In a
-// swim-by a bombed shark pays 100 but doesn't count toward all thirty-six.
+// instead of the ship) or blast shots (for 10 seconds every shot bursts where
+// it hits, and the burst also hits the sharks right next to it; in a swim-by
+// the shots stay plain, so all thirty-six are yours to shoot).
+//
+// Specials, in the lineup, from stage 2 (none in a swim-by): a shark with a
+// Tesla Battery strapped on, a shark carrying a frozen comet, an ink squid
+// and a spiny puffer. Take one out and it goes off:
+// - the battery: lightning jumps to the nearest shark, then the next, up to 8
+//   jumps one after another, each weaker (2 hits while it's still strong, then
+//   1). Old Ironjaw takes 1 to a fin from a chain, once.
+// - the comet: the sharks around it freeze solid for 4 seconds. A frozen shark
+//   doesn't move, dive or shoot, and any hit breaks it, armored or not.
+// - the squid: an ink cloud. Sharks in it can't shoot or dive for 5 seconds.
+// - the puffer: 8 spikes fly out in every direction, each hitting the first
+//   shark it reaches.
+// Sharks taken out by a burst, the lightning or a spike pay their points like
+// any other, but only your own shots build the combo.
 //
 // Getting hit, in this order: a shield pops first and nothing else is lost
 // (the combo is kept too). Otherwise the ship is lost as before (one of two
 // ships, or your only one), the weapon drops one level (the power-up gained
 // most recently goes: five ways to three, or rapid fire off), and the combo
-// starts over. Bombs held are kept. Being caught in a tow beam counts as a hit
-// the same way, except a shield pops instead and the ship stays free.
+// starts over. Blast shots run out on their own clock. Being caught in a tow
+// beam counts as a hit the same way, except a shield pops instead and the ship
+// stays free.
 //
 // The combo: every shot that hits a shark, or the boss's fins or open mouth,
 // adds one to the chain (a shot stopped by the boss's armored body neither
 // adds nor breaks it), and every 10 in a row raise the multiplier, x2 at 10,
 // x3 at 20 and x4 at 30. A volley that leaves the screen without any of its
 // shots hitting starts the chain over (not while the boss swims in), and so
-// does losing a ship. Every
-// shark's points, a bomb's sharks, a fin and the boss are multiplied; the
-// swim-by's bonus isn't.
+// does losing a ship. Every shark's points, however it was taken out, a fin
+// and the boss are multiplied; the swim-by's bonus isn't.
 //
 // Everything random comes from a seeded generator kept in the game, so the
 // same seed and the same input always play the same game.
@@ -67,14 +79,23 @@
   const BONUS_SQUAD = 6, BONUS_COUNT = 36, BONUS_EACH = 100, PERFECT = 7500, MAX_SHIPS = 9;
   const FIRST_EXTRA = 20000, NEXT_EXTRA = 40000;
   // Power-ups.
-  const CAPSULE_EVERY = 15, CAPSULE_FALL = 70, CAPSULE_R = 10, MAX_BOMBS = 3, MAX_SPREAD = 2;
-  const CAPSULE_WEIGHTS = { spread: 3, rapid: 3, shield: 2, bomb: 2 };
+  const CAPSULE_EVERY = 15, CAPSULE_FALL = 70, CAPSULE_R = 10, MAX_SPREAD = 2;
+  const CAPSULE_WEIGHTS = { spread: 3, rapid: 3, shield: 2, blast: 2 };
+  const BLAST_TIME = 10, BLAST_R = 40;      // blast shots: how long they last, and how far a burst reaches from what it hit
+  // Specials.
+  const CARRIES = ['battery', 'comet'];      // what a shark can carry
+  const SPECIALS = ['battery', 'puffer', 'comet', 'squid'];
+  const ZAP_POWER = [100, 85, 70, 60, 50, 40, 30, 20], ZAP_STRONG = 70, ZAP_GAP = 0.07;   // a chain's jumps, in percent
+  const FREEZE_R = 70, FREEZE_TIME = 4;
+  const INK_R = 56, INK_TIME = 5;
+  const SPIKE_SPEED = 320, SPIKE_R = 3;
+  const CRITTER_POINTS = 50;                 // the squid and the puffer, in line (double on the move)
   const SPREADS = [[0], [-0.2, 0, 0.2], [-0.36, -0.18, 0, 0.18, 0.36]];   // the angle of each shot, by spread level
   const PUP_SPEED = 1.45;        // a pup dives this much faster than the stage's dive speed
   // The combo.
   const COMBO_STEP = 10, COMBO_MAX = 4;
   // The boss.
-  const BOSS_NAME = 'Old Ironjaw', BOSS_POINTS = 5000, FIN_POINTS = 1000, BOMB_HURT = 6;
+  const BOSS_NAME = 'Old Ironjaw', BOSS_POINTS = 5000, FIN_POINTS = 1000;
   const BOSS = { y: 116, finDX: 50, finDY: -6, finR: 17, mouthDY: 34, mouthR: 20, bodyW: 46, top: -58, bottom: 44 };
   const BOSS_MODES = ['enter', 'rest', 'aim', 'fan', 'call', 'roar'];
 
@@ -85,8 +106,11 @@
     hammer: { hp: 2, r: 13, slot: 150, moving: 300 },
     armor: { hp: 3, r: 11, slot: 100, moving: 200 },      // an armored shark: three hits
     split: { hp: 1, r: 11, slot: 70, moving: 140 },       // a splitter: two pups come out of it when it's shot
-    pup: { hp: 1, r: 7, slot: 30, moving: 60 }            // a splitter's pup, or one the boss calls in
+    pup: { hp: 1, r: 7, slot: 30, moving: 60 },           // a splitter's pup, or one the boss calls in
+    squid: { hp: 1, r: 10, slot: CRITTER_POINTS, moving: CRITTER_POINTS * 2 },    // an ink squid: never shoots
+    puffer: { hp: 1, r: 10, slot: CRITTER_POINTS, moving: CRITTER_POINTS * 2 }    // a spiny puffer: never shoots
   };
+  const CRITTERS = ['squid', 'puffer'];
 
   // Each formation is rows of 9: H hammerhead, T tiger shark, R reef shark. Splitters and armored sharks take some
   // of the reef and tiger places as the stages go on (rowsFor).
@@ -145,6 +169,31 @@
     if (stage >= 3) swap('R', 'S', Math.min(2 + Math.floor((s - 3) / 5), 6));
     if (stage >= 6) swap('T', 'A', Math.min(2 + Math.floor((s - 6) / 6), 6));
     return rows.map(r => r.join(''));
+  }
+
+  // The specials in a stage's lineup. Each comes in by itself first, so it can be learned: the battery at stage 2,
+  // the puffer at 4, the comet at 6, the squid at 8. From stage 9 on, one or two of the four, picked by the
+  // seeded generator. None in a swim-by; a boss stage has none in its lineup (its first called pup carries a battery).
+  const FIRST_SPECIALS = { 2: ['battery'], 3: ['battery'], 4: ['puffer'], 6: ['comet'], 7: ['battery', 'puffer'], 8: ['squid'] };
+  function specialsFor(stage, rng) {
+    if (stage < 2 || isBonus(stage) || isBoss(stage)) return [];
+    if (FIRST_SPECIALS[stage]) return FIRST_SPECIALS[stage].slice();
+    const pool = SPECIALS.slice(), out = [];
+    const n = rng() < 0.5 ? 1 : 2;
+    for (let i = 0; i < n; i++) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+    return out;
+  }
+
+  // Puts the stage's specials into its lineup: a squid or a puffer takes a reef or tiger shark's place, and a battery
+  // or a comet goes on a reef, tiger, splitter or armored shark (never a hammerhead, nor a shark already carrying).
+  function placeSpecials(g, list) {
+    for (const kind of list) {
+      const critter = CRITTERS.includes(kind);
+      const can = g.enemies.filter(e => !e.carry && (critter ? e.kind === 'reef' || e.kind === 'tiger' : ['reef', 'tiger', 'split', 'armor'].includes(e.kind)));
+      if (!can.length) continue;
+      const e = can[Math.floor(g.rng() * can.length)];
+      if (critter) { e.kind = kind; e.hp = KINDS[kind].hp; e.r = KINDS[kind].r; e.entryShot = false; } else e.carry = kind;
+    }
   }
 
   // How hard a stage is. Everything levels off, so stage 300 is stage 30 with a bigger number.
@@ -222,8 +271,10 @@
       sway: 0, spread: 1, time: 0, diveT: 0, phase: 'intro', phaseT: 0,
       bonus: false, bonusHits: 0, lastBonus: 0, nextId: 1, events: [],
       // power-ups, the combo and the boss
-      gains: [], shield: false, bombs: 0, bombWait: false, toCapsule: CAPSULE_EVERY, capsules: [],
-      chain: 0, nextVol: 1, boss: null
+      gains: [], shield: false, blast: 0, toCapsule: CAPSULE_EVERY, capsules: [],
+      chain: 0, nextVol: 1, boss: null,
+      // the specials going off: lightning chains, ink clouds and spikes in flight
+      zaps: [], inks: [], spikes: []
     };
     loadStage(g, opts.stage || 1);
     return g;
@@ -233,7 +284,8 @@
   const bossStats = lvl => ({ hp: 20 + 10 * lvl, fin: 8 + 4 * lvl });
   function makeBoss(stage) {
     const lvl = bossLevel(stage), { hp, fin } = bossStats(lvl);
-    return { lvl, hp, max: hp, fins: [fin, fin], finMax: fin, x: W / 2, y: -80, t: 0, st: 0, jaw: 0, mode: 'enter', mt: 0, cd: 1, fired: 0, hurt: 0 };
+    // battery: whether its battery pup has come out yet (one a boss stage)
+    return { lvl, hp, max: hp, fins: [fin, fin], finMax: fin, x: W / 2, y: -80, t: 0, st: 0, jaw: 0, mode: 'enter', mt: 0, cd: 1, fired: 0, hurt: 0, battery: false };
   }
 
   function loadStage(g, stage) {
@@ -241,6 +293,7 @@
     g.bonus = isBonus(stage);
     g.T = tune(stage);
     g.enemies = []; g.bullets = []; g.pshots = [];
+    g.zaps = []; g.inks = []; g.spikes = [];
     g.bonusHits = 0; g.captive = null; g.haul = null;
     g.boss = isBoss(stage) ? makeBoss(stage) : null;
     g.phase = 'intro'; g.phaseT = g.boss ? 2.2 : 1.6;
@@ -277,6 +330,7 @@
           g.enemies.push(e);
         });
       }
+      placeSpecials(g, specialsFor(stage, g.rng));
     }
     g.events.push({ t: 'stage', stage, bonus: g.bonus, boss: !!g.boss, name: stageName(stage) });
   }
@@ -286,7 +340,8 @@
     return {
       id: g.nextId++, kind, row, col, hp: KINDS[kind].hp, r: KINDS[kind].r,
       state: 'wait', delay, path, pi: 0, d: 0, x: p.x, y: p.y, ang: Math.PI / 2,
-      through, captive: false, shots: 0, nextShotY: 0, t: 0, entryShot: false
+      through, captive: false, shots: 0, nextShotY: 0, t: 0, entryShot: false,
+      carry: null, frozen: 0    // a battery or a comet it carries; seconds it stays frozen
     };
   }
 
@@ -295,8 +350,7 @@
   const escorts = g => g.enemies.filter(e => e.kind === 'pup' && e.state !== 'dead').length;
 
   // ---- one step -----------------------------------------------------------------------------
-  // input: { move: -1 | 0 | 1, x: where a finger wants the ship, fire: pressed just now, hold: held down,
-  //          bomb: a bomb asked for just now }
+  // input: { move: -1 | 0 | 1, x: where a finger wants the ship, fire: pressed just now, hold: held down }
   function step(g, dt, input = {}) {
     g.events = [];
     if (g.phase === 'over') return g;
@@ -304,7 +358,7 @@
     while (left > 1e-9) {
       const h = Math.min(SUB, left);
       left -= h;
-      tick(g, h, first ? input : { ...input, fire: false, bomb: false });
+      tick(g, h, first ? input : { ...input, fire: false });
       first = false;
       if (g.phase === 'over') break;
     }
@@ -327,6 +381,11 @@
     } else if (g.phase === 'ending') {
       g.phaseT -= dt;
       if (g.phaseT <= 0) { g.phase = 'over'; g.events.push({ t: 'over' }); return; }
+    }
+    // Blast shots run out while a stage is being fought.
+    if (g.blast > 0 && (g.phase === 'attack' || g.phase === 'enter' || g.phase === 'bonus')) {
+      g.blast = Math.max(0, g.blast - dt);
+      if (g.blast <= 0) g.events.push({ t: 'blastEnd' });
     }
 
     // the ship
@@ -415,12 +474,11 @@
     for (const e of living) moveShark(g, e, dt, few && !calm);
     if (g.boss && g.phase === 'attack') moveBoss(g, dt, calm);
 
-    // A shark bomb: every shark on the screen, and a chunk off a boss. One asked for while it can't go off yet
-    // (the stage's banner, the boss swimming in, a stage just cleared, the swim-by's count, no ship out) waits,
-    // still held, and goes off the moment it can.
-    if (input.bomb && g.bombs > 0) g.bombWait = true;
-    if (g.bombWait && g.bombs <= 0) g.bombWait = false;
-    if (g.bombWait && bombReady(g)) { g.bombWait = false; bomb(g); }
+    // The specials going off: ink clouds thin out, and lightning jumps on.
+    for (const c of g.inks) c.t -= dt;
+    g.inks = g.inks.filter(c => c.t > 0);
+    for (const z of g.zaps.slice()) { z.wait -= dt; if (z.wait <= 0) zapJump(g, z); }
+    g.zaps = g.zaps.filter(z => !z.done);
 
     if (g.phase === 'enter' && living.every(e => e.state === 'slot')) { g.phase = 'attack'; g.attackAt = g.time; g.diveT = 0.8; }
     if (g.phase === 'attack' && !calm) {
@@ -428,7 +486,8 @@
       const diving = living.filter(e => e.state === 'dive' || e.state === 'tow' || e.state === 'beam').length;
       if (g.diveT <= 0 && diving < T.divers) {
         g.diveT = T.every * (0.7 + g.rng() * 0.6);
-        const ready = living.filter(e => e.state === 'slot');
+        // (A frozen shark, or one in an ink cloud, can't dive.)
+        const ready = living.filter(e => e.state === 'slot' && !e.frozen && !inked(g, e));
         if (ready.length) launch(g, ready[Math.floor(g.rng() * ready.length)]);
       }
     }
@@ -441,11 +500,24 @@
     for (const s of g.pshots) {
       for (const e of living) {
         if (e.state === 'dead' || e.state === 'wait' || s.gone) continue;
-        if (Math.abs(s.x - e.x) < e.r && Math.abs(s.y - e.y) < e.r + 5) { landed(g, s); hit(g, e); }
+        if (Math.abs(s.x - e.x) < e.r && Math.abs(s.y - e.y) < e.r + 5) {
+          landed(g, s); hit(g, e);
+          if (g.blast > 0 && !g.bonus) splashAt(g, e.x, e.y, e.id);
+        }
       }
-      if (!s.gone && g.boss) shotBoss(g, s);
+      if (!s.gone && g.boss && shotBoss(g, s) && g.blast > 0) splashAt(g, s.x, s.y, null);
     }
     g.pshots = g.pshots.filter(s => !s.gone);
+
+    // a puffer's spikes: each one hits the first shark it reaches
+    for (const k of g.spikes.slice()) {
+      k.x += k.vx * dt; k.y += k.vy * dt;
+      for (const e of g.enemies) {
+        if (e.state === 'dead' || e.state === 'wait' || k.gone) continue;
+        if (Math.hypot(k.x - e.x, k.y - e.y) < e.r + SPIKE_R) { k.gone = true; hit(g, e, 'spike'); }
+      }
+    }
+    g.spikes = g.spikes.filter(k => !k.gone && k.x > -10 && k.x < W + 10 && k.y > -10 && k.y < H + 10);
 
     // things against the ship
     if (p.alive && p.inv <= 0 && !g.bonus) {
@@ -457,7 +529,7 @@
       }
       if (struck < 0) {
         for (const e of living) {
-          if (e.state !== 'dive' && e.state !== 'path' && e.state !== 'home') continue;
+          if ((e.state !== 'dive' && e.state !== 'path' && e.state !== 'home') || e.frozen) continue;   // (ice doesn't ram)
           const i = xs.findIndex(x => Math.hypot(e.x - x, e.y - SHIP_Y) < e.r + SHIP_R - 3);
           if (i >= 0) { struck = i; hit(g, e, 'ram'); break; }
         }
@@ -465,7 +537,7 @@
       if (struck >= 0) lose(g, struck);
       // a tow beam that's open
       if (p.alive && p.inv <= 0 && !p.twin && !g.haul && g.captive == null) {
-        const e = living.find(x => x.state === 'beam' && x.t > BEAM_WARM && x.t < BEAM_WARM + BEAM_OPEN);
+        const e = living.find(x => x.state === 'beam' && !x.frozen && x.t > BEAM_WARM && x.t < BEAM_WARM + BEAM_OPEN);
         if (e && Math.abs(p.x - e.x) < BEAM_HALF) {
           if (g.shield) popShield(g);
           else {
@@ -501,6 +573,13 @@
 
   function moveShark(g, e, dt, restless) {
     const T = g.T, p = g.player, was = { x: e.x, y: e.y };
+    // Frozen solid: nothing moves until the ice melts. One that was in its place swims back to it.
+    if (e.frozen > 0) {
+      e.frozen = Math.max(0, e.frozen - dt);
+      if (!e.frozen && e.state === 'slot') e.state = 'home';
+      return;
+    }
+    const ink = inked(g, e);
     if (e.state === 'wait') {
       if (g.phase === 'intro') return;
       e.delay -= dt;
@@ -510,7 +589,7 @@
     if (e.state === 'path') {
       e.d += T.swim * dt;
       Object.assign(e, along(e, e.d));
-      if (e.entryShot && e.y > 170 && e.y < 300) { e.entryShot = false; shoot(g, e); }
+      if (e.entryShot && !ink && e.y > 170 && e.y < 300) { e.entryShot = false; shoot(g, e); }
       if (e.d >= e.path.len) {
         if (e.through) { e.state = 'dead'; return; }
         e.state = 'home';
@@ -526,7 +605,7 @@
     } else if (e.state === 'dive' || e.state === 'tow') {
       e.d += T.dive * (e.kind === 'pup' ? PUP_SPEED : 1) * dt;
       Object.assign(e, along(e, e.d));
-      if (e.state === 'dive' && e.shots > 0 && e.y >= e.nextShotY && e.y < 350 && p.alive) { e.shots--; e.nextShotY = e.y + 55; shoot(g, e); }
+      if (e.state === 'dive' && e.shots > 0 && !ink && e.y >= e.nextShotY && e.y < 350 && p.alive) { e.shots--; e.nextShotY = e.y + 55; shoot(g, e); }
       if (e.d >= e.path.len) {
         if (e.state === 'tow') { e.state = 'beam'; e.t = 0; g.events.push({ t: 'beam', id: e.id }); }
         else if (e.kind === 'pup') { e.state = 'dead'; return; }     // a pup has no place to go back to
@@ -564,7 +643,7 @@
         g.events.push({ t: 'dive', kind: e.kind });
         return;
       }
-      const mates = g.enemies.filter(x => x.state === 'slot' && x.kind === 'tiger' && x.row === e.row + 1 && Math.abs(x.col - e.col) <= 1).slice(0, 2);
+      const mates = g.enemies.filter(x => x.state === 'slot' && x.kind === 'tiger' && !x.frozen && !inked(g, x) && x.row === e.row + 1 && Math.abs(x.col - e.col) <= 1).slice(0, 2);
       mates.forEach((m, i) => dive(g, m, (i ? 1 : -1) * 22, 16));
     }
     dive(g, e);
@@ -580,7 +659,7 @@
     else pts.push([cx(px + side * 30), 260], [cx(px), 400], [cx(px - side * 20), H + 30]);
     e.path = spline(pts);
     e.pi = 0; e.d = 0; e.state = 'dive';
-    e.shots = T.shots; e.nextShotY = 135 + g.rng() * 40;
+    e.shots = CRITTERS.includes(e.kind) ? 0 : T.shots; e.nextShotY = 135 + g.rng() * 40;   // (a squid or a puffer never shoots)
     g.events.push({ t: 'dive', kind: e.kind });
   }
 
@@ -622,30 +701,42 @@
     g.chain = 0;
   }
 
-  // A shark is hit by a shot, rammed by the ship (which always finishes it), or caught by a bomb (likewise).
-  // how: undefined for a shot, 'ram' or 'bomb'.
-  function hit(g, e, how) {
-    e.hp = how ? 0 : e.hp - 1;
+  // A shark is hit. how: undefined for one of your shots; 'ram' when the ship runs into it (that always finishes
+  // it); or a splash, which pays like a shot but never touches the combo: 'splash' (a blast shot's burst), 'zap'
+  // (a battery's lightning) or 'spike' (a puffer's). dmg: how many hits it takes (the lightning's strong jumps
+  // take 2). A frozen shark breaks at any hit.
+  function hit(g, e, how, dmg = 1) {
+    if (e.state === 'dead') return;
+    e.hp = how === 'ram' || e.frozen > 0 ? 0 : Math.max(0, e.hp - dmg);
     if (e.hp > 0) { g.events.push({ t: 'hurt', x: e.x, y: e.y, kind: e.kind }); return; }
     const moving = e.state !== 'slot';
-    // In a swim-by the sharks shot are counted, and paid for when it's over. A bombed one pays its 100 now and
-    // doesn't count toward all 36.
-    const points = g.bonus ? (how === 'bomb' ? BONUS_EACH : 0) : KINDS[e.kind][moving ? 'moving' : 'slot'] * mult(g);
-    const wasHauling = e.state === 'haul';
-    e.state = 'dead';
+    // In a swim-by the sharks shot are counted, and paid for when it's over.
+    const points = g.bonus ? 0 : KINDS[e.kind][moving ? 'moving' : 'slot'] * mult(g);
+    const wasHauling = e.state === 'haul', wasFrozen = e.frozen > 0;
+    e.state = 'dead'; e.frozen = 0;
     g.kills++;
-    if (g.bonus && how !== 'bomb') g.bonusHits++;
-    g.events.push({ t: 'kill', kind: e.kind, x: e.x, y: e.y, points, moving });
+    if (g.bonus) g.bonusHits++;
+    g.events.push({ t: 'kill', kind: e.kind, x: e.x, y: e.y, points, moving, splash: !!how && how !== 'ram', frozen: wasFrozen });
     add(g, points);
     if (e.captive) {
       e.captive = false; g.captive = null;
       g.rescue = { x: e.x, y: e.y - 18, t: 0, dur: 1.6 };
       g.events.push({ t: 'rescue' });
     } else if (wasHauling) g.events.push({ t: 'rescue' });
-    // A splitter that's shot breaks into two pups. (Rammed or bombed, it's simply gone.)
+    // A splitter that's shot breaks into two pups. (Rammed or splashed, it's simply gone.)
     if (e.kind === 'split' && !how) {
       pup(g, e.x, e.y, -1, e.row, e.col); pup(g, e.x, e.y, 1, e.row, e.col);
       g.events.push({ t: 'split', x: e.x, y: e.y });
+    }
+    // A special goes off, however it was taken out.
+    const special = e.carry || (CRITTERS.includes(e.kind) ? e.kind : null);
+    if (special) {
+      e.carry = null;
+      g.events.push({ t: 'special', kind: special, x: e.x, y: e.y });
+      if (special === 'battery') g.zaps.push({ x: e.x, y: e.y, n: 0, wait: 0, hit: [e.id], boss: false });
+      else if (special === 'comet') freezeAround(g, e.x, e.y);
+      else if (special === 'squid') g.inks.push({ x: clamp(e.x, 0, W), y: clamp(e.y, 0, H), t: INK_TIME });
+      else if (special === 'puffer') for (let i = 0; i < 8; i++) g.spikes.push({ x: e.x, y: e.y, vx: Math.cos(i * Math.PI / 4) * SPIKE_SPEED, vy: Math.sin(i * Math.PI / 4) * SPIKE_SPEED });
     }
     // Every 15 sharks, a capsule.
     if (--g.toCapsule <= 0) {
@@ -667,7 +758,7 @@
       spread: spreadOf(g) + falling('spread') < MAX_SPREAD ? CAPSULE_WEIGHTS.spread : 0,
       rapid: !rapidOf(g) && !falling('rapid') ? CAPSULE_WEIGHTS.rapid : 0,
       shield: !g.shield && !falling('shield') ? CAPSULE_WEIGHTS.shield : 0,
-      bomb: g.bombs + falling('bomb') < MAX_BOMBS ? CAPSULE_WEIGHTS.bomb : 0
+      blast: !g.blast && !falling('blast') ? CAPSULE_WEIGHTS.blast : 0
     };
     const total = Object.values(w).reduce((a, b) => a + b, 0);
     if (!total) return null;
@@ -681,7 +772,7 @@
     if (k === 'spread' && spreadOf(g) < MAX_SPREAD) g.gains.push('spread');
     else if (k === 'rapid' && !rapidOf(g)) g.gains.push('rapid');
     else if (k === 'shield') g.shield = true;
-    else if (k === 'bomb') g.bombs = Math.min(MAX_BOMBS, g.bombs + 1);
+    else if (k === 'blast') g.blast = BLAST_TIME;
     g.events.push({ t: 'power', kind: k, x: c.x, y: c.y, spread: spreadOf(g) });
   }
 
@@ -698,18 +789,49 @@
   }
 
   const onScreen = e => e.x > -12 && e.x < W + 12 && e.y > -12 && e.y < H + 12;
-  // Whether a bomb can go off now: a ship out, a stage being fought, and something on the screen for it.
-  function bombReady(g) {
-    if (!g.player.alive || !(g.phase === 'attack' || g.phase === 'enter' || g.phase === 'bonus')) return false;
-    if (g.boss) return g.boss.mode !== 'enter';
-    return g.enemies.some(e => e.state !== 'dead' && e.state !== 'wait' && onScreen(e));
+  const near = (g, x, y, r, skip) => g.enemies.filter(e => e.state !== 'dead' && e.state !== 'wait' && e.id !== skip && Math.hypot(e.x - x, e.y - y) < r);
+
+  // A blast shot bursts where it hit (x, y), and the burst hits every shark right next to it. skip: the shark the
+  // shot itself hit.
+  function splashAt(g, x, y, skip) {
+    g.events.push({ t: 'blast', x, y });
+    for (const e of near(g, x, y, BLAST_R, skip)) hit(g, e, 'splash');
   }
-  function bomb(g) {
-    g.bombs--;
-    g.bullets = [];
-    g.events.push({ t: 'bomb' });
-    for (const e of alive(g)) if (e.state !== 'wait' && onScreen(e)) hit(g, e, 'bomb');
-    if (g.boss && g.boss.mode !== 'enter') hurtBoss(g, BOMB_HURT);
+
+  // ---- the specials -----------------------------------------------------------------------------
+  // An ink cloud: a shark inside one can't shoot or dive.
+  const inked = (g, e) => g.inks.length > 0 && g.inks.some(c => Math.hypot(e.x - c.x, e.y - c.y) < INK_R);
+
+  // A frozen comet: the sharks around it freeze solid. (Not one still waiting to come in, nor a hammerhead
+  // carrying the ship off.)
+  function freezeAround(g, x, y) {
+    for (const e of near(g, x, y, FREEZE_R)) if (e.state !== 'haul') e.frozen = FREEZE_TIME;
+  }
+
+  // One jump of a battery's lightning: to the nearest shark on the screen it hasn't hit yet, or to one of the
+  // boss's fins if this chain hasn't touched the boss. Each jump is weaker; the strong ones take 2 hits, the rest 1,
+  // and the boss's fin only ever takes 1.
+  function zapJump(g, z) {
+    let best = null, far = Infinity;
+    for (const e of g.enemies) {
+      if (e.state === 'dead' || e.state === 'wait' || !onScreen(e) || z.hit.includes(e.id)) continue;
+      const d = Math.hypot(e.x - z.x, e.y - z.y);
+      if (d < far) { far = d; best = { e, x: e.x, y: e.y }; }
+    }
+    const b = g.boss;
+    if (b && !z.boss && b.mode !== 'enter') {
+      for (let i = 0; i < 2; i++) {
+        if (b.fins[i] <= 0) continue;
+        const fx = b.x + (i ? 1 : -1) * BOSS.finDX, fy = b.y + BOSS.finDY, d = Math.hypot(fx - z.x, fy - z.y);
+        if (d < far) { far = d; best = { fin: i, x: fx, y: fy }; }
+      }
+    }
+    if (!best) { z.done = true; return; }
+    const power = ZAP_POWER[z.n], dmg = power >= ZAP_STRONG ? 2 : 1;
+    g.events.push({ t: 'zap', x1: z.x, y1: z.y, x2: best.x, y2: best.y, n: z.n + 1, power });
+    z.x = best.x; z.y = best.y; z.n++; z.wait = ZAP_GAP;
+    if (z.n >= ZAP_POWER.length) z.done = true;
+    if (best.e) { z.hit.push(best.e.id); hit(g, best.e, 'zap', dmg); } else { z.boss = true; finHit(g, best.fin, best.x, best.y); }
   }
 
   // ---- the boss ----------------------------------------------------------------------------------
@@ -776,7 +898,11 @@
       if (!b.fired && b.mt >= 0.35) {
         b.fired = 1;
         const n = Math.max(0, Math.min(1 + b.lvl, 6 - escorts(g)));
-        for (let i = 0; i < n; i++) pup(g, clamp(mouth.x + (i - (n - 1) / 2) * 22, 14, W - 14), mouth.y, i % 2 ? 1 : -1);
+        for (let i = 0; i < n; i++) {
+          const e = pup(g, clamp(mouth.x + (i - (n - 1) / 2) * 22, 14, W - 14), mouth.y, i % 2 ? 1 : -1);
+          // The first pup it ever calls in carries a battery (one a boss stage).
+          if (!b.battery) { b.battery = true; e.carry = 'battery'; }
+        }
         if (n) g.events.push({ t: 'call', n });
       }
       done = 0.9;
@@ -788,29 +914,39 @@
   }
 
   // A shot against the boss: a fin or the mouth while the jaws are open (both build the combo), or the rest of it.
+  // Answers whether the shot stopped on it.
   function shotBoss(g, s) {
     const b = g.boss;
-    if (b.mode === 'enter') return;
+    if (b.mode === 'enter') return false;
     for (let i = 0; i < 2; i++) {
       if (b.fins[i] <= 0) continue;
       const fx = b.x + (i ? 1 : -1) * BOSS.finDX, fy = b.y + BOSS.finDY;
       if (Math.hypot(s.x - fx, s.y - fy) < BOSS.finR) {
         landed(g, s);
-        b.fins[i]--;
-        if (b.fins[i] > 0) { g.events.push({ t: 'tink', x: s.x, y: s.y }); return; }
-        const points = FIN_POINTS * b.lvl * mult(g);
-        g.events.push({ t: 'finOff', x: fx, y: fy, points });
-        add(g, points);
-        return;
+        finHit(g, i, s.x, s.y);
+        return true;
       }
     }
-    if (b.jaw > 0.6 && Math.hypot(s.x - b.x, s.y - (b.y + BOSS.mouthDY)) < BOSS.mouthR) { landed(g, s); hurtBoss(g, 1); return; }
+    if (b.jaw > 0.6 && Math.hypot(s.x - b.x, s.y - (b.y + BOSS.mouthDY)) < BOSS.mouthR) { landed(g, s); hurtBoss(g, 1); return true; }
     // The armored body stops the shot, and neither builds the combo nor breaks it: its volley counts as no miss.
     if (Math.abs(s.x - b.x) < BOSS.bodyW && s.y > b.y + BOSS.top && s.y < b.y + BOSS.bottom) {
       s.gone = true; g.hits++;
       for (const o of g.pshots) if (o.vol === s.vol) o.ok = true;
       g.events.push({ t: 'tink', x: s.x, y: s.y });
+      return true;
     }
+    return false;
+  }
+
+  // A fin takes one hit (a shot's, or the lightning's), at (x, y). The last one shoots it off, for big points.
+  function finHit(g, i, x, y) {
+    const b = g.boss;
+    b.fins[i]--;
+    if (b.fins[i] > 0) { g.events.push({ t: 'tink', x, y }); return; }
+    const fx = b.x + (i ? 1 : -1) * BOSS.finDX, fy = b.y + BOSS.finDY;
+    const points = FIN_POINTS * b.lvl * mult(g);
+    g.events.push({ t: 'finOff', x: fx, y: fy, points });
+    add(g, points);
   }
 
   function hurtBoss(g, n) {
@@ -827,7 +963,7 @@
   }
 
   // The ship (or one of the two) is hit. A shield takes it first; otherwise a ship goes, the weapon drops a level
-  // and the combo starts over. Bombs are kept.
+  // and the combo starts over. Blast shots keep running on their own clock.
   function lose(g, which) {
     if (g.shield) { popShield(g); return; }
     const p = g.player, xs = fleet(g);
@@ -850,8 +986,9 @@
   // on exactly as it would have. A path is kept as the points it curves through and drawn again; the stage's
   // speeds are worked out again from the stage number. thaw answers null for anything that isn't a game this
   // version froze, since what it reads has been sitting in storage. (Version 2 added the power-ups, the combo,
-  // the boss and the new sharks, and moved the swim-bys; a version 1 game isn't taken.)
-  const FROZEN = 2;
+  // the boss and the new sharks, and moved the swim-bys; a version 1 game isn't taken. Version 3 took out the shark
+  // bomb and added blast shots and the specials; a version 2 game is still taken, with its bombs left behind.)
+  const FROZEN = 3;
   const STATES = ['wait', 'path', 'home', 'slot', 'dive', 'tow', 'beam', 'haul', 'dead'];
   const PHASES = ['intro', 'enter', 'attack', 'cleared', 'bonus', 'tally', 'ending', 'over'];
   const CAPSULES = Object.keys(CAPSULE_WEIGHTS);
@@ -874,26 +1011,48 @@
     if (b.max !== most.hp || b.finMax !== most.fin || !Number.isInteger(b.hp) || b.hp < 1 || b.hp > b.max) return null;
     if (!Array.isArray(b.fins) || b.fins.length !== 2 || !b.fins.every(f => Number.isInteger(f) && f >= 0 && f <= b.finMax)) return null;
     if (!onField(b.x) || !onField(b.y) || !num(b.jaw, 0, 1) || !num(b.fired, 0, 20) || !['t', 'st', 'mt', 'cd', 'hurt'].every(k => num(b[k], -5, 1e5))) return null;
-    return { lvl: b.lvl, hp: b.hp, max: b.max, fins: [b.fins[0], b.fins[1]], finMax: b.finMax, x: b.x, y: b.y, t: b.t, st: b.st, jaw: b.jaw, mode: b.mode, mt: b.mt, cd: b.cd, fired: b.fired, hurt: b.hurt };
+    if (typeof b.battery !== 'boolean') return null;
+    return { lvl: b.lvl, hp: b.hp, max: b.max, fins: [b.fins[0], b.fins[1]], finMax: b.finMax, x: b.x, y: b.y, t: b.t, st: b.st, jaw: b.jaw, mode: b.mode, mt: b.mt, cd: b.cd, fired: b.fired, hurt: b.hurt, battery: b.battery };
+  }
+
+  // A version 2 game as version 3 would have frozen it: its bombs (held, waiting or falling in a capsule) are left
+  // behind, and nothing special is going off.
+  function fromV2(g) {
+    delete g.bombs; delete g.bombWait;
+    if (Array.isArray(g.capsules)) g.capsules = g.capsules.filter(c => !(c && c.kind === 'bomb'));
+    Object.assign(g, { blast: 0, zaps: [], inks: [], spikes: [] });
+    if (Array.isArray(g.enemies)) for (const e of g.enemies) if (e && typeof e === 'object') Object.assign(e, { carry: null, frozen: 0 });
+    if (g.boss && typeof g.boss === 'object') g.boss.battery = false;
   }
 
   function thaw(data) {
     try {
       const d = JSON.parse(JSON.stringify(data));
-      if (!d || d.v !== FROZEN || !num(d.seed, 0, 0xFFFFFFFF)) return null;
+      if (!d || (d.v !== FROZEN && d.v !== 2) || !num(d.seed, 0, 0xFFFFFFFF)) return null;
       const { v, seed, ...g } = d;
-      const whole = ['stage', 'score', 'ships', 'nextExtra', 'shots', 'hits', 'kills', 'perfects', 'bosses', 'bonusHits', 'lastBonus', 'nextId', 'bombs', 'toCapsule', 'chain', 'nextVol'];
+      if (v === 2) fromV2(g);
+      const whole = ['stage', 'score', 'ships', 'nextExtra', 'shots', 'hits', 'kills', 'perfects', 'bosses', 'bonusHits', 'lastBonus', 'nextId', 'toCapsule', 'chain', 'nextVol'];
       const real = ['sway', 'spread', 'time', 'diveT', 'phaseT'];
       if (!whole.every(k => Number.isInteger(g[k]) && g[k] >= 0 && g[k] <= 1e9) || !real.every(k => num(g[k]))) return null;
       if (g.stage < 1 || g.stage > 1e6 || g.ships > MAX_SHIPS || !PHASES.includes(g.phase) || g.phase === 'over') return null;
       // The next extra ship is always ahead of the score, by no more than the gap between two of them.
       if (g.nextExtra <= g.score || g.nextExtra > g.score + NEXT_EXTRA + FIRST_EXTRA) return null;
       // Power-ups: no more than a game can hold.
-      if (g.bombs > MAX_BOMBS || g.toCapsule < 1 || g.toCapsule > CAPSULE_EVERY || typeof g.shield !== 'boolean' || typeof g.bombWait !== 'boolean') return null;
+      if (g.toCapsule < 1 || g.toCapsule > CAPSULE_EVERY || typeof g.shield !== 'boolean' || !num(g.blast, 0, BLAST_TIME)) return null;
       if (!Array.isArray(g.gains) || g.gains.length > MAX_SPREAD + 1 || !g.gains.every(k => k === 'spread' || k === 'rapid')) return null;
       if (g.gains.filter(k => k === 'spread').length > MAX_SPREAD || g.gains.filter(k => k === 'rapid').length > 1) return null;
-      if (!Array.isArray(g.capsules) || g.capsules.length > MAX_SPREAD + 2 + MAX_BOMBS || !g.capsules.every(c => c && CAPSULES.includes(c.kind) && onField(c.x) && onField(c.y))) return null;
+      // (At most two spread capsules falling, and one of each of the others.)
+      if (!Array.isArray(g.capsules) || g.capsules.length > MAX_SPREAD + 3 || !g.capsules.every(c => c && CAPSULES.includes(c.kind) && onField(c.x) && onField(c.y))) return null;
       g.capsules = g.capsules.map(c => ({ x: c.x, y: c.y, kind: c.kind }));
+      // The specials going off: lightning in the middle of its jumps, ink clouds and spikes in flight.
+      if (!Array.isArray(g.zaps) || g.zaps.length > 4 || !Array.isArray(g.inks) || g.inks.length > 8 || !Array.isArray(g.spikes) || g.spikes.length > 64) return null;
+      if (!g.zaps.every(z => z && onField(z.x) && onField(z.y) && Number.isInteger(z.n) && z.n >= 0 && z.n < ZAP_POWER.length && num(z.wait, -1, 1) &&
+        typeof z.boss === 'boolean' && Array.isArray(z.hit) && z.hit.length <= ZAP_POWER.length + 1 && z.hit.every(id => Number.isInteger(id) && id >= 0 && id < g.nextId))) return null;
+      g.zaps = g.zaps.map(z => ({ x: z.x, y: z.y, n: z.n, wait: z.wait, hit: z.hit.slice(), boss: z.boss }));
+      if (!g.inks.every(c => c && onField(c.x) && onField(c.y) && num(c.t, -1, INK_TIME))) return null;
+      g.inks = g.inks.map(c => ({ x: c.x, y: c.y, t: c.t }));
+      if (!g.spikes.every(k => k && onField(k.x) && onField(k.y) && num(k.vx, -SPIKE_SPEED - 1, SPIKE_SPEED + 1) && num(k.vy, -SPIKE_SPEED - 1, SPIKE_SPEED + 1))) return null;
+      g.spikes = g.spikes.map(k => ({ x: k.x, y: k.y, vx: k.vx, vy: k.vy }));
       const p = g.player;
       if (!p || !onField(p.x) || !['inv', 'dead', 'cool'].every(k => num(p[k], -1, 1e4))) return null;
       if (g.attackAt !== undefined && !num(g.attackAt)) return null;
@@ -908,6 +1067,8 @@
         // Where it sits in the formation, and its small counters: each within what a game can hold.
         if (!num(e.row, 0, 9) || !num(e.col, 0, COLS - 1) || !num(e.hp, 0, KINDS[e.kind].hp) || !num(e.shots, 0, 5) || !num(e.t, -5, 600) || !num(e.delay, -5, 600) || !onField(e.nextShotY)) return null;
         if (!onField(e.x) || !onField(e.y) || e.d < 0 || e.d > 20000) return null;
+        // What it carries (a battery, a comet, or nothing), and how long it stays frozen.
+        if ((e.carry !== null && !CARRIES.includes(e.carry)) || !num(e.frozen, 0, FREEZE_TIME)) return null;
         e.r = KINDS[e.kind].r;
         if (e.state === 'dead') { e.path = { pts: [{ x: e.x, y: e.y, d: 0 }, { x: e.x, y: e.y, d: 0 }], len: 0, from: [] }; continue; }
         if (!Array.isArray(e.path) || e.path.length < 2 || e.path.length > 12 || !e.path.every(q => Array.isArray(q) && onField(q[0]) && onField(q[1]))) return null;
@@ -931,9 +1092,10 @@
   return {
     W, H, SHIP_Y, SHIP_R, SHIP_SPEED, DRAG_SPEED, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_AT, BOSS_EVERY,
     BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA, BEAM_Y, BEAM_WARM, BEAM_OPEN, BEAM_HALF,
-    SHOT_GAP, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_BOMBS, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
-    BOSS, BOSS_NAME, BOSS_POINTS, FIN_POINTS, BOMB_HURT,
-    create, step, tune, isBonus, isBoss, bossLevel, stageName, formationOf, rowsFor, slotOf, fleet, alive, hitRate, spline, loadStage,
+    SHOT_GAP, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
+    BLAST_TIME, BLAST_R, SPECIALS, CARRIES, ZAP_POWER, ZAP_STRONG, ZAP_GAP, FREEZE_R, FREEZE_TIME, INK_R, INK_TIME, SPIKE_SPEED, CRITTER_POINTS,
+    BOSS, BOSS_NAME, BOSS_POINTS, FIN_POINTS,
+    create, step, tune, isBonus, isBoss, bossLevel, stageName, formationOf, rowsFor, specialsFor, slotOf, fleet, alive, hitRate, spline, loadStage,
     comboOf, spreadOf, rapidOf, pickCapsule, freeze, thaw
   };
 });

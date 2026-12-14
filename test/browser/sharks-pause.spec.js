@@ -24,12 +24,17 @@ async function start(page) {
     await expect.poll(() => state(page), { timeout: 1500 }).toBe('playing');
   }).toPass({ timeout: 10000 });
 }
-// Plays until there is a score worth keeping, with a ship that can't be lost meanwhile.
+// Gets a score worth keeping, with a ship that can't be lost meanwhile. It doesn't wait for the ship's own shots to
+// find a shark (on a slow machine that alone took most of a test's 30 seconds): once a shark that one hit takes out
+// is on the screen, a shot is put right on it, and the game itself pays for it as usual.
 async function score(page) {
   await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
-  await page.keyboard.down(' ');
-  await expect.poll(() => page.evaluate(() => SharksTest.game().score), { timeout: 30000 }).toBeGreaterThan(0);
-  await page.keyboard.up(' ');
+  await expect.poll(() => page.evaluate(() => {
+    const g = SharksTest.game(), E = SharksTest.engine;
+    const e = E.alive(g).find(x => x.state !== 'wait' && x.hp === 1 && !x.carry && x.y > 20 && x.y < 400 && x.x > 10 && x.x < E.W - 10);
+    if (e && !g.score) g.pshots.push({ x: e.x, y: e.y, vx: 0, vy: 540, vol: g.nextVol++, ok: false });
+    return g.score;
+  }), { timeout: 10000 }).toBeGreaterThan(0);
 }
 
 test('How to play waits to be asked for: it does not open by itself on a first visit', async ({ page }) => {
@@ -183,7 +188,7 @@ test('someone signed in keeps the paused game with their profile, and it is hand
   await page.keyboard.press('p');
   await expect.poll(() => calls.filter(c => c === 'PUT test.token').length).toBe(1);
   expect(stored.detail).toMatch(/^Paused on stage 1 with [\d,]+ points?$/);
-  expect(stored.state.v).toBe(2);
+  expect(stored.state.v).toBe(3);
   expect(stored.stamp).toMatch(/^[a-f0-9]{24}$/);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('paused.sharks.pp1')).sent)).toBe(true);
   // It's kept under that person on the device, so a guest there isn't handed it.
@@ -348,31 +353,44 @@ test.describe('a phone turned sideways', () => {
   });
 });
 
-test('a shark bomb: Enter or Space on the focused bomb button does nothing to it, B sets it off, and a pause forgets a press', async ({ page }) => {
+test('there is no bomb button, and blast shots and the specials go off on the page and come back after a reload', async ({ page }) => {
   const problems = watchProblems(page);
   await openAsGuest(page);
+  await expect(page.locator('#bombBtn')).toHaveCount(0);
+  await expect(page.locator('.keys-hint')).not.toContainText('bomb');
   await start(page);
-  await page.evaluate(() => { const g = SharksTest.game(); g.bombs = 2; g.player.inv = 9999; });
-  // Sharks on the screen, so a bomb could go off right away.
-  await expect.poll(() => page.evaluate(() => SharksTest.engine.alive(SharksTest.game()).some(e => e.state !== 'wait' && e.y > 0 && e.y < 500)), { timeout: 10000 }).toBe(true);
-  await page.locator('#bombBtn').focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press(' ');
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => { const g = SharksTest.game(); return [g.bombs, g.bombWait]; })).toEqual([2, false]);
-  await page.locator('#bombBtn').blur();
-  await page.keyboard.press('b');
-  await expect.poll(() => page.evaluate(() => SharksTest.game().bombs)).toBe(1);
-  // A press that hasn't reached the game yet is dropped by a pause, not saved for later. (Both in one go, so no
-  // frame of the game runs between them.)
+  await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
+  // Sharks on the screen, then everything at once: blast shots on, a battery and a comet in the line, a frozen
+  // shark, an ink cloud and a puffer's spikes in flight.
+  await expect.poll(() => page.evaluate(() => SharksTest.engine.alive(SharksTest.game()).filter(e => e.state !== 'wait' && e.y > 20 && e.y < 400).length), { timeout: 10000 }).toBeGreaterThan(3);
   await page.evaluate(() => {
-    document.getElementById('bombBtn').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true, cancelable: true }));
+    const g = SharksTest.game(), E = SharksTest.engine;
+    const seen = E.alive(g).filter(e => e.state !== 'wait' && e.y > 20 && e.y < 400);
+    g.blast = E.BLAST_TIME;
+    seen[0].carry = 'battery'; seen[1].carry = 'comet'; seen[2].frozen = E.FREEZE_TIME;
+    g.inks.push({ x: seen[3].x, y: seen[3].y, t: E.INK_TIME });
+    for (let i = 0; i < 8; i++) g.spikes.push({ x: 180, y: 300, vx: Math.cos(i * Math.PI / 4) * E.SPIKE_SPEED, vy: Math.sin(i * Math.PI / 4) * E.SPIKE_SPEED });
   });
-  await expect(page.locator('#stageMsg')).toContainText('Paused');
+  await page.waitForTimeout(150);
+  // B does nothing anymore.
+  await page.keyboard.press('b');
+  expect(await inner(page)).toBe('playing');
+  // Shot down, the battery's lightning jumps on its own.
+  await page.evaluate(() => { const g = SharksTest.game(), e = g.enemies.find(x => x.carry === 'battery' && x.state !== 'dead'); if (e) { e.hp = 1; g.pshots.push({ x: e.x, y: e.y, vx: 0, vy: 540, vol: g.nextVol++, ok: false }); } });
   await page.keyboard.press('p');
+  expect(await inner(page)).toBe('paused');
+  const kept1 = await page.evaluate(() => JSON.parse(localStorage.getItem(`paused.sharks.${ArcadePaused.owner()}`)).state);
+  expect(kept1.v).toBe(3);
+  expect(kept1.blast).toBeGreaterThan(0);
+  expect(kept1.inks.length).toBe(1);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => state(page)).toBe('held');
+  // (The lightning or a burst may have taken the comet's shark out before the pause: the kept copy says what's left.)
+  const sum = s => ({ blast: s.blast, inks: s.inks.length, spikes: s.spikes.length, zaps: s.zaps.length, carry: s.enemies.filter(e => e.carry).map(e => e.carry).join(), frozen: s.enemies.filter(e => e.frozen > 0).length });
+  expect(await page.evaluate(() => { const g = SharksTest.game(); return { blast: g.blast, inks: g.inks.length, spikes: g.spikes.length, zaps: g.zaps.length, carry: g.enemies.filter(e => e.carry).map(e => e.carry).join(), frozen: g.enemies.filter(e => e.frozen > 0).length }; })).toEqual(sum(kept1));
+  await page.locator('#continueBtn').click();
   await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => SharksTest.game().bombs)).toBe(1);
+  await page.waitForTimeout(500);
   expect(problems, problems.join('\n')).toEqual([]);
 });

@@ -7,9 +7,12 @@
 (() => {
   const { $ } = ArcadeKit;
   const E = SharksEngine;
-  const COLORS = { reef: '#2de2e6', tiger: '#ff9f2c', hammer: '#c86bff', armor: '#9fb4d6', split: '#b6ff4a', pup: '#b6ff4a' };
+  const COLORS = { reef: '#2de2e6', tiger: '#ff9f2c', hammer: '#c86bff', armor: '#9fb4d6', split: '#b6ff4a', pup: '#b6ff4a', squid: '#c08cff', puffer: '#ffd166' };
   // Each capsule's color, and the label that floats up when the ship catches it.
-  const CAPSULE_COLORS = { spread: '#ffd23f', rapid: '#3ddc84', shield: '#9ff6ff', bomb: '#ff4f7a' };
+  const CAPSULE_COLORS = { spread: '#ffd23f', rapid: '#3ddc84', shield: '#9ff6ff', blast: '#ff7a2c' };
+  // The specials: each one's color, and the label that floats up when it goes off.
+  const SPECIAL_COLORS = { battery: '#ffe14d', comet: '#bff3ff', squid: '#c08cff', puffer: '#ffd166' };
+  const SPECIAL_SAYS = { battery: 'Chain lightning!', comet: 'Frozen solid!', squid: 'Ink cloud!', puffer: 'Spikes!' };
   const fmt = n => n.toLocaleString('en-US');
 
   let g = null;
@@ -26,9 +29,9 @@
   const live = () => state === 'playing' || state === 'counting';
   let pointerX = null;     // where a finger or mouse wants the ship (world units)
   let keys = { left: false, right: false };
-  let fireQueued = false, fireHeld = false, touching = false, finger = null, bombQueued = false;
+  let fireQueued = false, fireHeld = false, touching = false, finger = null;
   let counted = false;
-  let boom = 0;            // a bomb's ring, spreading out from the ship
+  let bolts = [], rings = [];   // lightning jumping between sharks, and rings spreading from a burst or a comet
   const now = () => performance.now() / 1000;
   const mult = () => E.comboOf(g.chain);
   // How much bigger words are drawn on a small screen (as in draw()).
@@ -49,8 +52,8 @@
     g = E.create();
     state = 'ready';
     counted = false;
-    particles = []; floats = []; flash = 0; banner = null; bump = 0;
-    fireQueued = false; touching = false; finger = null; bombQueued = false;
+    particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = [];
+    fireQueued = false; touching = false; finger = null;
     $('pauseBtn').textContent = '⏸';
     shell.hideOver();
     document.body.dataset.state = 'ready';
@@ -104,7 +107,6 @@
     Blip.unlock();
     counted = true;
     turnPaused = false;
-    bombQueued = false;
     state = 'counting';
     count = COUNT_EACH * 3;
     document.body.dataset.state = 'playing';
@@ -145,8 +147,6 @@
     $('stageNo').textContent = g.stage;
     $('ships').textContent = g.ships > 0 ? `🚀×${g.ships}` : '–';
     fitIn($('best'), fmt(shell.best('classic')));
-    $('bombCount').textContent = `×${g.bombs}`;
-    $('bombBtn').classList.toggle('empty', !g.bombs);
   }
   function say(title, text, secs = 1.6) { banner = { title, text, t: secs, dur: secs }; }
 
@@ -163,7 +163,6 @@
     last = performance.now();
   }
   function pause(on = live()) {
-    bombQueued = false;
     if (on && live()) {
       state = 'paused';
       message('Paused', KEEP_GOING);
@@ -207,8 +206,8 @@
       else if (Math.ceil(count / COUNT_EACH) !== was) Blip.tone(440, 0.08, { type: 'square', volume: 0.035 });
     }
     if (state === 'playing' && !help.isOpen) {
-      const input = { fire: fireQueued, hold: fireHeld || touching || (TvPlay.on && tvPlaying), bomb: bombQueued };
-      fireQueued = false; bombQueued = false;
+      const input = { fire: fireQueued, hold: fireHeld || touching || (TvPlay.on && tvPlaying) };
+      fireQueued = false;
       if (pointerX != null) input.x = pointerX;
       else input.move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       E.step(g, dt, input);
@@ -222,7 +221,10 @@
     if (banner && state === 'playing') { banner.t -= dt; if (banner.t <= 0) banner = null; }
     flash = Math.max(0, flash - dt * 2);
     bump = Math.max(0, bump - dt * 2.5);
-    boom = Math.max(0, boom - dt * 1.6);
+    for (const b of bolts) b.life -= dt;
+    bolts = bolts.filter(b => b.life > 0);
+    for (const r of rings) r.life -= dt;
+    rings = rings.filter(r => r.life > 0);
     shake = Math.max(0, shake - dt * 40);
     draw();
     requestAnimationFrame(frame);
@@ -237,7 +239,7 @@
       else if (ev.t === 'capsule') Blip.tune([[660, 0.06], [880, 0.1]], { type: 'triangle', volume: 0.04 });
       else if (ev.t === 'power') {
         Blip.tune([[523, 0.07], [784, 0.07], [1047, 0.07], [1568, 0.18]], { type: 'square', volume: 0.06 });
-        const text = ev.kind === 'spread' ? (ev.spread >= 2 ? 'Five-way spread!' : 'Spread shot!') : ev.kind === 'rapid' ? 'Rapid fire!' : ev.kind === 'shield' ? 'Shield up!' : '+1 shark bomb!';
+        const text = ev.kind === 'spread' ? (ev.spread >= 2 ? 'Five-way spread!' : 'Spread shot!') : ev.kind === 'rapid' ? 'Rapid fire!' : ev.kind === 'shield' ? 'Shield up!' : 'Blast shots!';
         float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text, life: 1.4, color: CAPSULE_COLORS[ev.kind] });
         burst(ev.x, ev.y, CAPSULE_COLORS[ev.kind], 14);
       } else if (ev.t === 'down') {
@@ -247,10 +249,25 @@
         Blip.tone([700, 200], 0.25, { type: 'triangle', volume: 0.06 });
         burst(ev.x, ev.y, CAPSULE_COLORS.shield, 24);
         float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text: 'Shield popped!', life: 1.2, color: CAPSULE_COLORS.shield });
-      } else if (ev.t === 'bomb') {
-        flash = 0; shake = 14; boom = 1;
-        Blip.noise(0.6, 0.22);
-        Blip.tone([220, 60], 0.6, { type: 'sawtooth', volume: 0.07 });
+      } else if (ev.t === 'blast') {
+        // a blast shot bursting where it hit
+        rings.push({ x: ev.x, y: ev.y, r: E.BLAST_R, life: 0.28, dur: 0.28, color: '255,122,44' });
+        burst(ev.x, ev.y, CAPSULE_COLORS.blast, 8);
+        if (now() - tinkAt > 0.05) { tinkAt = now(); Blip.noise(0.08, 0.06); }
+      } else if (ev.t === 'blastEnd') {
+        float({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 40, text: 'Blast shots ran out', life: 1.4, color: CAPSULE_COLORS.blast });
+      } else if (ev.t === 'special') {
+        const color = SPECIAL_COLORS[ev.kind];
+        float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: ev.y - 16, text: SPECIAL_SAYS[ev.kind], life: 1.4, color });
+        burst(ev.x, ev.y, color, 20);
+        if (ev.kind === 'battery') { shake = 5; Blip.tone([1800, 600], 0.18, { type: 'sawtooth', volume: 0.05 }); }
+        else if (ev.kind === 'comet') { rings.push({ x: ev.x, y: ev.y, r: E.FREEZE_R, life: 0.5, dur: 0.5, color: '191,243,255' }); Blip.tune([[1568, 0.05], [2093, 0.05], [2637, 0.12]], { type: 'triangle', volume: 0.05 }); }
+        else if (ev.kind === 'squid') { for (let i = 0; i < 3; i++) burst(ev.x, ev.y, '#2a1a44', 14); Blip.tone([300, 120], 0.3, { type: 'triangle', volume: 0.05 }); }
+        else { shake = 4; Blip.tone([900, 300], 0.15, { type: 'square', volume: 0.05 }); }
+      } else if (ev.t === 'zap') {
+        bolts.push({ x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, life: 0.32, power: ev.power });
+        Blip.tone([1400 - ev.n * 90, 500], 0.06, { type: 'sawtooth', volume: 0.03 + ev.power / 3000 });
+        burst(ev.x2, ev.y2, '#e8fbff', 6);
       } else if (ev.t === 'combo') { bump = 1; Blip.tune([[784, 0.06], [1175, 0.12]], { type: 'square', volume: 0.05 }); }
       else if (ev.t === 'tink') { if (now() - tinkAt > 0.07) { tinkAt = now(); Blip.tone(1400, 0.03, { type: 'square', volume: 0.02 }); } }
       else if (ev.t === 'bossHurt') { Blip.tone([500, 250], 0.08, { type: 'sawtooth', volume: 0.05 }); burst(ev.x, ev.y, '#ff4f7a', 8); }
@@ -269,6 +286,7 @@
       else if (ev.t === 'kill') {
         Blip.tone(ev.kind === 'hammer' ? [520, 130] : [760, 240], ev.kind === 'hammer' ? 0.22 : 0.1, { type: 'sawtooth', volume: 0.05 });
         burst(ev.x, ev.y, COLORS[ev.kind], ev.kind === 'hammer' ? 26 : 14);
+        if (ev.frozen) { burst(ev.x, ev.y, '#ffffff', 12); burst(ev.x, ev.y, SPECIAL_COLORS.comet, 12); Blip.tone([2400, 1200], 0.08, { type: 'triangle', volume: 0.04 }); }
         if ((ev.moving || mult() > 1) && ev.points) float({ x: ev.x, y: ev.y, text: `+${fmt(ev.points)}`, life: 0.9, color: COLORS[ev.kind] });
       } else if (ev.t === 'dive') Blip.tone([900, 380], 0.28, { type: 'triangle', volume: 0.025 });
       else if (ev.t === 'beam') Blip.tone([180, 520], 0.6, { type: 'sawtooth', volume: 0.04 });
@@ -385,7 +403,127 @@
     ctx.fillStyle = '#ffffff';
     const ex = e.kind === 'hammer' ? r * 0.92 : r * 0.82, ey = e.kind === 'hammer' ? r * 0.86 : r * 0.26;
     ctx.fillRect(ex - 1.2, -ey - 1.2, 2.4, 2.4); ctx.fillRect(ex - 1.2, ey - 1.2, 2.4, 2.4);
+    if (e.carry) carried(ctx, e.carry, r, now);
     ctx.restore();
+  }
+
+  // What a shark carries, strapped across its back (drawn in the shark's own turned space, nose toward +x).
+  function carried(ctx, kind, r, now) {
+    const pulse = 0.5 + Math.sin(now * 9) * 0.5;
+    if (kind === 'battery') {
+      // a fat yellow cell with a terminal at the front, two straps, and a bolt on it
+      const w = r * 1.15, h = r * 0.78;
+      ctx.fillStyle = '#1a1a2a';
+      ctx.fillRect(-w * 0.55 - 1, -h / 2 - 1, w + 2, h + 2);
+      ctx.fillStyle = SPECIAL_COLORS.battery;
+      ctx.fillRect(-w * 0.55, -h / 2, w, h);
+      ctx.fillRect(w * 0.45, -h * 0.2, r * 0.18, h * 0.4);
+      ctx.fillStyle = '#1a1a2a';
+      ctx.beginPath(); ctx.moveTo(w * 0.18, -h * 0.4); ctx.lineTo(-w * 0.08, h * 0.04); ctx.lineTo(w * 0.06, h * 0.04); ctx.lineTo(-w * 0.2, h * 0.42); ctx.lineTo(w * 0.04, -h * 0.02); ctx.lineTo(-w * 0.1, -h * 0.02); ctx.closePath(); ctx.fill();
+      // sparks jumping off the terminal
+      if (Math.floor(now * 14) % 3 === 0) { ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(w * 0.62, 0); ctx.lineTo(w * 0.85, -r * 0.25 * pulse); ctx.lineTo(w * 0.95, r * 0.1); ctx.stroke(); }
+    } else {
+      // a frozen comet: an icy ball with a frosty tail streaming back
+      ctx.fillStyle = 'rgba(191,243,255,0.55)';
+      ctx.beginPath(); ctx.moveTo(r * 0.3, -r * 0.32); ctx.lineTo(-r * 0.95, 0); ctx.lineTo(r * 0.3, r * 0.32); ctx.closePath(); ctx.fill();
+      const ball = ctx.createRadialGradient(r * 0.25, -r * 0.1, 0, r * 0.3, 0, r * 0.45);
+      ball.addColorStop(0, '#ffffff'); ball.addColorStop(1, '#5fd2ff');
+      ctx.fillStyle = ball;
+      ctx.beginPath(); ctx.arc(r * 0.3, 0, r * (0.4 + pulse * 0.05), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  // A glow around a shark carrying something, so it stands out in the line even on a small screen.
+  function carryGlow(ctx, e, now) {
+    const pulse = 0.5 + Math.sin(now * 6 + e.id) * 0.5, rgb = e.carry === 'battery' ? '255,225,77' : '159,236,255';
+    const glow = ctx.createRadialGradient(e.x, e.y, e.r * 0.4, e.x, e.y, e.r * 2.1);
+    glow.addColorStop(0, `rgba(${rgb},${0.28 + pulse * 0.22})`); glow.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 2.1, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // A frozen shark: a block of ice over it, with a shine.
+  function iceBlock(ctx, e, now) {
+    const s = e.r * 1.45, fade = Math.min(1, e.frozen * 2);
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = 'rgba(190,240,255,0.5)';
+    ctx.strokeStyle = '#eaffff'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-s * 0.5, -s * 0.2); ctx.lineTo(-s * 0.15, -s * 0.55); ctx.moveTo(-s * 0.35, s * 0.05); ctx.lineTo(0, -s * 0.3); ctx.stroke();
+    // it starts to crack and flicker as it melts
+    if (e.frozen < 1 && Math.floor(now * 10) % 2) { ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(s * 0.5, -s * 0.4); ctx.lineTo(s * 0.1, 0); ctx.lineTo(s * 0.4, s * 0.45); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // An ink squid, head toward +x: a long purple mantle with fins at the tip, big eyes, and arms trailing behind.
+  function squid(ctx, e, now) {
+    const r = e.r, color = COLORS.squid;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e.ang);
+    ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const y0 = (i - 2) * r * 0.2, wob = Math.sin(now * 8 + i * 1.3 + e.id) * r * 0.25;
+      ctx.beginPath(); ctx.moveTo(-r * 0.3, y0); ctx.quadraticCurveTo(-r * 0.9, y0 + wob, -r * 1.45, y0 * 1.6 - wob); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    const body = ctx.createLinearGradient(0, -r * 0.5, 0, r * 0.5);
+    body.addColorStop(0, '#3a1f66'); body.addColorStop(0.5, color); body.addColorStop(1, '#3a1f66');
+    ctx.fillStyle = body;
+    ctx.beginPath(); ctx.moveTo(r * 1.35, 0); ctx.quadraticCurveTo(r * 0.4, -r * 0.62, -r * 0.4, -r * 0.42); ctx.lineTo(-r * 0.4, r * 0.42); ctx.quadraticCurveTo(r * 0.4, r * 0.62, r * 1.35, 0); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(r * 1.35, 0); ctx.lineTo(r * 0.8, -r * 0.7); ctx.lineTo(r * 0.7, 0); ctx.lineTo(r * 0.8, r * 0.7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(-r * 0.15, s * r * 0.3, r * 0.17, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#10101e';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(-r * 0.12, s * r * 0.3, r * 0.08, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // A spiny puffer: a round yellow fish covered in spines, with a little tail, facing +x.
+  function puffer(ctx, e, now) {
+    const r = e.r * 0.85, puff = 1 + Math.sin(now * 4 + e.id) * 0.06;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e.ang);
+    ctx.scale(puff, puff);
+    ctx.fillStyle = COLORS.puffer;
+    ctx.beginPath(); ctx.moveTo(-r * 0.9, 0); ctx.lineTo(-r * 1.45, -r * 0.5); ctx.lineTo(-r * 1.45, r * 0.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.18) * r * 0.9, Math.sin(a - 0.18) * r * 0.9); ctx.lineTo(Math.cos(a) * r * 1.4, Math.sin(a) * r * 1.4); ctx.lineTo(Math.cos(a + 0.18) * r * 0.9, Math.sin(a + 0.18) * r * 0.9); ctx.closePath(); ctx.fill();
+    }
+    const body = ctx.createRadialGradient(r * 0.2, -r * 0.3, r * 0.1, 0, 0, r);
+    body.addColorStop(0, '#fff1b0'); body.addColorStop(1, '#e0a020');
+    ctx.fillStyle = body;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(120,70,0,0.45)';
+    for (const [x, y] of [[-0.3, -0.4], [-0.45, 0.2], [0, 0.45], [0.05, -0.1]]) { ctx.beginPath(); ctx.arc(x * r, y * r, r * 0.12, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#ffffff';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(r * 0.45, s * r * 0.4, r * 0.24, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#10101e';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(r * 0.52, s * r * 0.4, r * 0.12, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // Lightning from one shark to the next: a jagged bolt that flickers, a wide glow under a bright core.
+  function bolt(ctx, b, big) {
+    const n = 7, dx = b.x2 - b.x1, dy = b.y2 - b.y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    const pts = [[b.x1, b.y1]];
+    for (let i = 1; i < n; i++) { const k = i / n, off = (Math.random() - 0.5) * Math.min(18, len * 0.25); pts.push([b.x1 + dx * k + nx * off, b.y1 + dy * k + ny * off]); }
+    pts.push([b.x2, b.y2]);
+    const a = Math.min(1, b.life / 0.2), strong = 0.5 + b.power / 200;
+    for (const [w, color] of [[6 * big * strong, `rgba(110,210,255,${0.45 * a})`], [2 * big, `rgba(255,255,255,${a})`]]) {
+      ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineJoin = 'round';
+      ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+    }
   }
 
   // The ship, nose up. tint: its glow color.
@@ -412,7 +550,7 @@
     ctx.restore();
   }
 
-  // A power-up's picture, about 14 units across, centered on (0, 0): a fan of shots, two arrows up, a ring, a bomb.
+  // A power-up's picture, about 14 units across, centered on (0, 0): a fan of shots, two arrows up, a ring, a burst.
   function powerIcon(ctx, kind, color, level = 1) {
     ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
     if (kind === 'spread') {
@@ -430,8 +568,12 @@
       ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.arc(-1.5, -1.5, 1.6, 0, Math.PI * 2); ctx.fill();
     } else {
-      ctx.beginPath(); ctx.arc(0, 1.5, 4.8, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(2.5, -2.5); ctx.quadraticCurveTo(5, -6, 7, -4); ctx.stroke();
+      // a burst: a dot with eight rays
+      ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, o = i % 2 ? 5 : 6.5;
+        ctx.beginPath(); ctx.moveTo(Math.cos(a) * 3.8, Math.sin(a) * 3.8); ctx.lineTo(Math.cos(a) * o, Math.sin(a) * o); ctx.stroke();
+      }
     }
     ctx.lineCap = 'butt';
   }
@@ -555,7 +697,7 @@
 
     // tow beams, under everything else
     for (const e of g.enemies) {
-      if (e.state !== 'beam' && e.state !== 'haul') continue;
+      if ((e.state !== 'beam' && e.state !== 'haul') || e.frozen) continue;
       const open = e.state === 'haul' || (e.t > E.BEAM_WARM && e.t < E.BEAM_WARM + E.BEAM_OPEN);
       const top = e.y + e.r, bottom = E.SHIP_Y + 16;
       ctx.save();
@@ -579,11 +721,46 @@
       ctx.restore();
     }
 
+    // ink clouds: dark, soft-edged blots, with a dotted edge so you can see where they end
+    for (const c of g.inks) {
+      const a = Math.min(1, c.t / 0.8), R = E.INK_R;
+      ctx.save();
+      ctx.globalAlpha = 0.72 * a;
+      for (const [ox, oy, k] of [[0, 0, 0.8], [-0.35, -0.2, 0.55], [0.4, -0.15, 0.55], [-0.2, 0.35, 0.55], [0.3, 0.35, 0.5]]) {
+        const blob = ctx.createRadialGradient(c.x + ox * R, c.y + oy * R, 0, c.x + ox * R, c.y + oy * R, R * k);
+        blob.addColorStop(0, '#120a22'); blob.addColorStop(0.7, '#1e1036'); blob.addColorStop(1, 'rgba(30,16,54,0)');
+        ctx.fillStyle = blob;
+        ctx.beginPath(); ctx.arc(c.x + ox * R, c.y + oy * R, R * k, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 0.8 * a;
+      ctx.setLineDash([3, 5]); ctx.strokeStyle = COLORS.squid; ctx.lineWidth = 1.5 * big;
+      ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // sharks, and a captured ship riding behind its hammerhead
     for (const e of g.enemies) {
       if (e.state === 'dead' || e.state === 'wait') continue;
+      if (e.carry) carryGlow(ctx, e, now);
       if (e.captive) ship(ctx, e.x - Math.cos(e.ang) * 24, e.y - Math.sin(e.ang) * 24, now, '#ff4f7a', e.ang + Math.PI / 2, false);
-      shark(ctx, e, now);
+      if (e.kind === 'squid') squid(ctx, e, now);
+      else if (e.kind === 'puffer') puffer(ctx, e, now);
+      else shark(ctx, e, now);
+      if (e.frozen > 0) iceBlock(ctx, e, now);
+    }
+    // a puffer's spikes, pointing the way they fly
+    ctx.fillStyle = '#fff3c4'; ctx.strokeStyle = '#e0a020'; ctx.lineWidth = 1;
+    for (const k of g.spikes) {
+      ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(Math.atan2(k.vy, k.vx)); ctx.scale(big, big);
+      ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-5, -2.5); ctx.lineTo(-5, 2.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    // lightning, and the rings from a burst or a comet
+    for (const b of bolts) bolt(ctx, b, big);
+    for (const r of rings) {
+      const k = 1 - r.life / r.dur;
+      ctx.strokeStyle = `rgba(${r.color},${r.life / r.dur})`; ctx.lineWidth = 3 * big * (1 - k) + 1;
+      ctx.beginPath(); ctx.arc(r.x, r.y, 6 + (r.r - 6) * k, 0, Math.PI * 2); ctx.stroke();
     }
     if (g.haul) {
       const e = g.enemies.find(x => x.id === g.haul.id), q = Math.min(1, g.haul.t / g.haul.dur);
@@ -598,10 +775,11 @@
     for (const b of g.bullets) {
       ctx.beginPath(); ctx.moveTo(b.x - 3 * big, b.y - 5 * big); ctx.lineTo(b.x + 3 * big, b.y - 5 * big); ctx.lineTo(b.x, b.y + 5 * big); ctx.closePath(); ctx.fill();
     }
-    // the ship's shots
+    // the ship's shots (orange and fatter while they're blast shots)
+    const hot = g.blast > 0 && !g.bonus;
     for (const s of g.pshots) {
-      ctx.fillStyle = '#fff36b'; ctx.fillRect(s.x - 1.5, s.y - 7, 3, 12);
-      ctx.fillStyle = 'rgba(255,243,107,0.35)'; ctx.fillRect(s.x - 3, s.y - 5, 6, 12);
+      ctx.fillStyle = hot ? '#ffb15c' : '#fff36b'; ctx.fillRect(s.x - (hot ? 2 : 1.5), s.y - 7, hot ? 4 : 3, 12);
+      ctx.fillStyle = hot ? 'rgba(255,122,44,0.45)' : 'rgba(255,243,107,0.35)'; ctx.fillRect(s.x - (hot ? 4 : 3), s.y - 5, hot ? 8 : 6, 12);
     }
 
     // the ship, or both
@@ -613,13 +791,6 @@
       ctx.strokeStyle = `rgba(159,246,255,${0.55 + pulse * 0.4})`; ctx.lineWidth = 2;
       ctx.fillStyle = `rgba(159,246,255,${0.08 + pulse * 0.06})`;
       ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, 18 + (p.twin ? E.TWIN : 0), 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
-    // a bomb's ring, spreading out from the ship over the whole screen
-    if (boom > 0) {
-      const k = 1 - boom;
-      ctx.strokeStyle = `rgba(255,79,122,${boom})`; ctx.lineWidth = 10 * boom + 2;
-      ctx.beginPath(); ctx.arc(p.x, E.SHIP_Y, 20 + k * E.H * 1.1, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = `rgba(255,220,235,${boom * 0.25})`; ctx.fillRect(0, 0, E.W, E.H);
     }
 
     for (const q of particles) {
@@ -637,10 +808,19 @@
     for (let i = 0; i < Math.min(g.ships - (p.alive ? 1 : 0), 6); i++) {
       ctx.save(); ctx.translate(14 + i * 15, E.H - 12); ctx.scale(0.5, 0.5); ship(ctx, 0, 0, now, '#2de2e6', 0, false); ctx.restore();
     }
-    // bottom right: the bombs held, and the weapon's power-ups beside them
+    // bottom right: blast shots with a ring showing the time they have left, and the weapon's power-ups beside them
     let bx = E.W - 12;
-    for (let i = 0; i < g.bombs; i++) { ctx.save(); ctx.translate(bx, E.H - 12); ctx.scale(big * 0.8, big * 0.8); powerIcon(ctx, 'bomb', CAPSULE_COLORS.bomb); ctx.restore(); bx -= 15 * big * 0.8; }
-    if (g.bombs) bx -= 6;
+    if (g.blast > 0) {
+      const R = 9 * big * 0.8, left = g.blast / E.BLAST_TIME;
+      ctx.save(); ctx.translate(bx - 2, E.H - 12);
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = CAPSULE_COLORS.blast;
+      ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+      ctx.scale(big * 0.55, big * 0.55); powerIcon(ctx, 'blast', CAPSULE_COLORS.blast);
+      ctx.restore();
+      bx -= 24 * big * 0.8;
+    }
     for (const k of ['rapid', 'spread']) {
       if (k === 'rapid' ? !E.rapidOf(g) : !E.spreadOf(g)) continue;
       ctx.save(); ctx.translate(bx, E.H - 12); ctx.scale(big * 0.8, big * 0.8); powerIcon(ctx, k, CAPSULE_COLORS[k], E.spreadOf(g)); ctx.restore();
@@ -753,12 +933,8 @@
       e.preventDefault();
       if (!e.repeat) fireQueued = true;
       fireHeld = true;
+      // (On a TV, OK arrives as Space: it starts the game and carries on from a pause, and the ship already shoots.)
       wantStart();
-    } else if (e.key === 'b' || e.key === 'B') {
-      // A shark bomb. (On a TV, OK arrives as B: there it also carries on from a pause.)
-      e.preventDefault();
-      if (state === 'paused') pause(false);
-      else if (state === 'playing' && !e.repeat) bombQueued = true;
     } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { e.preventDefault(); pause(); }
   });
   window.addEventListener('keyup', e => {
@@ -768,10 +944,6 @@
   });
   window.addEventListener('blur', () => { keys = { left: false, right: false }; fireHeld = false; touching = false; finger = null; });
   $('pauseBtn').addEventListener('click', () => pause());
-  // The bomb button under the game answers the moment it's touched, even while another finger steers. Only a
-  // finger or the mouse sets it off: on a keyboard that's B (the window's keys), so Enter or Space on the button
-  // does nothing to it.
-  $('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); if (state === 'playing') bombQueued = true; });
   $('scoresBtn').addEventListener('click', () => shell.openScores('classic'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   window.addEventListener('pagehide', () => pause(true));
@@ -812,9 +984,20 @@
           <tr><td style="color:${CAPSULE_COLORS.spread}">● Spread shot</td><td>Shoots three ways at once. Catch another for five.</td></tr>
           <tr><td style="color:${CAPSULE_COLORS.rapid}">● Rapid fire</td><td>Your shots come twice as fast.</td></tr>
           <tr><td style="color:${CAPSULE_COLORS.shield}">● Shield</td><td>A bubble that takes one hit for you.</td></tr>
-          <tr><td style="color:${CAPSULE_COLORS.bomb}">● Shark bomb</td><td>Wipes out every shark on the screen. You can hold ${E.MAX_BOMBS}. Tap 💣 under the game, press <b>B</b>, or OK on a TV remote.</td></tr>
+          <tr><td style="color:${CAPSULE_COLORS.blast}">● Blast shots</td><td>For ${E.BLAST_TIME} seconds your shots burst when they hit a shark, and hit the sharks right next to it too.</td></tr>
         </table>
-        <div class="tut-tip">Get hit and you lose a ship and your newest spread shot or rapid fire, but you keep your bombs. A shield pops first, so nothing else is lost.</div></div>`
+        <div class="tut-tip">Get hit and you lose a ship and your newest spread shot or rapid fire. A shield pops first, so nothing else is lost.</div></div>`
+    },
+    {
+      emoji: '⚡', title: 'Specials',
+      html: `<div class="sh-snug"><p>Some stages have something special in the line. Shoot it and it goes off.</p>
+        <table>
+          <tr><td style="color:${SPECIAL_COLORS.battery}">● Tesla Battery</td><td>Lightning jumps from shark to shark, up to 8 times.</td></tr>
+          <tr><td style="color:${SPECIAL_COLORS.comet}">● Frozen comet</td><td>The sharks around it freeze solid, and one shot breaks any frozen shark.</td></tr>
+          <tr><td style="color:${SPECIAL_COLORS.squid}">● Ink squid</td><td>Sharks in its ink can't shoot or dive for a few seconds.</td></tr>
+          <tr><td style="color:${SPECIAL_COLORS.puffer}">● Spiny puffer</td><td>Bursts and fires spikes in 8 directions.</td></tr>
+        </table>
+        <div class="tut-tip">Sharks taken out by lightning, spikes or a blast still pay their points, but only your own hits build the combo.</div></div>`
     },
     {
       emoji: '🔥', title: 'Combos',
@@ -824,15 +1007,13 @@
     },
     {
       emoji: '🚀', title: 'The swim-by',
-      html: `<p>Stages 5, 15, 25 and so on are swim-bys. Nothing can hurt you. Each shark you hit pays ${E.BONUS_EACH}. Hit all ${E.BONUS_COUNT} and you get ${fmt(E.PERFECT)} instead.</p>
-        <p>Sharks you bomb pay ${E.BONUS_EACH} too, but only the ones you shoot count toward all ${E.BONUS_COUNT}.</p>
-        <div class="tut-tip">You get an extra ship at ${fmt(E.FIRST_EXTRA)} points, and another every ${fmt(E.NEXT_EXTRA)} after that.</div>`
+      html: `<p>Stages 5, 15, 25 and so on are swim-bys. Nothing can hurt you. Each shark you hit pays ${E.BONUS_EACH}. Hit all ${E.BONUS_COUNT} and you get ${fmt(E.PERFECT)} instead.</p>        <div class="tut-tip">You get an extra ship at ${fmt(E.FIRST_EXTRA)} points, and another every ${fmt(E.NEXT_EXTRA)} after that.</div>`
     },
     {
       emoji: '🦷', title: E.BOSS_NAME,
       html: `<p>Every tenth stage, <b>${E.BOSS_NAME}</b> shows up. It's a giant shark with an iron jaw, and the bar at the top shows how much fight it has left.</p>
         <p>Your shots only hurt it in the mouth, while its jaws are open. Shoot off its fins to stop the fans of shots they fire.</p>
-        <div class="tut-tip">It comes back tougher at stages 20 and 30. A shark bomb takes a chunk out of it.</div>`
+        <div class="tut-tip">It comes back tougher at stages 20 and 30. The first small shark it calls in carries a battery, and the lightning can hit a fin.</div>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());
@@ -848,11 +1029,11 @@
     active: () => live(),
     begin: () => { tvPlaying = true; if (state === 'held') resume(); else wantStart(); },
     ready: () => !tvPlaying,
-    // OK drops a shark bomb, since the ship shoots by itself; on a controller, Y or L1 does.
-    enter: 'b',
-    buttons: { 0: ' ', 2: ' ', 3: 'b', 4: 'b', 5: ' ', 7: ' ', 9: 'p' },
+    // OK carries on from a pause (as Space); the ship shoots by itself anyway.
+    enter: ' ',
+    buttons: { 0: ' ', 2: ' ', 3: ' ', 4: ' ', 5: ' ', 7: ' ', 9: 'p' },
     dirs: true,
-    hint: 'Press OK on Play, then the arrows on the remote move your ship. It shoots by itself, and OK sets off a shark bomb. On a game controller, the D-pad or left stick moves, Y or L1 sets off a shark bomb, and Start pauses.'
+    hint: 'Press OK on Play, then the arrows on the remote move your ship. It shoots by itself. On a game controller, the D-pad or left stick moves, and Start pauses.'
   });
 
   // Back: a game that's going is paused and kept, and waits on the start screen. From the start screen, Back
