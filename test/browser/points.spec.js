@@ -146,3 +146,116 @@ test('a game with no points has no Points in its menu', async ({ page }) => {
   await expect(page.locator('.ah-menu')).toBeVisible();
   await expect(page.locator('.ah-menu').getByRole('button', { name: /Points/ })).toHaveCount(0);
 });
+
+// The chart's history step and ArcadeBack's (topbar.js) never pop each other. The screen can change under the
+// open chart (a slow reply, a game picked up); ArcadeBack waits until the chart has closed before it adds or
+// takes away its own step.
+test('Chess: the screen leaving setup under the chart, then ✕, keeps the game, and Back goes to setup', async ({ page }) => {
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await openPage(page, '/');
+  await openPage(page, '/chess.html');
+  await asGuest(page);
+  await expect(page.locator('#setup')).toBeVisible();
+  await openChart(page);
+  // The game starts under the chart, the way a slow reply or a resumed game would start it.
+  await page.evaluate(() => document.getElementById('goBtn').click());
+  await expect(page.locator('#game')).toBeVisible();
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => history.state)).toEqual({ arcadePoints: 1 });
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  await page.waitForTimeout(700);
+  await expect(page.locator('#game')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => history.state && history.state.arcadeBack)).toBe(1);
+  await page.goBack();
+  await expect(page.locator('#setup')).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/chess.html');
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Chess: the screen going back to setup under the chart, then ✕, and one Back leaves for the arcade', async ({ page }) => {
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await openPage(page, '/');
+  await openPage(page, '/chess.html');
+  await asGuest(page);
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#game')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => history.state && history.state.arcadeBack)).toBe(1);
+  await openChart(page);
+  await page.evaluate(() => document.getElementById('quitBtn').click());
+  await expect(page.locator('#setup')).toBeVisible();
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => history.state)).toEqual({ arcadePoints: 1 });
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!(history.state && history.state.arcadeBack))).toBe(false);
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The results of a game that ends under the chart wait until it closes (end-window.js), and the chart keeps its
+// own keys and taps while results wait in the menu.
+test('Brick Breaker: a game ending under the chart waits for it, and the chart keeps its keys and taps', async ({ page }) => {
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await openPage(page, '/bricks.html');
+  await asGuest(page);
+  const card = page.locator('.ew-layer');
+
+  // Ends under the chart, closed with ✕: then the results come up.
+  await openChart(page);
+  await page.evaluate(() => window.ShellTest.over({ score: 0 }));
+  await page.waitForTimeout(400);
+  await expect(card).toBeHidden();
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await page.locator('.ew-x').click();
+  await expect(card).toBeHidden();
+
+  // Ends under the chart again, closed with a tap outside it.
+  await openChart(page);
+  await page.evaluate(() => window.ShellTest.over({ score: 0 }));
+  await page.waitForTimeout(400);
+  await page.mouse.click(4, 4);
+  await expect(chart(page)).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await page.locator('.ew-x').click();
+  await expect(card).toBeHidden();
+
+  // With the results put away in the menu, Enter and Esc belong to the chart, not to the results.
+  await openChart(page);
+  await page.keyboard.press('Enter');
+  await expect(chart(page)).toHaveCount(0);
+  await expect(card).toBeHidden();
+  await openChart(page);
+  await page.keyboard.press('Escape');
+  await expect(chart(page)).toHaveCount(0);
+  await expect(card).toBeHidden();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Bucket Drop: the chart pauses the game, and Resume counts down', async ({ page }) => {
+  test.setTimeout(90000);
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await openPage(page, '/bucketdrop.html');
+  await asGuest(page);
+  await page.locator('.cab-go').click();
+  const phase = () => page.evaluate(() => CabTest.state().phase);
+  await expect.poll(phase).toMatch(/^(count|play)$/);
+  await openChart(page);
+  await expect(page.locator('.pc-title')).toHaveText('Bucket Drop points');
+  await expect.poll(phase).toBe('paused');
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  expect(await phase()).toBe('paused');
+  await page.evaluate(() => document.querySelector('.cab-pause').click());
+  await expect.poll(phase).toBe('count');
+  expect(problems, problems.join('\n')).toEqual([]);
+});

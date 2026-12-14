@@ -347,6 +347,7 @@
 
     let open = null;   // { root, body, key, pop, entry, back }
     const MARK = 'arcadePoints';
+    const ownStep = s => !!s && s[MARK] === 1 && Object.keys(s).length === 1;
     const tellGame = on => {
       try { if (typeof Tutorial !== 'undefined' && Tutorial.cover) Tutorial.cover(on); } catch { /* the chart still works */ }
       window.dispatchEvent(new CustomEvent('arcade:points', { detail: { open: on } }));
@@ -403,8 +404,8 @@
       o.root.classList.remove('pc-in');
       document.documentElement.classList.remove('pc-lock');
       setTimeout(() => o.root.remove(), 180);
-      // Its history step goes too, unless Back already took it.
-      if (o.entry && !fromBack && history.state && history.state[MARK]) history.back();
+      // Its history step goes too, unless Back already took it, and only when the step on top is exactly its own.
+      if (o.entry && !fromBack && ownStep(history.state)) history.back();
       tellGame(false);
       if (o.back && o.back.isConnected) o.back.focus({ preventScroll: true });
     }

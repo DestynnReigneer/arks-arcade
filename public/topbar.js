@@ -310,6 +310,13 @@ window.ArcadeBack = (() => {
   let asking = false;
   const MARK = 'arcadeBack';
   const ours = s => !!(s && s[MARK]);
+  // The steps that something laid over the page adds for itself (the Points chart, the big QR code, the hold
+  // menu). While one of those is on top, our entry is left alone: pushing ours on top of it, or taking a step
+  // back, would leave the two out of order, and its Back would then use up ours. The check every 400 ms catches
+  // up once it has closed. Our own entry never carries their marks either.
+  const POPUPS = ['arcadePoints', 'qrBig', 'lpMenu'];
+  const popupUp = () => { const s = history.state; return !!s && POPUPS.some(k => s[k]); };
+  const plain = s => { const o = { ...(s || {}) }; for (const k of POPUPS) delete o[k]; return o; };
   const atMenu = () => { try { return !cfg || !!cfg.atMenu(); } catch { return true; } };
 
   function label() {
@@ -326,9 +333,10 @@ window.ArcadeBack = (() => {
   // Keeps the extra history entry in step with the screen.
   function sync() {
     if (!cfg) return;
+    if (popupUp()) { label(); return; }
     const menu = atMenu();
     if (!menu && !pushed) {
-      history.pushState({ ...(history.state || {}), [MARK]: 1 }, '');
+      history.pushState({ ...plain(history.state), [MARK]: 1 }, '');
       pushed = true;
     } else if (menu && pushed && !asking) {
       pushed = false;
@@ -380,7 +388,7 @@ window.ArcadeBack = (() => {
     if (busy) {
       // Stay put while asking: the entry goes back, so a second Back while
       // the question is up doesn't leave the page.
-      if (!pushed) { history.pushState({ ...(history.state || {}), [MARK]: 1 }, ''); pushed = true; }
+      if (!pushed) { history.pushState({ ...plain(history.state), [MARK]: 1 }, ''); pushed = true; }
       asking = true;
       try { if (cfg.pause) cfg.pause(); } catch { /* the question still comes up */ }
       let ok = false;

@@ -19,7 +19,18 @@ the top bar's menu (the waffle). **The wording is new and waits for the maintain
 - **Closing:** its ✕, Esc, a tap outside it, and Back (the device's, the browser's and the TV remote's). Opening
   it adds one step to the browser's history, like the big QR code and the hold menu, and Back uses that step up.
   The step doesn't carry ArcadeBack's mark, so ArcadeBack never takes the game a screen back for it. Closing it
-  any other way takes the step back off. The keys belong to the chart while it's open (the arrows scroll it).
+  any other way takes the step back off, and only when the step on top is exactly its own. The keys belong to the
+  chart while it's open (the arrows scroll it).
+- **ArcadeBack waits for a popup's step** (`topbar.js`, from the guardian's review): while the step on top is the
+  chart's, the big QR code's or the hold menu's (`arcadePoints`, `qrBig`, `lpMenu`), `sync()` neither adds nor
+  takes away its own entry, and its entry never copies their marks. The 400 ms check catches up once the popup has
+  closed. Before this, a screen that left Chess's setup under the open chart put ArcadeBack's entry on top of the
+  chart's, and ✕ then took ArcadeBack's away, so the next Back threw the player out of the game. The big QR code
+  (`arcade-qr.js`) now only takes its own step back too. The hold menu (`longpress.js`, a kit file) still takes a
+  step back without looking; that's for the kit.
+- **A game that ends under the chart** keeps its results until the chart closes (`end-window.js`), and the end
+  window counts `.pc-layer` as a dialog, so the chart's ✕, a tap outside it, Enter and Esc stay the chart's (on a
+  TV too) while results wait in the menu.
 - **The game waits** the way it does for How to play: `Tutorial.cover(on)` (new, in `tutorial.js`) makes every
   game's `help.isOpen` true while the chart is up, and the 3D cabinet games pause on the `arcade:points` event
   (`cab-frame.js`), the way their ? button pauses them; Resume carries on.
@@ -38,8 +49,10 @@ the top bar's menu (the waffle). **The wording is new and waits for the maintain
   Sharks is left out until its bomb is redesigned (PR #236);** adding it is a builder under `sharks` in `CHARTS`.
 - **Tests:** `test/points.test.js` (every chart built from the real games, page against server where both keep a
   copy, a Snake apple and a Brick Breaker brick played for real, the live `/config` answers, and the wording rules)
-  and `test/browser/points.spec.js` (Snake paused and Back closing only the chart, Tower Defense scrolling at
-  360x640, the ✕, Esc and a tap outside, and no Points on Sudoku).
+  and `test/browser/points.spec.js` (Snake paused and Back closing only the chart, Words with Family scrolling at
+  360x640, the ✕, Esc and a tap outside, no Points on Sudoku, Chess's screen changing under the chart both ways,
+  Brick Breaker ending under the chart, Bucket Drop paused and counting down on Resume), and two TV tests in
+  `tv-games.spec.js` (the remote's arrows scroll the chart, OK and Back close it; results wait under it).
 
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
