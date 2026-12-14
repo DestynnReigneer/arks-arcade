@@ -25,13 +25,20 @@ draft waiting for the maintainer.**
   safety. **Shark bomb:** up to 3. The 💣 Shark bomb button under the game (it answers on touch, so a second
   finger can use it while the first steers), B on a keyboard, OK on a TV remote (the ship shoots by itself there),
   Y or L1 on a controller. It wipes out every shark on the screen, paid as normal (slot or moving, times the
-  combo), and their shots; a splitter bombed doesn't split; the boss loses 6 (`BOMB_HURT`). The count shows on the
+  combo), and their shots; a splitter bombed doesn't split; the boss loses 6 (`BOMB_HURT`). In a swim-by a bombed
+  shark pays 100 at once and doesn't count toward all 36, so the 7,500 is for sharks you shoot (the maintainer,
+  2026-12-13). A bomb asked for while it can't go off (the stage's banner, the boss swimming in, a stage just
+  cleared, the swim-by's count, no ship out, nothing on the screen yet) waits in `bombWait`, still held, and goes
+  off the moment it can (`bombReady`). The page drops a press it hasn't handed over yet when the game pauses, and
+  Enter or Space on the focused button does nothing to it (B is the keyboard's bomb). The count shows on the
   button and as bomb pictures at the bottom right of the game, beside the spread and rapid pictures.
 - **Getting hit, in order:** a shield pops first and nothing else is lost (the combo is kept). Otherwise the ship
   goes as before (one of two, or your only one), the newest power-up goes (`gains` is the order they came in, so
   five ways drops to three, or rapid fire goes), and the combo starts over. Bombs are kept. A tow beam counts the
   same way.
-- **The combo:** each shot that hits something (a shark, or the boss anywhere) adds one to `chain`; ×2 at 10 in a
+- **The combo:** each shot that hits a shark, or the boss's fins or open mouth, adds one to `chain` (a shot stopped
+  by the boss's armored body neither adds nor breaks it, the maintainer's call; nor do shots that fly past while the
+  boss swims in); ×2 at 10 in a
   row, ×3 at 20, ×4 at 30 (`comboOf`). A volley leaving the screen with none of its shots hitting starts it over
   (so a spread's side shots missing don't), and so does losing a ship. Every shark's points, bombed sharks, a fin
   and the boss are multiplied; the swim-by's bonus isn't. "COMBO ×2" shows top left with a bar toward the next.
@@ -51,12 +58,22 @@ draft waiting for the maintainer.**
   swaps reef sharks for splitters from stage 3 (2, rising to 6) and tiger sharks for armored ones from stage 6 (2,
   rising to 6), spread across the columns, levelling off at stage 30.
 - **A paused game:** `freeze`/`thaw` carry all of it (power-ups, bombs, shield, combo, capsules, the boss, the
-  new kinds); `thaw` checks every new field. `FROZEN` went to 2, so a game paused before this version isn't
+  new kinds); `thaw` checks every new field: a boss's health and fins are whole numbers no bigger than its level's
+  (`bossStats`), a shark's kind is a string and its health no more than its kind's, and no more capsules than a game
+  can have falling. **Fixed on the way:** a ship waiting a long time to come back out let `player.dead` run below
+  -1, and `thaw` refused that game, so a real paused game could be thrown away; it stops at -1 now, and a unit test
+  plays a game that loses ships with a freeze and thaw after every step. `FROZEN` went to 2, so a game paused before this version isn't
   picked up (the page clears it and starts fresh).
 - **Tests:** `test/unit.test.js` ("space sharks": capsules every 15 and their weights, catching and missing, spread
   and rapid, the shield, dropping a level, the bomb and the bomb on a boss, the schedule, the boss's mouth and fins,
   beating it, armored and splitter sharks, the combo and its reset, freeze and thaw with the new state);
   `tv-games.spec.js` checks OK drops a bomb on a TV, `fit.spec.js` that the bomb button is on the screen.
+- **From the play-test:** the boss's bar starts after the combo (measured at its biggest pulse), floating labels
+  are drawn bigger on a small screen like the banners and stack when they land together, the spread picture is
+  dots flying up in a fan, a long score shrinks to fit its box (`fitIn`), and How to play's Power-ups page is
+  tighter so Back and Next fit 360x640 (`fit.spec.js` checks every page there).
+- **Waiting on the maintainer:** where the bomb button goes (a Bombs box in the score row in place of Best, or a
+  round button in the game's corner), and a bombs count on the TV.
 - **Known and left:** the end window's line doesn't mention bosses beaten. The capsule picture is the only thing
   saying which power-up it is (no letter).
 

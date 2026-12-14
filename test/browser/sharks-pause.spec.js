@@ -347,3 +347,32 @@ test.describe('a phone turned sideways', () => {
     expect(await inner(page)).toBe('playing');
   });
 });
+
+test('a shark bomb: Enter or Space on the focused bomb button does nothing to it, B sets it off, and a pause forgets a press', async ({ page }) => {
+  const problems = watchProblems(page);
+  await openAsGuest(page);
+  await start(page);
+  await page.evaluate(() => { const g = SharksTest.game(); g.bombs = 2; g.player.inv = 9999; });
+  // Sharks on the screen, so a bomb could go off right away.
+  await expect.poll(() => page.evaluate(() => SharksTest.engine.alive(SharksTest.game()).some(e => e.state !== 'wait' && e.y > 0 && e.y < 500)), { timeout: 10000 }).toBe(true);
+  await page.locator('#bombBtn').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press(' ');
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => { const g = SharksTest.game(); return [g.bombs, g.bombWait]; })).toEqual([2, false]);
+  await page.locator('#bombBtn').blur();
+  await page.keyboard.press('b');
+  await expect.poll(() => page.evaluate(() => SharksTest.game().bombs)).toBe(1);
+  // A press that hasn't reached the game yet is dropped by a pause, not saved for later. (Both in one go, so no
+  // frame of the game runs between them.)
+  await page.evaluate(() => {
+    document.getElementById('bombBtn').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('#stageMsg')).toContainText('Paused');
+  await page.keyboard.press('p');
+  await expect.poll(() => inner(page), { timeout: 6000 }).toBe('playing');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => SharksTest.game().bombs)).toBe(1);
+  expect(problems, problems.join('\n')).toEqual([]);
+});

@@ -978,11 +978,76 @@ async function run() {
   sharkBot(full, 20); sharkBot(back, 20);
   ok('a frozen game keeps its power-ups, combo, capsules and boss, and plays on the same way', keptAll && sameGame(full, back) && full.chain === back.chain && JSON.stringify(full.boss) === JSON.stringify(back.boss) && full.bombs === back.bombs);
   const gb = SH.freeze(full);
+  const gbb = SH.freeze(bossAt(10));
   const badNew = [{ ...gb, v: 1 }, { ...gb, bombs: 9 }, { ...gb, gains: ['laser'] }, { ...gb, gains: ['spread', 'spread', 'spread'] }, { ...gb, shield: 'yes' },
     { ...gb, capsules: [{ x: 1, y: 1, kind: 'gold' }] }, { ...gb, toCapsule: 0 }, { ...gb, chain: -1 },
     { ...gb, stage: 11, boss: { ...SH.create({ seed: 1, stage: 10 }).boss } }, { ...gb, boss: { ...(gb.boss || {}), hp: 1e9 } }, { ...gb, boss: { ...(gb.boss || {}), mode: 'dance' } },
-    { ...gb, pshots: [{ x: 1, y: 1, vx: 0, vy: 1, vol: 1e12 }] }];
-  ok('and thaws to nothing when any of that is not something a game could hold', !!SH.thaw(gb) && badNew.every(d => SH.thaw(d) === null));
+    { ...gb, pshots: [{ x: 1, y: 1, vx: 0, vy: 1, vol: 1e12 }] },
+    // a boss with more health or bigger fins than its level has, or health and fins in pieces
+    { ...gbb, boss: { ...gbb.boss, max: gbb.boss.max + 50, hp: gbb.boss.max + 50 } }, { ...gbb, boss: { ...gbb.boss, finMax: 999, fins: [999, 999] } },
+    { ...gbb, boss: { ...gbb.boss, hp: 3.5 } }, { ...gbb, boss: { ...gbb.boss, fins: [1.5, 2] } },
+    // a kind that isn't a string, and a reef shark with an armored shark's health
+    { ...gb, stage: 11, boss: null, enemies: [{ ...SH.freeze(parked(3)).enemies.find(e => e.kind === 'split'), kind: ['split'] }] },
+    { ...gb, stage: 11, boss: null, enemies: [{ ...SH.freeze(parked(3)).enemies.find(e => e.kind === 'reef'), hp: 3 }] },
+    { ...gb, bombWait: 'soon' }, { ...gb, capsules: Array.from({ length: SH.MAX_SPREAD + 3 + SH.MAX_BOMBS }, () => ({ x: 1, y: 1, kind: 'bomb' })) }];
+  ok('the good copies of those two still thaw (the test checks the right thing)', !!SH.thaw({ ...gb, stage: 11, boss: null, enemies: [SH.freeze(parked(3)).enemies.find(e => e.kind === 'split')] }) &&
+    !!SH.thaw({ ...gb, stage: 11, boss: null, enemies: [SH.freeze(parked(3)).enemies.find(e => e.kind === 'reef')] }));
+  ok('and thaws to nothing when any of that is not something a game could hold', !!SH.thaw(gb) && !!SH.thaw(gbb) && badNew.every(d => SH.thaw(d) === null));
+  // A real game, ships lost and all, frozen and thawed after every step: every copy is taken back.
+  {
+    // (Seed 36 has a ship that waits a long time to come back out, which once made the frozen copy unreadable.)
+    let g = SH.create({ seed: 36 }), refused = 0, steps = 0, lost = 0;
+    for (let t = 0; t < 120 && g.phase !== 'over'; t += 1 / 30, steps++) {
+      const live = SH.alive(g).filter(e => e.state !== 'wait');
+      const tx = live.length ? live[steps % live.length].x : SH.W / 2;
+      SH.step(g, 1 / 30, { move: Math.sign(tx - g.player.x), hold: true });
+      for (const ev of g.events) if (ev.t === 'died') lost++;
+      if (g.phase === 'over') break;
+      const back = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(g))));
+      if (!back) { refused++; continue; }
+      g = back;
+    }
+    ok('a game that loses ships is taken back after every single step, with nothing refused', lost >= 1 && steps > 100 && refused === 0, `lost ${lost}, steps ${steps}, refused ${refused}`);
+  }
+  // Swim-by: a bombed shark pays 100 and doesn't count toward all 36.
+  const swimBomb = SH.create({ seed: 9, stage: 5 });
+  for (let i = 0; i < 400 && !SH.alive(swimBomb).some(e => e.state === 'path' && e.y > 20 && e.y < 500); i++) SH.step(swimBomb, 0.05, {});
+  swimBomb.bombs = 1;
+  const swimBefore = { score: swimBomb.score, hits: swimBomb.bonusHits, kills: swimBomb.kills };
+  SH.step(swimBomb, 0.001, { bomb: true });
+  const bombedHere = swimBomb.kills - swimBefore.kills;
+  ok("in a swim-by, bombed sharks pay 100 each but don't count toward all 36", bombedHere >= 1 && swimBomb.score - swimBefore.score === bombedHere * SH.BONUS_EACH && swimBomb.bonusHits === swimBefore.hits);
+  const swimSeen = sharkBot(swimBomb, 60, { until: 'tally' });
+  ok("so a swim-by with a bomb in it can't be perfect, and the tally pays only the ones shot", swimSeen.tally === 1 && swimBomb.lastBonus === swimBomb.bonusHits * SH.BONUS_EACH && swimBomb.bonusHits < SH.BONUS_COUNT);
+  // The boss and the combo: fins and the open mouth build it, the body neither builds nor breaks it.
+  const bodyG = bossAt(10);
+  Object.assign(bodyG.boss, { mode: 'rest', cd: 99, jaw: 0 });
+  bodyG.chain = 7;
+  bodyG.pshots.push({ x: bodyG.boss.x, y: bodyG.boss.y, vx: 0, vy: 540, vol: bodyG.nextVol });
+  bodyG.pshots.push({ x: 4, y: 0, vx: 0, vy: 540, vol: bodyG.nextVol++ });   // its volley's other shot, flying off the top
+  for (let i = 0; i < 5; i++) SH.step(bodyG, 0.02, {});
+  const afterBody = bodyG.chain;
+  bodyG.pshots.push({ x: bodyG.boss.x + SH.BOSS.finDX, y: bodyG.boss.y + SH.BOSS.finDY, vx: 0, vy: 540, vol: bodyG.nextVol++ });
+  SH.step(bodyG, 0.001, {});
+  ok("a shot stopped by the boss's body neither builds the combo nor breaks it; a fin builds it", afterBody === 7 && bodyG.chain === 8 && bodyG.pshots.length === 0);
+  const entry = SH.create({ seed: 8, stage: 10 });
+  entry.chain = 12; entry.player.inv = 9999;
+  for (let i = 0; i < 400 && entry.boss.mode === 'enter'; i++) SH.step(entry, 0.02, { hold: true, x: SH.W / 2 });
+  ok("shots fired while the boss swims in don't break the combo", entry.boss.mode !== 'enter' && entry.chain === 12 && entry.shots > 0);
+  // A bomb asked for when it can't go off waits, still held.
+  const early = SH.create({ seed: 8, stage: 10 });
+  early.bombs = 1; early.player.inv = 9999;
+  SH.step(early, 0.05, { bomb: true });
+  const heldDuringBanner = early.bombs === 1 && early.bombWait && early.phase === 'intro';
+  for (let i = 0; i < 400 && early.bombs; i++) SH.step(early, 0.02, {});
+  ok('a bomb pressed during the banner and the boss swimming in waits, then goes off once the boss is in place', heldDuringBanner && early.bombs === 0 && early.boss && early.boss.mode !== 'enter' && early.boss.hp === early.boss.max - SH.BOMB_HURT);
+  const earlyFight = SH.create({ seed: 8, stage: 1 });
+  earlyFight.bombs = 1; earlyFight.player.inv = 9999;
+  SH.step(earlyFight, 0.05, { bomb: true });
+  let firstSeen = -1;
+  for (let i = 0; i < 400 && earlyFight.bombs; i++) SH.step(earlyFight, 0.02, {});
+  firstSeen = earlyFight.kills;
+  ok('and on a fighting stage it goes off once sharks are on the screen, taking some out', earlyFight.bombs === 0 && !earlyFight.bombWait && firstSeen >= 1);
   }
 
   console.log('\n-- brick breaker --');

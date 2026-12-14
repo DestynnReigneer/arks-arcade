@@ -29,7 +29,10 @@
 // have the most of): spread shot (three ways, then five), rapid fire (shots
 // twice as fast, and twice as many in the air), a shield (takes one hit
 // instead of the ship) or a shark bomb (up to three held; it wipes out every
-// shark on the screen, paid as normal, and takes a chunk off a boss).
+// shark on the screen, paid as normal, and takes a chunk off a boss). A bomb
+// asked for while it can't go off (the stage's banner, the boss swimming in, a
+// stage just cleared) waits, still held, and goes off as soon as it can. In a
+// swim-by a bombed shark pays 100 but doesn't count toward all thirty-six.
 //
 // Getting hit, in this order: a shield pops first and nothing else is lost
 // (the combo is kept too). Otherwise the ship is lost as before (one of two
@@ -38,10 +41,12 @@
 // starts over. Bombs held are kept. Being caught in a tow beam counts as a hit
 // the same way, except a shield pops instead and the ship stays free.
 //
-// The combo: every shot that hits something (a shark, or the boss anywhere)
-// adds one to the chain, and every 10 in a row raise the multiplier, x2 at 10,
+// The combo: every shot that hits a shark, or the boss's fins or open mouth,
+// adds one to the chain (a shot stopped by the boss's armored body neither
+// adds nor breaks it), and every 10 in a row raise the multiplier, x2 at 10,
 // x3 at 20 and x4 at 30. A volley that leaves the screen without any of its
-// shots hitting starts the chain over, and so does losing a ship. Every
+// shots hitting starts the chain over (not while the boss swims in), and so
+// does losing a ship. Every
 // shark's points, a bomb's sharks, a fin and the boss are multiplied; the
 // swim-by's bonus isn't.
 //
@@ -217,15 +222,17 @@
       sway: 0, spread: 1, time: 0, diveT: 0, phase: 'intro', phaseT: 0,
       bonus: false, bonusHits: 0, lastBonus: 0, nextId: 1, events: [],
       // power-ups, the combo and the boss
-      gains: [], shield: false, bombs: 0, toCapsule: CAPSULE_EVERY, capsules: [],
+      gains: [], shield: false, bombs: 0, bombWait: false, toCapsule: CAPSULE_EVERY, capsules: [],
       chain: 0, nextVol: 1, boss: null
     };
     loadStage(g, opts.stage || 1);
     return g;
   }
 
+  // The boss's health and each fin's, by its level.
+  const bossStats = lvl => ({ hp: 20 + 10 * lvl, fin: 8 + 4 * lvl });
   function makeBoss(stage) {
-    const lvl = bossLevel(stage), hp = 20 + 10 * lvl, fin = 8 + 4 * lvl;
+    const lvl = bossLevel(stage), { hp, fin } = bossStats(lvl);
     return { lvl, hp, max: hp, fins: [fin, fin], finMax: fin, x: W / 2, y: -80, t: 0, st: 0, jaw: 0, mode: 'enter', mt: 0, cd: 1, fired: 0, hurt: 0 };
   }
 
@@ -342,11 +349,8 @@
         p.cool = gap;
         g.events.push({ t: 'shot' });
       }
-      // A shark bomb: every shark on the screen, and a chunk off a boss.
-      const fighting = g.phase === 'attack' || g.phase === 'enter' || g.phase === 'bonus';
-      if (input.bomb && g.bombs > 0 && fighting) bomb(g);
     } else if (g.phase !== 'ending' && !g.haul) {
-      p.dead -= dt;
+      p.dead = Math.max(-1, p.dead - dt);
       if (p.dead <= 0 && g.ships > 0 && !g.enemies.some(e => e.state === 'dive' && e.y > 300)) {
         p.alive = true; p.twin = false; p.x = W / 2; p.inv = 2.5; p.cool = 0;
         g.diveT = Math.max(g.diveT, 1.4);      // nobody dives at a ship that only just came out
@@ -400,7 +404,9 @@
     const flying = [], out = [];
     for (const s of g.pshots) (s.y > -10 && s.x > -10 && s.x < W + 10 ? flying : out).push(s);
     g.pshots = flying;
-    for (const s of out) if (!s.ok && !flying.some(o => o.vol === s.vol)) breakChain(g);
+    // (While the boss swims in, shots pass where it will be, and nothing is lost.)
+    const entering = !!g.boss && g.boss.mode === 'enter';
+    for (const s of out) if (!s.ok && !entering && !flying.some(o => o.vol === s.vol)) breakChain(g);
 
     // the sharks
     const calm = !p.alive || !!g.haul || !!g.rescue;
@@ -408,6 +414,13 @@
     const few = !g.bonus && g.phase === 'attack' && living.length <= FEW;
     for (const e of living) moveShark(g, e, dt, few && !calm);
     if (g.boss && g.phase === 'attack') moveBoss(g, dt, calm);
+
+    // A shark bomb: every shark on the screen, and a chunk off a boss. One asked for while it can't go off yet
+    // (the stage's banner, the boss swimming in, a stage just cleared, the swim-by's count, no ship out) waits,
+    // still held, and goes off the moment it can.
+    if (input.bomb && g.bombs > 0) g.bombWait = true;
+    if (g.bombWait && g.bombs <= 0) g.bombWait = false;
+    if (g.bombWait && bombReady(g)) { g.bombWait = false; bomb(g); }
 
     if (g.phase === 'enter' && living.every(e => e.state === 'slot')) { g.phase = 'attack'; g.attackAt = g.time; g.diveT = 0.8; }
     if (g.phase === 'attack' && !calm) {
@@ -615,12 +628,13 @@
     e.hp = how ? 0 : e.hp - 1;
     if (e.hp > 0) { g.events.push({ t: 'hurt', x: e.x, y: e.y, kind: e.kind }); return; }
     const moving = e.state !== 'slot';
-    // In a swim-by the sharks are counted, and paid for when it's over.
-    const points = g.bonus ? 0 : KINDS[e.kind][moving ? 'moving' : 'slot'] * mult(g);
+    // In a swim-by the sharks shot are counted, and paid for when it's over. A bombed one pays its 100 now and
+    // doesn't count toward all 36.
+    const points = g.bonus ? (how === 'bomb' ? BONUS_EACH : 0) : KINDS[e.kind][moving ? 'moving' : 'slot'] * mult(g);
     const wasHauling = e.state === 'haul';
     e.state = 'dead';
     g.kills++;
-    if (g.bonus) g.bonusHits++;
+    if (g.bonus && how !== 'bomb') g.bonusHits++;
     g.events.push({ t: 'kill', kind: e.kind, x: e.x, y: e.y, points, moving });
     add(g, points);
     if (e.captive) {
@@ -684,6 +698,12 @@
   }
 
   const onScreen = e => e.x > -12 && e.x < W + 12 && e.y > -12 && e.y < H + 12;
+  // Whether a bomb can go off now: a ship out, a stage being fought, and something on the screen for it.
+  function bombReady(g) {
+    if (!g.player.alive || !(g.phase === 'attack' || g.phase === 'enter' || g.phase === 'bonus')) return false;
+    if (g.boss) return g.boss.mode !== 'enter';
+    return g.enemies.some(e => e.state !== 'dead' && e.state !== 'wait' && onScreen(e));
+  }
   function bomb(g) {
     g.bombs--;
     g.bullets = [];
@@ -767,7 +787,7 @@
     }
   }
 
-  // A shot against the boss: a fin, the mouth while the jaws are open, or the rest of it (which only stops the shot).
+  // A shot against the boss: a fin or the mouth while the jaws are open (both build the combo), or the rest of it.
   function shotBoss(g, s) {
     const b = g.boss;
     if (b.mode === 'enter') return;
@@ -785,7 +805,12 @@
       }
     }
     if (b.jaw > 0.6 && Math.hypot(s.x - b.x, s.y - (b.y + BOSS.mouthDY)) < BOSS.mouthR) { landed(g, s); hurtBoss(g, 1); return; }
-    if (Math.abs(s.x - b.x) < BOSS.bodyW && s.y > b.y + BOSS.top && s.y < b.y + BOSS.bottom) { landed(g, s); g.events.push({ t: 'tink', x: s.x, y: s.y }); }
+    // The armored body stops the shot, and neither builds the combo nor breaks it: its volley counts as no miss.
+    if (Math.abs(s.x - b.x) < BOSS.bodyW && s.y > b.y + BOSS.top && s.y < b.y + BOSS.bottom) {
+      s.gone = true; g.hits++;
+      for (const o of g.pshots) if (o.vol === s.vol) o.ok = true;
+      g.events.push({ t: 'tink', x: s.x, y: s.y });
+    }
   }
 
   function hurtBoss(g, n) {
@@ -844,8 +869,10 @@
 
   function thawBoss(b, stage) {
     if (!b || typeof b !== 'object' || !isBoss(stage) || !BOSS_MODES.includes(b.mode)) return null;
-    if (!Number.isInteger(b.lvl) || b.lvl !== bossLevel(stage) || !num(b.max, 1, 500) || !num(b.hp, 0.5, b.max) || !num(b.finMax, 1, 200)) return null;
-    if (!Array.isArray(b.fins) || b.fins.length !== 2 || !b.fins.every(f => num(f, 0, b.finMax))) return null;
+    if (!Number.isInteger(b.lvl) || b.lvl !== bossLevel(stage)) return null;
+    const most = bossStats(b.lvl);
+    if (b.max !== most.hp || b.finMax !== most.fin || !Number.isInteger(b.hp) || b.hp < 1 || b.hp > b.max) return null;
+    if (!Array.isArray(b.fins) || b.fins.length !== 2 || !b.fins.every(f => Number.isInteger(f) && f >= 0 && f <= b.finMax)) return null;
     if (!onField(b.x) || !onField(b.y) || !num(b.jaw, 0, 1) || !num(b.fired, 0, 20) || !['t', 'st', 'mt', 'cd', 'hurt'].every(k => num(b[k], -5, 1e5))) return null;
     return { lvl: b.lvl, hp: b.hp, max: b.max, fins: [b.fins[0], b.fins[1]], finMax: b.finMax, x: b.x, y: b.y, t: b.t, st: b.st, jaw: b.jaw, mode: b.mode, mt: b.mt, cd: b.cd, fired: b.fired, hurt: b.hurt };
   }
@@ -862,10 +889,10 @@
       // The next extra ship is always ahead of the score, by no more than the gap between two of them.
       if (g.nextExtra <= g.score || g.nextExtra > g.score + NEXT_EXTRA + FIRST_EXTRA) return null;
       // Power-ups: no more than a game can hold.
-      if (g.bombs > MAX_BOMBS || g.toCapsule < 1 || g.toCapsule > CAPSULE_EVERY || typeof g.shield !== 'boolean') return null;
+      if (g.bombs > MAX_BOMBS || g.toCapsule < 1 || g.toCapsule > CAPSULE_EVERY || typeof g.shield !== 'boolean' || typeof g.bombWait !== 'boolean') return null;
       if (!Array.isArray(g.gains) || g.gains.length > MAX_SPREAD + 1 || !g.gains.every(k => k === 'spread' || k === 'rapid')) return null;
       if (g.gains.filter(k => k === 'spread').length > MAX_SPREAD || g.gains.filter(k => k === 'rapid').length > 1) return null;
-      if (!Array.isArray(g.capsules) || g.capsules.length > 6 || !g.capsules.every(c => c && CAPSULES.includes(c.kind) && onField(c.x) && onField(c.y))) return null;
+      if (!Array.isArray(g.capsules) || g.capsules.length > MAX_SPREAD + 2 + MAX_BOMBS || !g.capsules.every(c => c && CAPSULES.includes(c.kind) && onField(c.x) && onField(c.y))) return null;
       g.capsules = g.capsules.map(c => ({ x: c.x, y: c.y, kind: c.kind }));
       const p = g.player;
       if (!p || !onField(p.x) || !['inv', 'dead', 'cool'].every(k => num(p[k], -1, 1e4))) return null;
@@ -877,9 +904,9 @@
       if (!g.pshots.every(s => Number.isInteger(s.vol) && s.vol >= 0 && s.vol < g.nextVol)) return null;
       g.pshots = g.pshots.map(s => ({ x: s.x, y: s.y, vx: s.vx, vy: s.vy, vol: s.vol, ok: !!s.ok }));
       for (const e of g.enemies) {
-        if (!e || !Object.hasOwn(KINDS, e.kind) || !STATES.includes(e.state) || !['id', 'd', 'ang'].every(k => num(e[k]))) return null;
+        if (!e || typeof e.kind !== 'string' || !Object.hasOwn(KINDS, e.kind) || !STATES.includes(e.state) || !['id', 'd', 'ang'].every(k => num(e[k]))) return null;
         // Where it sits in the formation, and its small counters: each within what a game can hold.
-        if (!num(e.row, 0, 9) || !num(e.col, 0, COLS - 1) || !num(e.hp, 0, 3) || !num(e.shots, 0, 5) || !num(e.t, -5, 600) || !num(e.delay, -5, 600) || !onField(e.nextShotY)) return null;
+        if (!num(e.row, 0, 9) || !num(e.col, 0, COLS - 1) || !num(e.hp, 0, KINDS[e.kind].hp) || !num(e.shots, 0, 5) || !num(e.t, -5, 600) || !num(e.delay, -5, 600) || !onField(e.nextShotY)) return null;
         if (!onField(e.x) || !onField(e.y) || e.d < 0 || e.d > 20000) return null;
         e.r = KINDS[e.kind].r;
         if (e.state === 'dead') { e.path = { pts: [{ x: e.x, y: e.y, d: 0 }, { x: e.x, y: e.y, d: 0 }], len: 0, from: [] }; continue; }

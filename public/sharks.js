@@ -31,6 +31,14 @@
   let boom = 0;            // a bomb's ring, spreading out from the ship
   const now = () => performance.now() / 1000;
   const mult = () => E.comboOf(g.chain);
+  // How much bigger words are drawn on a small screen (as in draw()).
+  const bigNow = () => Math.min(1.8, Math.max(1, 0.85 / scale()));
+  // A label floating up. One that would land on another moves up above it.
+  function float(f) {
+    const step = 13 * bigNow();
+    for (let i = 0; i < 6 && floats.some(o => Math.abs(o.x - f.x) < 50 && Math.abs(o.y - f.y) < step); i++) f.y -= step;
+    floats.push(f);
+  }
   let last = performance.now(), particles = [], floats = [], flash = 0, shake = 0, banner = null, scroll = 0, bump = 0, tinkAt = 0;
 
   const shell = GameShell.create({ game: 'sharks', boards: { classic: 'Classic' }, mount: $('stage'), onAgain: () => newGame(), onSetup: () => newGame() });
@@ -96,6 +104,7 @@
     Blip.unlock();
     counted = true;
     turnPaused = false;
+    bombQueued = false;
     state = 'counting';
     count = COUNT_EACH * 3;
     document.body.dataset.state = 'playing';
@@ -123,11 +132,19 @@
     if (answer === 'continue') resume();
     else if (answer === 'new') { ArcadePaused.clear('sharks', mine); stamp = ''; newGame(); }
   }
+  // A number too long for its box (a 7-digit score) gets a smaller font until it fits.
+  function fitIn(el, text) {
+    if (el.textContent === text) return;
+    el.textContent = text;
+    el.style.fontSize = '';
+    const room = el.parentElement.clientWidth - 20, w = el.getBoundingClientRect().width;
+    if (room > 0 && w > room) el.style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * room / w}px`;
+  }
   function hud() {
-    $('score').textContent = fmt(g.score);
+    fitIn($('score'), fmt(g.score));
     $('stageNo').textContent = g.stage;
     $('ships').textContent = g.ships > 0 ? `🚀×${g.ships}` : '–';
-    $('best').textContent = fmt(shell.best('classic'));
+    fitIn($('best'), fmt(shell.best('classic')));
     $('bombCount').textContent = `×${g.bombs}`;
     $('bombBtn').classList.toggle('empty', !g.bombs);
   }
@@ -146,6 +163,7 @@
     last = performance.now();
   }
   function pause(on = live()) {
+    bombQueued = false;
     if (on && live()) {
       state = 'paused';
       message('Paused', KEEP_GOING);
@@ -219,16 +237,16 @@
       else if (ev.t === 'capsule') Blip.tune([[660, 0.06], [880, 0.1]], { type: 'triangle', volume: 0.04 });
       else if (ev.t === 'power') {
         Blip.tune([[523, 0.07], [784, 0.07], [1047, 0.07], [1568, 0.18]], { type: 'square', volume: 0.06 });
-        const text = ev.kind === 'spread' ? (ev.spread >= 2 ? '5-way spread!' : 'Spread shot!') : ev.kind === 'rapid' ? 'Rapid fire!' : ev.kind === 'shield' ? 'Shield up!' : '+1 shark bomb';
-        floats.push({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text, life: 1.4, color: CAPSULE_COLORS[ev.kind] });
+        const text = ev.kind === 'spread' ? (ev.spread >= 2 ? 'Five-way spread!' : 'Spread shot!') : ev.kind === 'rapid' ? 'Rapid fire!' : ev.kind === 'shield' ? 'Shield up!' : '+1 shark bomb!';
+        float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text, life: 1.4, color: CAPSULE_COLORS[ev.kind] });
         burst(ev.x, ev.y, CAPSULE_COLORS[ev.kind], 14);
       } else if (ev.t === 'down') {
-        const text = ev.lost === 'rapid' ? 'Rapid fire lost' : ev.spread ? 'Back to 3-way' : 'Spread shot lost';
-        floats.push({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 40, text, life: 1.4, color: '#ff8fb5' });
+        const text = ev.lost === 'rapid' ? 'Rapid fire lost' : ev.spread ? 'Back to a 3-way spread' : 'Spread shot lost';
+        float({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 40, text, life: 1.4, color: '#ff8fb5' });
       } else if (ev.t === 'shieldPop') {
         Blip.tone([700, 200], 0.25, { type: 'triangle', volume: 0.06 });
         burst(ev.x, ev.y, CAPSULE_COLORS.shield, 24);
-        floats.push({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text: 'Shield popped!', life: 1.2, color: CAPSULE_COLORS.shield });
+        float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text: 'Shield popped!', life: 1.2, color: CAPSULE_COLORS.shield });
       } else if (ev.t === 'bomb') {
         flash = 0; shake = 14; boom = 1;
         Blip.noise(0.6, 0.22);
@@ -238,7 +256,7 @@
       else if (ev.t === 'bossHurt') { Blip.tone([500, 250], 0.08, { type: 'sawtooth', volume: 0.05 }); burst(ev.x, ev.y, '#ff4f7a', 8); }
       else if (ev.t === 'finOff') {
         shake = 8; Blip.noise(0.3, 0.14); burst(ev.x, ev.y, '#ffd23f', 30); burst(ev.x, ev.y, '#ffffff', 14);
-        floats.push({ x: ev.x, y: ev.y, text: `+${fmt(ev.points)}`, life: 1.2, color: '#ffd23f' });
+        float({ x: ev.x, y: ev.y, text: `+${fmt(ev.points)}`, life: 1.2, color: '#ffd23f' });
       } else if (ev.t === 'roar') Blip.tone([140, 70], 0.9, { type: 'sawtooth', volume: 0.06 });
       else if (ev.t === 'call') Blip.tone([300, 700], 0.3, { type: 'triangle', volume: 0.04 });
       else if (ev.t === 'bossDown') {
@@ -251,7 +269,7 @@
       else if (ev.t === 'kill') {
         Blip.tone(ev.kind === 'hammer' ? [520, 130] : [760, 240], ev.kind === 'hammer' ? 0.22 : 0.1, { type: 'sawtooth', volume: 0.05 });
         burst(ev.x, ev.y, COLORS[ev.kind], ev.kind === 'hammer' ? 26 : 14);
-        if ((ev.moving || mult() > 1) && ev.points) floats.push({ x: ev.x, y: ev.y, text: `+${fmt(ev.points)}`, life: 0.9, color: COLORS[ev.kind] });
+        if ((ev.moving || mult() > 1) && ev.points) float({ x: ev.x, y: ev.y, text: `+${fmt(ev.points)}`, life: 0.9, color: COLORS[ev.kind] });
       } else if (ev.t === 'dive') Blip.tone([900, 380], 0.28, { type: 'triangle', volume: 0.025 });
       else if (ev.t === 'beam') Blip.tone([180, 520], 0.6, { type: 'sawtooth', volume: 0.04 });
       else if (ev.t === 'died') {
@@ -398,8 +416,14 @@
   function powerIcon(ctx, kind, color, level = 1) {
     ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
     if (kind === 'spread') {
+      // shots flying out from the ship in a fan that opens upward: a small dot, then a big one at each tip
       const n = level >= 2 ? 5 : 3;
-      for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * 1.3; ctx.beginPath(); ctx.moveTo(0, 5); ctx.lineTo(Math.sin(a) * 9, 5 - Math.cos(a) * 9); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 6, 1.4, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < n; i++) {
+        const a = (i / (n - 1) - 0.5) * 1.6, dx = Math.sin(a), dy = -Math.cos(a);
+        ctx.beginPath(); ctx.arc(dx * 5, 6 + dy * 5, 1.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(dx * 10, 6 + dy * 10, 2, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (kind === 'rapid') {
       for (const y of [-1, 4]) { ctx.beginPath(); ctx.moveTo(-5, y + 2); ctx.lineTo(0, y - 3); ctx.lineTo(5, y + 2); ctx.stroke(); }
     } else if (kind === 'shield') {
@@ -604,7 +628,7 @@
       ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
     }
     ctx.globalAlpha = 1;
-    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.font = `700 ${11 * big}px system-ui, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const f of floats) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }
     ctx.globalAlpha = 1;
@@ -624,7 +648,10 @@
     }
     // top left: the combo, once it's x2 or more, with a bar filling toward the next one
     const m = mult();
+    let comboEnd = 0;
     if (m > 1) {
+      ctx.font = `800 ${12 * big}px system-ui, sans-serif`;
+      comboEnd = 10 + Math.max(ctx.measureText(`COMBO ×${m}`).width, 52 * big) * 1.35;
       ctx.save();
       ctx.translate(10, 12 + 6 * big);
       ctx.scale(1 + bump * 0.35, 1 + bump * 0.35);
@@ -638,9 +665,10 @@
     }
     // the boss's health, across the top
     if (g.boss && g.boss.mode !== 'enter') {
-      const b = g.boss, w = E.W - 180, x0 = 90, y0 = 20 + 4 * big;
+      // (It starts after the combo, at its biggest pulse, so the two never touch.)
+      const b = g.boss, x0 = Math.max(90, comboEnd + 10), w = Math.max(90, E.W - 70 - x0), y0 = 20 + 4 * big;
       ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = `800 ${10 * big}px system-ui, sans-serif`;
-      ctx.fillText(E.BOSS_NAME.toUpperCase(), E.W / 2, y0 - 7 * big);
+      ctx.fillText(E.BOSS_NAME.toUpperCase(), x0 + w / 2, y0 - 7 * big);
       ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(x0, y0, w, 6);
       const bar = ctx.createLinearGradient(x0, 0, x0 + w, 0);
       bar.addColorStop(0, '#ff4f7a'); bar.addColorStop(1, '#ffd23f');
@@ -740,9 +768,10 @@
   });
   window.addEventListener('blur', () => { keys = { left: false, right: false }; fireHeld = false; touching = false; finger = null; });
   $('pauseBtn').addEventListener('click', () => pause());
-  // The bomb button under the game answers the moment it's touched, even while another finger steers.
+  // The bomb button under the game answers the moment it's touched, even while another finger steers. Only a
+  // finger or the mouse sets it off: on a keyboard that's B (the window's keys), so Enter or Space on the button
+  // does nothing to it.
   $('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); if (state === 'playing') bombQueued = true; });
-  $('bombBtn').addEventListener('click', e => { if (e.detail === 0 && state === 'playing') bombQueued = true; });
   $('scoresBtn').addEventListener('click', () => shell.openScores('classic'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   window.addEventListener('pagehide', () => pause(true));
@@ -772,36 +801,38 @@
         <p>Shoot that hammerhead and your ship comes back to fly beside you. Now you have two ships, double the shots.</p>`
     },
     {
-      emoji: '🦈', title: 'New sharks',
+      emoji: '🦈', title: 'Tougher sharks',
       html: `<p>Gray <b>armored sharks</b> take three hits, and crack a little more with each one.</p>
-        <p>Green <b>splitters</b> break into two small, fast sharks when you shoot them. Those dive straight at you, so be ready.</p>`
+        <p>Green <b>splitters</b> break into two small, fast sharks when you shoot them, and those dive straight at you.</p>`
     },
     {
       emoji: '🎁', title: 'Power-ups',
-      html: `<p>Every ${E.CAPSULE_EVERY} sharks you take out, a capsule drops. Fly into it to catch it.</p>
+      html: `<div class="sh-snug"><p>Every ${E.CAPSULE_EVERY} sharks you take out, a capsule drops. Fly into it to catch it.</p>
         <table>
           <tr><td style="color:${CAPSULE_COLORS.spread}">● Spread shot</td><td>Shoots three ways at once. Catch another for five.</td></tr>
           <tr><td style="color:${CAPSULE_COLORS.rapid}">● Rapid fire</td><td>Your shots come twice as fast.</td></tr>
           <tr><td style="color:${CAPSULE_COLORS.shield}">● Shield</td><td>A bubble that takes one hit for you.</td></tr>
           <tr><td style="color:${CAPSULE_COLORS.bomb}">● Shark bomb</td><td>Wipes out every shark on the screen. You can hold ${E.MAX_BOMBS}. Tap 💣 under the game, press <b>B</b>, or OK on a TV remote.</td></tr>
         </table>
-        <div class="tut-tip">Get hit and you lose the ship and your newest power-up. A shield pops first, so nothing else is lost.</div>`
+        <div class="tut-tip">Get hit and you lose a ship and your newest spread shot or rapid fire, but you keep your bombs. A shield pops first, so nothing else is lost.</div></div>`
     },
     {
       emoji: '🔥', title: 'Combos',
-      html: `<p>Hit something with every shot to build a combo. Every ${E.COMBO_STEP} hits in a row raise it, up to ×${E.COMBO_MAX}, and every shark is worth that many times its points.</p>
-        <p>Let a shot fly off the screen without hitting anything, or lose a ship, and it starts over. With a spread shot, one hit in the fan is enough.</p>`
+      html: `<p>Hit something with every shot to build a combo. Every ${E.COMBO_STEP} hits in a row raises it, up to ×${E.COMBO_MAX}, and everything you shoot down is worth that many times its points, except in the swim-by.</p>
+        <p>Let a shot fly off the screen without hitting anything, or lose a ship, and it starts over. With a spread shot, one hit in the fan is enough.</p>
+        <div class="tut-tip">On ${E.BOSS_NAME}, only hits on its fins and its open mouth count.</div>`
     },
     {
       emoji: '🚀', title: 'The swim-by',
-      html: `<p>Stages 5, 15, 25 and so on are a <b>swim-by</b>. Nothing can hurt you. Each shark you hit pays ${E.BONUS_EACH}. Hit all ${E.BONUS_COUNT} and you get ${fmt(E.PERFECT)} instead.</p>
+      html: `<p>Stages 5, 15, 25 and so on are swim-bys. Nothing can hurt you. Each shark you hit pays ${E.BONUS_EACH}. Hit all ${E.BONUS_COUNT} and you get ${fmt(E.PERFECT)} instead.</p>
+        <p>Sharks you bomb pay ${E.BONUS_EACH} too, but only the ones you shoot count toward all ${E.BONUS_COUNT}.</p>
         <div class="tut-tip">You get an extra ship at ${fmt(E.FIRST_EXTRA)} points, and another every ${fmt(E.NEXT_EXTRA)} after that.</div>`
     },
     {
       emoji: '🦷', title: E.BOSS_NAME,
       html: `<p>Every tenth stage, <b>${E.BOSS_NAME}</b> shows up. It's a giant shark with an iron jaw, and the bar at the top shows how much fight it has left.</p>
-        <p>Its mouth is the only place that hurts it, and only while the jaws are open. Shoot off its fins to stop the fans of shots they fire.</p>
-        <div class="tut-tip">It comes back tougher every time. A shark bomb takes a chunk out of it.</div>`
+        <p>Your shots only hurt it in the mouth, while its jaws are open. Shoot off its fins to stop the fans of shots they fire.</p>
+        <div class="tut-tip">It comes back tougher at stages 20 and 30. A shark bomb takes a chunk out of it.</div>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());
@@ -821,7 +852,7 @@
     enter: 'b',
     buttons: { 0: ' ', 2: ' ', 3: 'b', 4: 'b', 5: ' ', 7: ' ', 9: 'p' },
     dirs: true,
-    hint: 'Press OK on Play, then the arrows on the remote move your ship. It shoots by itself, and OK drops a shark bomb. On a game controller, the D-pad or left stick moves, Y drops a bomb and Start pauses.'
+    hint: 'Press OK on Play, then the arrows on the remote move your ship. It shoots by itself, and OK sets off a shark bomb. On a game controller, the D-pad or left stick moves, Y or L1 sets off a shark bomb, and Start pauses.'
   });
 
   // Back: a game that's going is paused and kept, and waits on the start screen. From the start screen, Back
