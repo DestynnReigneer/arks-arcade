@@ -360,23 +360,41 @@ test('there is no bomb button, and blast shots and the specials go off on the pa
   await expect(page.locator('.keys-hint')).not.toContainText('bomb');
   await start(page);
   await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
-  // Sharks on the screen, then everything at once: blast shots on, a battery and a comet in the line, a frozen
-  // shark, an ink cloud and a puffer's spikes in flight.
+  // Sharks on the screen, then blast shots on, a comet in the line, a frozen shark and an ink cloud.
   await expect.poll(() => page.evaluate(() => SharksTest.engine.alive(SharksTest.game()).filter(e => e.state !== 'wait' && e.y > 20 && e.y < 400).length), { timeout: 10000 }).toBeGreaterThan(3);
   await page.evaluate(() => {
     const g = SharksTest.game(), E = SharksTest.engine;
     const seen = E.alive(g).filter(e => e.state !== 'wait' && e.y > 20 && e.y < 400);
     g.blast = E.BLAST_TIME;
-    seen[0].carry = 'battery'; seen[1].carry = 'comet'; seen[2].frozen = E.FREEZE_TIME;
+    seen[1].carry = 'comet'; seen[2].frozen = E.FREEZE_TIME;
     g.inks.push({ x: seen[3].x, y: seen[3].y, t: E.INK_TIME });
-    for (let i = 0; i < 8; i++) g.spikes.push({ x: 180, y: 300, vx: Math.cos(i * Math.PI / 4) * E.SPIKE_SPEED, vy: Math.sin(i * Math.PI / 4) * E.SPIKE_SPEED });
   });
   await page.waitForTimeout(150);
   // B does nothing anymore.
   await page.keyboard.press('b');
   expect(await inner(page)).toBe('playing');
-  // Shot down, the battery's lightning jumps on its own.
-  await page.evaluate(() => { const g = SharksTest.game(), e = g.enemies.find(x => x.carry === 'battery' && x.state !== 'dead'); if (e) { e.hp = 1; g.pshots.push({ x: e.x, y: e.y, vx: 0, vy: 540, vol: g.nextVol++, ok: false }); } });
+  // A shark is given a battery and shot in the same moment, and the lightning starts jumping. (Watched frame by
+  // frame in the page, since a whole chain is over in about half a second; a shot that misses a moving shark is
+  // sent again.)
+  const zapped = await page.evaluate(() => new Promise(done => {
+    const g = SharksTest.game(), E = SharksTest.engine;
+    const e = E.alive(g).find(x => x.state !== 'wait' && !x.carry && !x.frozen && x.y > 20 && x.y < 400 && x.x > 10 && x.x < E.W - 10);
+    if (!e) { done(false); return; }
+    Object.assign(e, { carry: 'battery', hp: 1 });
+    const fire = () => g.pshots.push({ x: e.x, y: e.y, vx: 0, vy: 540, vol: g.nextVol++, ok: false });
+    fire();
+    const until = performance.now() + 5000;
+    let frames = 0;
+    const look = () => {
+      if (g.zaps.length > 0) done(true);
+      else if (performance.now() > until || e.state === 'dead') done(g.zaps.length > 0);
+      else { if (++frames % 10 === 0) fire(); requestAnimationFrame(look); }
+    };
+    requestAnimationFrame(look);
+  }));
+  expect(zapped).toBe(true);
+  // And a puffer's spikes in flight.
+  await page.evaluate(() => { const g = SharksTest.game(), E = SharksTest.engine; for (let i = 0; i < 8; i++) g.spikes.push({ x: 180, y: 300, vx: Math.cos(i * Math.PI / 4) * E.SPIKE_SPEED, vy: Math.sin(i * Math.PI / 4) * E.SPIKE_SPEED }); });
   await page.keyboard.press('p');
   expect(await inner(page)).toBe('paused');
   const kept1 = await page.evaluate(() => JSON.parse(localStorage.getItem(`paused.sharks.${ArcadePaused.owner()}`)).state);

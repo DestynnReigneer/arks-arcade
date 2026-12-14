@@ -1206,6 +1206,8 @@ async function run() {
     { ...fb, zaps: 'x' }, { ...fb, zaps: Array.from({ length: 5 }, () => zp) }, { ...fb, zaps: [{ ...zp, n: 8 }] }, { ...fb, zaps: [{ ...zp, n: 1.5 }] }, { ...fb, zaps: [{ ...zp, wait: 5 }] },
     { ...fb, zaps: [{ ...zp, hit: 'x' }] }, { ...fb, zaps: [{ ...zp, hit: [fb.nextId + 5] }] }, { ...fb, zaps: [{ ...zp, hit: Array.from({ length: 20 }, () => 1) }] }, { ...fb, zaps: [{ ...zp, boss: 'no' }] }, { ...fb, zaps: [{ ...zp, x: 1e9 }] },
     { ...fb, inks: [{ x: 1, y: 1, t: 99 }] }, { ...fb, inks: [{ x: null, y: 1, t: 1 }] }, { ...fb, inks: Array.from({ length: 9 }, () => ({ x: 1, y: 1, t: 1 })) },
+    { ...fb, zaps: [{ ...zp, wait: -0.5 }] }, { ...fb, zaps: [{ ...zp, wait: SH.ZAP_GAP + 0.01 }] }, { ...fb, zaps: [{ ...zp, hit: [] }] },
+    { ...fb, inks: [{ x: 1, y: 1, t: -0.5 }] }, { ...fb, spikes: [{ x: 1, y: 1, vx: 0, vy: 0 }] }, { ...fb, spikes: [{ x: 1, y: 1, vx: 100, vy: 0 }] },
     { ...fb, spikes: [{ x: 1, y: 1, vx: 5000, vy: 0 }] }, { ...fb, spikes: [{ x: 1, y: 1e7, vx: 0, vy: 0 }] }, { ...fb, spikes: Array.from({ length: 65 }, () => ({ x: 1, y: 1, vx: 0, vy: 0 })) },
     withEnemy({ frozen: 99 }), withEnemy({ frozen: -1 }), withEnemy({ frozen: 'ice' }), withEnemy({ carry: 'bomb' }), withEnemy({ carry: 7 }), withEnemy({ carry: '__proto__' }),
     { ...gbb, boss: { ...gbb.boss, battery: 'yes' } }, { ...gbb, boss: (({ battery, ...rest }) => rest)(gbb.boss) }, { ...fb, blast: undefined }];

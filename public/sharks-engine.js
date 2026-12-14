@@ -1046,12 +1046,13 @@
       g.capsules = g.capsules.map(c => ({ x: c.x, y: c.y, kind: c.kind }));
       // The specials going off: lightning in the middle of its jumps, ink clouds and spikes in flight.
       if (!Array.isArray(g.zaps) || g.zaps.length > 4 || !Array.isArray(g.inks) || g.inks.length > 8 || !Array.isArray(g.spikes) || g.spikes.length > 64) return null;
-      if (!g.zaps.every(z => z && onField(z.x) && onField(z.y) && Number.isInteger(z.n) && z.n >= 0 && z.n < ZAP_POWER.length && num(z.wait, -1, 1) &&
-        typeof z.boss === 'boolean' && Array.isArray(z.hit) && z.hit.length <= ZAP_POWER.length + 1 && z.hit.every(id => Number.isInteger(id) && id >= 0 && id < g.nextId))) return null;
+      if (!g.zaps.every(z => z && onField(z.x) && onField(z.y) && Number.isInteger(z.n) && z.n >= 0 && z.n < ZAP_POWER.length && num(z.wait, 0, ZAP_GAP) &&
+        typeof z.boss === 'boolean' && Array.isArray(z.hit) && z.hit.length >= 1 && z.hit.length <= ZAP_POWER.length + 1 && z.hit.every(id => Number.isInteger(id) && id >= 0 && id < g.nextId))) return null;
       g.zaps = g.zaps.map(z => ({ x: z.x, y: z.y, n: z.n, wait: z.wait, hit: z.hit.slice(), boss: z.boss }));
-      if (!g.inks.every(c => c && onField(c.x) && onField(c.y) && num(c.t, -1, INK_TIME))) return null;
+      if (!g.inks.every(c => c && onField(c.x) && onField(c.y) && num(c.t, 0, INK_TIME))) return null;
       g.inks = g.inks.map(c => ({ x: c.x, y: c.y, t: c.t }));
-      if (!g.spikes.every(k => k && onField(k.x) && onField(k.y) && num(k.vx, -SPIKE_SPEED - 1, SPIKE_SPEED + 1) && num(k.vy, -SPIKE_SPEED - 1, SPIKE_SPEED + 1))) return null;
+      if (!g.spikes.every(k => k && onField(k.x) && onField(k.y) && num(k.vx, -SPIKE_SPEED - 1, SPIKE_SPEED + 1) && num(k.vy, -SPIKE_SPEED - 1, SPIKE_SPEED + 1) &&
+        Math.abs(Math.hypot(k.vx, k.vy) - SPIKE_SPEED) < 1)) return null;   // (a spike always flies at a spike's speed)
       g.spikes = g.spikes.map(k => ({ x: k.x, y: k.y, vx: k.vx, vy: k.vy }));
       const p = g.player;
       if (!p || !onField(p.x) || !['inv', 'dead', 'cool'].every(k => num(p[k], -1, 1e4))) return null;
