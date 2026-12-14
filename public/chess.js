@@ -741,11 +741,9 @@
 
   // Points for beating the computer: harder levels and quicker wins score
   // more; each suggestion costs a little.
+  // The numbers are the engine's (WIN_POINTS), so the Points chart shows the same ones.
   function winPoints() {
-    const base = { easy: 100, medium: 300, hard: 600 }[S.level];
-    const mult = { easy: 1, medium: 2, hard: 3 }[S.level];
-    const myMoves = Math.ceil(S.moves.length / 2);
-    return Math.max(10, base + Math.max(0, 80 - myMoves) * mult * 2 - S.suggestions * 25 * mult);
+    return E.winPoints(S.level, Math.ceil(S.moves.length / 2), S.suggestions);
   }
 
   // The end of a game: the shared end window (end-window.js). A win against the computer saves its

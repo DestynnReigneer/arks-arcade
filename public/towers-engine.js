@@ -514,6 +514,10 @@
   // The towers that can't hit a flying monster.
   const GROUND_ONLY = { cannon: true, rocket: true, flame: true };
 
+  // The points (the Points chart reads these too), all times the difficulty's `points`: a monster pays its gold
+  // reward times perGold, a cleared wave perWave times its number, and a win `win` plus perLife for each life kept.
+  const SCORE = { perGold: 10, perWave: 100, win: 5000, perLife: 100 };
+
   const ENEMIES = {
     slime: { label: 'Slime', emoji: '🟢', hp: 30, speed: 1.0, reward: 5, size: 0.32 },
     rat: { label: 'Rat', emoji: '🐀', hp: 18, speed: 1.9, reward: 4, size: 0.3 },
@@ -828,7 +832,7 @@
     if (e.hp <= 0) {
       const def = ENEMIES[e.type];
       g.gold += def.reward;
-      g.score += Math.round(def.reward * 10 * g.points);
+      g.score += Math.round(def.reward * SCORE.perGold * g.points);
       g.kills++;
       if (tower) tower.kills++;
       g.fx.push({ kind: 'pop', x: e.x, y: e.y, t: 0.5, reward: def.reward });
@@ -1067,11 +1071,11 @@
     if (!g.spawnQueue.length && !g.enemies.length && g.phase === 'wave') {
       const bonus = 20 + g.wave * 3;
       g.gold += bonus;
-      g.score += Math.round(100 * g.wave * g.points);
+      g.score += Math.round(SCORE.perWave * g.wave * g.points);
       g.events.push('wave-clear:' + bonus);
       payMines(g);
       if (g.wave >= g.waves) {
-        g.score += Math.round((5000 + g.lives * 100) * g.points);
+        g.score += Math.round((SCORE.win + g.lives * SCORE.perLife) * g.points);
         g.phase = 'won';
         g.events.push('won');
       } else {
@@ -1089,14 +1093,14 @@
     const def = MAPS[map], p = DIFFICULTY[level].points;
     let s = 0;
     for (let n = 1; n <= def.waves; n++) {
-      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * 10 * p);
-      s += Math.round(100 * n * p);
+      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * SCORE.perGold * p);
+      s += Math.round(SCORE.perWave * n * p);
     }
-    return s + Math.round((5000 + DIFFICULTY[level].lives * 100) * p);
+    return s + Math.round((SCORE.win + DIFFICULTY[level].lives * SCORE.perLife) * p);
   }
 
   return {
-    COLS, ROWS, WAVES, BREAK, FIRST_BREAK, HIGH_REACH, RUSH, DIFFICULTY, MAPS, CAMPAIGN, CAMPAIGNS, TOWERS, ENEMIES, isSpot,
+    COLS, ROWS, WAVES, BREAK, FIRST_BREAK, HIGH_REACH, RUSH, DIFFICULTY, MAPS, CAMPAIGN, CAMPAIGNS, TOWERS, ENEMIES, SCORE, isSpot,
     create, parseMap, canBuild, build, upgrade, sell, startWave, canCall, earlyBonus, armFirstWave, step,
     stats, reach, reachAt, flies, LASER_WARM, GROUND_ONLY, upgradeCost, sellValue, towerAt, tileAt, isHigh, waveList, pointAt, maxScore
   };

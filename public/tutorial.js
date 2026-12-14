@@ -10,6 +10,11 @@
 //   help.open(2);             // jump to a step
 
 const Tutorial = (() => {
+  // Something else laid over the game that should stop it the way How to play does (the Points chart, points.js):
+  // while it's up, every game's help.isOpen is true, so whatever a game does for How to play it does for this too.
+  let covers = 0;
+  const cover = on => { covers = Math.max(0, covers + (on ? 1 : -1)); };
+
   function create(id, steps, { onClose } = {}) {
     let root = null;
     let index = 0;
@@ -81,8 +86,8 @@ const Tutorial = (() => {
       if (onClose) onClose();
     }
 
-    return { open, close, get isOpen() { return !!root && !root.hidden; } };
+    return { open, close, get isOpen() { return (!!root && !root.hidden) || covers > 0; } };
   }
 
-  return { create };
+  return { create, cover };
 })();
