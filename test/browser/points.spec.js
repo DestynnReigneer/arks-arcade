@@ -25,6 +25,9 @@ async function openChart(page) {
   await page.locator('.ah-waffle').click();
   await page.locator('.ah-menu').getByRole('button', { name: /Points/ }).click();
   await expect(page.locator('.pc-layer')).toBeVisible();
+  // A tap in the first moment after it opens is taken for the second tap of a double tap and closes nothing,
+  // so wait the way a person would before tapping it.
+  await page.waitForTimeout(450);
 }
 const chart = page => page.locator('.pc-layer');
 
@@ -257,5 +260,23 @@ test('Bucket Drop: the chart pauses the game, and Resume counts down', async ({ 
   expect(await phase()).toBe('paused');
   await page.evaluate(() => document.querySelector('.cab-pause').click());
   await expect.poll(phase).toBe('count');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// A reload with the chart open leaves the browser on the chart's history step with nothing open. The page steps
+// off it as it loads, so the first Back still goes where it should.
+test('a reload with the chart open: the first Back still leaves for the arcade', async ({ page }) => {
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await openPage(page, '/');
+  await openPage(page, '/crisscross.html');
+  await asGuest(page);
+  await openChart(page);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(chart(page)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!(history.state && history.state.arcadePoints))).toBe(false);
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
   expect(problems, problems.join('\n')).toEqual([]);
 });

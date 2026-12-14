@@ -387,6 +387,7 @@
         r.forEach((cell, i) => { const td = tr.insertCell(); td.textContent = cell; if (i) td.className = 'pc-v'; });
       }
       body.appendChild(table);
+      body.classList.toggle('pc-has-head', !!chart.head);
       if (chart.tip) {
         const p = document.createElement('p');
         p.className = 'pc-tip';
@@ -443,8 +444,12 @@
       };
       o.resize = () => fade(body);
       open = o;
-      root.querySelector('.pc-x').addEventListener('click', () => close());
-      root.addEventListener('click', e => { if (e.target === root) close(); });
+      // The second tap of a double tap on Points lands here a moment later: it closes nothing. (A key or the remote's
+      // OK pressing ✕ is a click with no taps counted, and always closes it.)
+      const opened = performance.now();
+      const settled = e => e.detail === 0 || (e.detail === 1 && performance.now() - opened > 400);
+      root.querySelector('.pc-x').addEventListener('click', e => { if (settled(e)) close(); });
+      root.addEventListener('click', e => { if (e.target === root && settled(e)) close(); });
       body.addEventListener('scroll', () => fade(body), { passive: true });
       window.addEventListener('keydown', o.key, true);
       window.addEventListener('popstate', o.pop);

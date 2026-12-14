@@ -28,6 +28,14 @@ the top bar's menu (the waffle). **The wording is new and waits for the maintain
   chart's, and ✕ then took ArcadeBack's away, so the next Back threw the player out of the game. The big QR code
   (`arcade-qr.js`) now only takes its own step back too. The hold menu (`longpress.js`, a kit file) still takes a
   step back without looking; that's for the kit.
+- **From the play-test:** a tap in the first 400 ms after the chart opens, or the second click of a double click,
+  closes nothing (a double tap on Points used to open and close it at once; a key or the remote's OK always
+  works). The column names of a three-column chart stay at the top while it scrolls (sticky `thead`). The label
+  column takes 55% of a two-column table and 42% of a wider one, so short labels don't break next to long values.
+  The bug-report button waits while the chart is open (`html.pc-lock`). The fade at an edge with more to see is
+  44px, and a sideways phone gets tighter rows. A reload with a popup open leaves the browser on the popup's step:
+  `topbar.js` steps back off it as the page loads, and ArcadeBack takes its own entry up again once it's on top.
+  `fit.spec.js` checks every chart at 360x640, 412x640, 740x360 and 844x390.
 - **A game that ends under the chart** keeps its results until the chart closes (`end-window.js`), and the end
   window counts `.pc-layer` as a dialog, so the chart's ✕, a tap outside it, Enter and Esc stay the chart's (on a
   TV too) while results wait in the menu.

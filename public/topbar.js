@@ -333,8 +333,13 @@ window.ArcadeBack = (() => {
   // Keeps the extra history entry in step with the screen.
   function sync() {
     if (!cfg) return;
-    if (popupUp()) { label(); return; }
+    if (popupUp() || skipPops) { label(); return; }
     const menu = atMenu();
+    // Our entry, found under a popup's step that a reload left behind (see below): it's ours again, or it goes.
+    if (!pushed && ours(history.state)) {
+      if (menu) { skipPops++; history.back(); return; }
+      pushed = true;
+    }
     if (!menu && !pushed) {
       history.pushState({ ...plain(history.state), [MARK]: 1 }, '');
       pushed = true;
@@ -458,6 +463,10 @@ window.ArcadeBack = (() => {
     new MutationObserver(() => sync()).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'data-state'] });
     setInterval(sync, 400);
   }
+
+  // A reload while a popup was open (the Points chart, the big QR code, the hold menu) leaves the browser on that
+  // popup's step, with nothing open, so the first Back would do nothing. Step off it right away.
+  if (popupUp()) { skipPops++; history.back(); }
 
   return { setup, sync, back, ask, get inside() { return !!cfg && !atMenu(); } };
 })();

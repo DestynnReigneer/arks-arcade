@@ -34,19 +34,27 @@ html.pc-lock, html.pc-lock body { overflow: hidden !important; }
   -webkit-overflow-scrolling: touch; touch-action: pan-y;
 }
 .pc-body::-webkit-scrollbar { display: none; }
-.pc-body.pc-more-bottom { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); }
-.pc-body.pc-more-top { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
-.pc-body.pc-more-top.pc-more-bottom { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+/* More to see below (or above) fades out over 44px, which is easy to see. A table with column names keeps them
+   sticky at the top, so the top doesn't fade there. */
+.pc-body.pc-more-bottom { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent); }
+.pc-body.pc-more-top:not(.pc-has-head) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 32px); mask-image: linear-gradient(180deg, transparent, #000 32px); }
+.pc-body.pc-more-top.pc-more-bottom:not(.pc-has-head) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 32px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(180deg, transparent, #000 32px, #000 calc(100% - 44px), transparent); }
+.pc-body.pc-more-bottom { padding-bottom: 4px; }
 
-.pc-table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.3; }
+.pc-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; line-height: 1.3; }
 .pc-table th { padding: 4px 6px 6px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pc-muted); text-align: left; }
-.pc-table td { padding: 8px 6px; border-top: 1px solid var(--pc-line); vertical-align: middle; overflow-wrap: anywhere; }
+/* The column names stay at the top while the table scrolls under them. */
+.pc-table thead th { position: sticky; top: 0; z-index: 1; background: var(--pc-bg-2); box-shadow: 0 1px 0 var(--pc-line); }
+.pc-table td { padding: 8px 6px; border-top: 1px solid var(--pc-line); vertical-align: middle; overflow-wrap: break-word; }
+.pc-table tbody tr:first-child td { border-top: 0; }
 .pc-table td:first-child, .pc-table th:first-child { padding-left: 0; }
+/* The label column gets a real share of the width, so a short label never breaks next to a long value. */
+.pc-table:not(.pc-wide) td:first-child { width: 55%; }
+.pc-table.pc-wide td:first-child, .pc-table.pc-wide th:first-child { width: 42%; }
 .pc-table .pc-v { text-align: right; font-weight: 800; color: var(--pc-teal); font-variant-numeric: tabular-nums; }
-.pc-table td.pc-v { white-space: nowrap; }
-.pc-table th.pc-v { white-space: nowrap; }
-/* A value that's a few words (Spin & Solve, Big Swing) can wrap; a number never does. */
-.pc-table:not(.pc-wide) td.pc-v { white-space: normal; max-width: 52%; overflow-wrap: normal; }
+.pc-table.pc-wide td.pc-v, .pc-table th.pc-v { white-space: nowrap; }
+/* A value that's a few words (Spin & Solve, Big Swing) wraps; nothing is ever cut off. */
+.pc-table:not(.pc-wide) td.pc-v { white-space: normal; }
 .pc-table .pc-group td { padding-top: 14px; border-top: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pc-pink); }
 .pc-table tbody tr:first-child.pc-group td { padding-top: 4px; }
 .pc-table.pc-wide { font-size: 14px; }
@@ -54,12 +62,20 @@ html.pc-lock, html.pc-lock body { overflow: hidden !important; }
 .pc-tip { margin: 10px 0 2px; font-size: 14px; line-height: 1.45; color: var(--pc-muted); }
 .pc-msg { margin: 6px 0; font-size: 15px; line-height: 1.45; color: var(--pc-muted); }
 
-/* A short screen (a phone turned sideways): a wider card, so more of the table shows at once. */
+/* The bug-report button (feedback.js) sits over everything; it waits while the chart is open. */
+html.pc-lock .fb-bug, html.pc-lock .fb-tip { display: none !important; }
+
+/* A short screen (a phone turned sideways): a wider card and tighter rows, so more of the table shows at once. */
 @media (orientation: landscape) and (max-height: 600px) {
-  .pc-layer { padding-top: 10px; padding-bottom: 10px; }
-  .pc-card { max-width: 560px; padding: 10px 14px 10px; }
-  .pc-top { margin-bottom: 4px; }
-  .pc-table td { padding: 6px 6px; }
+  .pc-layer { padding-top: 6px; padding-bottom: 6px; }
+  .pc-card { max-width: 600px; padding: 8px 14px 6px; border-radius: 14px; }
+  .pc-top { margin-bottom: 2px; }
+  .pc-title { font-size: 16px; }
+  .pc-table { font-size: 14px; line-height: 1.25; }
+  .pc-table td { padding: 4px 6px; }
+  .pc-table th { padding: 2px 6px 4px; }
+  .pc-table .pc-group td { padding-top: 8px; }
+  .pc-tip { margin: 6px 0 0; font-size: 13px; line-height: 1.35; }
 }
 @media (max-width: 380px) {
   .pc-card { padding: 12px 12px 10px; }
