@@ -33,6 +33,19 @@
   html.tv .held-btns { gap: 20px; margin-top: 16px; }
   html.tv .held-btns button { min-height: 76px; padding: 16px 36px; font-size: 28px; }
   @media (max-width: 340px) { .hud b { font-size: 12.5px; } }
+  /* An upright phone: the game takes the height down to the bottom of the screen. The page's 40px bottom padding
+     goes, and the bug-report button (which would sit on the game) waits in the top bar's menu. */
+  @media (max-width: 899px) and (orientation: portrait) and (pointer: coarse) {
+    html:not(.tv) body { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+    html:not(.tv) .fb-corner { display: none; }
+  }
+  /* How to play's Power-ups and Specials pages: a little tighter, so Back and Next fit a small phone without scrolling. */
+  .tut-body .sh-snug { line-height: 1.45; }
+  .tut-body .sh-snug p { margin-bottom: 6px; }
+  .tut-body .sh-snug td { padding: 4px 3px; }
+  .tut-body .sh-snug td:first-child { padding-right: 8px; }
+  .tut-body .sh-snug td { line-height: 1.35; }
+  .tut-body .sh-snug .tut-tip { margin-top: 6px; padding: 7px 10px; line-height: 1.4; }
   /* A phone turned sideways: the game is tall, so it waits until the phone is upright again. */
   .turn-msg { display: none; }
   body.sharks-turned .turn-msg {
