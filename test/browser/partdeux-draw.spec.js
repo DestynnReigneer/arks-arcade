@@ -153,3 +153,123 @@ test('Uh-Oh: Part Deux on one device: a drawn card that fits is on the screen in
   expect(at.pageWider).toBeLessThanOrEqual(0);
   expect(problems, problems.join('\n')).toEqual([]);
 });
+
+// A card's sheet can be opened while a move is still on its way (a tap on a card right after Draw). When that
+// draw ended the turn, the sheet used to stay open on top of the hand-over card, with the last player's card in it.
+test('Uh-Oh: Part Deux on one device: a card\'s sheet doesn\'t stay open over the hand-over card', async ({ page }) => {
+  test.setTimeout(120000);
+  const problems = watchProblems(page);
+  await startForTwo(page);
+  // The arcade's answer to a move waits here until the test lets it through.
+  let letGo = null;
+  await page.route(/\/api\/partdeux\/local\/[^/]+\/act$/, async route => {
+    if (letGo) await letGo.promise;
+    await route.continue();
+  });
+  let ended = false;
+  for (let turn = 0; turn < 60 && !ended; turn++) {
+    await page.locator('#passReady').click();
+    await expect(page.locator('#drawBtn')).toBeEnabled();
+    letGo = {}; letGo.promise = new Promise(done => { letGo.done = done; });
+    const answer = page.waitForResponse(r => ACT.test(r.url()));
+    await page.locator('#drawBtn').click();
+    // A card that isn't lit is tapped while the draw is on its way, which opens its sheet. The tap goes where
+    // that card is the one on top (cards overlap in a big hand, and a lit one lies over its neighbors). A hand
+    // with no such spot is left alone, and the next turn tries again.
+    const spot = await page.evaluate(() => {
+      for (const card of document.querySelectorAll('#hand .card:not(.ok)')) {
+        const box = card.getBoundingClientRect();
+        for (let x = box.left + 4; x < box.right - 2; x += 6) {
+          const y = box.top + box.height / 2, top = document.elementFromPoint(x, y);
+          if (top && top.closest('.card') === card) return { x, y };
+        }
+      }
+      return null;
+    });
+    if (spot) await page.mouse.click(spot.x, spot.y);
+    const opened = await page.locator('#cardSheet').isVisible();
+    letGo.done();
+    const game = (await (await answer).json()).game;
+    if (game.drew) {
+      // The turn isn't over: put the sheet away, keep the card, and try again on the next turn.
+      await expect(page.locator('#keepBtn')).toBeVisible();
+      if (await page.locator('#cardSheet').isVisible()) await page.locator('#sheetClose').click();
+      letGo = null;
+      await page.locator('#keepBtn').click();
+      await expect(page.locator('#passReady')).toBeVisible();
+      continue;
+    }
+    await expect(page.locator('#passReady')).toBeVisible();
+    if (!opened) continue;
+    ended = true;
+    // Only the hand-over card is showing, and no card is left in the sheet or the Gift picker.
+    await expect(page.locator('#cardSheet, #colorPick, #giftPick').filter({ visible: true })).toHaveCount(0);
+    await expect(page.locator('#sheetCard > *, #giftCards > *')).toHaveCount(0);
+    await expect(page.locator('#hand > *')).toHaveCount(0);
+  }
+  expect(ended, 'a draw ended a turn with a card\'s sheet open within 60 turns').toBe(true);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// With a device each: the row slides to a drawn card once. Anything new from the room draws the hand again,
+// and that used to slide the row back to the drawn card while its holder was looking through the other cards.
+test('Uh-Oh: Part Deux with a device each: the hand slides to a drawn card once and then stays where it\'s left', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'Both devices are phones here, so one project runs it.');
+  test.setTimeout(180000);
+  const ctxs = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })));
+  const [host, joiner] = await Promise.all(ctxs.map(c => c.newPage()));
+  const problems = [];
+  for (const p of [host, joiner]) {
+    await quietFonts(p);
+    problems.push(watchProblems(p));
+    await openPage(p, '/partdeux.html');
+    await p.getByRole('button', { name: /Play as a guest/ }).click();
+    await p.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(p.locator('.apf')).toBeHidden();
+  }
+  await host.locator('#modeSeg [data-mode="host"]').click();
+  // A lobby from an earlier run can still be listed, so each run's host has a name of its own.
+  const who = `Slider${Math.floor(Math.random() * 9000) + 1000}`;
+  await host.locator('#hostName').fill(who);
+  await host.locator('#goBtn').click();
+  await expect(host.locator('#lobby')).toBeVisible();
+  await joiner.locator('#modeSeg [data-mode="join"]').click();
+  await joiner.locator('#joinSetup .lb-row', { hasText: `${who}'s lobby` }).click();
+  await joiner.locator('.pl-details [data-name]').fill('Other');
+  await joiner.locator('.pl-details [data-join]').click();
+  await joiner.getByRole('button', { name: 'Ready!' }).click();
+  await expect(host.locator('#startBtn')).toBeEnabled();
+  await host.locator('#startBtn').click();
+  await expect(joiner.locator('#game')).toBeVisible();
+
+  // Whoever's turn it is draws, and keeps a card that fits, until a card that fits is drawn into a big hand.
+  let holder = null, other = null;
+  for (let turn = 0; turn < 150 && !holder; turn++) {
+    let now = null;
+    await expect.poll(async () => {
+      for (const p of [host, joiner]) if (await p.locator('#drawBtn:enabled').isVisible()) now = p;
+      return !!now;
+    }).toBe(true);
+    const had = await now.locator('#hand .card').count();
+    await now.locator('#drawBtn').click();
+    await expect(now.locator('#keepBtn').or(now.locator('#drawBtn:disabled')).first()).toBeVisible();
+    if (!await now.locator('#keepBtn').isVisible()) continue;
+    if (had + 1 >= 13) { holder = now; other = now === host ? joiner : host; break; }
+    await now.locator('#keepBtn').click();
+    await expect(now.locator('#drawBtn:disabled')).toBeVisible();
+  }
+  expect(holder, 'a card that fits was drawn into a hand of 13 or more within 150 turns').toBeTruthy();
+
+  // The row slid to the drawn card. Its holder slides back to look at the other cards.
+  const slid = await holder.locator('#hand').evaluate(el => el.scrollLeft);
+  expect(slid).toBeGreaterThan(40);
+  await holder.locator('#hand').evaluate(el => { el.scrollLeft = 40; el.firstElementChild.dataset.before = 'yes'; });
+  // The other device reloads, which tells the room, and the holder's hand is drawn again.
+  await other.reload();
+  await expect(holder.locator('#hand [data-before]')).toHaveCount(0);
+  expect(await holder.locator('#hand').evaluate(el => el.scrollLeft)).toBe(40);
+  await expect(holder.locator('#hand .ok')).toHaveCount(1);
+  await expect(holder.locator('#keepBtn')).toBeVisible();
+  for (const list of problems) expect(list, list.join('\n')).toEqual([]);
+  for (const c of ctxs) await c.close();
+});
