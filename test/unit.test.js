@@ -490,6 +490,21 @@ async function run() {
     } catch (e) { pdProblem = 'game ' + n + ': ' + e.message; }
   }
   ok('200 random games all end with a winner and no lost cards', pdDone === 200, pdProblem);
+  // A drawn card that fits can be played or kept, and the page has to be told which card it is: that puts
+  // Keep it on the screen, takes Draw off and lights only that card. A game on one device asks as nobody
+  // (it gets every hand), and used to be told nothing.
+  {
+    let g = null, who = null;
+    for (let n = 0; n < 500 && !(g && g.drew); n++) {
+      g = PD.createGame({ players: [{ id: 'p0', name: 'P0' }, { id: 'p1', name: 'P1' }] });
+      who = g.players[g.turn].id;
+      PD.draw(g, who);
+    }
+    const other = g.players.find(p => p.id !== who).id;
+    ok('a drawn card that fits is told to a game on one device', !!g.drew && PD.snapshot(g, null, { allHands: true }).drew === g.drew);
+    ok('…and to the player who drew it, but not to another player or a TV',
+      PD.snapshot(g, who).drew === g.drew && PD.snapshot(g, other).drew === null && PD.snapshot(g, null).drew === null);
+  }
   // A table is written to the database as text after every move and read back after a
   // restart, so a game has to survive that at any moment: here, after every single move.
   let pdKept = 0, pdKeptProblem = '';

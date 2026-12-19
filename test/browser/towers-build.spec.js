@@ -418,6 +418,23 @@ test('a saved map or difficulty that isn\'t one of the game\'s own falls back to
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// The play screen is whole the moment Play is pressed. The line over the towers used to be written a frame
+// later, which pushed the towers down, so a press that came in between landed on the line and not on a tower.
+test('the towers are where they stay from the moment Play is pressed', async ({ page }) => {
+  const problems = await open(page, { play: false });
+  // (Pressed and looked at in one go, before the page gets to draw its next frame.)
+  const first = await page.evaluate(() => {
+    document.getElementById('playBtn').click();
+    return { how: document.getElementById('buildHow').textContent, top: document.querySelector('#buildRow button').getBoundingClientRect().top };
+  });
+  expect(first.how).not.toBe('');
+  const later = await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done({
+    how: document.getElementById('buildHow').textContent, top: document.querySelector('#buildRow button').getBoundingClientRect().top
+  })))));
+  expect(later).toEqual(first);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 // Dragging a tower from the bar onto the map builds it where it's let go; a tap still works as before.
 test('a tower dragged from the bar onto a lit square is built there, and let go anywhere else it goes back', async ({ page }) => {
   const problems = await open(page);
