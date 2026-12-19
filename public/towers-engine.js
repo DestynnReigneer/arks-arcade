@@ -429,8 +429,8 @@
       label: 'Tesla', emoji: '⚡', color: '#c86bff', blurb: 'Lightning jumps from monster to monster, flying monsters included.',
       levels: [
         { cost: 120, range: 2.4, damage: 20, rate: 0.9, chain: 3 },
-        { cost: 120, range: 2.6, damage: 32, rate: 0.95, chain: 4 },
-        { cost: 200, range: 2.8, damage: 50, rate: 1, chain: 5 }
+        { cost: 120, range: 2.6, damage: 32, rate: 1, chain: 4 },
+        { cost: 200, range: 2.8, damage: 50, rate: 1.2, chain: 5 }
       ]
     },
     // One shot at the monster with the most health in reach.

@@ -1116,11 +1116,12 @@ async function run() {
     const first = ['archer', 'cannon', 'frost', 'tesla'];
     ok('twelve towers, the first four first, each with three levels and a price', Object.keys(TD.TOWERS).length === 12 && Object.keys(TD.TOWERS).slice(0, 4).join() === first.join()
       && Object.values(TD.TOWERS).every(t => t.levels.length === 3 && t.levels.every(l => l.cost > 0) && t.label && t.emoji && t.blurb));
-    ok('the first four towers have the numbers they always had', JSON.stringify(first.map(t => TD.TOWERS[t].levels)) ===
+    // The Tesla's speed went up at levels 2 and 3 on 2026-12-19, so each upgrade shows on its card as faster.
+    ok('the first four towers have the numbers they were given', JSON.stringify(first.map(t => TD.TOWERS[t].levels)) ===
       '[[{"cost":50,"range":2.6,"damage":9,"rate":1.6},{"cost":60,"range":2.9,"damage":15,"rate":1.8},{"cost":110,"range":3.2,"damage":26,"rate":2.1}],'
       + '[{"cost":80,"range":2.3,"damage":24,"rate":0.6,"splash":0.9},{"cost":90,"range":2.5,"damage":40,"rate":0.65,"splash":1},{"cost":160,"range":2.7,"damage":72,"rate":0.7,"splash":1.15}],'
       + '[{"cost":65,"range":2.2,"damage":3,"rate":1,"slow":0.4},{"cost":70,"range":2.4,"damage":5,"rate":1,"slow":0.5},{"cost":120,"range":2.7,"damage":8,"rate":1,"slow":0.6}],'
-      + '[{"cost":120,"range":2.4,"damage":20,"rate":0.9,"chain":3},{"cost":120,"range":2.6,"damage":32,"rate":0.95,"chain":4},{"cost":200,"range":2.8,"damage":50,"rate":1,"chain":5}]]');
+      + '[{"cost":120,"range":2.4,"damage":20,"rate":0.9,"chain":3},{"cost":120,"range":2.6,"damage":32,"rate":1,"chain":4},{"cost":200,"range":2.8,"damage":50,"rate":1.2,"chain":5}]]');
 
     // Sniper: one big hit on the monster with the most health, a long way off, flying or not.
     {

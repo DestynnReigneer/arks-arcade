@@ -137,7 +137,16 @@ test('a picked tower\'s card says what the upgrade gives, and the keys pick all 
   const [s0, s1] = T.sniper.levels;
   expect(await flat('sniper')).toEqual({ text: `Damage ${s0.damage} · Reach ${s0.range} · 1 shot/${every(s0.rate)} sec`, next: `Next level: Damage ${s1.damage}, Reach ${s1.range}, 1 shot/${every(s1.rate)} sec` });
   expect(await flat('cannon')).toEqual({ text: 'Damage 24 · Reach 2.3 · 1 shot/1.7 sec · Blast 0.9', next: 'Next level: Damage 40, Reach 2.5, 1 shot/1.5 sec, Blast 1' });
-  await expect(page.locator('.keys-hint')).toContainText('Use 1-9, 0, Q and W to pick a tower, or select the location and the tower you want to place.');
+  // Every Tesla upgrade reads as faster on its card.
+  expect(await flat('tesla')).toEqual({ text: 'Damage 20 · Reach 2.4 · 1 shot/1.1 sec · Jumps ×3', next: 'Next level: Damage 32, Reach 2.6, 1 shot/sec, Jumps ×4' });
+  expect(T.tesla.levels.map(l => l.rate)).toEqual([0.9, 1, 1.2]);
+  // The keys: how to pick and place on the first line, everything else on a line of its own.
+  // (Read from the markup: a touch device hides the keys, and hidden text comes back without its line break.)
+  const keys = await page.locator('.keys-hint').evaluate(el => el.innerHTML.split(/<br\s*\/?>/).map(h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.trim(); }));
+  expect(keys).toEqual([
+    'Use 1-9, 0, Q and W to pick a tower, or select the location and the tower you want to place.',
+    'Esc or right-click to cancel · U to upgrade · S to sell · Space to call the next wave · +/− change speed · P to pause'
+  ]);
   // A tower picked from the row says what it does on a strip over the map, in its own line, and taps go through it.
   const say = page.locator('#towerSay');
   await expect(say).toBeHidden();
