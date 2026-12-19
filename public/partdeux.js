@@ -359,7 +359,8 @@
     // One phone: hide the hand until the right person has it. A phone passed
     // around in a room does the same, on the turns of the players it holds.
     const passing = local || (shared() && S.snap.mine.includes(g.turn));
-    if (passing && g.phase !== 'over' && g.turn !== S.viewer) {
+    const covered = passing && g.phase !== 'over' && g.turn !== S.viewer;
+    if (covered) {
       $('passTitle').textContent = `Pass the device to ${nameOf(g.turn)}`;
       const forgot = g.vulnerable && g.vulnerable !== g.turn;
       $('passCatch').classList.toggle('hidden', !forgot);
@@ -374,7 +375,10 @@
       $('passCover').classList.add('hidden');
     }
 
-    const viewer = me();
+    // While the hand-over card is up, this screen is nobody's: no hand is drawn under the card, which is
+    // see-through. (It used to keep the last player's hand there, or in a room the next player's, until
+    // "I'm ready" was pressed.)
+    const viewer = covered ? null : me();
     const myTurn = g.phase !== 'over' && g.turn === viewer && (!shared() || S.viewer === g.turn);
 
     // Everyone else around the table
@@ -447,13 +451,22 @@
     const hand = $('hand');
     hand.innerHTML = '';
     hand.classList.toggle('myturn', myTurn);
+    let drawn = null;
     for (const c of cards) {
       const el = cardEl(c);
+      if (myTurn && g.drew === c.id) drawn = el;
       if (myTurn && playable.has(c.id)) el.classList.add('ok');
       el.onclick = () => tapCard(c, myTurn && playable.has(c.id));
       hand.appendChild(el);
     }
     fitHand(hand, cards.length);
+    // A drawn card that fits is the last one in the hand, and a big hand's row slides sideways: the row is
+    // slid (the page isn't) until that card is whole inside it.
+    if (drawn) {
+      const row = hand.getBoundingClientRect(), box = drawn.getBoundingClientRect();
+      if (box.right > row.right - 8) hand.scrollLeft += box.right - (row.right - 8);
+      else if (box.left < row.left + 8) hand.scrollLeft -= row.left + 8 - box.left;
+    }
 
     const handSize = cards.length;
     $('uhohBtn').classList.toggle('hidden', !(myTurn && handSize === 2 && g.calledUhOh !== viewer));
