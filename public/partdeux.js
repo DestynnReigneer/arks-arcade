@@ -184,9 +184,9 @@
     S.es = new EventSource(`${API}/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
     S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
     // The card saying who removed them and why comes from removal.js.
-    S.es.addEventListener('removed', () => { closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
+    S.es.addEventListener('removed', () => { closeOpen(); closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
-    S.es.addEventListener('moved', () => { closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
+    S.es.addEventListener('moved', () => { closeOpen(); closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
@@ -370,9 +370,7 @@
       // Nothing stays open over the hand-over card: a card's sheet opened while a move was on its way, or a
       // picker, would sit on top of it with the last player's cards in it. A picker is canceled the way its
       // own Cancel does it, so the tap that's waiting on it ends.
-      closeSheet();
-      if (!$('colorPick').classList.contains('hidden')) $('colorCancel').click();
-      if (!$('giftPick').classList.contains('hidden')) $('giftCancel').click();
+      closeOpen();
       $('passTitle').textContent = `Pass the device to ${nameOf(g.turn)}`;
       const forgot = g.vulnerable && g.vulnerable !== g.turn;
       $('passCatch').classList.toggle('hidden', !forgot);
@@ -578,7 +576,19 @@
 
   // Putting the Gift picker or a card's sheet away takes the cards out of it too.
   function closeGift() { $('giftPick').classList.add('hidden'); $('giftCards').innerHTML = ''; }
-  function closeSheet() { $('cardSheet').classList.add('hidden'); $('sheetCard').innerHTML = ''; }
+  function closeSheet() {
+    $('cardSheet').classList.add('hidden');
+    $('sheetCard').innerHTML = '';
+    for (const id of ['sheetName', 'sheetQuip', 'sheetRule']) $(id).textContent = '';
+  }
+  // A card's sheet and the pickers, put away from outside: when the hand-over card comes up, and on the way
+  // back to the setup (Back, or the host taking this player out), where one left open stayed over the setup.
+  // A picker goes the way its own Cancel does it, so the tap that's waiting on it ends.
+  function closeOpen() {
+    closeSheet();
+    if (!$('colorPick').classList.contains('hidden')) $('colorCancel').click();
+    if (!$('giftPick').classList.contains('hidden')) $('giftCancel').click();
+  }
 
   function pickGift(giftCard) {
     return new Promise(resolve => {
@@ -661,6 +671,7 @@
 
   async function leave() {
     S.viewer = null;
+    closeOpen();
     if (S.table && S.table.kind === 'room') {
       // Stop listening first: the room ending as we leave isn't news to us.
       if (S.es) { S.es.close(); S.es = null; }

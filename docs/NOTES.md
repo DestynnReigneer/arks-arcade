@@ -67,6 +67,11 @@ Each had a real cause, two of them in the games.
     whoever pressed I'm ready last.
   - Tests: `partdeux-draw.spec.js` (the sheet, and the row with a device each) and `tv-party.spec.js` (a
     device holding two players in a TV's room, through a whole game and into the next).
+  - The same on the way back to the setup: Back with a card's sheet open left the sheet over the setup.
+    `leave()` and the room's removed and moved events now put the sheet and the pickers away too
+    (`closeOpen`), and a closed sheet keeps no card name or rule.
+  - The room test steers the game so the first seat wins: that player then pressed I'm ready last and also
+    gets the next game's first turn, which is the only case the fix is for.
   - Known and left: a picker open when the hand-over card comes up was not reproduced in a browser (a tap
     that opens one isn't taken while a move is on its way); the cancel is there in case. A device that
     missed the end of a game and comes back in the middle of the next keeps its last viewer.

@@ -212,6 +212,9 @@ test('Uh-Oh: Part Deux: a device passed around shows no hand under the hand-over
 
   // The two play the game out on the device, the way people would: I'm ready, a lit card (a wild's color, a
   // Gift's card and who gets it), or a draw. A Gift that is the last card can't be played, so it draws.
+  // Sam never plays down to fewer than four cards, so Pat wins: Pat is then the last one who pressed "I'm
+  // ready", and Pat, in the first seat, also gets the next game's first turn. That's the case that used to
+  // show a hand. (Sam still plays from a big hand, so the cards keep going around.)
   const turns = await phone.evaluate(async () => {
     const $ = id => document.getElementById(id);
     const up = id => !$(id).classList.contains('hidden') && $(id).getClientRects().length > 0;
@@ -222,18 +225,20 @@ test('Uh-Oh: Part Deux: a device passed around shows no hand under the hand-over
       else if (up('giftPick')) { $('giftCards').firstElementChild.click(); $('giftTargets').querySelector('button').click(); }
       else if (up('passCover')) $('passReady').click();
       else {
-        const lit = [...document.querySelectorAll('#hand .card.ok')].find(el => !(el.parentElement.children.length === 1 && el.querySelector('.sym').textContent === '🎁'));
-        if (up('uhohBtn')) $('uhohBtn').click();
+        const holds = $('hand').children.length;
+        const sam = /SAM/.test($('turnLine').textContent) && holds < 6;
+        const lit = !sam && [...document.querySelectorAll('#hand .card.ok')].find(el => !(el.parentElement.children.length === 1 && el.querySelector('.sym').textContent === '🎁'));
+        if (up('uhohBtn') && !sam) $('uhohBtn').click();
         if (lit) lit.click();
         else if (up('drawBtn') && !$('drawBtn').disabled) $('drawBtn').click();
         else if (up('keepBtn')) $('keepBtn').click();
       }
       await new Promise(next => setTimeout(next, 25));
     }
-    return -1;
+    return `${$('turnLine').textContent} / ${$('turnHint').textContent} / ${$('hand').children.length} in hand / ${$('deckCount').textContent}`;
   });
-  expect(turns, 'the game ended').toBeGreaterThan(0);
-  await expect(page.locator('#turnLine')).toContainText('wins!');
+  expect(turns, 'the game ended').toEqual(expect.any(Number));
+  await expect(page.locator('#turnLine')).toContainText('Pat wins!');
 
   // The TV deals again (what its Play again sends). The device starts the new game in nobody's hands.
   const dealt = await page.evaluate(async () => {

@@ -211,6 +211,43 @@ test('Uh-Oh: Part Deux on one device: a card\'s sheet doesn\'t stay open over th
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// The same on the way back to the setup: Back with a card's sheet open used to leave the sheet over the setup.
+test('Uh-Oh: Part Deux on one device: Back with a card\'s sheet open leaves nothing over the setup', async ({ page }) => {
+  const problems = watchProblems(page);
+  await startForTwo(page);
+  await page.locator('#passReady').click();
+  // Any card will do: a lit one is looked for where it isn't lit, by drawing until the hand has one.
+  for (let turn = 0; turn < 30 && !await page.locator('#hand .card:not(.ok)').count(); turn++) {
+    const game = await drawOne(page);
+    if (game.drew) await page.locator('#keepBtn').click();
+    await page.locator('#passReady').click();
+  }
+  const spot = await page.evaluate(() => {
+    for (const card of document.querySelectorAll('#hand .card:not(.ok)')) {
+      const box = card.getBoundingClientRect();
+      for (let x = box.left + 4; x < box.right - 2; x += 6) {
+        const y = box.top + box.height / 2, top = document.elementFromPoint(x, y);
+        if (top && top.closest('.card') === card) return { x, y };
+      }
+    }
+    return null;
+  });
+  expect(spot, 'a card that isn\'t lit can be tapped').toBeTruthy();
+  await page.mouse.click(spot.x, spot.y);
+  await expect(page.locator('#cardSheet')).toBeVisible();
+  await expect(page.locator('#sheetName')).not.toBeEmpty();
+
+  await page.goBack();
+  const leaveIt = page.locator('.ab-confirm [data-leave]');
+  await expect(leaveIt.or(page.locator('#goBtn')).first()).toBeVisible();
+  if (await leaveIt.isVisible()) await leaveIt.click();
+  await expect(page.locator('#goBtn')).toBeVisible();
+  await expect(page.locator('#cardSheet, #colorPick, #giftPick, #passCover').filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator('#sheetCard > *')).toHaveCount(0);
+  for (const id of ['sheetName', 'sheetQuip', 'sheetRule']) await expect(page.locator('#' + id)).toBeEmpty();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 // With a device each: the row slides to a drawn card once. Anything new from the room draws the hand again,
 // and that used to slide the row back to the drawn card while its holder was looking through the other cards.
 test('Uh-Oh: Part Deux with a device each: the hand slides to a drawn card once and then stays where it\'s left', async ({ browser }, info) => {
@@ -261,13 +298,17 @@ test('Uh-Oh: Part Deux with a device each: the hand slides to a drawn card once 
   expect(holder, 'a card that fits was drawn into a hand of 13 or more within 150 turns').toBeTruthy();
 
   // The row slid to the drawn card. Its holder slides back to look at the other cards.
+  // (How far a 13-card hand runs past a 390px row depends on the row's real width, so the test goes back to
+  // half of wherever the row slid to, not to a number of its own.)
   const slid = await holder.locator('#hand').evaluate(el => el.scrollLeft);
-  expect(slid).toBeGreaterThan(40);
-  await holder.locator('#hand').evaluate(el => { el.scrollLeft = 40; el.firstElementChild.dataset.before = 'yes'; });
+  expect(slid).toBeGreaterThan(8);
+  const back = Math.floor(slid / 2);
+  await holder.locator('#hand').evaluate((el, to) => { el.scrollLeft = to; el.firstElementChild.dataset.before = 'yes'; }, back);
+  expect(await holder.locator('#hand').evaluate(el => el.scrollLeft)).toBe(back);
   // The other device reloads, which tells the room, and the holder's hand is drawn again.
   await other.reload();
   await expect(holder.locator('#hand [data-before]')).toHaveCount(0);
-  expect(await holder.locator('#hand').evaluate(el => el.scrollLeft)).toBe(40);
+  expect(await holder.locator('#hand').evaluate(el => el.scrollLeft)).toBe(back);
   await expect(holder.locator('#hand .ok')).toHaveCount(1);
   await expect(holder.locator('#keepBtn')).toBeVisible();
   for (const list of problems) expect(list, list.join('\n')).toEqual([]);
