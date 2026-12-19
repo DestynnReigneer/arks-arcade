@@ -339,7 +339,9 @@ function snapshot(game, viewerId, { allHands = false } = {}) {
     phase: game.phase, level: game.level, drinking: game.drinking,
     turn: turnId, dir: game.dir, color: game.color, pendingDraw: game.pendingDraw,
     top: v(game.discard[game.discard.length - 1]), deckCount: game.deck.length,
-    drew: game.drew && viewerId === turnId ? game.drew : null,
+    // (A game on one device asks as nobody and gets every hand, so it's told about the drawn card too:
+    // without it the page kept Draw up, never offered Keep it, and lit cards the arcade then refused.)
+    drew: game.drew && (allHands || viewerId === turnId) ? game.drew : null,
     winner: game.winner, vulnerable: game.vulnerable, calledUhOh: game.calledUhOh,
     players: game.players.map(p => ({ id: p.id, name: p.name, cards: p.hand.length })),
     hand: me ? me.hand.map(v) : [],
