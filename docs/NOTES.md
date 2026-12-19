@@ -29,6 +29,21 @@ Each had a real cause, two of them in the games.
 - **Known and left:** a Gift that is the last card in a hand is still lit when it matches the pile, and the
   line over it still says to play a lit-up card, though it can't be played. Whether it should be lit is the
   maintainer's call. Dare Devil's end window test taps in two steps too (it was not one of the three).
+  After a draw that fits, only the drawn card can be played, and a tap on any other card gives the line about
+  not matching the color or number even when that card does match. The line is wording, so it's the
+  maintainer's call too.
+- **From the play-test of those fixes:**
+  - On a short upright phone the map is as tall as the room left under it, and `reset()` fitted it before the
+    lines under it were written, so the first Play drew the towers 14 to 17px low for one frame (the last row
+    partly off the screen). `reset()` fits the map once more after writing them. The Play test runs at
+    412x640, 360x640, 320x568 and 412x860 with Chrome's row of tabs too.
+  - Uh-Oh: Part Deux draws no hand while the "Pass the device" card is up (`covered` in `renderGame()`). The
+    card is see-through, and the last player's hand stayed under it until I'm ready was pressed (in a room on a
+    shared device, the next player's hand was there early). A one-device game isn't kept by the page, so a
+    reload opens the setup.
+  - A drawn card that fits is last in the hand, and a big hand's row slides sideways: the row is slid until
+    that card is whole inside it (the page itself isn't scrolled). Tests for both are in
+    `partdeux-draw.spec.js`.
 
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
