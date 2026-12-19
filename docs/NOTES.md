@@ -7,6 +7,29 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Three browser tests that failed now and then (2026-12-19)
+
+Each had a real cause, two of them in the games.
+
+- **Tower Defense: the towers moved down a frame after Play.** The line over the towers (`#buildHow`) is empty
+  until `renderBar()` first writes it, and that only happened on the next animation frame, which pushed the
+  towers down 34px beside the map (16px on a phone). A press that was already on its way landed on the line
+  and not on a tower, so a drag never started. `reset()` in `public/towers.js` now calls `renderBar()` itself.
+  That was the cause of both drag tests in `towers-build.spec.js` failing on a busy machine, and a new test
+  there presses Play and looks at the towers before the next frame.
+- **Uh-Oh: Part Deux on one device never heard about a drawn card that fits.** `snapshot()` in
+  `partdeux/engine.js` only named the drawn card to the player whose turn it is, and a one-device game asks as
+  nobody. So Draw stayed up (a second press got "You already drew. Play it or pass."), Keep it never showed,
+  and every matching card was lit though only the drawn one could be played. A one-device game is now told,
+  as it already gets every hand. Tests: `test/unit.test.js` and `test/browser/partdeux-draw.spec.js`.
+- **The end window's Uh-Oh test** (`playCards` in `end-window.spec.js`) looked for a button and tapped it in
+  two steps, so it could tap a button the page had just hidden; it now does both in one step in the page. It
+  also tapped a lit Gift that was the last card in a hand forever (a Gift needs another card to give away, so
+  the tap only says so); it now draws, as a person would.
+- **Known and left:** a Gift that is the last card in a hand is still lit when it matches the pile, and the
+  line over it still says to play a lit-up card, though it can't be played. Whether it should be lit is the
+  maintainer's call. Dare Devil's end window test taps in two steps too (it was not one of the three).
+
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
 - **The rule:** the arcade hands a profile token to the page that asks who's signed in, and that page holds the
@@ -545,8 +568,6 @@ The maintainer asked for about three times as many maps and for a "layered appro
 - Apply the maintainer's answers to the items above, one PR each.
 - Spin & Solve on multiple devices (nothing built yet).
 - Still not fitted to a sideways phone: Shuffle Scuffle's play screen and Chess's "Your game's settings" screen.
-- A test to steady: `end-window.spec.js`, "Uh-Oh: Part Deux: a game on one device ends in the window", failed
-  once in CI with a 409 from a tap that landed out of turn, and passed on a rerun and four times locally.
 
 ## Setup screens on a phone turned sideways (2026-12-03)
 
