@@ -44,6 +44,22 @@ Each had a real cause, two of them in the games.
   - A drawn card that fits is last in the hand, and a big hand's row slides sideways: the row is slid until
     that card is whole inside it (the page itself isn't scrolled). Tests for both are in
     `partdeux-draw.spec.js`.
+- **Three more on the same screen (Uh-Oh: Part Deux's hand-over card):**
+  - The row slides to a drawn card once (`S.slidTo`). Anything new from the room draws the hand again, and
+    that used to slide the row back while its holder was looking through the other cards; now the row is put
+    back where it was left.
+  - Nothing stays open over the hand-over card. A card's sheet can be opened while a move is on its way, and
+    when that move ended the turn the sheet stayed on top. `renderGame()` now puts the sheet away and cancels
+    an open color or Gift picker through its own Cancel, and the sheet and the Gift picker are emptied when
+    they close (`closeSheet`, `closeGift`).
+  - A new game starts with the device in nobody's hands (`applySnap` clears `S.viewer`). In a room, a device
+    holding two players opened the next game on a hand with no hand-over card when the first turn went to
+    whoever pressed I'm ready last.
+  - Tests: `partdeux-draw.spec.js` (the sheet, and the row with a device each) and `tv-party.spec.js` (a
+    device holding two players in a TV's room, through a whole game and into the next).
+  - Known and left: a picker open when the hand-over card comes up was not reproduced in a browser (a tap
+    that opens one isn't taken while a move is on its way); the cancel is there in case. A device that
+    missed the end of a game and comes back in the middle of the next keeps its last viewer.
 
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
