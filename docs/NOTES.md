@@ -17,6 +17,43 @@ The maintainer's answers to the last two tower lines.
 - **The Tesla's speed** is 0.9, 1 and 1.2 shots a second at levels 1, 2 and 3 (it was 0.9, 0.95 and 1). Level 2
   used to be about 5% faster, too little to show once the card rounded it, so two levels read the same. Now
   the cards read 1 shot/1.1 sec, 1 shot/sec and 1.2 shots/sec, and every "Next level:" line names the speed.
+## Three browser tests that failed now and then (2026-12-19)
+
+Each had a real cause, two of them in the games.
+
+- **Tower Defense: the towers moved down a frame after Play.** The line over the towers (`#buildHow`) is empty
+  until `renderBar()` first writes it, and that only happened on the next animation frame, which pushed the
+  towers down 34px beside the map (16px on a phone). A press that was already on its way landed on the line
+  and not on a tower, so a drag never started. `reset()` in `public/towers.js` now calls `renderBar()` itself.
+  That was the cause of both drag tests in `towers-build.spec.js` failing on a busy machine, and a new test
+  there presses Play and looks at the towers before the next frame.
+- **Uh-Oh: Part Deux on one device never heard about a drawn card that fits.** `snapshot()` in
+  `partdeux/engine.js` only named the drawn card to the player whose turn it is, and a one-device game asks as
+  nobody. So Draw stayed up (a second press got "You already drew. Play it or pass."), Keep it never showed,
+  and every matching card was lit though only the drawn one could be played. A one-device game is now told,
+  as it already gets every hand. Tests: `test/unit.test.js` and `test/browser/partdeux-draw.spec.js`.
+- **The end window's Uh-Oh test** (`playCards` in `end-window.spec.js`) looked for a button and tapped it in
+  two steps, so it could tap a button the page had just hidden; it now does both in one step in the page. It
+  also tapped a lit Gift that was the last card in a hand forever (a Gift needs another card to give away, so
+  the tap only says so); it now draws, as a person would.
+- **Known and left:** a Gift that is the last card in a hand is still lit when it matches the pile, and the
+  line over it still says to play a lit-up card, though it can't be played. Whether it should be lit is the
+  maintainer's call. Dare Devil's end window test taps in two steps too (it was not one of the three).
+  After a draw that fits, only the drawn card can be played, and a tap on any other card gives the line about
+  not matching the color or number even when that card does match. The line is wording, so it's the
+  maintainer's call too.
+- **From the play-test of those fixes:**
+  - On a short upright phone the map is as tall as the room left under it, and `reset()` fitted it before the
+    lines under it were written, so the first Play drew the towers 14 to 17px low for one frame (the last row
+    partly off the screen). `reset()` fits the map once more after writing them. The Play test runs at
+    412x640, 360x640, 320x568 and 412x860 with Chrome's row of tabs too.
+  - Uh-Oh: Part Deux draws no hand while the "Pass the device" card is up (`covered` in `renderGame()`). The
+    card is see-through, and the last player's hand stayed under it until I'm ready was pressed (in a room on a
+    shared device, the next player's hand was there early). A one-device game isn't kept by the page, so a
+    reload opens the setup.
+  - A drawn card that fits is last in the hand, and a big hand's row slides sideways: the row is slid until
+    that card is whole inside it (the page itself isn't scrolled). Tests for both are in
+    `partdeux-draw.spec.js`.
 
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
@@ -556,8 +593,6 @@ The maintainer asked for about three times as many maps and for a "layered appro
 - Apply the maintainer's answers to the items above, one PR each.
 - Spin & Solve on multiple devices (nothing built yet).
 - Still not fitted to a sideways phone: Shuffle Scuffle's play screen and Chess's "Your game's settings" screen.
-- A test to steady: `end-window.spec.js`, "Uh-Oh: Part Deux: a game on one device ends in the window", failed
-  once in CI with a 409 from a tap that landed out of turn, and passed on a rerun and four times locally.
 
 ## Setup screens on a phone turned sideways (2026-12-03)
 
