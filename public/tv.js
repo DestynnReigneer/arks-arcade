@@ -369,7 +369,10 @@ const ArcadeTV = (() => {
       btns.append(n, y);
       card.appendChild(btns);
       o.appendChild(card);
-      requestAnimationFrame(() => n.focus());
+      // No is highlighted the moment the card is up. A frame later is too late: by then someone may already
+      // have moved to Yes, and the highlight would jump back to No under their press.
+      n.focus({ preventScroll: true });
+      requestAnimationFrame(() => { if (!o.contains(document.activeElement)) n.focus({ preventScroll: true }); });
     });
   }
 

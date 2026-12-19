@@ -75,6 +75,9 @@ Each had a real cause, two of them in the games.
   - Known and left: a picker open when the hand-over card comes up was not reproduced in a browser (a tap
     that opens one isn't taken while a move is on its way); the cancel is there in case. A device that
     missed the end of a game and comes back in the middle of the next keeps its last viewer.
+- **The TV's yes-or-no card highlights No at once** (`confirmOnTv` in `public/tv.js`). It used to wait a frame,
+  and a press that had already moved to Yes was sent back to No. The Dare Devil TV test hit that every time
+  under the browser test library 1.65, which is updated in the same change (with express-rate-limit 8.7.6).
 
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
