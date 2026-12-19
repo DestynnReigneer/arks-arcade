@@ -309,6 +309,9 @@
     // The bar and the line over it are drawn now, not on the next frame: the line is empty until it's first
     // written, and filling it a frame late moved the towers down under a press that was already on its way.
     renderBar();
+    // The map was fitted above, before those lines were written. Where it's as tall as the room left under it
+    // (a short upright phone), it's fitted again now that they take their room, not a frame later.
+    view.resize();
   }
 
   // Which side is speeding monsters up, as the player sees it: up top and down low, or right and left on a turned map.

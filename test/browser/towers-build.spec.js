@@ -435,6 +435,40 @@ test('the towers are where they stay from the moment Play is pressed', async ({ 
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// The same on short upright phones, where the map is as tall as the room that's left. The map used to be
+// fitted before the lines under it were written, so the first Play after the page opened drew it too tall
+// and the towers 14 to 17px low (the last row partly off the screen) until the next frame fitted it again.
+// (The fourth number is how much of the page Chrome's row of tabs covers, told through the visual viewport.)
+for (const [width, height, covered] of [[412, 640, 0], [360, 640, 0], [320, 568, 0], [412, 860, 136]]) {
+  test(`the towers are where they stay from the moment Play is pressed on a short phone (${width}×${height}${covered ? ' with Chrome\'s tab row' : ''})`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    if (covered) {
+      await page.addInitScript(cov => {
+        const vv = new EventTarget();
+        for (const [k, get] of Object.entries({ height: () => innerHeight - cov, width: () => innerWidth, scale: () => 1, offsetTop: () => 0, offsetLeft: () => 0, pageTop: () => scrollY, pageLeft: () => scrollX })) {
+          Object.defineProperty(vv, k, { get });
+        }
+        Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+      }, covered);
+    }
+    const problems = await open(page, { play: false });
+    const look = `(() => {
+      const rows = [...document.querySelectorAll('#buildRow button')].map(b => b.getBoundingClientRect());
+      const vv = window.visualViewport;
+      return { top: rows[0].top, bottom: Math.max(...rows.map(r => r.bottom)), map: document.getElementById('canvas').getBoundingClientRect().height,
+        seen: vv ? Math.min(window.innerHeight, vv.height) : window.innerHeight };
+    })()`;
+    const first = await page.evaluate(`(() => { document.getElementById('playBtn').click(); return ${look}; })()`);
+    const later = await page.evaluate(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(${look}))))`);
+    expect(first, 'the same at the press and two frames later').toEqual(later);
+    expect(first.bottom, 'the last row of towers is on the screen').toBeLessThanOrEqual(first.seen + 0.5);
+    expect(problems, problems.join('\n')).toEqual([]);
+    await ctx.close();
+  });
+}
+
 // Dragging a tower from the bar onto the map builds it where it's let go; a tap still works as before.
 test('a tower dragged from the bar onto a lit square is built there, and let go anywhere else it goes back', async ({ page }) => {
   const problems = await open(page);
