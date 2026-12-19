@@ -7,6 +7,17 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Tower Defense: the keys on two lines, and a Tesla that gets faster with each upgrade (2026-12-19)
+
+The maintainer's answers to the last two tower lines.
+
+- **The keys under the map** are two lines now, in the maintainer's words: how to pick and place a tower on
+  the first, and cancel, upgrade, sell, the next wave, speed and pause on a line of their own. The word
+  "Keyboard:" is gone from the start.
+- **The Tesla's speed** is 0.9, 1 and 1.2 shots a second at levels 1, 2 and 3 (it was 0.9, 0.95 and 1). Level 2
+  used to be about 5% faster, too little to show once the card rounded it, so two levels read the same. Now
+  the cards read 1 shot/1.1 sec, 1 shot/sec and 1.2 shots/sec, and every "Next level:" line names the speed.
+
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
 - **The rule:** the arcade hands a profile token to the page that asks who's signed in, and that page holds the
