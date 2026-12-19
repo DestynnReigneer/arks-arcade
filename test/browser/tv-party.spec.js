@@ -292,6 +292,15 @@ test('Dare Devil: phones draw while the TV shows the card, then the remote plays
   // The TV ends it (a yes-or-no card the remote answers, not a browser box).
   await press(page, '#quitBtn');
   await expect(page.locator('.tv-confirm')).toBeVisible();
+  // No is highlighted as soon as the card is up, so OK alone keeps the game going.
+  await expect(page.locator('.tv-confirm .tv-btn:first-child')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tv-confirm')).toHaveCount(0);
+  await expect(page.locator('#game')).toBeVisible();
+  await expect(page.locator('#setup')).toBeHidden();
+  // Asked again, the remote moves to Yes and the game ends for everyone.
+  await press(page, '#quitBtn');
+  await expect(page.locator('.tv-confirm')).toBeVisible();
   await press(page, '.tv-confirm .tv-btn:nth-child(2)');
   await expect(page.locator('#setup')).toBeVisible();
   await expect(phone.locator('#setup')).toBeVisible({ timeout: 10000 });
