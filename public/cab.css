@@ -43,6 +43,8 @@
 .cab-held { pointer-events: auto; }
 .cab-held[hidden] { display: none; }
 .cab-stage.held .cab-over { background: rgba(8, 8, 15, 0.6); }
+/* (the Launcher's Power meter stands where the paused line runs on a wide screen, and there's nothing to pull) */
+.cab-stage.held .cab-smeter { display: none; }
 .cab-toast { position: absolute; left: 50%; top: 10%; transform: translateX(-50%); font: 800 clamp(16px, 3vw, 24px) var(--cab-display); color: var(--cab-teal); text-shadow: 0 0 16px rgba(0,255,194,.6), 0 2px 0 #000; pointer-events: none; white-space: nowrap; }
 .cab-toast.bad { color: var(--cab-pink); text-shadow: 0 0 16px rgba(255,46,196,.6), 0 2px 0 #000; }
 .cab-toast[hidden], .cab-call[hidden], .cab-hint[hidden] { display: none; }

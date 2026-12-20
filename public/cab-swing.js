@@ -283,6 +283,8 @@
       if (this.phase !== 'wait') { d.strikes++; if (d.strikes >= 3) { d.strikes = 0; d.outs++; } }
       return d.pitches > 0 ? d : null;
     },
+    // Three outs: the kept game had already ended (the frame ends it at once instead of holding it).
+    ended: function (d) { return d.outs >= 3; },
     // The line under a paused game, and in the Continue row.
     pausedLine: function (d) {
       var n = function (n) { return n.toLocaleString('en-US'); };

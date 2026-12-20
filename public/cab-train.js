@@ -433,13 +433,16 @@
       var d = this.snap();
       return d.ups > 0 || d.left < 15 ? d : null;
     },
+    // No balls left: the kept game had already ended (the frame ends it at once instead of holding it).
+    ended: function (d) { return d.left === 0; },
     // The line under a paused game, and in the Continue row.
     pausedLine: function (d) {
       var n = function (n) { return n.toLocaleString('en-US'); };
       return 'Paused on level ' + n((+(this.opt && this.opt.start) || 0) + 1 + d.ups) + ' with ' + d.left + (d.left === 1 ? ' ball' : ' balls') + ' left and ' + n(d.score) + (d.score === 1 ? ' point' : ' points');
     },
     // Takes only what a real game could be: at most 15 balls, no more cars lit than balls dropped on this level (and
-    // never all of them, since that starts the next level), and a score between what the lit cars and the levels
+    // never all of them, since that starts the next level; one more once a level has been cleared, since a ball
+    // dropped while All Aboard is still showing lands on the next level), and a score between what the lit cars and the levels
     // cleared must have paid and what every ball dropped so far could pay at the most.
     thaw: function (d) {
       var int = function (n, lo, hi) { return Number.isInteger(n) && n >= lo && n <= hi; }, cars = this.carObjs;
@@ -448,7 +451,7 @@
       if (!Array.isArray(d.lit) || d.lit.length !== cars.length || d.lit.some(function (b) { return b !== 0 && b !== 1; })) return false;
       var lit = 0, litPay = 0, all = 0, best = 0;
       cars.forEach(function (c, i) { all += c.v; best = Math.max(best, c.v); if (d.lit[i]) { lit++; litPay += c.v; } });
-      if (lit === cars.length || lit > 15 - d.left) return false;
+      if (lit === cars.length || lit > 15 - d.left + (d.ups > 0 ? 1 : 0)) return false;
       if (!int(d.score, d.ups * (250 + all) + litPay, Math.min(100000, d.ups * 250 + best * (15 * (d.ups + 1) - d.left)))) return false;
       if (typeof d.head !== 'number' || !(d.head >= 0 && d.head < P)) return false;
       this.reset();

@@ -357,6 +357,8 @@
       else if (this.levelUp) { d.ups++; d.left = reached(+(this.opt.start || 0) || 0, d.ups).last; d.jackpot = 200; d.zt = 0; }
       return d.ups > 0 || d.left < BALLS ? d : null;
     },
+    // No balls left: the kept game had already ended (the frame ends it at once instead of holding it).
+    ended: function (d) { return d.left === 0; },
     // The line under a paused game, and in the Continue row.
     pausedLine: function (d) {
       var n = function (n) { return n.toLocaleString('en-US'); };

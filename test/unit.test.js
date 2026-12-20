@@ -1616,6 +1616,14 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
   }
+  console.log('\n-- the 3D ball games: a kept game is taken back --');
+  // A bot plays Big Swing, ARKS Launcher and ARKS Train Station and has every kept moment taken back
+  // (test/cab-keep-check.js, in its own process: it loads three.js).
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/cab-keep-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
+  }
   console.log('\n-- tower defense: a level stopped partway --');
   {
     // The engine freezes a level to plain data and thaws it again (public/paused.js keeps the copy). A thawed

@@ -243,6 +243,9 @@ window.ArcadePaused = (() => {
         });
         return true;
       },
+      // The kept copy is given up without asking (Restart while paused, or a kept game that had already ended).
+      // It's the copy of the person the game belongs to, whoever is picked now.
+      drop() { clear(game, mine); stamp = ''; },
       // New game, with a paused one waiting: asks first.
       async wantNew() {
         const answer = await askNew();

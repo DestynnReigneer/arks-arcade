@@ -69,6 +69,8 @@ const CabFrame = (() => {
     // Take a banner down right away (Big Swing does this when a pitch starts, so nothing covers the ball).
     CAB.clearCall = () => { if (callT > 0) callT = 0.001; };
     CAB.call = (text, kind, sub, secs) => {
+      // (a paused game waiting on the stage has nothing to announce, whatever the game that was going had lined up)
+      if (phase === 'held') return;
       callEl.className = 'cab-call ' + (kind || ''); callEl.innerHTML = '';
       const b = el('b'); b.textContent = text; callEl.appendChild(b);
       if (sub) { const s = el('small'); s.textContent = sub; callEl.appendChild(s); }
@@ -193,8 +195,21 @@ const CabFrame = (() => {
       if (heldBtns) heldBtns.show(on);
       goBtn.hidden = on;
     }
+    // A kept game that had already ended (its last ball or its third out was on its way when it was kept).
+    const finished = d => !!(d && g.ended && g.ended(d.g));
+    // Such a game isn't held: it's on the stage, loaded, and it ends there at once, with the usual end and score.
+    function finish() {
+      up(); if (g.steer) g.steer(null, false); stopRing();
+      if (g.audio) g.audio('stop'); S.stopMusic(0.3);
+      keeper.drop(); kept = null;
+      clearBubbles(); callEl.hidden = true; toastEl.hidden = true; toastT = 0;
+      showSetup(false); showHeld(false);
+      bigEl.textContent = ''; goFlash = 0; msgEl.textContent = ''; goBtn.textContent = 'Restart'; pauseBtn.hidden = true;
+      phase = 'play';
+    }
     // The stage with the paused game on it, waiting behind Continue and New game.
     function hold() {
+      if (finished(kept)) { finish(); return; }
       up(); if (g.steer) g.steer(null, false); stopRing();
       if (g.audio) g.audio('stop'); S.stopMusic(0.3);
       // (nothing from the game that was going is left over the one that's waiting)
@@ -235,7 +250,7 @@ const CabFrame = (() => {
       // With a paused game waiting, a new game asks first.
       if (phase === 'held') { keeper.wantNew(); return; }
       // (Restart while paused: the paused game is the one being given up.)
-      if (keeper) { if (kept) Paused.clear(g.id); kept = null; keeper.began(); }
+      if (keeper) { if (kept) keeper.drop(); kept = null; keeper.began(); }
       stopRing();
       S.unlock(); Blip.unlock(); syncSound(); clearBubbles(); callEl.hidden = true;
       if (g.audio) g.audio('stop');
@@ -421,7 +436,7 @@ const CabFrame = (() => {
     if (window.ArcadeBack) {
       ArcadeBack.setup({
         atMenu: () => phase === 'held' || (hasOpts ? setupOn : phase === 'idle' || phase === 'over'),
-        // A game that can't be paused and kept (Bucket Drop) asks before Back gives up a game that has begun: the
+        // A game that can't be paused and kept (Bucket Drop, the Racer) asks before Back gives up a game that has begun: the
         // game waits behind the question, and Keep playing carries on with the ring's 3, 2, 1.
         asks: !canKeep,
         busy: () => (phase === 'play' || phase === 'count' || phase === 'paused') && (!g.begun || g.begun()),
@@ -434,7 +449,7 @@ const CabFrame = (() => {
             pause();
             const d = kept;
             if (d && load(d)) { kept = d; hold(); return; }
-            if (d) Paused.clear(g.id);
+            if (d) keeper.drop();
           }
           if (hasOpts) setup(); else stopGame();
         }
