@@ -225,7 +225,7 @@
     S.paused = false;
     document.body.dataset.state = 'held';
     paintPause();
-    message('Dino Dash', pausedLine());
+    message('Dino Dash', `${pausedLine()}.`);
     held.show(true);
     if (!TvPlay.on) held.focus();
   }

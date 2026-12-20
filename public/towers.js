@@ -458,7 +458,7 @@
     paused = true;
     document.body.dataset.state = 'held';
     $('pauseBtn').textContent = '▶';
-    message('Tower Defense', pausedLine());
+    message('Tower Defense', `${pausedLine()}.`);
     heldBtns.focus();
   }
   function message(title, text) {
