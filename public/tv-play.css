@@ -53,8 +53,9 @@ html.tv.tv-play .initials input { caret-color: transparent; }
 html.tv.tv-play .tv-stage .stage-msg b { font-size: 46px; }
 html.tv.tv-play .tv-stage .stage-msg span { font-size: 24px; max-width: 640px; line-height: 1.45; }
 
-/* While the game has the arrows, nothing on the page wears the highlight. */
-html.tv.tv-steering :focus { outline: none !important; box-shadow: none !important; }
+/* While the game has the arrows, nothing on the page wears the highlight. A question on top of the game
+   (the TV's own card) still does: its buttons are what the arrows move between. */
+html.tv.tv-steering :focus:not(.tv-overlay *) { outline: none !important; box-shadow: none !important; }
 
 /* ---- the canvas games that fit themselves to their box (Snake, Block Drop,
    Brick Breaker, Tower Defense) -------------------------------------------- */

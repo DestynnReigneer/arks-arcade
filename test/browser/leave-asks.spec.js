@@ -8,9 +8,11 @@
 // Each game says:
 //   begin(page)   starts a game and gets something on the score, leaving the question up (Back pressed in the
 //                 page, at a moment the game can't end by itself)
-//   facts(page)   the score, and whether the game is waiting
-//   going(page)   true once the game is moving again
+//   facts(page)   the score and whatever else has to stay as it was, and whether the game is waiting
+//   counting(page)   true while the game counts down before carrying on
+//   resumed(page) waits in the page until the game is moving again, presses Back there and then, and answers the score
 //   idle(page)    true on the game's start, with no game in progress
+//   early(page)   a moment after Start when there's still nothing to lose, where Back mustn't ask (optional)
 
 const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
@@ -39,7 +41,15 @@ const GAMES = [
       }));
     },
     facts: page => page.evaluate(() => { const s = window.TumblerTest.state(); return { score: s.pops, waiting: s.mode === 'paused', over: s.over }; }),
-    going: page => page.evaluate(() => window.TumblerTest.state().mode === 'playing'),
+    resumed: page => page.evaluate(() => new Promise(resolve => {
+      const go = () => {
+        const s = window.TumblerTest.state();
+        if (s.mode !== 'playing') { setTimeout(go, 10); return; }
+        document.querySelector('.ah-back').click();
+        resolve(s.pops);
+      };
+      go();
+    })),
     counting: page => page.evaluate(() => window.TumblerTest.state().mode === 'resuming'),
     idle: page => page.evaluate(() => document.body.dataset.state === 'ready'),
     score: 1
@@ -63,29 +73,48 @@ for (const G of GAMES) {
     await expect(card.locator('h2')).toHaveText(QUESTION);
     await expect(card.getByRole('button')).toHaveText(['Keep playing', 'Leave']);
     await expect(card.getByRole('button', { name: 'Keep playing' })).toBeFocused();
-    // The game waits while the question is up.
-    expect(await G.facts(page)).toEqual({ score: G.score, waiting: true, over: false });
+    // The game waits while the question is up (Tumbler Rumble's dial, Bucket Drop's 30-second clock).
+    const was = await G.facts(page);
+    expect(was.waiting).toBe(true);
+    expect(was.over).toBe(false);
+    if (G.score != null) expect(was.score).toBe(G.score);
     await page.waitForTimeout(1200);
-    expect(await G.facts(page)).toEqual({ score: G.score, waiting: true, over: false });
+    expect(await G.facts(page)).toEqual(was);
+    // Every key is the card's while it's up. P and a letter do nothing: the game stays where it is under the card.
+    // Tab and the arrows move between the two answers.
+    await page.keyboard.press('p');
+    await page.keyboard.press('x');
+    await page.waitForTimeout(300);
+    await expect(card).toBeVisible();
+    expect(await G.facts(page)).toEqual(was);
+    expect(await G.counting(page)).toBe(false);
+    await page.keyboard.press('Tab');
+    await expect(card.getByRole('button', { name: 'Leave' })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(card.getByRole('button', { name: 'Keep playing' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(card.getByRole('button', { name: 'Keep playing' })).toBeFocused();
 
     // Keep playing: the usual count, and the game is where it was.
-    await card.getByRole('button', { name: 'Keep playing' }).click();
+    // Space presses Keep playing, the button with the focus: the card goes and there is one countdown.
+    await page.keyboard.press(' ');
     await expect(card).toHaveCount(0);
     expect(await G.counting(page)).toBe(true);
-    expect((await G.facts(page)).score).toBe(G.score);
+    expect(await G.facts(page)).toEqual(Object.assign({}, was, { waiting: false }));
     expect(new URL(page.url()).pathname).toBe(G.path);
-
-    // Back again, with the device's own Back this time, during the count: it asks again, and Leave gives the
-    // game up. Nothing is kept for later.
-    await page.goBack();
+    // After the count the game is going again with the score it had. Back there asks again.
+    expect(await G.resumed(page)).toBe(was.score);
     await expect(card).toBeVisible();
     expect((await G.facts(page)).waiting).toBe(true);
-    // (a second Back while the question is up is the same as Keep playing)
+    // (a second Back while the question is up is the same as Keep playing; this is the device's own Back)
     await page.goBack();
     await expect(card).toHaveCount(0);
     expect(await G.counting(page)).toBe(true);
+    // Back during the count asks too, and Leave gives the game up. Nothing is kept for later.
     await page.goBack();
     await expect(card).toBeVisible();
+    expect(await G.counting(page)).toBe(false);
     await card.getByRole('button', { name: 'Leave' }).click();
     await expect(card).toHaveCount(0);
     await expect.poll(() => G.idle(page)).toBe(true);
@@ -94,6 +123,7 @@ for (const G of GAMES) {
     await expect(page.locator('#continueBtn')).toHaveCount(0);
 
     // With no game in progress Back doesn't ask: it leaves for the arcade.
+    if (G.early) await G.early(page);
     await page.goBack();
     await page.waitForURL(u => new URL(u).pathname === '/');
     await expect(card).toHaveCount(0);
