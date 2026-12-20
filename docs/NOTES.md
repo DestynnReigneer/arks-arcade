@@ -7,6 +7,70 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Four of the 3D cabinet games keep a paused game (2026-12-19)
+
+Big Swing, ARKS Launcher, ARKS Train Station and ARKS Racer follow the same rule as the other games (the next
+section and the ones from 2026-12-07): Back, a reload, the page closing or the game's own Pause keeps the game,
+it waits behind Continue and New game, picking it up counts 3, 2, 1 in the ring at the top of the game, and New
+game asks first. Bucket Drop isn't kept yet (the last bullet says why).
+
+- **The frame does it once** (`public/cab-frame.js`, "a paused game"). A game that has `freeze()` and
+  `thaw(data)` is kept through `keeper`, `buttons` and `count` from `public/paused.js`. `freeze()` answers the
+  game as plain data, or null while there's nothing to keep; the frame adds the settings the game is being
+  played with (`opt`), so a game comes back on its own level, track and look. A kept game waits on the game's
+  own stage (phase `held`), not on the setup, with the bar's Start and Pause put away; New game goes to the
+  setup, or to Start where a game has no setup. Space, Enter and P continue it.
+- **The count is the ring for every cabinet game,** Bucket Drop included: carrying on after any pause counts in
+  the small ring at the top of the game, so the field stays in view. A new game's first 3, 2, 1 is still the
+  big one in the middle, with GO!.
+- **Back** from a game with something to keep pauses it, keeps it and shows it waiting; Back from there leaves
+  for the arcade. Before anything has happened (no ball played, the first lap) there's nothing to keep, and
+  Back is the setup or Start as before. The frame's "Leave this game? Your score won't be saved." is gone: it
+  hadn't been asked since Back stopped asking (2026-11-15), and now the game is kept.
+- **Between balls (the maintainer, 2026-12-19).** Big Swing, the Launcher and the Train Station are kept as the
+  game stood between balls: the score, the level, the outs or the balls left, and the train's place on the
+  track. **A ball on its way when the game is kept is given back:** the kept game is the one from before that
+  ball (`before`, taken as each ball is let go), so the pitch is thrown again, the ball is launched again, or
+  the ball is dropped again. A ball that has already stopped counts: after a Super Bonus or All Aboard the kept
+  game is the next level, and after the last ball it's a game that ends as soon as it's picked up. The game's
+  own Pause and Resume, with the page staying open, carries on in the middle of the ball as it always did; only
+  a game picked up from Continue starts at the ball.
+- **The Racer is kept by the lap (the maintainer, 2026-12-19):** the race as it stood at the start of the lap
+  it's on (laps done, time so far, best lap). Picked up, the car is on the start line, standing still, with
+  that lap to drive again. That costs a second or two against a lap entered at speed, which was chosen on
+  purpose: a race that was picked up can't beat one driven straight through. The first lap isn't kept, since
+  its start is a new race.
+- **What each `thaw` checks.** These games send their own score, so a kept game is only taken when a real game
+  could have got there. The leaderboards' limits (`arcade/scores.js`) are unchanged.
+  - Big Swing: at most two outs and two strikes, and the runs and the runners together no more than the pitches
+    that weren't strikes or outs (every hit puts one batter on base).
+  - The Launcher: the level is worked out from the level it started at and the Super Bonuses so far, never
+    read. No more balls than the last refill gave, a jackpot between 5 and 83 more for each ball since, and a
+    score between 200 for each Super Bonus and what the balls played so far could win.
+  - The Train Station: at most 15 balls, no more cars lit than balls dropped on this level, never every car
+    lit, and a score between what the lit cars and the cleared levels paid and 40 for every ball so far plus
+    250 for each level.
+  - The Racer: the clock is worked out (32 seconds, 24 more for each lap done, less the time so far) and has to
+    have time left, a lap can't be under ten seconds (the leaderboard takes no race under thirty), and the best
+    lap has to fit the time.
+- **No paused lines yet.** The four games are built with no line of their own (`pausedLine(data)` on a game is
+  where one goes), so the stage shows the game's name over Continue and New game, and the Continue row says
+  "Paused". The lines are the maintainer's to pick.
+- **Tests:** `test/browser/pause-cabinets.spec.js`, through `CabTest` (which gained `freeze`, `load`, and `held`
+  and `counting` in `state()`): for each game, nothing kept before the first ball, Back and Continue with the
+  ring, a ball on its way given back, the game's own pause, a reload, the three answers, another guest's fresh
+  start, what can't be a game, a picked-up game ending and saving, and a phone upright and sideways.
+  `test/continue.test.js` has the four in the Continue row.
+- **Known and left:** giving a ball back means a pitch, a launch or a drop that's going badly can be taken
+  again by pressing Back and Continue, and a lap in the Racer can be driven again the same way. The game's
+  random numbers aren't seeded, so the pitch or the gust that comes after a pickup isn't the one that would
+  have come. The balls sitting in the Train Station's cars aren't put back (the cars stay lit). On a TV the
+  New game question has two answers, as in the other games.
+- **Bucket Drop isn't kept, and waits on a rule.** Its 30-second clock is no trouble (it already stops while
+  the game is paused). The trouble is the jackpot the whole arcade plays for, which takes all 50 balls caught:
+  with a ball in the air given back, as in the other three, a ball that's about to miss could be taken again
+  with Back and Continue until all 50 are in. Its pause and Back work as before, with the ring for the count.
+
 ## Dino Dash, Tumbler Rumble and Tower Defense keep a paused game too (2026-12-19)
 
 The same rule as Space Sharks, Snake, Block Drop and Brick Breaker (the sections from 2026-12-07 below): Back, a
@@ -58,11 +122,7 @@ so each is in its owner's Continue row. Back no longer asks whether to leave in 
   the game's name with Continue and New game and no line, and its line in the Continue row is the word
   "Paused" (what the row says for any paused game kept without a line). The line is `pausedLine` in
   `tumbler.js`, waiting on the maintainer.
-- **Not done: the five 3D cabinet games** (Big Swing, Bucket Drop, the Launcher, the Train Station, the Racer).
-  Each keeps its game inside its own script, next to the 3D models it moves, so each needs its own freeze and
-  thaw, a safe moment to pause at (between balls; the Racer has none, a lap is always in motion), a paused
-  line, and the shared frame's own pause, its count in the middle of the game and its "Leave this game?"
-  changed to this rule.
+- **The 3D cabinet games** have a section of their own, above: four of the five keep a game now.
 - **Known and left:** Tumbler Rumble's stage is taller than a phone turned sideways (it was before), so the
   ring is off the screen there while the big button counts. In Tower Defense the next random pick (which road a
   wave takes on a fork, which side rushes) isn't the one the level would have made without the pause, since the
@@ -566,7 +626,7 @@ picking it up counts 3, 2, 1, and New game asks first. Back no longer asks wheth
   two tests for each game). `SnakeTest`, `BlocksTest` and `BricksTest` only exist under `navigator.webdriver`.
 - **Known and left:** the paused lines ("Paused with 12 apples and 240 points", "Paused on level 3 with 4,200
   points", "Paused with 1:12 left and 4,200 points") are new wording. Dino Dash, Tower Defense and Tumbler Rumble
-  keep a game since 2026-12-19 (the section at the top); the 3D cabinet games don't yet.
+  keep a game since 2026-12-19, and so do four of the 3D cabinet games (the sections at the top).
 
 ## How to play opens when it's asked for (2026-12-07)
 
