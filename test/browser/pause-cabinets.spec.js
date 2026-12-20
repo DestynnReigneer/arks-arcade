@@ -149,6 +149,55 @@ const GAMES = [
       // (started at level 10, two All Aboards: around to level 2)
       expect(got).toEqual({ a: true, near: true, b: true, then: { level: 12, index: 1, left: 15, ups: 2 }, c: false });
     }
+  },
+  {
+    name: 'ARKS Racer', path: '/racer.html', id: 'racer', setup: true,
+    // The car is put just short of the line at the end of a 20-second lap and crosses it by itself, so the game's
+    // own lap count runs. (Driving a whole lap would need an autopilot.)
+    play: page => page.evaluate(() => {
+      const g = CabTest.game;
+      CabTest.manual(true); CabTest.tick(3.5);
+      const N = g.N, a = g.cp[N - 6], b = g.cp[N - 2];
+      g.x = a.x; g.z = a.z; g.h = Math.atan2(b.x - a.x, b.z - a.z); g.v = 30; g.idx = N - 6; g.half = true;
+      g.total = 20; g.lapT = 20; g.time = 12;
+      for (let k = 0; k < 600 && g.lap < 1; k++) CabTest.step(1 / 60);
+      CabTest.tick(0.1);
+    }),
+    // What's kept is the race at the start of the lap, whatever has been driven of the lap since.
+    facts: page => page.evaluate(() => { const d = CabTest.game.lapStart; return d && { lap: d.lap, total: d.total, best: d.best }; }),
+    // Waiting on the stage, the car is back on the start line, standing still, with the clock as it was there.
+    held: page => page.evaluate(() => { const g = CabTest.game, d = g.lapStart; return g.lap === d.lap && g.total === d.total && g.best === d.best && Math.abs(g.time - (32 + 24 * d.lap - d.total)) < 1e-9 && g.v === 0 && g.idx === 2; }),
+    fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); CabTest.step(1); CabTest.tick(0); return g.total > g.lapStart.total + 0.9 ? 'driving' : 'not'; }),
+    flying: 'driving',
+    bad: f => [
+      change(f, g => { g.total = 5; g.best = 5; }),      // a lap faster than any car can go
+      change(f, g => { g.total = 60; g.best = 60; }),    // no time left on the clock
+      change(f, g => { g.best = g.total - 3; }),         // after one lap the best lap is that lap
+      change(f, g => { g.lap = 0; }),
+      change(f, g => { g.lap = 3; }),
+      change(f, g => { g.lap = 2; }),                    // two laps in the time of one
+      change(f, g => { g.total = '20'; }),
+      change(f, g => { g.v = 2; }),
+      change(f, (g, c) => { c.opt.track = 'moon'; })
+    ],
+    end: page => page.evaluate(() => {
+      const g = CabTest.game; CabTest.manual(true);
+      g.steer('gas', false);
+      g.lap = 3; g.total = 55.123; g.best = 18.2; g.result = 'Finished in 55.12s.'; g.over = true;
+      CabTest.tick(0); return { text: '0:55.12' };
+    }),
+    // The start of the third lap, on another track.
+    extra: async page => {
+      const got = await page.evaluate(() => {
+        const g = CabTest.game, opt = { track: 'neon', gas: 'pedal', touch: 'slide' };
+        const a = CabTest.load({ opt, g: { v: 1, lap: 2, total: 45, best: 21 } });
+        const then = { lap: g.lap, time: g.time, track: g.opt.track, gas: g.opt.gas, hud: g.hud()[2][1] };
+        const b = CabTest.load({ opt, g: { v: 1, lap: 2, total: 45, best: 30 } });
+        const c = CabTest.load({ opt, g: { v: 1, lap: 2, total: 45, best: 9 } });
+        return { a, then, b, c };
+      });
+      expect(got).toEqual({ a: true, then: { lap: 2, time: 35, track: 'neon', gas: 'pedal', hud: '3 / 3' }, b: false, c: false });
+    }
   }
 ];
 // One game can be picked with PAUSED_ONLY (its id), for a quick run while working on it.
@@ -183,7 +232,7 @@ for (const G of LIST) {
     await expect(page.locator('.cab-stage .paused-count')).toHaveCount(0);
   }
 
-  test(`${G.name}: Back pauses the game and keeps it, Continue counts down and carries on, and a ball on its way is given back`, async ({ page }) => {
+  test(`${G.name}: Back pauses the game and keeps it, Continue counts down and carries on, and ${G.id === 'racer' ? 'a lap partway around starts again' : 'a ball on its way is given back'}`, async ({ page }) => {
     test.setTimeout(120000);
     const problems = watchProblems(page);
     await open(page);
@@ -220,7 +269,8 @@ for (const G of LIST) {
     await expect(page.locator('.cab-go')).toHaveText('Restart');
     await expect(page.locator('.cab-pause')).toHaveText('Pause');
 
-    // A ball on its way when Back is pressed: the game that's kept is the one from before that ball.
+    // A ball on its way when Back is pressed: the game that's kept is the one from before that ball (the Racer:
+    // partway around a lap, the race from the start of that lap).
     expect(await G.fly(page)).toBe(G.flying);
     await page.goBack();
     await expect.poll(() => phase(page)).toBe('held');

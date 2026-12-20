@@ -255,7 +255,7 @@ async function run({ base }) {
   ok('ending it from the Continue row takes it away too', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
 
   // The other games that pause are kept the same way, each in its own row.
-  const ALSO = [['snake', 'Snake', 'snake.html'], ['blocks', 'Block Drop', 'blocks.html'], ['bricks', 'Brick Breaker', 'bricks.html'], ['dino', 'Dino Dash', 'dino.html'], ['tumbler', 'Tumbler Rumble', 'tumbler.html'], ['towers', 'Tower Defense', 'towers.html'], ['bigswing', 'Big Swing', 'bigswing.html'], ['launcher', 'ARKS Launcher', 'launcher.html'], ['train', 'ARKS Train Station', 'train.html']];
+  const ALSO = [['snake', 'Snake', 'snake.html'], ['blocks', 'Block Drop', 'blocks.html'], ['bricks', 'Brick Breaker', 'bricks.html'], ['dino', 'Dino Dash', 'dino.html'], ['tumbler', 'Tumbler Rumble', 'tumbler.html'], ['towers', 'Tower Defense', 'towers.html'], ['bigswing', 'Big Swing', 'bigswing.html'], ['launcher', 'ARKS Launcher', 'launcher.html'], ['train', 'ARKS Train Station', 'train.html'], ['racer', 'ARKS Racer', 'racer.html']];
   for (const [game, label, page] of ALSO) {
     await api(`/api/paused/${game}`, 'PUT', { state: { v: 1, of: game }, detail: `Paused in ${label}` }, Ana.h);
     const row = (await mine(Ana)).find(g => g.game === game);

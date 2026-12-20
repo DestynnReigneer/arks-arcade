@@ -76,6 +76,8 @@
   var DEAD = 0.08, CURVE = 1.6, TURN = 3.2;
   function shape(x) { var m = Math.abs(x); if (m < DEAD) return 0; m = (m - DEAD) / (1 - DEAD); return (x < 0 ? -1 : 1) * Math.pow(m, CURVE); }
 
+  // No lap can be driven in less than this many seconds (a third of the fastest race the leaderboard takes).
+  var LAP_MIN = 10;
   var g = {
     id: 'racer', name: 'ARKS Racer', noShadow: true,
     track: function () { return TRACKS[this.opt.track].song; },
@@ -403,6 +405,7 @@
       var a = this.cp[2], b = this.cp[6];
       this.x = a.x; this.z = a.z; this.h = Math.atan2(b.x - a.x, b.z - a.z); this.v = 0; this.idx = 2; this.sv = 0; this.boostT = 0; this.lastPad = -1;
       this.lap = 0; this.time = 32; this.total = 0; this.over = false; this.result = ''; this.half = false; this.lapT = 0; this.best = 0; this.offT = 0; this.off = false; this.fall = null; this.y = 0; this.tumble = 0; this.warp = 0; this.car.scale.setScalar(1);
+      this.lapStart = null;
       this.steer(null, false);
       this.place(0, true);
     },
@@ -466,7 +469,11 @@
         this.lap++; this.half = false;
         if (!this.best || this.lapT < this.best) this.best = this.lapT;
         if (this.lap >= 3) { this.over = true; this.result = 'Finished in ' + this.total.toFixed(2) + 's. Best lap ' + this.best.toFixed(2) + 's.'; CAB.call('FINISH!', 'huge', this.total.toFixed(2) + ' seconds', 2.6); S.fx.fanfare(); }
-        else { this.time += 24; CAB.call('LAP ' + (this.lap + 1), 'good', this.lapT.toFixed(2) + 's, +24 seconds', 1.6); S.fx.lap(); }
+        else {
+          this.time += 24; CAB.call('LAP ' + (this.lap + 1), 'good', this.lapT.toFixed(2) + 's, +24 seconds', 1.6); S.fx.lap();
+          // (the race as it stands at the start of this lap, in case it's paused and kept partway around)
+          this.lapStart = { v: 1, lap: this.lap, total: this.total, best: this.best };
+        }
         this.lapT = 0;
       }
       // on Star Road there's nothing under the road: drive too far off it and you fall
@@ -490,6 +497,29 @@
       }
       if (this.time <= 0 && !this.over) { this.time = 0; this.over = true; this.result = 'Time\'s up on lap ' + (this.lap + 1) + '.'; CAB.call('TIME UP', '', 'Lap ' + (this.lap + 1) + ' of 3', 2.4); S.fx.sad(); }
       this.place(dt);
+    },
+    // ---- a paused race (cab-frame.js keeps it) ----
+    // A race is kept as it stood at the start of the lap it's on: the laps done, the time so far and the best lap.
+    // Picked up, the car is back on the start line, standing still, with that lap to drive again. On the first lap
+    // there's nothing to keep: the start of lap 1 is a new race.
+    freeze: function () {
+      var d = this.lapStart;
+      return d && !this.over ? { v: 1, lap: d.lap, total: d.total, best: d.best } : null;
+    },
+    // Takes only what a real race could be. The clock is worked out, never read: 32 seconds, 24 more for each lap
+    // done, less the time so far, and it has to have time left. A lap can't be done in under ten seconds (the
+    // leaderboard takes no race under thirty), and the best lap is the only lap after one, or no slower than half
+    // the time after two.
+    thaw: function (d) {
+      var num = function (x) { return typeof x === 'number' && isFinite(x); };
+      if (!d || typeof d !== 'object' || d.v !== 1 || (d.lap !== 1 && d.lap !== 2) || !num(d.total) || !num(d.best)) return false;
+      var left = 32 + 24 * d.lap - d.total;
+      if (d.total < LAP_MIN * d.lap || !(left > 0)) return false;
+      if (d.lap === 1 ? Math.abs(d.best - d.total) > 1e-6 : d.best < LAP_MIN || d.best > d.total / 2 + 1e-6) return false;
+      this.reset();
+      this.lap = d.lap; this.total = d.total; this.best = d.best; this.time = left;
+      this.lapStart = { v: 1, lap: d.lap, total: d.total, best: d.best };
+      return true;
     },
     // What goes on the board when the race ends: the finishing time in thousandths of a second (lower is better), on
     // the track's own board. A race that ran out of time doesn't go on the board.
