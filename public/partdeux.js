@@ -182,7 +182,7 @@
     if (S.es) S.es.close();
     const { code, playerId, token } = S.table;
     S.es = new EventSource(`${API}/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
-    S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
+    S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The card saying who removed them and why comes from removal.js.
     S.es.addEventListener('removed', () => { closeOpen(); closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
@@ -193,8 +193,15 @@
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); } else again(); }).catch(again);
+        .then(r => { if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
     };
+  }
+
+  // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
+  function reopenLink() {
+    const code = S.skippedLink;
+    S.skippedLink = '';
+    if (code) lobby().openFromLink(code);
   }
 
   function closeRoom() {
@@ -236,7 +243,10 @@
     // was still the one looking, so when a room's next game gave them the first turn, a device that holds two
     // players showed their hand with no hand-over card.
     const wasPlaying = S.snap && S.snap.game && S.snap.game.phase !== 'over';
-    if (snap.game && snap.game.phase !== 'over' && !wasPlaying) S.viewer = null;
+    // The table counts its games (deal). A page that missed the end of one game and next hears from the room in
+    // the middle of the following one was still playing as far as it knew; the count says it's a new game.
+    const newDeal = !!S.snap && snap.deal !== undefined && S.snap.deal !== undefined && snap.deal !== S.snap.deal;
+    if (snap.game && snap.game.phase !== 'over' && (!wasPlaying || newDeal)) S.viewer = null;
     S.snap = snap;
     document.documentElement.classList.toggle('adult-mode', levelInfo(snap.level).adult);
     document.body.classList.toggle('tv-screen', !!snap.isScreen);
@@ -779,11 +789,15 @@
     paintLevel(S.level);
     renderNames();
     setMode(S.mode);
-    const join = new URLSearchParams(location.search).get('join');
-    if (join && !TV) lobby().openFromLink(join.toUpperCase().slice(0, 4));
-    try {
-      const saved = JSON.parse(sessionStorage.getItem('pd.room') || 'null');
-      if (saved && saved.code) { S.table = saved; connect(); }
-    } catch { /* nothing saved */ }
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('pd.room') || 'null'); } catch { /* nothing saved */ }
+    if (!saved || !saved.code) saved = null;
+    // A device that joined through the link and reloads still has ?join=CODE in its address. It's
+    // already in that game, so it goes straight back to its seat with no join card over it.
+    const join = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+    if (join && !TV && !(saved && saved.code === join)) lobby().openFromLink(join);
+    // If that seat turns out to be gone (the lobby closed, or the host removed this player), the link is opened then.
+    else if (join && !TV) S.skippedLink = join;
+    if (saved) { S.table = saved; connect(); }
   })();
 })();
