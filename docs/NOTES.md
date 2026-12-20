@@ -42,19 +42,25 @@ so each is in its owner's Continue row. Back no longer asks whether to leave in 
   1,240 points", a Tower Defense Campaign "Paused on level 3 with 4,200 points" and Free Play "Paused on wave 4
   of 30 with 1,200 points" (`pausedLine` in `dino.js` and `towers.js`). The same line is the one under the game
   in the Continue row.
-- **Tumbler Rumble can't be paused and kept (the maintainer, 2026-12-19):** "it's not the type that can be,
-  based on the gameplay and mechanics." A kept run was built for it and taken out again, so its page, its
-  engine and its routes are as they were (a run the arcade hasn't heard the end of is still cleared after a
-  day). Its own short pause (How to play, High scores, the page hidden) works as before.
+- **Tumbler Rumble can't be paused and kept (the maintainer, 2026-12-19).** A run is played in one go. Its
+  page, engine and routes are the same as before this work, and a run the arcade hasn't heard the end of is
+  cleared after a day. Its own short pause (How to play, High scores, the page hidden) works as before.
 - **Back asks first in a game that can't be kept.** `ArcadeBack.setup` takes `asks: true` (`public/topbar.js`):
   while such a game is busy, Back puts up the arcade's question card (the TV's own card on a TV), the game
   waits behind it (`pause`), Keep playing carries on (`stay`; Tumbler Rumble's usual short countdown) and
   Leave goes back to the game's start with nothing kept. Keep playing has the focus, and a second Back while
   the card is up is the same as Keep playing. With no run going, Back leaves for the arcade without asking.
   Closing the page can't ask. Every other game is unchanged: Back still never asks there (2026-11-15).
-  **The question is a placeholder until the maintainer approves it:** "Leave this game? You'll lose your
-  progress." (`LEAVE_QUESTION` in `public/topbar.js`), with the card's own Keep playing and Leave.
+  The question is the maintainer's (2026-12-19): "Leave this game? You'll lose your progress."
+  (`LEAVE_QUESTION` in `public/topbar.js`), with the card's own Keep playing and Leave.
+- **The question card takes every key while it's up** (`ask` in `public/topbar.js`, which Chess, Shuffle
+  Scuffle, Spin & Solve, Tower Defense and the card games use too): no key reaches the game under it. Enter
+  and Space press the button with the focus, the arrows and Tab move between the two, and Escape is the safe
+  answer. On a TV the arrows, OK and Back stay the TV card's, and every other key stops at the card. The TV's
+  highlight shows on the card's buttons even while the game under it has the arrows (`public/tv-play.css`).
   Tests: `test/browser/leave-asks.spec.js` (a phone and a laptop) and one in `tv-games.spec.js`.
+- **Tower Defense dims the wave button and the towers while a level waits** behind Continue and New game
+  (`body[data-state="held"]` in `public/towers.html`), and they take no presses there.
 - **Not done: the five 3D cabinet games** (Big Swing, Bucket Drop, the Launcher, the Train Station, the Racer).
   Each keeps its game inside its own script, next to the 3D models it moves, so each needs its own freeze and
   thaw, a safe moment to pause at (between balls; the Racer has none, a lap is always in motion), a paused
