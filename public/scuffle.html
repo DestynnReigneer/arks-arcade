@@ -107,6 +107,8 @@
 
 <!-- ============ a round ============ -->
 <section id="play" class="hidden">
+  <!-- Two parts, one under the other. A phone turned sideways puts them side by side (scuffle.css). -->
+  <div class="sc-main">
   <div class="hud">
     <div><small>Round</small><b id="roundLabel">1/5</b></div>
     <div class="clock-box"><small>Time left</small><b id="clock">1:15</b></div>
@@ -123,11 +125,14 @@
     <button class="sc-key sc-enter" id="enterBtn" title="Try the word (Enter)"><span>✔</span><small>Enter</small></button>
   </div>
   <p class="hint center keys-hint">On a keyboard, type the letters, press <b>Enter</b> to try a word, <b>Space</b> to shuffle and <b>Esc</b> to clear.</p>
+  </div>
 
+  <div class="sc-side">
   <div class="sc-goal" id="goal"></div>
   <ul class="sc-found" id="found"></ul>
   <ul class="score-strip hidden" id="strip"></ul>
   <button class="ghost" id="doneBtn">I'm done with this round</button>
+  </div>
 </section>
 
 <!-- ============ after a round ============ -->
