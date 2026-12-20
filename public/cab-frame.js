@@ -216,7 +216,9 @@ const CabFrame = (() => {
       clearBubbles(); callEl.hidden = true; toastEl.hidden = true; toastT = 0;
       showSetup(false);
       phase = 'held'; bigEl.textContent = ''; goFlash = 0; pauseBtn.hidden = true;
-      msgEl.textContent = (kept && g.pausedLine && g.pausedLine(kept.g)) || g.name;
+      // (the paused line ends with a period on the stage, as in the other games; the Continue row's has none)
+      const line = kept && g.pausedLine && g.pausedLine(kept.g);
+      msgEl.textContent = line ? line + '.' : g.name;
       showHeld(true);
       heldBtns.focus();
     }

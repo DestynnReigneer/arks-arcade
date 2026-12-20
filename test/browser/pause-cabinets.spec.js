@@ -252,7 +252,7 @@ for (const G of LIST) {
     expect(await phase(page)).toBe('held');
     // The paused line, in the shape the maintainer approved, on the stage and in the kept record.
     expect(await G.lines(page)).toEqual(G.approved);
-    await expect(page.locator('.cab-msg')).toHaveText(G.line(before));
+    await expect(page.locator('.cab-msg')).toHaveText(`${G.line(before)}.`);
     const record = () => page.evaluate(id => JSON.parse(localStorage.getItem(`paused.${id}.${ArcadePaused.owner()}`)), G.id);
     expect((await record()).detail).toBe(G.line(before));
 
@@ -271,7 +271,7 @@ for (const G of LIST) {
     await expect.poll(() => phase(page)).toBe('held');
     expect(await G.facts(page)).toEqual(after);
     if (G.held) expect(await G.held(page)).toBe(true);
-    await expect(page.locator('.cab-msg')).toHaveText(G.line(after));
+    await expect(page.locator('.cab-msg')).toHaveText(`${G.line(after)}.`);
     expect((await record()).detail).toBe(G.line(after));
     // Space continues too.
     await page.locator('#continueBtn').evaluate(el => el.blur());
