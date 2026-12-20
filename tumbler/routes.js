@@ -25,8 +25,11 @@ const engine = require('../public/tumbler-engine');
 // running a touch fast over a long run. (The test suite stretches it, so it
 // doesn't have to wait out real runs in real time.)
 const SLACK_MS = process.env.NODE_ENV === 'test' && process.env.TUMBLER_SLACK_MS ? Number(process.env.TUMBLER_SLACK_MS) : 1500;
-// Runs that were never finished are forgotten after a day.
+// A run that ended and was never saved is forgotten after a day. One that hasn't ended may be a paused game
+// (public/paused.js keeps a guest's for 30 days), so it's kept that long, and only the newest of them.
 const KEEP_RUNS_MS = 24 * 60 * 60 * 1000;
+const KEEP_OPEN_MS = 30 * KEEP_RUNS_MS;
+const MAX_OPEN_RUNS = 20000;
 const { boardWho } = require('../arcade/board-who');
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -94,8 +97,16 @@ function result(run) {
   };
 }
 
+function sweep(now = Date.now(), maxOpen = MAX_OPEN_RUNS) {
+  db.db.prepare('DELETE FROM tumbler_runs WHERE saved = 0 AND ((finished_at IS NOT NULL AND started_at < ?) OR started_at < ?)').run(now - KEEP_RUNS_MS, now - KEEP_OPEN_MS);
+  const open = db.db.prepare('SELECT COUNT(*) AS c FROM tumbler_runs WHERE finished_at IS NULL').get().c;
+  if (open > maxOpen) {
+    db.db.prepare('DELETE FROM tumbler_runs WHERE finished_at IS NULL AND id IN (SELECT id FROM tumbler_runs WHERE finished_at IS NULL ORDER BY started_at ASC LIMIT ?)').run(open - maxOpen);
+  }
+}
+
 function start({ profileToken } = {}, now = Date.now()) {
-  db.db.prepare('DELETE FROM tumbler_runs WHERE started_at < ? AND saved = 0').run(now - KEEP_RUNS_MS);
+  sweep(now);
   const profile = profileToken ? profiles().verify(profileToken) : null;
   const id = crypto.randomBytes(16).toString('hex');
   const seed = crypto.randomBytes(4).readUInt32BE(0);
@@ -197,4 +208,4 @@ router.use((err, req, res, next) => {
   res.status(err.status).json({ error: err.message });
 });
 
-module.exports = { router, start, finish, save, board, SLACK_MS, RULES_VERSION };
+module.exports = { router, start, finish, save, board, sweep, SLACK_MS, RULES_VERSION, KEEP_OPEN_MS };

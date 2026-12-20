@@ -10,11 +10,31 @@
 //   facts(page)   the score and whatever else has to come back the same (a level, lives, a position, a timer)
 //   inner(page)   the page's own word for where it is: ready | held | counting | playing | paused | over
 //   live          what the page calls itself (body[data-state]) while a game is going
+//   pause, go     the game's own pause and carrying on (P, unless the game says otherwise)
+//   moved(page, before)   waits until the game has moved on after the count, and leaves it unable to end
 
 const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
 
 const state = page => page.evaluate(() => document.body.dataset.state);
+const pressP = page => page.keyboard.press('p');
+
+// Tumbler Rumble: taps the moment the light is on the lock, through the page's own handlers and timed inside the
+// page, so the browser's round trips don't matter. It stops the run with the page's own pause right after the
+// last tap, because a lock nobody taps ends the run a moment later.
+const popLocks = (page, n, stop = true) => page.evaluate(([n, stop]) => new Promise(resolve => {
+  let left = n;
+  const go = () => {
+    if (window.TumblerPaused.mode() !== 'playing') { requestAnimationFrame(go); return; }
+    const ms = window.TumblerPaused.msToNextPin();
+    if (ms > 3) { setTimeout(go, Math.min(ms - 2, 40)); return; }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    if (--left > 0) { setTimeout(go, 70); return; }
+    if (stop) window.TumblerPaused.pause();
+    resolve();
+  };
+  go();
+}), [n, stop]);
 
 const GAMES = [
   {
@@ -43,10 +63,38 @@ const GAMES = [
     tamper: f => [{ ...f, dist: 1e12 }, { ...f, y: 40 }, { ...f, obstacles: [{ kind: 'cactus', x: 100, scale: 40 }] }, { ...f, lastMilestone: 1e6 }],
     thaw: (page, d) => page.evaluate(x => DinoTest.thaw(x) !== null, d),
     freeze: page => page.evaluate(() => DinoTest.freeze())
+  },
+  {
+    name: 'Tumbler Rumble', path: '/tumbler.html', id: 'tumbler', title: 'Tumbler Rumble', live: 'playing',
+    stage: '#stage', msg: '#msg',
+    inner: page => page.evaluate(() => ({ idle: 'ready', resuming: 'counting' })[TumblerPaused.mode()] || TumblerPaused.mode()),
+    start: page => page.keyboard.press(' '),
+    play: async page => {
+      await expect.poll(() => page.evaluate(() => !!window.TumblerTest)).toBe(true);
+      await popLocks(page, 3);
+    },
+    pause: page => page.evaluate(() => TumblerPaused.pause()),
+    go: page => page.keyboard.press(' '),
+    // (The light is turning again once the run's clock has moved; then the page's own pause, before the light
+    // can slide past the lock.)
+    moved: (page, before) => page.evaluate(t => new Promise(resolve => {
+      const look = () => {
+        if (TumblerPaused.mode() === 'playing' && TumblerPaused.facts().t > t + 30) { TumblerPaused.pause(); resolve(); return; }
+        requestAnimationFrame(look);
+      };
+      look();
+    }), before.t),
+    facts: page => page.evaluate(() => TumblerPaused.facts()),
+    bad: [{ v: 1, taps: 'lots' }, { v: 2 }, null, 'x'],
+    // A run that isn't the arcade's, a clock long after the light slid past the lock, a tap during the 3, 2, 1.
+    tamper: f => [{ ...f, seed: f.seed ^ 1 }, { ...f, t: f.t + 600000 }, { ...f, taps: [100] }, { ...f, runId: 'mine' }],
+    thaw: (page, d) => page.evaluate(x => TumblerEngine.thaw(x) !== null, d),
+    freeze: page => page.evaluate(() => TumblerPaused.freeze())
   }
 ];
 
 for (const G of GAMES) {
+  const pause = G.pause || pressP, go = G.go || pressP;
   const kept = page => page.evaluate(id => Object.keys(localStorage).filter(k => k.startsWith(`paused.${id}.`)).length, G.id);
   const msg = page => page.locator(G.msg);
 
@@ -95,17 +143,24 @@ for (const G of GAMES) {
     await expect(page.locator(`${G.stage} .paused-count`)).toBeVisible();
     await expect(msg(page)).toBeHidden();
     expect(await G.facts(page)).toEqual(before);
-    await expect.poll(() => G.inner(page), { timeout: 20000 }).toBe('playing');
+    if (G.moved) {
+      await G.moved(page, before);
+      const after = await G.facts(page);
+      expect(after.t).toBeGreaterThan(before.t);
+      expect(after.score).toBe(before.score);
+    } else {
+      await expect.poll(() => G.inner(page), { timeout: 20000 }).toBe('playing');
+      await expect.poll(async () => (await G.facts(page)).score, { timeout: 20000 }).toBeGreaterThanOrEqual(before.score);
+    }
     await expect(page.locator('.paused-count')).toHaveCount(0);
-    await expect.poll(async () => (await G.facts(page)).score, { timeout: 20000 }).toBeGreaterThanOrEqual(before.score);
 
     // The game's own pause keeps it too, and pausing during the count stops the count.
-    await page.keyboard.press('p');
+    await pause(page);
     expect(await G.inner(page)).toBe('paused');
     expect(await kept(page)).toBe(1);
-    await page.keyboard.press('p');
+    await go(page);
     expect(await G.inner(page)).toBe('counting');
-    await page.keyboard.press('p');
+    await pause(page);
     expect(await G.inner(page)).toBe('paused');
     await expect(page.locator('.paused-count')).toHaveCount(0);
     expect(await kept(page)).toBe(1);
@@ -123,7 +178,7 @@ for (const G of GAMES) {
     test.setTimeout(90000);
     await open(page);
     await play(page);
-    await page.keyboard.press('p');
+    await pause(page);
     expect(await G.inner(page)).toBe('paused');
     const before = await G.facts(page);
     const frozen = await G.freeze(page);
@@ -144,7 +199,7 @@ for (const G of GAMES) {
     await card.getByRole('button', { name: 'Continue paused game' }).click();
     expect(await G.inner(page)).toBe('counting');
     expect(await kept(page)).toBe(0);
-    await page.keyboard.press('p');
+    await pause(page);
     expect(await kept(page)).toBe(1);
     await page.goBack();
     await expect.poll(() => state(page)).toBe('held');
@@ -156,7 +211,7 @@ for (const G of GAMES) {
     await page.evaluate(([id, who, rec]) => { localStorage.removeItem(`paused.${id}.${who}`); localStorage.setItem(`paused.${id}.g:somebody else`, rec); }, [G.id, me, mine]);
     await page.reload();
     await page.waitForLoadState('networkidle');
-    expect(await state(page)).toBe('ready');
+    expect(await G.inner(page)).toBe('ready');
     await expect(page.locator('#continueBtn')).toBeHidden();
     await page.evaluate(([id, who, rec]) => { localStorage.removeItem(`paused.${id}.g:somebody else`); localStorage.setItem(`paused.${id}.${who}`, rec); }, [G.id, me, mine]);
     await page.reload();
@@ -165,7 +220,7 @@ for (const G of GAMES) {
 
     await page.locator('#newBtn').click();
     await card.getByRole('button', { name: 'Start a new game anyway' }).click();
-    await expect.poll(() => state(page)).toBe('ready');
+    await expect.poll(() => G.inner(page)).toBe('ready');
     expect(await kept(page)).toBe(0);
     await expect(page.locator('#continueBtn')).toBeHidden();
 
@@ -176,10 +231,88 @@ for (const G of GAMES) {
     await page.evaluate(([id, state]) => localStorage.setItem(`paused.${id}.${ArcadePaused.owner()}`, JSON.stringify({ state, detail: 'x', at: Date.now(), stamp: 'aaaaaaaa', sent: false })), [G.id, G.tamper(frozen)[0]]);
     await page.reload();
     await page.waitForLoadState('networkidle');
-    expect(await state(page)).toBe('ready');
+    expect(await G.inner(page)).toBe('ready');
     await expect.poll(() => kept(page)).toBe(0);
   });
 }
+
+test('Tumbler Rumble: Back during the 3, 2, 1 keeps the run, the big button carries on, and a run the arcade no longer has is let go', async ({ page }) => {
+  test.setTimeout(60000);
+  await quietFonts(page);
+  await openPage(page, '/');
+  await openPage(page, '/tumbler.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
+  const kept = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.tumbler.')).length);
+  await expect(async () => {
+    await page.keyboard.press(' ');
+    await expect.poll(() => state(page), { timeout: 1500 }).toBe('playing');
+  }).toPass({ timeout: 10000 });
+  // Nothing can end a run during its first three seconds, so Back lands on a run that's really going.
+  await page.goBack();
+  await expect.poll(() => state(page)).toBe('held');
+  expect(new URL(page.url()).pathname).toBe('/tumbler.html');
+  expect(await kept()).toBe(1);
+  const before = await page.evaluate(() => TumblerPaused.facts());
+  expect(before.t).toBeLessThan(3000);
+  await expect(page.locator('#popBtn')).toHaveText('GO ON');
+  await page.locator('#popBtn').dispatchEvent('pointerdown', { bubbles: true, button: 0 });
+  expect(await page.evaluate(() => TumblerPaused.mode())).toBe('resuming');
+  await expect(page.locator('#stage .paused-count')).toBeVisible();
+  // The button counts along with the ring, and can't be pressed meanwhile.
+  await expect(page.locator('#popBtn')).toHaveText(/^[123]$/);
+  await expect(page.locator('#popBtn')).toBeDisabled();
+  expect((await page.evaluate(() => TumblerPaused.facts())).t).toBe(before.t);
+  await page.evaluate(() => TumblerPaused.pause());
+  const frozen = await page.evaluate(() => TumblerPaused.freeze());
+
+  // The same run under an id the arcade never handed out: it shows for a moment, the arcade says it has no such
+  // run, and the start is a fresh one with nothing kept.
+  await page.evaluate(f => {
+    const k = Object.keys(localStorage).find(x => x.startsWith('paused.tumbler.'));
+    const rec = JSON.parse(localStorage.getItem(k));
+    rec.state = { ...f, runId: 'ab'.repeat(16) };
+    localStorage.setItem(k, JSON.stringify(rec));
+  }, frozen);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => page.evaluate(() => TumblerPaused.mode())).toBe('idle');
+  await expect.poll(kept).toBe(0);
+  await expect(page.locator('#continueBtn')).toBeHidden();
+});
+
+test('Tumbler Rumble: a run picked up after a reload is still the arcade\'s run, and its score is saved', async ({ page }) => {
+  test.setTimeout(60000);
+  const problems = watchProblems(page);
+  await quietFonts(page);
+  await openPage(page, '/');
+  await openPage(page, '/tumbler.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
+  await expect(async () => {
+    await page.keyboard.press(' ');
+    await expect.poll(() => state(page), { timeout: 1500 }).toBe('playing');
+  }).toPass({ timeout: 10000 });
+  await popLocks(page, 3);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => state(page)).toBe('held');
+  await expect(page.locator('#hudPops')).toHaveText('3');
+  // Continue, one more lock after the count, and then nobody taps: the light slides past and the run ends.
+  await page.locator('#continueBtn').click();
+  await popLocks(page, 1, false);
+  const card = page.locator('.ew-card');
+  await expect(card).toBeVisible({ timeout: 15000 });
+  // The arcade played the taps back itself, the ones from before the reload included.
+  await expect(card.locator('.ew-score')).toHaveText('4');
+  await expect(card.locator('.ew-detail')).toContainText('popped 4 locks in a row');
+  const guest = await page.evaluate(() => ArcadeProfile.name());
+  await expect(card.locator('.ew-saved')).toContainText(`Saved as ${guest} · #`);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.tumbler.')).length)).toBe(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
 
 // The paused entry and the 3, 2, 1 ring have to be whole on a phone, upright and turned sideways. Each size also
 // leaves a picture behind when PAUSED_SHOTS names a folder, for a person to look at.
@@ -213,8 +346,10 @@ for (const G of GAMES) {
         expect(box.x + box.width, sel).toBeLessThanOrEqual(stage.x + stage.width + 0.5);
         expect(box.y + box.height, sel).toBeLessThanOrEqual(stage.y + stage.height + 0.5);
         expect(box.x + box.width, sel).toBeLessThanOrEqual(viewport.width);
-        expect(box.y + box.height, sel).toBeLessThanOrEqual(viewport.height);
+        // (A game whose own stage is taller than a sideways phone has its middle in view instead.)
+        if (stage.y + stage.height <= viewport.height) expect(box.y + box.height, sel).toBeLessThanOrEqual(viewport.height);
       };
+      await page.locator('#continueBtn').evaluate(el => el.scrollIntoView({ block: 'center' }));
       await inside('#continueBtn');
       await inside('#newBtn');
       const shot = async name => { if (process.env.PAUSED_SHOTS) await page.screenshot({ path: `${process.env.PAUSED_SHOTS}/${G.id}-${label}-${name}.png` }); };

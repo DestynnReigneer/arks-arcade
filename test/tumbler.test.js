@@ -69,6 +69,34 @@ async function run({ base, root }) {
   tooLate.push(perfect3[2] + 400);
   ok('a tap after the marker has already slipped past is refused, since the page would never send it', refuses(tooLate));
 
+  console.log('\n-- tumbler: a run stopped partway --');
+  {
+    const RUN = '0123456789abcdef0123456789abcdef';
+    // Twelve locks in, stopped between two taps, then played on beside the run that never stopped.
+    const live = E.create(SEED);
+    for (const t of perfect25.slice(0, 12)) E.tap(live, t);
+    const at = perfect25[11] + 40;
+    const frozen = JSON.parse(JSON.stringify(E.freeze(live, at, RUN)));
+    const back = E.thaw(frozen);
+    const same = (x, y) => ['dir', 'segStart', 'segAngle', 'gap', 'speed', 'half', 'hard', 'pops', 'streak', 'bestStreak', 'bullseyes', 'lastTap', 'over'].every(k => x[k] === y[k]) && x.taps.join() === y.taps.join();
+    ok('a frozen run is its id, its seed, its taps and its clock', frozen.v === 1 && frozen.runId === RUN && frozen.seed === SEED && frozen.taps.length === 12 && frozen.t === at);
+    ok('a thawed run is the run that was frozen: the lock, the light and the count', !!back && back.t === at && back.runId === RUN && same(back.sim, live) &&
+      E.markerAt(back.sim, at) === E.markerAt(live, at) && E.pinAngle(back.sim) === E.pinAngle(live));
+    for (const t of perfect25.slice(12)) { E.tap(live, t); E.tap(back.sim, t); }
+    E.advance(live, Infinity); E.advance(back.sim, Infinity);
+    ok('…and it plays on the same as the one that never stopped', same(back.sim, live) && JSON.stringify(E.summary(back.sim)) === JSON.stringify(E.summary(live)) && E.summary(live).score === 25);
+    ok('…and the arcade scores its taps the same', E.replay(SEED, back.sim.taps).score === 25);
+    const early0 = E.freeze(E.create(SEED), 1200, RUN);
+    ok('a run stopped during its 3, 2, 1 thaws too', E.thaw(early0) && E.thaw(early0).t === 1200 && E.thaw(early0).sim.pops === 0);
+    const not = d => E.thaw(d) === null;
+    ok('what isn\'t a run thaws to nothing', not(null) && not('x') && not([]) && not({}) && not({ ...frozen, v: 2 }) && not({ ...frozen, runId: 'nope' }) &&
+      not({ ...frozen, seed: -1 }) && not({ ...frozen, seed: 1.5 }) && not({ ...frozen, taps: 'many' }) && not({ ...frozen, t: 'late' }) && not({ ...frozen, t: -5 }));
+    ok('…and so does one whose taps couldn\'t have happened', not({ ...frozen, taps: [...frozen.taps, at + 5] }) && not({ ...frozen, taps: frozen.taps.slice().reverse() }) &&
+      not({ ...frozen, taps: [3500.5] }) && not({ ...frozen, taps: [100] }) && not({ ...frozen, seed: SEED + 1 }) &&
+      not({ ...frozen, taps: Array.from({ length: E.RULES.MAX_TAPS + 1 }, (_, i) => 3000 + i * 100) }));
+    ok('…or whose clock is before its last tap, or after the light slipped past the next lock', not({ ...frozen, t: frozen.taps[11] - 1 }) && not({ ...frozen, t: at + 60000 }));
+  }
+
   console.log('\n-- tumbler: impossible taps --');
   ok('taps that aren\'t whole milliseconds are refused', refuses([3500.5]) && refuses(['3500']) && refuses([-1]) && refuses('nope'));
   ok('two taps closer together than anyone can tap are refused', refuses([perfect3[0], perfect3[0] + 20]));

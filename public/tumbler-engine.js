@@ -200,8 +200,31 @@
     return taps;
   }
 
+  // A run stopped partway, as plain data: which run it is, its seed, the taps so far and the run's own clock.
+  // Everything else comes back by playing the taps again, so a thawed run is the same run.
+  function freeze(s, t, runId) {
+    return { v: 1, runId: String(runId), seed: s.seed, taps: s.taps.slice(), t: Math.max(0, Math.round(t)) };
+  }
+  // -> { sim, t, runId }, or null for anything that isn't a run stopped partway: taps that miss, taps out of
+  // order, or a clock at which the light has already slipped past the lock. (It reads from storage. The score
+  // itself is still the server's, worked out from the taps when the run ends.)
+  function thaw(d) {
+    if (!d || typeof d !== 'object' || d.v !== 1) return null;
+    if (typeof d.runId !== 'string' || !/^[a-f0-9]{32}$/.test(d.runId)) return null;
+    if (!Number.isInteger(d.seed) || d.seed < 0 || d.seed > 0xFFFFFFFF) return null;
+    if (!Array.isArray(d.taps) || d.taps.length > RULES.MAX_TAPS) return null;
+    if (!Number.isInteger(d.t) || d.t < 0 || d.t > 30 * 24 * 60 * 60 * 1000) return null;
+    const s = create(d.seed);
+    for (const t of d.taps) {
+      if (!Number.isInteger(t) || t < 0 || t > d.t) return null;
+      if (tap(s, t).kind !== 'pop') return null;
+    }
+    if (advance(s, d.t)) return null;
+    return { sim: s, t: d.t, runId: d.runId };
+  }
+
   return {
     RULES, difficulty, speedAt, halfAt, waveOf, easingAt, create, tap, advance, replay, summary, perfectTaps,
-    markerAt, pinAngle, centerAt, windowMs, bullDeg, slipAt
+    markerAt, pinAngle, centerAt, windowMs, bullDeg, slipAt, freeze, thaw
   };
 });
