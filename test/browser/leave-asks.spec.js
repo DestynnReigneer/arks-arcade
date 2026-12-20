@@ -8,9 +8,11 @@
 // Each game says:
 //   begin(page)   starts a game and gets something on the score, leaving the question up (Back pressed in the
 //                 page, at a moment the game can't end by itself)
-//   facts(page)   the score, and whether the game is waiting
-//   going(page)   true once the game is moving again
+//   facts(page)   the score and whatever else has to stay as it was, and whether the game is waiting
+//   counting(page)   true while the game counts down before carrying on
+//   resumed(page) waits in the page until the game is moving again, presses Back there and then, and answers the score
 //   idle(page)    true on the game's start, with no game in progress
+//   early(page)   a moment after Start when there's still nothing to lose, where Back mustn't ask (optional)
 
 const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
@@ -39,10 +41,55 @@ const GAMES = [
       }));
     },
     facts: page => page.evaluate(() => { const s = window.TumblerTest.state(); return { score: s.pops, waiting: s.mode === 'paused', over: s.over }; }),
-    going: page => page.evaluate(() => window.TumblerTest.state().mode === 'playing'),
+    resumed: page => page.evaluate(() => new Promise(resolve => {
+      const go = () => {
+        const s = window.TumblerTest.state();
+        if (s.mode !== 'playing') { setTimeout(go, 10); return; }
+        document.querySelector('.ah-back').click();
+        resolve(s.pops);
+      };
+      go();
+    })),
     counting: page => page.evaluate(() => window.TumblerTest.state().mode === 'resuming'),
     idle: page => page.evaluate(() => document.body.dataset.state === 'ready'),
     score: 1
+  },
+  {
+    name: 'Bucket Drop', path: '/bucketdrop.html',
+    // Start, three balls dropped, and the 30-second clock running by itself when Back is pressed.
+    begin: async page => {
+      await expect(page.locator('.cab-stage canvas')).toHaveCount(1);
+      await page.locator('.cab-go').click();
+      await page.evaluate(() => {
+        const g = CabTest.game;
+        CabTest.manual(true); CabTest.tick(3.5);
+        for (let i = 0; i < 3; i++) { g.press(); CabTest.step(0.5); }
+        CabTest.step(1.5); CabTest.tick(0); CabTest.manual(false);
+        document.querySelector('.ah-back').click();
+      });
+    },
+    facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.score, caught: g.caught, balls: g.left, clock: g.time, waiting: CabTest.state().phase === 'paused', over: !!g.over }; }),
+    counting: page => page.evaluate(() => CabTest.state().counting === true),
+    resumed: page => page.evaluate(() => new Promise(resolve => {
+      const g = CabTest.game, clock = g.time;
+      const go = () => {
+        // (the clock has moved on, so the game really is going again)
+        if (CabTest.state().phase !== 'play' || !(g.time < clock)) { setTimeout(go, 10); return; }
+        document.querySelector('.ah-back').click();
+        resolve(g.score);
+      };
+      go();
+    })),
+    idle: page => page.evaluate(() => CabTest.state().phase === 'idle'),
+    // Start pressed and no ball dropped yet: Back is the game's Start again, without a question.
+    early: async page => {
+      await page.locator('.cab-go').click();
+      await page.evaluate(() => { CabTest.manual(true); CabTest.tick(3.5); CabTest.manual(false); });
+      expect(await page.evaluate(() => CabTest.state().phase)).toBe('play');
+      await page.goBack();
+      await expect.poll(() => page.evaluate(() => CabTest.state().phase)).toBe('idle');
+      await expect(page.locator('.ab-confirm')).toHaveCount(0);
+    }
   }
 ];
 
@@ -63,29 +110,32 @@ for (const G of GAMES) {
     await expect(card.locator('h2')).toHaveText(QUESTION);
     await expect(card.getByRole('button')).toHaveText(['Keep playing', 'Leave']);
     await expect(card.getByRole('button', { name: 'Keep playing' })).toBeFocused();
-    // The game waits while the question is up.
-    expect(await G.facts(page)).toEqual({ score: G.score, waiting: true, over: false });
+    // The game waits while the question is up (Tumbler Rumble's dial, Bucket Drop's 30-second clock).
+    const was = await G.facts(page);
+    expect(was.waiting).toBe(true);
+    expect(was.over).toBe(false);
+    if (G.score != null) expect(was.score).toBe(G.score);
     await page.waitForTimeout(1200);
-    expect(await G.facts(page)).toEqual({ score: G.score, waiting: true, over: false });
+    expect(await G.facts(page)).toEqual(was);
 
     // Keep playing: the usual count, and the game is where it was.
     await card.getByRole('button', { name: 'Keep playing' }).click();
     await expect(card).toHaveCount(0);
     expect(await G.counting(page)).toBe(true);
-    expect((await G.facts(page)).score).toBe(G.score);
+    expect(await G.facts(page)).toEqual(Object.assign({}, was, { waiting: false }));
     expect(new URL(page.url()).pathname).toBe(G.path);
-
-    // Back again, with the device's own Back this time, during the count: it asks again, and Leave gives the
-    // game up. Nothing is kept for later.
-    await page.goBack();
+    // After the count the game is going again with the score it had. Back there asks again.
+    expect(await G.resumed(page)).toBe(was.score);
     await expect(card).toBeVisible();
     expect((await G.facts(page)).waiting).toBe(true);
-    // (a second Back while the question is up is the same as Keep playing)
+    // (a second Back while the question is up is the same as Keep playing; this is the device's own Back)
     await page.goBack();
     await expect(card).toHaveCount(0);
     expect(await G.counting(page)).toBe(true);
+    // Back during the count asks too, and Leave gives the game up. Nothing is kept for later.
     await page.goBack();
     await expect(card).toBeVisible();
+    expect(await G.counting(page)).toBe(false);
     await card.getByRole('button', { name: 'Leave' }).click();
     await expect(card).toHaveCount(0);
     await expect.poll(() => G.idle(page)).toBe(true);
@@ -94,6 +144,7 @@ for (const G of GAMES) {
     await expect(page.locator('#continueBtn')).toHaveCount(0);
 
     // With no game in progress Back doesn't ask: it leaves for the arcade.
+    if (G.early) await G.early(page);
     await page.goBack();
     await page.waitForURL(u => new URL(u).pathname === '/');
     await expect(card).toHaveCount(0);
