@@ -31,7 +31,8 @@ const GAMES = {
   blocks: { label: 'Block Drop', page: 'blocks.html' },
   bricks: { label: 'Brick Breaker', page: 'bricks.html' },
   dino: { label: 'Dino Dash', page: 'dino.html' },
-  tumbler: { label: 'Tumbler Rumble', page: 'tumbler.html' }
+  tumbler: { label: 'Tumbler Rumble', page: 'tumbler.html' },
+  towers: { label: 'Tower Defense', page: 'towers.html' }
 };
 // A frozen game is about ten thousand characters; this is far more than any of them needs (counted in bytes).
 const MAX_STATE = 48000;

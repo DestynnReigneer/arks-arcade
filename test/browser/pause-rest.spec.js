@@ -361,3 +361,274 @@ for (const G of GAMES) {
     });
   }
 }
+
+// ---- Tower Defense: a level stopped partway --------------------------------------------------------------
+// Its start screen is a setup (Campaign or Free Play), so a paused level waits on its own map, behind Continue
+// and New game, and New game goes to the setup. The setup has a Continue of its own for a saved Campaign, so the
+// paused level's button is #pausedContinueBtn.
+const TD = {
+  st: page => page.evaluate(() => TowersTest.state()),
+  kept: page => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.towers.')).length),
+  // Everything that has to come back the same: the score, gold, lives and wave, every tower, where the first
+  // monster on the road is and how much health it has, how many are still to come, the level's clock and the speed.
+  facts: page => page.evaluate(() => {
+    const g = TowersTest.game(), s = TowersTest.state(), e = g.enemies[0];
+    return {
+      score: g.score, gold: g.gold, lives: g.lives, wave: g.wave, phase: g.phase, time: g.time, speed: s.speed, map: g.map.id, level: g.level,
+      towers: g.towers.map(t => [t.type, t.x, t.y, t.level, t.kills].join()), monsters: g.enemies.length, first: e ? [e.id, e.d, e.hp].join() : '',
+      toCome: g.spawnQueue.length, run: s.run && s.run.step
+    };
+  }),
+  async open(page, { mode = 'campaign', map = 'snail', level = 'easy' } = {}) {
+    await quietFonts(page);
+    await openPage(page, '/');
+    await page.evaluate(([m, id, lv]) => { localStorage.setItem('towers.mode', m); localStorage.setItem('towers.map', id); localStorage.setItem('towers.level', lv); }, [mode, map, level]);
+    await openPage(page, '/towers.html');
+    await page.getByRole('button', { name: /Play as a guest/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
+    await page.waitForFunction(() => window.TowersTest);
+  },
+  // Play, archers on the squares nearest the way in (with the gold the level starts with, nothing made up),
+  // the first wave called, the speed turned up, and on until a monster has been defeated and more are on the road.
+  async play(page) {
+    await page.locator('#playBtn').click();
+    await expect.poll(async () => (await TD.st(page)).screen).toBe('play');
+    await page.evaluate(() => {
+      const E = TowersEngine, g = TowersTest.game(), way = g.map.squares[0].slice(0, 12), spots = [];
+      for (let y = 0; y < E.ROWS; y++) for (let x = 0; x < E.COLS; x++) if (E.canBuild(g, x, y)) spots.push({ x, y, near: Math.min(...way.map(([a, b]) => Math.abs(a - x) + Math.abs(b - y))) });
+      spots.sort((p, q) => p.near - q.near);
+      for (const sp of spots) { if (g.gold < E.TOWERS.archer.levels[0].cost) break; TowersTest.build('archer', sp.x, sp.y); }
+    });
+    await page.keyboard.press(' ');
+    await page.keyboard.press('+');
+    await page.keyboard.press('+');
+    await expect.poll(async () => (await TD.st(page)).state).toBe('playing');
+    await page.waitForFunction(() => { const g = TowersTest.game(); return g.score > 0 && g.enemies.length > 0; }, null, { timeout: 60000 });
+  }
+};
+
+test('Tower Defense: Back pauses a Campaign level and keeps it, and Continue counts down and carries on where it was', async ({ page }) => {
+  test.setTimeout(120000);
+  const problems = watchProblems(page);
+  await TD.open(page);
+  await expect(page.locator('#pausedContinueBtn')).toBeHidden();
+  await TD.play(page);
+  await page.goBack();
+  await expect.poll(() => state(page)).toBe('held');
+  expect(new URL(page.url()).pathname).toBe('/towers.html');
+  const before = await TD.facts(page);
+  expect(before.score).toBeGreaterThan(0);
+  expect(before.towers.length).toBeGreaterThan(1);
+  expect(before.first).not.toBe('');
+  expect(before.speed).toBe(3);
+  // The level waits on its own map, not on the setup.
+  expect((await TD.st(page)).screen).toBe('play');
+  await expect(page.locator('#setup')).toBeHidden();
+  await expect(page.locator('#stageMsg')).toContainText('Tower Defense');
+  await expect(page.locator('#stageMsg')).toContainText(`Paused on level 1 with ${before.score.toLocaleString('en-US')} points`);
+  await expect(page.locator('#pausedContinueBtn')).toBeVisible();
+  await expect(page.locator('#newBtn')).toBeVisible();
+  await expect(page.locator('.tut-overlay:not([hidden])')).toHaveCount(0);
+  expect(await TD.kept(page)).toBe(1);
+  // Nothing moves while it waits, and the map takes no taps and no keys.
+  await page.waitForTimeout(500);
+  await page.keyboard.press('1');
+  await page.locator('#waveBtn').dispatchEvent('pointerdown');
+  expect(await TD.facts(page)).toEqual(before);
+  expect((await TD.st(page)).held).toBe(true);
+
+  // Continue: the kept copy goes, a 3, 2, 1 shows at the top of the map, and only then does anything move.
+  await page.locator('#pausedContinueBtn').click();
+  expect((await TD.st(page)).counting).toBe(true);
+  expect(await TD.kept(page)).toBe(0);
+  await expect(page.locator('#stage .paused-count')).toBeVisible();
+  await expect(page.locator('#stageMsg')).toBeHidden();
+  expect(await TD.facts(page)).toEqual(before);
+  await expect.poll(async () => (await TD.st(page)).paused, { timeout: 20000 }).toBe(false);
+  await expect(page.locator('.paused-count')).toHaveCount(0);
+  await page.waitForFunction(t => TowersTest.game().time > t, before.time);
+  const after = await TD.facts(page);
+  expect(after.score).toBeGreaterThanOrEqual(before.score);
+  expect(after.towers).toEqual(before.towers.map((t, i) => after.towers[i].replace(/,\d+$/, '') === t.replace(/,\d+$/, '') ? after.towers[i] : t));
+  expect(after.speed).toBe(3);
+
+  // The game's own pause keeps it too, and pausing during the count stops the count.
+  await page.keyboard.press('p');
+  expect((await TD.st(page)).paused).toBe(true);
+  expect(await TD.kept(page)).toBe(1);
+  await page.keyboard.press('p');
+  expect((await TD.st(page)).counting).toBe(true);
+  expect(await TD.kept(page)).toBe(0);
+  await page.keyboard.press('p');
+  expect((await TD.st(page)).counting).toBe(false);
+  expect((await TD.st(page)).paused).toBe(true);
+  await expect(page.locator('.paused-count')).toHaveCount(0);
+  expect(await TD.kept(page)).toBe(1);
+
+  // Back with a paused level waiting leaves for the arcade, and the level is still kept.
+  await page.goBack();
+  await expect.poll(() => state(page)).toBe('held');
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  expect(await TD.kept(page)).toBe(1);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Tower Defense: a reload comes back to the same level, New game asks before it is erased, and it is only its owner\'s', async ({ page }) => {
+  test.setTimeout(120000);
+  await TD.open(page, { mode: 'free', map: 'fork', level: 'hard' });
+  await TD.play(page);
+  await page.keyboard.press('p');
+  expect((await TD.st(page)).paused).toBe(true);
+  const before = await TD.facts(page);
+  expect(before.map).toBe('fork');
+  expect(before.level).toBe('hard');
+  const frozen = await page.evaluate(() => TowersTest.freeze());
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => state(page)).toBe('held');
+  expect(await TD.facts(page)).toEqual(before);
+  expect((await TD.st(page)).screen).toBe('play');
+  // A Free Play level has no paused line of its own yet: the game's name and the two buttons.
+  await expect(page.locator('#stageMsg b')).toHaveText('Tower Defense');
+  await expect(page.locator('#stageMsg span')).toHaveText('');
+
+  const card = page.locator('.ab-confirm');
+  await page.locator('#newBtn').click();
+  await expect(card).toContainText('You have a paused game. Starting a new game will erase it.');
+  await expect(card.getByRole('button')).toHaveText(['Continue paused game', 'Start a new game anyway', 'Cancel']);
+  await card.getByRole('button', { name: 'Cancel' }).click();
+  expect(await state(page)).toBe('held');
+  expect(await TD.kept(page)).toBe(1);
+  await page.locator('#newBtn').click();
+  await card.getByRole('button', { name: 'Continue paused game' }).click();
+  expect((await TD.st(page)).counting).toBe(true);
+  expect(await TD.kept(page)).toBe(0);
+  await page.keyboard.press('p');
+  expect(await TD.kept(page)).toBe(1);
+  // A tower sold while the level is paused is part of the kept level.
+  const sold = await page.evaluate(() => {
+    const g = TowersTest.game(), t = g.towers[g.towers.length - 1];
+    TowersTest.pick(t.x, t.y);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+    return { left: g.towers.length, gold: g.gold };
+  });
+  expect(sold.left).toBe(before.towers.length - 1);
+  expect((await TD.st(page)).paused).toBe(true);
+  await page.goBack();
+  await expect.poll(() => state(page)).toBe('held');
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => state(page)).toBe('held');
+  expect((await TD.facts(page)).towers.length).toBe(sold.left);
+  expect((await TD.facts(page)).gold).toBe(sold.gold);
+
+  // Someone else on the same device isn't handed it: under another guest's name the page opens on the setup,
+  // and under the first name the level is back.
+  const me = await page.evaluate(() => ArcadePaused.owner());
+  const mine = await page.evaluate(who => localStorage.getItem(`paused.towers.${who}`), me);
+  await page.evaluate(([who, rec]) => { localStorage.removeItem(`paused.towers.${who}`); localStorage.setItem('paused.towers.g:somebody else', rec); }, [me, mine]);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect((await TD.st(page)).screen).toBe('setup');
+  await expect(page.locator('#pausedContinueBtn')).toBeHidden();
+  await page.evaluate(([who, rec]) => { localStorage.removeItem('paused.towers.g:somebody else'); localStorage.setItem(`paused.towers.${who}`, rec); }, [me, mine]);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => state(page)).toBe('held');
+
+  // Start a new game anyway: the paused level is gone and the setup is back.
+  await page.locator('#newBtn').click();
+  await card.getByRole('button', { name: 'Start a new game anyway' }).click();
+  await expect.poll(async () => (await TD.st(page)).screen).toBe('setup');
+  await expect(page.locator('#setup')).toBeVisible();
+  expect(await TD.kept(page)).toBe(0);
+
+  // What was frozen reads back. What couldn't be a level doesn't: a score the waves so far can't give, gold
+  // the level never handed out, a tower in the middle of the road, a Campaign made up around it, a speed
+  // there is no button for.
+  expect(await page.evaluate(d => TowersTest.thaw(d), frozen)).toBe(true);
+  const road = await page.evaluate(() => TowersEngine.parseMap('fork').squares[0][4]);
+  const junk = [null, 'x', { v: 2 }, { v: 1, speed: 1, level: 'lots' }, { ...frozen, speed: 9 },
+    { ...frozen, level: { ...frozen.level, score: frozen.level.score + 100000 } },
+    { ...frozen, level: { ...frozen.level, gold: 1000000 } },
+    { ...frozen, level: { ...frozen.level, lives: 500 } },
+    { ...frozen, level: { ...frozen.level, towers: [[1, 'archer', road[0], road[1], 0, 0, 0, 0, 0, 0]] } },
+    { ...frozen, run: { camp: 0, step: 3, score: 900000, kills: 0, saved: null } },
+    { ...frozen, run: { camp: 0, step: 0, score: 0, kills: 0, saved: null } },
+    { ...frozen, run: { camp: 7, step: 0, score: 0, kills: 0, saved: null } }];
+  for (const d of junk) expect(await page.evaluate(x => TowersTest.thaw(x), d), JSON.stringify(d).slice(0, 120)).toBe(false);
+  // A kept level that can't be read is dropped, and the page opens on the setup.
+  await page.evaluate(st => localStorage.setItem(`paused.towers.${ArcadePaused.owner()}`, JSON.stringify({ state: st, detail: 'x', at: Date.now(), stamp: 'aaaaaaaa', sent: false })), junk[5]);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect((await TD.st(page)).screen).toBe('setup');
+  await expect.poll(() => TD.kept(page)).toBe(0);
+});
+
+test('Tower Defense: a level with nothing built yet goes back to the setup, and a paused Campaign level carries its score on to the leaderboard', async ({ page }) => {
+  test.setTimeout(120000);
+  const problems = watchProblems(page);
+  await TD.open(page);
+  // Nothing built and no wave: Back is the setup, and nothing is kept.
+  await page.locator('#playBtn').click();
+  await expect.poll(async () => (await TD.st(page)).screen).toBe('play');
+  await page.goBack();
+  await expect.poll(async () => (await TD.st(page)).screen).toBe('setup');
+  expect(await TD.kept(page)).toBe(0);
+
+  // A level stopped partway, picked up after a reload, and won: the score it ends with is the one that's saved.
+  await TD.play(page);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => state(page)).toBe('held');
+  const before = await TD.facts(page);
+  await page.locator('#pausedContinueBtn').click();
+  await expect.poll(async () => (await TD.st(page)).paused, { timeout: 20000 }).toBe(false);
+  await page.evaluate(() => TowersTest.win());
+  const card = page.locator('.ew-card');
+  await expect(card).toBeVisible({ timeout: 20000 });
+  const score = await page.evaluate(() => TowersTest.game().score);
+  expect(score).toBeGreaterThan(before.score);
+  await expect(card.locator('.ew-score')).toHaveText(score.toLocaleString('en-US'));
+  const guest = await page.evaluate(() => ArcadeProfile.name());
+  await expect(card.locator('.ew-saved')).toContainText(`Saved as ${guest}`);
+  // Nothing is kept once the level is over.
+  expect(await TD.kept(page)).toBe(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+for (const [label, viewport] of SIZES) {
+  test(`Tower Defense on a phone ${label}: the paused entry and the countdown are whole on the screen`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'one project is enough: the sizes are set here');
+    test.setTimeout(120000);
+    const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, baseURL: info.project.use.baseURL });
+    const page = await ctx.newPage();
+    await TD.open(page);
+    await TD.play(page);
+    await page.goBack();
+    await expect.poll(() => state(page)).toBe('held');
+    const inside = async sel => {
+      const el = page.locator(sel).first();
+      await expect(el).toBeVisible();
+      const [box, stage] = [await el.boundingBox(), await page.locator('#stage').boundingBox()];
+      expect(box.x, sel).toBeGreaterThanOrEqual(stage.x - 0.5);
+      expect(box.y, sel).toBeGreaterThanOrEqual(stage.y - 0.5);
+      expect(box.x + box.width, sel).toBeLessThanOrEqual(stage.x + stage.width + 0.5);
+      expect(box.y + box.height, sel).toBeLessThanOrEqual(stage.y + stage.height + 0.5);
+      expect(box.x + box.width, sel).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height, sel).toBeLessThanOrEqual(viewport.height);
+    };
+    await inside('#pausedContinueBtn');
+    await inside('#newBtn');
+    // The page itself doesn't scroll to reach them.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const shot = async name => { if (process.env.PAUSED_SHOTS) await page.screenshot({ path: `${process.env.PAUSED_SHOTS}/towers-${label}-${name}.png` }); };
+    await shot('entry');
+    await page.locator('#pausedContinueBtn').click();
+    await inside('.paused-count');
+    await shot('count');
+    await ctx.close();
+  });
+}
