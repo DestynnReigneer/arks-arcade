@@ -380,7 +380,7 @@
     if (S.es) S.es.close();
     const { code, playerId, token } = S.room;
     S.es = new EventSource(`/api/trivia/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
-    S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
+    S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The card saying who removed them and why comes from removal.js.
     S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
@@ -389,8 +389,15 @@
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/trivia/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); } else again(); }).catch(again);
+        .then(r => { if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
     };
+  }
+
+  // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
+  function reopenLink() {
+    const code = S.skippedLink;
+    S.skippedLink = '';
+    if (code) openFromLink(code);
   }
 
   function leaveRoom() {
@@ -854,10 +861,14 @@
   setMode(S.mode);
   renderNames();
   loadConfig();
-  const joinParam = new URLSearchParams(location.search).get('join');
-  if (joinParam) openFromLink(joinParam.toUpperCase().slice(0, 4));
-  try {
-    const saved = JSON.parse(sessionStorage.getItem('trivia.room') || 'null');
-    if (saved && saved.code) { S.room = saved; connect(); }
-  } catch { /* nothing saved */ }
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('trivia.room') || 'null'); } catch { /* nothing saved */ }
+  if (!saved || !saved.code) saved = null;
+  // A device that joined through the link and reloads still has ?join=CODE in its address. It's
+  // already in that game, so it goes straight back to its seat with no join card over it.
+  const joinParam = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+  if (joinParam && !(saved && saved.code === joinParam)) openFromLink(joinParam);
+  // If that seat turns out to be gone (the lobby closed, or the host removed this player), the link is opened then.
+  else if (joinParam) S.skippedLink = joinParam;
+  if (saved) { S.room = saved; connect(); }
 })();

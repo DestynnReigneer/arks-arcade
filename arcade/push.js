@@ -9,7 +9,7 @@
 // page never offers them.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 
 const KEY_MS = 60 * 60 * 1000;    // ask for the public key again after an hour

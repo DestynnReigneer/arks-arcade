@@ -18,7 +18,7 @@
 
 const crypto = require('node:crypto');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { sameSecret } = require('./security');
 const { sameOrigin } = require('../kit/security');
 

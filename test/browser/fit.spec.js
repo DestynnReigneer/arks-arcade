@@ -976,7 +976,9 @@ for (const [label, viewport] of SCUFFLE_SIDEWAYS) {
         }
         for (const b of document.querySelectorAll('#tiles .sc-tile, .sc-keys .sc-key, #doneBtn')) {
           const r = b.getBoundingClientRect();
-          if ((b.id !== 'doneBtn' && r.width < 40) || r.height < 40) bad.push(`${b.id || 'a letter'} is ${Math.round(r.width)}x${Math.round(r.height)}, under 40px`);
+          // Letters and keys are 44px or more wherever the screen is 700 wide or wider; a narrower one gets 40.
+          const floor = b.id === 'doneBtn' ? 40 : (innerWidth >= 700 ? 44 : 40);
+          if ((b.id !== 'doneBtn' && r.width < floor) || r.height < floor) bad.push(`${b.id || 'a letter'} is ${Math.round(r.width)}x${Math.round(r.height)}, under ${floor}px`);
           const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
           if (!hit || !(hit === b || b.contains(hit))) bad.push(`${b.id || 'a letter'} is covered`);
         }
