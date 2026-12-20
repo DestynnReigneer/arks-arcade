@@ -750,7 +750,7 @@
 
   const help = Tutorial.create('trivia', [
     { emoji: '🧠', title: 'The goal', html: `<p>Answer multiple-choice questions. Right answers score points: <b>100</b> easy, <b>200</b> medium, <b>300</b> hard, plus up to half again for answering <b>fast</b>.</p><p>Most points at the end knows it all.</p>` },
-    { emoji: '🎮', title: 'Ways to play', html: `<table>
+    { emoji: '🎮', title: 'Ways to play', html: `<table class="tut-stack">
         <tr><td>🙂 Solo</td><td>Just you. Get on the 🏆 board.</td></tr>
         <tr><td>📱 Multiplayer-Shared device</td><td>Take turns; everyone gets their own questions.</td></tr>
         <tr><td>📱📱 Multiplayer-Multiple devices</td><td>Players use their own devices. The quickest to answer correctly, receives the highest score. Join from 🔎 List Hosted Games.</td></tr>
