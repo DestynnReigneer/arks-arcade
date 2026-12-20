@@ -1616,12 +1616,6 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
   }
-  // How long Tumbler Rumble keeps a run that hasn't ended (tumbler/routes.js), in its own process too.
-  {
-    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/tumbler-keep-check.js')],
-      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
-    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('tumbler: ' + label, passed);
-  }
   console.log('\n-- tower defense: a level stopped partway --');
   {
     // The engine freezes a level to plain data and thaws it again (public/paused.js keeps the copy). A thawed

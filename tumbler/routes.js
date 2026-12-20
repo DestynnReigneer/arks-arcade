@@ -25,13 +25,8 @@ const engine = require('../public/tumbler-engine');
 // running a touch fast over a long run. (The test suite stretches it, so it
 // doesn't have to wait out real runs in real time.)
 const SLACK_MS = process.env.NODE_ENV === 'test' && process.env.TUMBLER_SLACK_MS ? Number(process.env.TUMBLER_SLACK_MS) : 1500;
-// A run that ended and was never saved is forgotten a day after it ended (not after it started: a run can be
-// paused for days and then finished, and its score still has to be saved). One that hasn't ended may be a paused
-// game (public/paused.js keeps a guest's for 30 days), so it's kept that long. Only so many are kept: past that
-// the oldest go, a guest's before a profile's, so a flood of guest runs can't push out someone's paused game.
+// Runs that were never finished are forgotten after a day.
 const KEEP_RUNS_MS = 24 * 60 * 60 * 1000;
-const KEEP_OPEN_MS = 30 * KEEP_RUNS_MS;
-const MAX_OPEN_RUNS = 20000;
 const { boardWho } = require('../arcade/board-who');
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -99,16 +94,8 @@ function result(run) {
   };
 }
 
-function sweep(now = Date.now(), maxOpen = MAX_OPEN_RUNS) {
-  db.db.prepare('DELETE FROM tumbler_runs WHERE saved = 0 AND ((finished_at IS NOT NULL AND finished_at < ?) OR (finished_at IS NULL AND started_at < ?))').run(now - KEEP_RUNS_MS, now - KEEP_OPEN_MS);
-  const open = db.db.prepare('SELECT COUNT(*) AS c FROM tumbler_runs WHERE finished_at IS NULL').get().c;
-  if (open > maxOpen) {
-    db.db.prepare('DELETE FROM tumbler_runs WHERE finished_at IS NULL AND id IN (SELECT id FROM tumbler_runs WHERE finished_at IS NULL ORDER BY (profile_id IS NOT NULL) ASC, started_at ASC LIMIT ?)').run(open - maxOpen);
-  }
-}
-
 function start({ profileToken } = {}, now = Date.now()) {
-  sweep(now);
+  db.db.prepare('DELETE FROM tumbler_runs WHERE started_at < ? AND saved = 0').run(now - KEEP_RUNS_MS);
   const profile = profileToken ? profiles().verify(profileToken) : null;
   const id = crypto.randomBytes(16).toString('hex');
   const seed = crypto.randomBytes(4).readUInt32BE(0);
@@ -210,4 +197,4 @@ router.use((err, req, res, next) => {
   res.status(err.status).json({ error: err.message });
 });
 
-module.exports = { router, start, finish, save, board, sweep, SLACK_MS, RULES_VERSION, KEEP_OPEN_MS };
+module.exports = { router, start, finish, save, board, SLACK_MS, RULES_VERSION };
