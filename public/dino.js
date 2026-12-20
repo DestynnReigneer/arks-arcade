@@ -238,9 +238,8 @@
     line.textContent = text || '';
     line.hidden = !text;
   }
-  // The line under the game's name while a paused run waits. Dino Dash has none yet: the four approved paused
-  // lines name apples, a level, a stage or a clock, and a run here has only its points.
-  const pausedLine = () => '';
+  // The line under the game's name while a paused run waits.
+  const pausedLine = () => { const n = score(); return `Paused with ${n.toLocaleString('en-US')} point${n === 1 ? '' : 's'}`; };
 
   // The run as plain data, and back. What's read back comes from storage, so every number is checked, and an
   // obstacle's size comes from its kind, never from what was kept.

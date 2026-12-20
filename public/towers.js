@@ -464,11 +464,10 @@
   function message(title, text) {
     $('stageMsg').classList.toggle('hidden', !title);
     heldBtns.show(!!title && held);
-    if (title) { $('stageMsg').querySelector('b').textContent = title; $('stageMsg').querySelector('span').textContent = text || ''; }
+    if (title) { $('stageMsg').querySelector('b').textContent = title; const line = $('stageMsg').querySelector('span'); line.textContent = text || ''; line.hidden = !text; }
   }
-  // The line under a paused Campaign's name. A Free Play level has no level number, and no approved line
-  // of its own yet, so it shows none.
-  const pausedLine = () => (run ? `Paused on level ${run.step + 1} with ${g.score.toLocaleString('en-US')} point${g.score === 1 ? '' : 's'}` : '');
+  // The line under the game's name while a paused level waits: a Campaign names its level, Free Play its wave.
+  const pausedLine = () => `Paused on ${run ? `level ${run.step + 1}` : `wave ${g.wave} of ${g.waves}`} with ${g.score.toLocaleString('en-US')} point${g.score === 1 ? '' : 's'}`;
   // The most a Campaign can have scored before its level n.
   const scoreBefore = (c, n) => E.CAMPAIGNS[c].slice(0, n).reduce((sum, [id, lv]) => sum + E.maxScore(id, lv), 0);
   // A paused level as plain data: the level itself (the engine's freeze), the speed, and the Campaign it's part of.

@@ -24,8 +24,11 @@ so each is in its owner's Continue row. Back no longer asks whether to leave in 
   takes them only if every one is a pop. The arcade still works the score out from the seed and the taps when the
   run ends, so a paused run can't change it. **A paused run lasts as long as the arcade keeps the run,** and
   that's 30 days now for a run that hasn't ended (`KEEP_OPEN_MS` in `tumbler/routes.js`; it was a day), with
-  at most 20,000 open runs. A run the arcade no longer has is let go when the page asks about it. Carrying on
-  after a pause counts in the shared ring now, and the big button counts along.
+  at most 20,000 open runs (past that the oldest go, a guest's before a profile's). A run that ended and wasn't
+  saved is kept a day from when it ended, not from when it started, so a run paused for days and then finished
+  is still there for its score to be saved. A run the arcade no longer has, or that has already ended there, is
+  let go when the page asks about it (`hold` in `public/tumbler.js`). Carrying on after a pause counts in the
+  shared ring now, and the big button counts along.
 - **Tower Defense** (`freeze` and `thaw` in `public/towers-engine.js`, and the page's own around them in
   `public/towers.js`): the map and difficulty, gold, lives, the wave and its clock, every tower with its level,
   cooldown and count, every monster with its health, how far it has walked, its slow and its poison, the monsters
@@ -34,9 +37,7 @@ so each is in its owner's Continue row. Back no longer asks whether to leave in 
   kept. A paused level waits on its own map, not on the setup, and New game goes to the setup. A level with
   nothing built and no wave isn't kept: Back from it is the setup, as before. A tower built, upgraded or sold
   while paused is kept too.
-- **A paused level can't raise a score.** The arcade keeps no table of towers and plays nothing back, and a
-  Tower Defense score was always sent by the page and held to the leaderboard's limit, so a paused level hands
-  out nothing a made-up request couldn't already send. On top of that, `thaw` takes a score only up to what
+- **What `thaw` checks in Tower Defense.** It takes a score only up to what
   the waves so far can give (`scoreBy`: every monster of every wave up to this one, and each cleared wave's
   bonus), gold only up to what the level has handed out, towers only where one can stand, monsters only with
   the health their wave gives, and the monsters still to come only as the end of this wave's own list. A
@@ -48,10 +49,15 @@ so each is in its owner's Continue row. Back no longer asks whether to leave in 
   played on beside the one that never stopped), `test/tumbler-keep-check.js`, `test/tumbler.test.js` and
   `test/continue.test.js`. `DinoTest`, `TumblerPaused` and the new parts of `TowersTest` only exist under
   `navigator.webdriver`.
-- **Waiting on the maintainer: the paused lines.** None of the four approved lines fits Dino Dash, Tumbler
-  Rumble or a Free Play level of Tower Defense, so those show the game's name with Continue and New game and
-  no line, and their line in the Continue row is empty. A Tower Defense Campaign uses "Paused on level 3 with
-  4,200 points". The lines are `pausedLine` in `dino.js`, `tumbler.js` and `towers.js`.
+- **The paused lines** (the maintainer's, 2026-12-19, in the pattern of the first four): Dino Dash "Paused with
+  1,240 points", a Tower Defense Campaign "Paused on level 3 with 4,200 points" and Free Play "Paused on wave 4
+  of 30 with 1,200 points" (`pausedLine` in `dino.js` and `towers.js`). The same line is the one under the game
+  in the Continue row.
+- **Tumbler Rumble has no paused line yet.** The line picked for it is "Paused with 3 locks popped and 450
+  points", but a run has no points apart from its locks: the score is the number of locks popped. So it shows
+  the game's name with Continue and New game and no line, and its line in the Continue row is the word
+  "Paused" (what the row says for any paused game kept without a line). The line is `pausedLine` in
+  `tumbler.js`, waiting on the maintainer.
 - **Not done: the five 3D cabinet games** (Big Swing, Bucket Drop, the Launcher, the Train Station, the Racer).
   Each keeps its game inside its own script, next to the 3D models it moves, so each needs its own freeze and
   thaw, a safe moment to pause at (between balls; the Racer has none, a lap is always in motion), a paused

@@ -22,12 +22,17 @@ const pressP = page => page.keyboard.press('p');
 // Tumbler Rumble: taps the moment the light is on the lock, through the page's own handlers and timed inside the
 // page, so the browser's round trips don't matter. It stops the run with the page's own pause right after the
 // last tap, because a lock nobody taps ends the run a moment later.
-const popLocks = (page, n, stop = true) => page.evaluate(([n, stop]) => new Promise(resolve => {
+// (The last few milliseconds are waited out without letting go of the page, so a busy machine can't hand the
+// timer back late; and a run that ended anyway says so here, where it happened.)
+const popLocks = (page, n, stop = true) => page.evaluate(([n, stop]) => new Promise((resolve, reject) => {
   let left = n;
   const go = () => {
-    if (window.TumblerPaused.mode() !== 'playing') { requestAnimationFrame(go); return; }
-    const ms = window.TumblerPaused.msToNextPin();
-    if (ms > 3) { setTimeout(go, Math.min(ms - 2, 40)); return; }
+    const mode = window.TumblerPaused.mode();
+    if (mode === 'over' || mode === 'finishing' || mode === 'idle') { reject(new Error(`the run ended with ${left} of ${n} locks still to pop (${mode})`)); return; }
+    if (mode !== 'playing') { requestAnimationFrame(go); return; }
+    let ms = window.TumblerPaused.msToNextPin();
+    if (ms > 14) { setTimeout(go, Math.min(ms - 12, 40)); return; }
+    while (ms > 1) ms = window.TumblerPaused.msToNextPin();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
     if (--left > 0) { setTimeout(go, 70); return; }
     if (stop) window.TumblerPaused.pause();
@@ -39,6 +44,7 @@ const popLocks = (page, n, stop = true) => page.evaluate(([n, stop]) => new Prom
 const GAMES = [
   {
     name: 'Dino Dash', path: '/dino.html', id: 'dino', title: 'Dino Dash', live: 'running',
+    line: f => `Paused with ${f.score.toLocaleString('en-US')} point${f.score === 1 ? '' : 's'}`,
     stage: '.dino-stage', msg: '#stageMsg',
     inner: page => page.evaluate(() => DinoTest.state()),
     start: page => page.keyboard.press(' '),
@@ -126,7 +132,7 @@ for (const G of GAMES) {
     const before = await G.facts(page);
     expect(before.score).toBeGreaterThan(0);
     await expect(msg(page)).toContainText(G.title);
-    if (G.line) await expect(msg(page)).toContainText(G.line);
+    if (G.line) await expect(msg(page).locator('span')).toHaveText(G.line(before));
     await expect(page.locator('#continueBtn')).toBeVisible();
     await expect(page.locator('#newBtn')).toBeVisible();
     // How to play stays shut unless it's asked for.
@@ -236,7 +242,7 @@ for (const G of GAMES) {
   });
 }
 
-test('Tumbler Rumble: Back during the 3, 2, 1 keeps the run, the big button carries on, and a run the arcade no longer has is let go', async ({ page }) => {
+test('Tumbler Rumble: Back during the 3, 2, 1 keeps the run, the big button carries on, and a run the arcade no longer has, or has already ended, is let go', async ({ page }) => {
   test.setTimeout(60000);
   await quietFonts(page);
   await openPage(page, '/');
@@ -266,6 +272,7 @@ test('Tumbler Rumble: Back during the 3, 2, 1 keeps the run, the big button carr
   expect((await page.evaluate(() => TumblerPaused.facts())).t).toBe(before.t);
   await page.evaluate(() => TumblerPaused.pause());
   const frozen = await page.evaluate(() => TumblerPaused.freeze());
+  const mine = await page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.startsWith('paused.tumbler.')); return [k, localStorage.getItem(k)]; });
 
   // The same run under an id the arcade never handed out: it shows for a moment, the arcade says it has no such
   // run, and the start is a fresh one with nothing kept.
@@ -275,6 +282,21 @@ test('Tumbler Rumble: Back during the 3, 2, 1 keeps the run, the big button carr
     rec.state = { ...f, runId: 'ab'.repeat(16) };
     localStorage.setItem(k, JSON.stringify(rec));
   }, frozen);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => page.evaluate(() => TumblerPaused.mode())).toBe('idle');
+  await expect.poll(kept).toBe(0);
+  await expect(page.locator('#continueBtn')).toBeHidden();
+
+  // The real run again, but it has ended at the arcade meanwhile (finished from another device): the arcade
+  // still has it and says it's over, and it's let go the same way.
+  // (The arcade only takes a run as ended once its first lock has had time to slide by untapped.)
+  await page.evaluate(([k, rec]) => localStorage.setItem(k, rec), mine);
+  await expect.poll(() => page.evaluate(async f => {
+    const res = await fetch(`/api/tumbler/run/${f.runId}/finish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taps: f.taps }) });
+    return (await res.json()).finished === true;
+  }, frozen), { timeout: 20000, intervals: [1000] }).toBe(true);
+  expect(await kept()).toBe(1);
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect.poll(() => page.evaluate(() => TumblerPaused.mode())).toBe('idle');
@@ -426,7 +448,7 @@ test('Tower Defense: Back pauses a Campaign level and keeps it, and Continue cou
   expect((await TD.st(page)).screen).toBe('play');
   await expect(page.locator('#setup')).toBeHidden();
   await expect(page.locator('#stageMsg')).toContainText('Tower Defense');
-  await expect(page.locator('#stageMsg')).toContainText(`Paused on level 1 with ${before.score.toLocaleString('en-US')} points`);
+  await expect(page.locator('#stageMsg span')).toHaveText(`Paused on level 1 with ${before.score.toLocaleString('en-US')} point${before.score === 1 ? '' : 's'}`);
   await expect(page.locator('#pausedContinueBtn')).toBeVisible();
   await expect(page.locator('#newBtn')).toBeVisible();
   await expect(page.locator('.tut-overlay:not([hidden])')).toHaveCount(0);
@@ -490,9 +512,11 @@ test('Tower Defense: a reload comes back to the same level, New game asks before
   await expect.poll(() => state(page)).toBe('held');
   expect(await TD.facts(page)).toEqual(before);
   expect((await TD.st(page)).screen).toBe('play');
-  // A Free Play level has no paused line of its own yet: the game's name and the two buttons.
+  // A Free Play level names its wave where a Campaign names its level.
   await expect(page.locator('#stageMsg b')).toHaveText('Tower Defense');
-  await expect(page.locator('#stageMsg span')).toHaveText('');
+  await expect(page.locator('#stageMsg span')).toHaveText(`Paused on wave ${before.wave} of ${(await TD.st(page)).waves} with ${before.score.toLocaleString('en-US')} point${before.score === 1 ? '' : 's'}`);
+  // The same line is the one kept for the Continue row.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem(`paused.towers.${ArcadePaused.owner()}`)).detail)).toBe(await page.locator('#stageMsg span').textContent());
 
   const card = page.locator('.ab-confirm');
   await page.locator('#newBtn').click();
