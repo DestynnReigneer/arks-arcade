@@ -374,8 +374,8 @@ test('Tower Defense: a reload comes back to the same level, New game asks before
   // A Free Play level names its wave where a Campaign names its level.
   await expect(page.locator('#stageMsg b')).toHaveText('Tower Defense');
   await expect(page.locator('#stageMsg span')).toHaveText(`Paused on wave ${before.wave} of ${(await TD.st(page)).waves} with ${before.score.toLocaleString('en-US')} point${before.score === 1 ? '' : 's'}.`);
-  // The same line is the one kept for the Continue row.
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem(`paused.towers.${ArcadePaused.owner()}`)).detail)).toBe(await page.locator('#stageMsg span').textContent());
+  // The same line, without its period, is the one kept for the Continue row.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem(`paused.towers.${ArcadePaused.owner()}`)).detail)).toBe((await page.locator('#stageMsg span').textContent()).replace(/\.$/, ''));
 
   const card = page.locator('.ab-confirm');
   await page.locator('#newBtn').click();
