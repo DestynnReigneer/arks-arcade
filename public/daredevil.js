@@ -542,11 +542,13 @@
     paintLevel(S.level);
     renderNames();
     setMode(S.mode);
-    const join = new URLSearchParams(location.search).get('join');
-    if (join && !TV) lobby().openFromLink(join.toUpperCase().slice(0, 4));
-    try {
-      const saved = JSON.parse(sessionStorage.getItem('dd.room') || 'null');
-      if (saved && saved.code) { S.table = saved; connect(); }
-    } catch { /* nothing saved */ }
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('dd.room') || 'null'); } catch { /* nothing saved */ }
+    if (!saved || !saved.code) saved = null;
+    // A device that joined through the link and reloads still has ?join=CODE in its address. It's
+    // already in that game, so it goes straight back to its seat with no join card over it.
+    const join = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+    if (join && !TV && !(saved && saved.code === join)) lobby().openFromLink(join);
+    if (saved) { S.table = saved; connect(); }
   })();
 })();

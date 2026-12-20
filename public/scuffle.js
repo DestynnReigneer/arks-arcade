@@ -959,10 +959,12 @@
       if (S.details && !$('detailsView').classList.contains('hidden')) openDetails(S.details);
     });
   }
-  const joinParam = new URLSearchParams(location.search).get('join');
-  if (joinParam && !TV) openFromLink(joinParam.toUpperCase().slice(0, 4));
-  try {
-    const saved = JSON.parse(sessionStorage.getItem('scuffle.room') || 'null');
-    if (saved && saved.code) { S.room = saved; connect(); }
-  } catch { /* nothing saved */ }
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('scuffle.room') || 'null'); } catch { /* nothing saved */ }
+  if (!saved || !saved.code) saved = null;
+  // A device that joined through the link and reloads still has ?join=CODE in its address. It's
+  // already in that game, so it goes straight back to its seat with no join card over it.
+  const joinParam = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+  if (joinParam && !TV && !(saved && saved.code === joinParam)) openFromLink(joinParam);
+  if (saved) { S.room = saved; connect(); }
 })();
