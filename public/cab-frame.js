@@ -17,6 +17,14 @@
 //
 // A game is an object with init, reset, update(dt, live), press and release (or steer for the driving game), hud,
 // and over/result once a run ends. See the top of any cab-*.js game for the full list.
+//
+// A paused game (public/paused.js): a game that has freeze() and thaw(data) is kept whenever it stops partway (its
+// own Pause, Back, the page being hidden or closed). freeze() answers the game as plain data at the last moment it
+// can be picked up from (between balls), or null while there's nothing to keep yet; thaw(data)
+// loads that into the game and answers false for anything that couldn't be one of its games. A kept game waits on
+// the game's own stage behind Continue and New game, and carrying on counts 3, 2, 1 in the small ring at the top of
+// the game. A game can also have pausedLine(data), the line under the buttons and in the Continue row.
+// A game without freeze() and thaw() can't be kept: Back asks before giving up one that has begun (its begun()).
 const CabFrame = (() => {
   'use strict';
 
@@ -39,7 +47,7 @@ const CabFrame = (() => {
     const wrap = el('div', 'cab-wrap');
     const stage = el('div', 'cab-stage'); stage.id = 'stage'; stage.setAttribute('role', 'application'); stage.setAttribute('aria-label', g.name);
     stage.innerHTML = `
-      <div class="cab-over"><div><div class="cab-big"></div><div class="cab-msg">Press Start</div></div></div>
+      <div class="cab-over"><div><div class="cab-big"></div><div class="cab-msg">Press Start</div><div class="cab-held" hidden></div></div></div>
       <div class="cab-call" hidden></div>
       <div class="cab-toast" hidden></div>
       <div class="cab-smeter" hidden><span>POWER</span><div><i></i><em></em></div></div>
@@ -52,7 +60,7 @@ const CabFrame = (() => {
     const padEl = el('div', 'cab-pad');
     root.append(setupEl, bar, wrap, padEl);
     const q = sel => stage.querySelector(sel);
-    const bigEl = q('.cab-big'), msgEl = q('.cab-msg'), callEl = q('.cab-call'), toastEl = q('.cab-toast');
+    const bigEl = q('.cab-big'), msgEl = q('.cab-msg'), heldEl = q('.cab-held'), callEl = q('.cab-call'), toastEl = q('.cab-toast');
     const hintL = q('.cab-hint.l'), hintR = q('.cab-hint.r'), smeter = q('.cab-smeter'), wheelbar = q('.cab-wheelbar');
 
     // ---------- callouts, toasts and speech bubbles ----------
@@ -61,6 +69,8 @@ const CabFrame = (() => {
     // Take a banner down right away (Big Swing does this when a pitch starts, so nothing covers the ball).
     CAB.clearCall = () => { if (callT > 0) callT = 0.001; };
     CAB.call = (text, kind, sub, secs) => {
+      // (a paused game waiting on the stage has nothing to announce, whatever the game that was going had lined up)
+      if (phase === 'held') return;
       callEl.className = 'cab-call ' + (kind || ''); callEl.innerHTML = '';
       const b = el('b'); b.textContent = text; callEl.appendChild(b);
       if (sub) { const s = el('small'); s.textContent = sub; callEl.appendChild(s); }
@@ -91,6 +101,8 @@ const CabFrame = (() => {
     // ---------- settings ----------
     g.opt = {};
     (g.options || []).forEach(o => { const v = store(`cab.${g.id}.${o.id}`); g.opt[o.id] = o.choices.some(c => c[0] === v) ? v : o.def; });
+    // (how each setting's buttons are made to show what's picked, for a paused game that comes back with its own)
+    const optShow = [];
     function seg(o) {
       const box = el('div', 'cab-seg');
       const l = el('span'); l.textContent = o.label; box.appendChild(l);
@@ -105,6 +117,7 @@ const CabFrame = (() => {
         const sel = el('select', 'cab-pick'); sel.setAttribute('aria-label', o.label);
         o.choices.forEach(c => { const op = el('option'); op.value = c[0]; op.textContent = c[1]; op.selected = c[0] === g.opt[o.id]; sel.appendChild(op); });
         sel.addEventListener('change', () => pick(sel.value));
+        optShow.push(() => { sel.value = g.opt[o.id]; });
         box.appendChild(sel); return box;
       }
       const pills = el('div', 'cab-pills'); box.appendChild(pills);
@@ -113,6 +126,7 @@ const CabFrame = (() => {
         b.addEventListener('click', () => { Array.prototype.forEach.call(pills.children, x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); b.blur(); pick(c[0]); });
         pills.appendChild(b);
       });
+      optShow.push(() => Array.prototype.forEach.call(pills.children, (x, i) => x.setAttribute('aria-pressed', o.choices[i][0] === g.opt[o.id] ? 'true' : 'false')));
       return box;
     }
     (g.options || []).forEach(o => optsEl.appendChild(seg(o)));
@@ -145,7 +159,98 @@ const CabFrame = (() => {
     CAB.renderer.shadowMap.enabled = !g.noShadow && !CAB.software;
     g.pad.forEach(p => { const b = el('button'); b.type = 'button'; b.textContent = p[0]; b.dataset.act = p[1]; b.disabled = true; padEl.appendChild(b); });
 
+    // phase 'held': a paused game is waiting on the stage behind Continue and New game.
     let phase = 'idle', count = 0, lastCount = 0, goFlash = 0, held = false, hintT = 0;
+
+    // ---------- a paused game ----------
+    const Paused = window.ArcadePaused;
+    const canKeep = !!(Paused && g.freeze && g.thaw);
+    // kept: the frozen game that's kept right now (null while the game is moving, or there's nothing to keep).
+    // ring: the 3, 2, 1 at the top of the game before a paused game moves again.
+    let kept = null, ring = null, pausedForBack = false;
+    const stopRing = () => { if (ring) { ring.cancel(); ring = null; } };
+    // The game as plain data, with the settings it's being played with.
+    const frozen = () => { const d = g.freeze(); return d ? { opt: Object.assign({}, g.opt), g: d } : null; };
+    // Loads a frozen game into the page. False for anything that isn't one of this game's.
+    function load(d) {
+      if (!d || typeof d !== 'object' || !d.opt || typeof d.opt !== 'object') return false;
+      const was = Object.assign({}, g.opt), opt = {};
+      for (const o of g.options || []) {
+        const v = d.opt[o.id];
+        if (typeof v !== 'string' || !o.choices.some(c => c[0] === v)) return false;
+        opt[o.id] = v;
+      }
+      Object.assign(g.opt, opt);
+      let ok = false;
+      try { ok = g.thaw(d.g) === true; } catch { ok = false; }
+      if (!ok) { Object.assign(g.opt, was); g.reset(); return false; }
+      (g.options || []).forEach(o => store(`cab.${g.id}.${o.id}`, g.opt[o.id]));
+      optShow.forEach(fn => fn());
+      CAB.warm(g.scene, g.cam);
+      return true;
+    }
+    const heldBtns = canKeep ? Paused.buttons(heldEl, { onContinue: () => resume(), onNew: () => keeper.wantNew() }) : null;
+    function showHeld(on) {
+      stage.classList.toggle('held', on); heldEl.hidden = !on;
+      if (heldBtns) heldBtns.show(on);
+      goBtn.hidden = on;
+    }
+    // A kept game that had already ended (its last ball or its third out was on its way when it was kept).
+    const finished = d => !!(d && g.ended && g.ended(d.g));
+    // Such a game isn't held: it's on the stage, loaded, and it ends there, with the usual end and score. A kept
+    // copy is handed out once, so the page first claims it (phase 'ending', with nothing moving): the same game
+    // open in two tabs, or on two devices, ends and saves its score in one of them, and the other gets a fresh start.
+    function finish() {
+      up(); if (g.steer) g.steer(null, false); stopRing();
+      if (g.audio) g.audio('stop'); S.stopMusic(0.3);
+      kept = null;
+      clearBubbles(); callEl.hidden = true; toastEl.hidden = true; toastT = 0;
+      showSetup(false); showHeld(false);
+      bigEl.textContent = ''; goFlash = 0; msgEl.textContent = ''; goBtn.textContent = 'Restart'; pauseBtn.hidden = true;
+      phase = 'ending';
+      const mine = ok => {
+        // (Restart or Back got there first: the page has moved on)
+        if (phase !== 'ending') return;
+        if (ok) { phase = 'play'; return; }
+        fresh(); keeper.look();
+      };
+      keeper.claim().then(mine, () => mine(false));
+    }
+    // The stage with the paused game on it, waiting behind Continue and New game.
+    function hold() {
+      if (finished(kept)) { finish(); return; }
+      up(); if (g.steer) g.steer(null, false); stopRing();
+      if (g.audio) g.audio('stop'); S.stopMusic(0.3);
+      // (nothing from the game that was going is left over the one that's waiting)
+      clearBubbles(); callEl.hidden = true; toastEl.hidden = true; toastT = 0;
+      showSetup(false);
+      phase = 'held'; bigEl.textContent = ''; goFlash = 0; pauseBtn.hidden = true;
+      // (the paused line ends with a period on the stage, as in the other games; the Continue row's has none)
+      const line = kept && g.pausedLine && g.pausedLine(kept.g);
+      msgEl.textContent = line ? line + '.' : g.name;
+      showHeld(true);
+      heldBtns.focus();
+    }
+    // A new start screen (New game, or the paused game turned out to be someone else's).
+    function fresh() {
+      stopGame();
+      showSetup(true);
+      if (onSetup) onSetup();
+    }
+    const keeper = canKeep ? Paused.keeper(g.id, {
+      at: () => (phase === 'held' ? 'held' : phase === 'paused' ? 'paused' : phase === 'over' ? 'over' : phase === 'idle' ? 'ready' : 'live'),
+      freeze: () => kept,
+      line: () => (kept && g.pausedLine && g.pausedLine(kept.g)) || '',
+      load: d => { if (!load(d)) return false; kept = d; return true; },
+      hold, fresh,
+      resume: () => resume()
+    }) : null;
+    // Freezes the game and keeps it, when there's something to keep.
+    function keep() {
+      if (!keeper) return;
+      kept = frozen();
+      if (kept) keeper.keep();
+    }
     const hintText = () => {
       if (g.drag) { const tap = g.opt.touch === 'tap'; hintL.textContent = tap ? '◀ TAP' : '◀ SLIDE'; hintR.textContent = tap ? 'TAP ▶' : 'SLIDE ▶'; }
     };
@@ -153,6 +258,11 @@ const CabFrame = (() => {
 
     // Blur the button so Space plays the game instead of pressing Start again.
     function start() {
+      // With a paused game waiting, a new game asks first.
+      if (phase === 'held') { keeper.wantNew(); return; }
+      // (Restart while paused: the paused game is the one being given up.)
+      if (keeper) { if (kept) keeper.drop(); kept = null; keeper.began(); }
+      stopRing();
       S.unlock(); Blip.unlock(); syncSound(); clearBubbles(); callEl.hidden = true;
       if (g.audio) g.audio('stop');
       hintText();
@@ -165,6 +275,7 @@ const CabFrame = (() => {
       if (onStart) onStart();
     }
     function stopGame(text) {
+      stopRing(); kept = null; showHeld(false);
       up(); if (g.steer) g.steer(null, false); if (g.audio) g.audio('stop'); S.stopMusic(0.3);
       phase = 'idle'; g.reset(); goBtn.textContent = 'Start'; pauseBtn.hidden = true; bigEl.textContent = ''; msgEl.textContent = text || 'Press Start';
     }
@@ -176,14 +287,30 @@ const CabFrame = (() => {
     }
     function pause() {
       if (phase !== 'play' && phase !== 'count') return;
-      up(); if (g.steer) g.steer(null, false);
-      phase = 'paused'; bigEl.textContent = ''; msgEl.textContent = 'Paused. Press Resume when you\'re ready.'; pauseBtn.textContent = 'Resume';
+      up(); if (g.steer) g.steer(null, false); stopRing();
+      phase = 'paused'; bigEl.textContent = ''; goFlash = 0; msgEl.textContent = 'Paused. Press Resume when you\'re ready.'; pauseBtn.textContent = 'Resume';
       S.pauseMusic(); if (g.audio) g.audio('pause');
+      keep();
     }
+    // Carries on, from the game's own pause or from a paused game waiting on the stage. The kept copy goes the
+    // moment the game is picked up, and nothing moves until the ring has counted 3, 2, 1.
     function resume() {
-      if (phase !== 'paused') return;
-      S.unlock(); phase = 'count'; count = 3; lastCount = 0; msgEl.textContent = ''; pauseBtn.textContent = 'Pause'; pauseBtn.blur();
-      S.resumeMusic(); if (g.audio) g.audio('resume');
+      if (phase !== 'paused' && phase !== 'held') return;
+      // (not this person's game to continue: the keeper has put a new start screen up)
+      if (keeper && !keeper.pickUp()) return;
+      kept = null;
+      S.unlock();
+      if (phase === 'held') {
+        Blip.unlock(); syncSound(); hintText(); showHeld(false);
+        goBtn.textContent = 'Restart'; pauseBtn.hidden = false; hintT = 0;
+        S.music(typeof g.track === 'function' ? g.track() : g.track);
+        if (g.audio) g.audio('start');
+        if (onStart) onStart();
+      } else { S.resumeMusic(); if (g.audio) g.audio('resume'); }
+      phase = 'count'; msgEl.textContent = ''; pauseBtn.textContent = 'Pause'; pauseBtn.blur();
+      if (!Paused) { count = 3; lastCount = 0; return; }
+      stopRing();
+      ring = Paused.count(stage, () => { ring = null; if (phase === 'count') { phase = 'play'; S.fx.count(true); } });
     }
     goBtn.addEventListener('click', start);
     pauseBtn.addEventListener('click', () => { if (phase === 'paused') resume(); else pause(); });
@@ -235,6 +362,8 @@ const CabFrame = (() => {
       // the high scores or How to play are open: the keys belong to them
       if (typing(e) || document.querySelector('.overlay:not(.hidden), .tut-overlay:not([hidden])')) return;
       const k = e.key;
+      // a paused game waiting: Space, Enter and P continue it (unless a button has the focus, then the key is its)
+      if (phase === 'held') { if (heldBtns.continues(e)) { e.preventDefault(); if (!e.repeat) resume(); } return; }
       if (k === 'p' || k === 'P' || k === 'Escape') { if (phase === 'paused') resume(); else if (phase === 'play' || phase === 'count') { pause(); e.preventDefault(); } return; }
       if (g.steer && DRIVE[k]) { if (canAct()) g.steer(DRIVE[k], true); e.preventDefault(); return; }
       if (k === ' ' || (k === 'Enter' && e.target === document.body)) {
@@ -283,8 +412,8 @@ const CabFrame = (() => {
     }
     // quiet: step the game without drawing it (the browser tests fast-forward this way)
     function tick(dt, quiet) {
-      if (phase === 'paused') { if (!quiet) CAB.render(g.scene, g.cam, dt); return; }
-      if (phase === 'count') {
+      if (phase === 'paused' || phase === 'ending') { if (!quiet) CAB.render(g.scene, g.cam, dt); return; }
+      if (phase === 'count' && !ring) {
         count -= dt; const c = Math.ceil(count); bigEl.textContent = c > 0 ? String(c) : '';
         if (c !== lastCount && c > 0) { lastCount = c; S.fx.count(false); }
         if (count <= 0) { phase = 'play'; goFlash = 0.7; S.fx.count(true); }
@@ -296,7 +425,7 @@ const CabFrame = (() => {
       for (let i = 0; i < n; i++) g.update(h, phase === 'play');
       if (g.frame) g.frame(dt);
       if (phase === 'play' && g.over) {
-        phase = 'over'; held = false; bigEl.textContent = ''; msgEl.textContent = g.result; goBtn.textContent = 'Play again'; pauseBtn.hidden = true;
+        phase = 'over'; held = false; kept = null; bigEl.textContent = ''; msgEl.textContent = g.result; goBtn.textContent = 'Play again'; pauseBtn.hidden = true;
         if (g.steer) g.steer(null, false);
         S.stopMusic(2.5); if (g.audio) g.audio('stop');
         if (onOver) onOver(g);
@@ -317,11 +446,24 @@ const CabFrame = (() => {
     // ---------- the arcade around it: Back, and the TV ----------
     if (window.ArcadeBack) {
       ArcadeBack.setup({
-        atMenu: () => (hasOpts ? setupOn : phase === 'idle' || phase === 'over'),
-        back: () => (hasOpts ? setup() : stopGame()),
-        busy: () => phase === 'play' || phase === 'count' || phase === 'paused',
-        pause,
-        question: 'Leave this game? Your score won\'t be saved.'
+        atMenu: () => phase === 'held' || (hasOpts ? setupOn : phase === 'idle' || phase === 'over'),
+        // A game that can't be paused and kept (Bucket Drop, the Racer) asks before Back gives up a game that has begun: the
+        // game waits behind the question, and Keep playing carries on with the ring's 3, 2, 1.
+        asks: !canKeep,
+        busy: () => (phase === 'play' || phase === 'count' || phase === 'paused') && (!g.begun || g.begun()),
+        pause: () => { pausedForBack = phase === 'play' || phase === 'count'; pause(); },
+        stay: () => { if (pausedForBack) { pausedForBack = false; resume(); } },
+        // Back from a game pauses it and keeps it: it waits on the stage, and Back from there leaves for the arcade.
+        // (A game with nothing to keep yet goes back to its setup or its Start, as before.)
+        back: () => {
+          if (keeper && phase !== 'idle' && phase !== 'over') {
+            pause();
+            const d = kept;
+            if (d && load(d)) { kept = d; hold(); return; }
+            if (d) keeper.drop();
+          }
+          if (hasOpts) setup(); else stopGame();
+        }
       });
     }
     if (window.TvPlay) {
@@ -329,7 +471,7 @@ const CabFrame = (() => {
         stage: wrap,
         steering: () => phase === 'play' || phase === 'count',
         active: () => phase === 'play' || phase === 'count',
-        start: () => (phase === 'paused' ? pauseBtn : goBtn),
+        start: () => (phase === 'held' ? heldEl.querySelector('button') : phase === 'paused' ? pauseBtn : goBtn),
         // what OK means while playing: the game's own choice (the Racer's gas), or Space
         enter: g.tvEnter || (g.steer ? undefined : ' '),
         buttons: g.tvButtons || { 2: ' ', 5: ' ', 7: ' ', 9: 'p' },
@@ -346,11 +488,16 @@ const CabFrame = (() => {
       step: sec => { for (let t = 0; t < sec; t += 1 / 240) tick(1 / 240, true); },
       // the test steps the game itself, so the page's own animation stops
       manual: on => { manual = !!on; },
-      state: () => ({ phase, setup: setupOn, hud: g.hud(), over: !!g.over }),
+      state: () => ({ phase, setup: setupOn, hud: g.hud(), over: !!g.over, held: phase === 'held', counting: !!ring }),
+      // the game frozen as it would be kept right now, and whether the page takes a frozen game
+      freeze: () => frozen(),
+      load: d => load(d),
       game: g
     };
     // The 3D is set up while the stage is showing, so it has a size; then the setup screen takes the page.
     showSetup(true);
+    // A game paused earlier by whoever is playing, here or on another device, waits on the stage.
+    if (keeper) keeper.look();
     return { start, stop: stopGame, setup, pause, resume, phase: () => phase, hasSetup: hasOpts };
   }
 

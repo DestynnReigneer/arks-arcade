@@ -53,6 +53,77 @@ const GAMES = [
     counting: page => page.evaluate(() => window.TumblerTest.state().mode === 'resuming'),
     idle: page => page.evaluate(() => document.body.dataset.state === 'ready'),
     score: 1
+  },
+  {
+    name: 'Bucket Drop', path: '/bucketdrop.html',
+    // Start, three balls dropped, and the 30-second clock running by itself when Back is pressed.
+    begin: async page => {
+      await expect(page.locator('.cab-stage canvas')).toHaveCount(1);
+      await page.locator('.cab-go').click();
+      await page.evaluate(() => {
+        const g = CabTest.game;
+        CabTest.manual(true); CabTest.tick(3.5);
+        for (let i = 0; i < 3; i++) { g.press(); CabTest.step(0.5); }
+        CabTest.step(1.5); CabTest.tick(0); CabTest.manual(false);
+        document.querySelector('.ah-back').click();
+      });
+    },
+    facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.score, caught: g.caught, balls: g.left, clock: g.time, waiting: CabTest.state().phase === 'paused', over: !!g.over }; }),
+    counting: page => page.evaluate(() => CabTest.state().counting === true),
+    resumed: page => page.evaluate(() => new Promise(resolve => {
+      const g = CabTest.game, clock = g.time;
+      const go = () => {
+        // (the clock has moved on, so the game really is going again)
+        if (CabTest.state().phase !== 'play' || !(g.time < clock)) { setTimeout(go, 10); return; }
+        document.querySelector('.ah-back').click();
+        resolve(g.score);
+      };
+      go();
+    })),
+    idle: page => page.evaluate(() => CabTest.state().phase === 'idle'),
+    // Start pressed and no ball dropped yet: Back is the game's Start again, without a question.
+    early: async page => {
+      await page.locator('.cab-go').click();
+      await page.evaluate(() => { CabTest.manual(true); CabTest.tick(3.5); CabTest.manual(false); });
+      expect(await page.evaluate(() => CabTest.state().phase)).toBe('play');
+      await page.goBack();
+      await expect.poll(() => page.evaluate(() => CabTest.state().phase)).toBe('idle');
+      await expect(page.locator('.ab-confirm')).toHaveCount(0);
+    }
+  },
+  {
+    name: 'ARKS Racer', path: '/racer.html',
+    // Start, the count, and a second of the race with its clock running by itself when Back is pressed.
+    begin: async page => {
+      await expect(page.locator('.cab-stage canvas')).toHaveCount(1);
+      await page.locator('.cab-go').click();
+      await page.evaluate(() => {
+        CabTest.manual(true); CabTest.tick(3.5); CabTest.step(1); CabTest.tick(0); CabTest.manual(false);
+        document.querySelector('.ah-back').click();
+      });
+    },
+    facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.lap, raced: g.total, clock: g.time, waiting: CabTest.state().phase === 'paused', over: !!g.over }; }),
+    counting: page => page.evaluate(() => CabTest.state().counting === true),
+    resumed: page => page.evaluate(() => new Promise(resolve => {
+      const g = CabTest.game, raced = g.total;
+      const go = () => {
+        if (CabTest.state().phase !== 'play' || !(g.total > raced)) { setTimeout(go, 10); return; }
+        document.querySelector('.ah-back').click();
+        resolve(g.lap);
+      };
+      go();
+    })),
+    idle: page => page.evaluate(() => CabTest.state().phase === 'idle' && CabTest.state().setup === true),
+    // Start pressed and the 3, 2, 1 still counting: the race hasn't begun, so Back is the setup again, without a question.
+    early: async page => {
+      await page.locator('.cab-go').click();
+      await page.evaluate(() => { CabTest.manual(true); CabTest.tick(1); });
+      expect(await page.evaluate(() => CabTest.state().phase)).toBe('count');
+      await page.goBack();
+      await expect.poll(() => page.evaluate(() => CabTest.state().phase)).toBe('idle');
+      await expect(page.locator('.ab-confirm')).toHaveCount(0);
+      await page.evaluate(() => CabTest.manual(false));
+    }
   }
 ];
 
@@ -73,7 +144,7 @@ for (const G of GAMES) {
     await expect(card.locator('h2')).toHaveText(QUESTION);
     await expect(card.getByRole('button')).toHaveText(['Keep playing', 'Leave']);
     await expect(card.getByRole('button', { name: 'Keep playing' })).toBeFocused();
-    // The game waits while the question is up (Tumbler Rumble's dial, Bucket Drop's 30-second clock).
+    // The game waits while the question is up (Tumbler Rumble's dial, Bucket Drop's 30-second clock, the Racer's race).
     const was = await G.facts(page);
     expect(was.waiting).toBe(true);
     expect(was.over).toBe(false);

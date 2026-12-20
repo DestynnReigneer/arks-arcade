@@ -1616,6 +1616,18 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
   }
+  console.log('\n-- the 3D ball games: a kept game is taken back --');
+  // A bot plays Big Swing, ARKS Launcher and ARKS Train Station and has every kept moment taken back
+  // (test/cab-keep-check.js, in its own process: it loads three.js).
+  {
+    // (what it writes to its error stream is noise from three.js while it passes, and is shown when it fails)
+    const run = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'test/cab-keep-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 });
+    let checks = null;
+    try { checks = run.status === 0 ? JSON.parse(run.stdout.trim().split('\n').pop()) : null; } catch { checks = null; }
+    if (!checks) { console.error(run.stderr || String(run.error || '')); ok('the 3D ball games: test/cab-keep-check.js ran to the end', false); }
+    else for (const [label, passed] of checks) ok(label, passed);
+  }
   console.log('\n-- tower defense: a level stopped partway --');
   {
     // The engine freezes a level to plain data and thaws it again (public/paused.js keeps the copy). A thawed

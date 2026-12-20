@@ -7,6 +7,86 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Three of the 3D cabinet games keep a paused game, and two ask before leaving (2026-12-19)
+
+Big Swing, ARKS Launcher and ARKS Train Station follow the same rule as the other games (the next section and
+the ones from 2026-12-07): Back, a reload, the page closing or the game's own Pause keeps the game, it waits
+behind Continue and New game, picking it up counts 3, 2, 1 in the ring at the top of the game, and New game
+asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving them (the last bullet).
+
+- **The frame does it once** (`public/cab-frame.js`, "a paused game"). A game that has `freeze()` and
+  `thaw(data)` is kept through `keeper`, `buttons` and `count` from `public/paused.js`. `freeze()` answers the
+  game as plain data, or null while there's nothing to keep; the frame adds the settings the game is being
+  played with (`opt`), so a game comes back on its own level and look. A kept game waits on the game's own
+  stage (phase `held`), not on the setup, with the bar's Start and Pause put away; New game goes to the setup,
+  or to Start where a game has no setup. Space, Enter and P continue it. No banner from the game shows over a
+  game that's waiting (`CAB.call` does nothing while held), and the Launcher's Power meter is put away there,
+  so the paused line has the width of the stage.
+- **The count is the ring for every cabinet game,** Bucket Drop and the Racer included: carrying on after any
+  pause counts in the small ring at the top of the game, so the field stays in view. A new game's first 3, 2,
+  1 is still the big one in the middle, with GO!.
+- **Back** from a game with something to keep pauses it, keeps it and shows it waiting; Back from there leaves
+  for the arcade. Before anything has happened (no ball played) there's nothing to keep, and Back is the setup
+  or Start as before.
+- **Between balls, and a ball on its way counts as missed (the maintainer, 2026-12-19).** The three games are
+  kept as the game stands between balls: the score, the level, the outs or the balls left, and the train's
+  place on the track. A ball that's still undecided when the game is kept (by Back, a reload or the page
+  closing) counts as missed in the kept game: a strike in Big Swing (an out if it was the third; a ball that
+  was hit and is still rolling is undecided too, and is a strike), a ball spent with nothing scored in the
+  Launcher (the jackpot grows by 5, the least a ball adds) and in the Train Station. A ball that has already
+  stopped counts as it landed: after a Super Bonus or All Aboard the kept game is the next level. The game's
+  own Pause and Resume, with the page staying open, freezes in the middle of the ball and carries on with it.
+- **A game that's over isn't held.** When the ball that counts as missed was the last one, or the third out,
+  the game has ended (`ended(data)` on each game). Back then goes straight to the usual end: the game is put
+  on the stage as kept, ends there, and the end window shows the score, which is saved the usual way. The
+  same happens when such a game is found after a reload or after the page was closed. Nothing stays kept.
+  The page claims the kept copy by its stamp first (`claim()` on the keeper, phase `ending` in the frame), the
+  way picking a game up does: the same ended game open in two tabs, or found on two devices by someone signed
+  in, ends and saves its score in one of them, and the other gets a fresh start.
+- **A kept game belongs to the person who was playing.** Restart while paused, and a kept game that can't be
+  read back, give up that person's copy (`drop()` on the keeper), whoever is picked on the device by then.
+- **What each `thaw` checks.** These games send their own score, so a kept game is only taken when a real game
+  could have got there. The leaderboards' limits (`arcade/scores.js`) are unchanged.
+  - Big Swing: at most two strikes, three outs only with no strikes (the game that has ended), and the runs
+    and the runners together no more than the pitches that weren't strikes or outs (every hit puts one batter
+    on base).
+  - The Launcher: the level is worked out from the level it started at and the Super Bonuses so far, never
+    read. No more balls than the last refill gave, a jackpot between 5 and 83 more for each ball since, and a
+    score between 200 for each Super Bonus and what the balls played so far could win.
+  - The Train Station: at most 15 balls, no more cars lit than balls dropped on this level, never every car
+    lit, and a score between what the lit cars and the cleared levels paid and 40 for every ball so far plus
+    250 for each level. Once a level has been cleared, one more car may be lit than balls dropped: a ball
+    dropped while All Aboard is still showing comes down on the next level, so a game where it lit a car
+    there (one car lit, 15 balls) is a real one and is taken.
+- **The paused lines** (the maintainer's, 2026-12-19; `pausedLine(data)` in each game): Big Swing "Paused with
+  4 runs and 2 outs", the Launcher "Paused on level 3 with 5 balls left and 1,400 points", the Train Station
+  "Paused on level 2 with 9 balls left and 320 points". Singulars are "1 run", "1 out", "1 ball left" and "1
+  point". The same line is under the game in the Continue row.
+- **Tests:** `test/cab-keep-check.js` (run by `test/unit.test.js`, outside a browser): a bot plays real games
+  of the three, every kept moment is taken back by a second copy of the game and is the same game there, and
+  the rare moments are set up directly (a level cleared, the last ball on its way, the third out, the ball
+  dropped during All Aboard). `test/browser/pause-cabinets.spec.js`, through `CabTest` (which gained `freeze`,
+  `load`, and `held` and `counting` in `state()`): for each game, nothing kept before the first ball, Back and
+  Continue with the ring, the paused line on the stage and in the kept record, no banner over the waiting
+  game, a ball on its way counted as missed, the game's own pause in the middle of a ball, the last ball
+  missed ending the game at once (by Back and after a reload), two people on one device, a reload, the three
+  answers, another guest's fresh start, what can't be a game, and a phone upright, sideways and small and
+  sideways (740 by 360). `test/continue.test.js` has the three in the Continue row.
+- **Known and left:** the game's random numbers aren't seeded, so the pitch or the gust that comes after a
+  pickup isn't the one that would have come. The balls sitting in the Train Station's cars aren't put back
+  (the cars stay lit). On a TV the New game question has two answers, as in the other games.
+- **Known and left:** in ARKS Racer, Keep playing and the game's own Resume start the car again from a
+  standstill (a car that isn't being driven is stopped, in `update` in `cab-racer.js`; it was so before this
+  work).
+- **Bucket Drop and the Racer can't be paused and kept (the maintainer, 2026-12-19),** like Tumbler Rumble. The
+  frame sets `asks` for a game without `freeze()` (the next section has how `asks` works). Once the game has
+  begun (`begun()`: the first ball dropped in Bucket Drop, the race's clock running in the Racer), Back pauses
+  it, so its clock stops, and asks the leave question. Keep playing counts in the ring and carries on, and
+  Leave goes back to Start or the setup with nothing kept. Before that, and on Start or the end window, Back
+  doesn't ask. On a TV Escape is still the frame's pause, and the remote's Back key asks. Tests: their rows in
+  `test/browser/leave-asks.spec.js`, two in `tv-games.spec.js`, and Bucket Drop's own pause in
+  `pause-cabinets.spec.js`.
+
 ## Dino Dash and Tower Defense keep a paused game too, and Tumbler Rumble asks before leaving (2026-12-19)
 
 The same rule as Space Sharks, Snake, Block Drop and Brick Breaker (the sections from 2026-12-07 below): Back, a
@@ -61,11 +141,7 @@ so each is in its owner's Continue row. Back no longer asks whether to leave in 
   Tests: `test/browser/leave-asks.spec.js` (a phone and a laptop) and one in `tv-games.spec.js`.
 - **Tower Defense dims the wave button and the towers while a level waits** behind Continue and New game
   (`body[data-state="held"]` in `public/towers.html`), and they take no presses there.
-- **Not done: the five 3D cabinet games** (Big Swing, Bucket Drop, the Launcher, the Train Station, the Racer).
-  Each keeps its game inside its own script, next to the 3D models it moves, so each needs its own freeze and
-  thaw, a safe moment to pause at (between balls; the Racer has none, a lap is always in motion), a paused
-  line, and the shared frame's own pause, its count in the middle of the game and its "Leave this game?"
-  changed to this rule.
+- **The 3D cabinet games** have a section of their own, above: three of the five keep a game now.
 - **Known and left:** In Tower Defense the next random pick (which road a
   wave takes on a fork, which side rushes) isn't the one the level would have made without the pause, since the
   game's random numbers were never seeded. On a TV the New game question has two answers, as in the other games.
@@ -641,7 +717,8 @@ picking it up counts 3, 2, 1, and New game asks first. Back no longer asks wheth
   two tests for each game). `SnakeTest`, `BlocksTest` and `BricksTest` only exist under `navigator.webdriver`.
 - **Known and left:** the paused lines ("Paused with 12 apples and 240 points", "Paused on level 3 with 4,200
   points", "Paused with 1:12 left and 4,200 points") are new wording. Dino Dash and Tower Defense
-  keep a game since 2026-12-19 (the section at the top); Tumbler Rumble and the 3D cabinet games don't.
+  keep a game since 2026-12-19, and so do three of the 3D cabinet games (the sections at the top). Tumbler
+  Rumble, Bucket Drop and the Racer can't be kept.
 
 ## How to play opens when it's asked for (2026-12-07)
 

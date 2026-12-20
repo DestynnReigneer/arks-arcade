@@ -275,6 +275,101 @@ test('Tumbler Rumble on the TV: Back in the middle of a run asks first', async (
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// Bucket Drop can't be paused and kept either: the remote's Back asks first once a ball has dropped, and its
+// 30-second clock waits behind the question.
+test('Bucket Drop on the TV: Back in the middle of a game asks first', async ({ page }) => {
+  const problems = await openTv(page, '/bucketdrop.html');
+  await expect(page.locator('.cab-stage canvas')).toHaveCount(1);
+  await page.locator('.cab-go').click();
+  await page.evaluate(() => {
+    const g = CabTest.game;
+    CabTest.manual(true); CabTest.tick(3.5);
+    for (let i = 0; i < 3; i++) { g.press(); CabTest.step(0.5); }
+    CabTest.step(1.5); CabTest.tick(0); CabTest.manual(false);
+  });
+  // (Escape is this game's pause, so the remote's Back comes as the Back key a TV sends)
+  const remoteBack = () => page.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true })); });
+  const facts = () => page.evaluate(() => { const g = CabTest.game; return { score: g.score, balls: g.left, clock: g.time, phase: CabTest.state().phase }; });
+  await remoteBack();
+  const card = page.locator('.tv-confirm');
+  await expect(card).toBeVisible();
+  await expect(card.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
+  await expect(card.locator('.tv-btn')).toHaveText(['Keep playing', 'Leave']);
+  await expect(card.locator('.tv-btn').first()).toBeFocused();
+  const was = await facts();
+  expect(was.phase).toBe('paused');
+  expect(await highlighted(card.locator('.tv-btn').first())).toBe(true);
+  // A key that isn't the remote's (P is this game's pause and resume) is the card's while it's up.
+  await page.keyboard.press('p');
+  await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true })));
+  await expect(card).toBeVisible();
+  // (Escape is this game's pause and resume too: with the card up it does nothing)
+  await page.keyboard.press('Escape');
+  await expect(card).toBeVisible();
+  expect((await facts()).phase).toBe('paused');
+  await page.waitForTimeout(1000);
+  expect(await facts()).toEqual(was);
+  if (process.env.LEAVE_SHOTS) await page.screenshot({ path: `${process.env.LEAVE_SHOTS}/leave-bucketdrop-tv.png` });
+  // OK on Keep playing: the ring counts and the game carries on with what it had.
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  expect(await page.evaluate(() => CabTest.state().counting)).toBe(true);
+  await expect.poll(async () => (await facts()).clock, { timeout: 8000 }).toBeLessThan(was.clock);
+  expect((await facts()).score).toBeGreaterThanOrEqual(was.score);
+  // Back again, then over to Leave: the game is given up and its Start is back.
+  await remoteBack();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.tv-btn').nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => CabTest.state().phase)).toBe('idle');
+  expect(new URL(page.url()).pathname).toBe('/bucketdrop.html');
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.')).length)).toBe(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The Racer can't be paused and kept either: once the race's clock is running, the remote's Back asks first.
+test('ARKS Racer on the TV: Back in the middle of a race asks first', async ({ page }) => {
+  const problems = await openTv(page, '/racer.html');
+  await expect(page.locator('.cab-stage canvas')).toHaveCount(1);
+  await page.locator('.cab-go').click();
+  await page.evaluate(() => { CabTest.manual(true); CabTest.tick(3.5); CabTest.step(1); CabTest.tick(0); CabTest.manual(false); });
+  const remoteBack = () => page.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true })); });
+  const facts = () => page.evaluate(() => { const g = CabTest.game; return { lap: g.lap, raced: g.total, clock: g.time, phase: CabTest.state().phase }; });
+  await remoteBack();
+  const card = page.locator('.tv-confirm');
+  await expect(card).toBeVisible();
+  await expect(card.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
+  await expect(card.locator('.tv-btn')).toHaveText(['Keep playing', 'Leave']);
+  await expect(card.locator('.tv-btn').first()).toBeFocused();
+  expect(await highlighted(card.locator('.tv-btn').first())).toBe(true);
+  const was = await facts();
+  expect(was.phase).toBe('paused');
+  await page.keyboard.press('p');
+  await page.waitForTimeout(700);
+  await expect(card).toBeVisible();
+  expect(await facts()).toEqual(was);
+  if (process.env.LEAVE_SHOTS) await page.screenshot({ path: `${process.env.LEAVE_SHOTS}/leave-racer-tv.png` });
+  // OK on Keep playing: the ring counts and the race carries on from where it was.
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  expect(await page.evaluate(() => CabTest.state().counting)).toBe(true);
+  await expect.poll(async () => (await facts()).raced, { timeout: 8000 }).toBeGreaterThan(was.raced);
+  // Back again, then over to Leave: the race is given up and the setup is back.
+  await remoteBack();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.tv-btn').nth(1)).toBeFocused();
+  expect(await highlighted(card.locator('.tv-btn').nth(1))).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => CabTest.state().phase)).toBe('idle');
+  expect(await page.evaluate(() => CabTest.state().setup)).toBe(true);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.')).length)).toBe(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Snake with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/snake.html');
   await expectTvLayout(page);
