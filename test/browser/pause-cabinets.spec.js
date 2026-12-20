@@ -99,6 +99,56 @@ const GAMES = [
       // (started at level 19, three Super Bonuses: around past level 20 to level 2, with half refills)
       expect(got).toEqual({ a: true, lapped: { level: 22, index: 1, lapped: true, left: 4, start: '18' }, b: false, c: true, st: 'done', left: 0 });
     }
+  },
+  {
+    name: 'ARKS Train Station', path: '/train.html', id: 'train', setup: true,
+    // Three real balls, wherever they land, and then the first car lit by hand if none of them lit it.
+    play: page => page.evaluate(() => {
+      const g = CabTest.game;
+      CabTest.manual(true); CabTest.tick(3.5);
+      for (let i = 0; i < 3; i++) { g.press(); for (let k = 0; k < 900 && g.ballSt; k++) CabTest.step(1 / 30); CabTest.step(0.5); }
+      const c = g.carObjs[0];
+      if (!c.lit) { c.lit = true; g.score += c.v; }
+      CabTest.tick(0.1);
+    }),
+    facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.score, level: g.level, index: g.lvIndex, left: g.left, lit: g.carObjs.map(c => (c.lit ? 1 : 0)), ups: g.ups }; }),
+    fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); g.press(); CabTest.step(0.3); CabTest.tick(0); return g.ballSt ? g.ballSt.st : 'none'; }),
+    flying: 'spiral',
+    bad: f => [
+      change(f, g => { g.score = 99999; }),              // more than every ball so far could pay
+      change(f, g => { g.score = 0; }),                  // less than the lit cars paid
+      change(f, g => { g.left = 16; }),
+      change(f, g => { g.lit = [1, 1, 1, 1, 1, 1, 1, 1]; }),   // every car lit is the next level, never a game waiting
+      change(f, g => { g.lit = [1, 1, 1, 1, 1, 0, 0, 0]; g.score = 9000; }),   // five cars from three balls
+      change(f, g => { g.lit = g.lit.slice(1); }),
+      change(f, g => { g.ups = 1; }),                    // a level cleared with nothing to show for it
+      change(f, g => { g.ups = -1; }),
+      change(f, g => { g.head = -1; }),
+      change(f, g => { g.head = 1e9; }),
+      change(f, g => { g.v = 0; }),
+      change(f, (g, c) => { c.opt.look = 'pink'; })
+    ],
+    end: page => page.evaluate(() => {
+      const g = CabTest.game; CabTest.manual(true);
+      g.left = 0;
+      for (let k = 0; k < 900 && !g.over; k++) CabTest.step(1 / 30);
+      CabTest.tick(0.2); return { score: g.score };
+    }),
+    // The train is where it was, and a game that had moved up a level comes back on that level.
+    extra: async (page, frozen) => {
+      const got = await page.evaluate(d => {
+        const g = CabTest.game, P = 4 * 4.6 + 2 * Math.PI * 3.3;
+        const a = CabTest.load(d), head = ((g.head % P) + P) % P;
+        const all = g.carObjs.reduce((n, c) => n + c.v, 0);
+        const up = { v: 1, ups: 2, left: 15, score: 2 * (250 + all), lit: g.carObjs.map(() => 0), head: 1 };
+        const b = CabTest.load({ opt: { look: 'normal', start: '9' }, g: up });
+        const then = { level: g.level, index: g.lvIndex, left: g.left, ups: g.ups };
+        const c = CabTest.load({ opt: { look: 'normal', start: '9' }, g: Object.assign({}, up, { score: up.score - 1 }) });
+        return { a, near: Math.abs(head - d.g.head) < 1e-9, b, then, c };
+      }, frozen);
+      // (started at level 10, two All Aboards: around to level 2)
+      expect(got).toEqual({ a: true, near: true, b: true, then: { level: 12, index: 1, left: 15, ups: 2 }, c: false });
+    }
   }
 ];
 // One game can be picked with PAUSED_ONLY (its id), for a quick run while working on it.

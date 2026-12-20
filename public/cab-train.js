@@ -245,7 +245,7 @@
     reset: function () {
       while (this.loose.children.length) this.loose.remove(this.loose.children[0]);
       this.carObjs.forEach(function (c) { c.lit = false; c.glow = 0; for (var i = c.g.children.length - 1; i >= c.kids; i--) c.g.remove(c.g.children[i]); });
-      this.setLevel(+(this.opt && this.opt.start) || 0); this.levelUpT = 0;
+      this.setLevel(+(this.opt && this.opt.start) || 0); this.levelUpT = 0; this.ups = 0; this.before = null;
       this.head = P * 0.7; this.score = 0; this.left = 15; this.ballSt = null; this.over = false; this.result = ''; this.bonus = false; this.t = 0; this.inCar = []; this.rollers = [];
       this.held.visible = true; this.held.position.copy(this.top); this.cast.start(); this.boltT = 30 + Math.random() * 25; this.uvT = 45 + Math.random() * 30; this.uv = 0; this.clackT = 0;
       this.sparks.clear(); this.pop.clear(); this.signBulbs.mode = 'chase'; this.lightsOut = 0; this.uvOn = 0; CAB.tint(1, 1, 1);
@@ -253,6 +253,8 @@
     },
     press: function () {
       if (this.over || this.left <= 0 || this.ballSt) return;
+      // (what the game was before this ball, in case it's paused and kept while the ball is on its way)
+      this.before = this.snap();
       this.left--; this.held.visible = false; S.fx.plop();
       var m = CAB.ball(0xffd23f, BR); m.castShadow = true; m.position.copy(this.top); this.loose.add(m);
       this.ballSt = { m: m, st: 'spiral', t: 0, dist: 0 };
@@ -408,7 +410,7 @@
     nextLevel: function () {
       var n = this.lvIndex + 1 < LEVELS.length ? this.lvIndex + 1 : 0, lvlNo = this.level + 1;
       this.carObjs.forEach(function (c) { c.lit = false; c.glow = 0; });
-      this.setLevel(n); this.level = lvlNo; this.bonus = false; this.left = 15; this.signBulbs.mode = 'chase';
+      this.setLevel(n); this.level = lvlNo; this.ups++; this.bonus = false; this.left = 15; this.signBulbs.mode = 'chase';
       if (!this.ballSt) this.reload();
       CAB.call('LEVEL ' + lvlNo, 'good', this.lv.name + '. ' + this.lv.note + ' 15 new balls.', 4); S.fx.lap();
     },
@@ -416,6 +418,43 @@
       this.over = true; var lit = this.carObjs.filter(function (c) { return c.lit; }).length;
       this.result = this.score + ' points on level ' + this.level + ', ' + lit + ' of 8 cars lit' + (this.bonus ? ', plus ALL ABOARD!' : '.');
       CAB.call('LAST STOP', 'good', this.score + ' points', 2.6); CAB.tint(1, 1, 1);
+    },
+    // ---- a paused game (cab-frame.js keeps it) ----
+    // The game between balls: how many times All Aboard has moved it up a level (with the level it started at, that's
+    // the level it's on), the balls left, the score, which cars are lit, and where the train is on the track.
+    // After All Aboard, while the next level is on its way, that next level is what's kept.
+    snap: function () {
+      var up = this.levelUpT > 0;
+      return { v: 1, ups: this.ups + (up ? 1 : 0), left: up ? 15 : this.left, score: this.score, lit: this.carObjs.map(function (c) { return !up && c.lit ? 1 : 0; }), head: wrap(this.head) };
+    },
+    // A game stopped while a ball is on its way down is kept as it was before that ball, so the ball is dropped
+    // again. Before the first ball there's nothing to keep.
+    freeze: function () {
+      if (this.over) return null;
+      var b = this.ballSt, d = b && b.st !== 'miss' ? this.before : this.snap();
+      return d && (d.ups > 0 || d.left < 15) ? d : null;
+    },
+    // Takes only what a real game could be: at most 15 balls, no more cars lit than balls dropped on this level (and
+    // never all of them, since that starts the next level), and a score between what the lit cars and the levels
+    // cleared must have paid and what every ball dropped so far could pay at the most.
+    thaw: function (d) {
+      var int = function (n, lo, hi) { return Number.isInteger(n) && n >= lo && n <= hi; }, cars = this.carObjs;
+      if (!d || typeof d !== 'object' || d.v !== 1 || !int(d.ups, 0, 400) || !int(d.left, 0, 15)) return false;
+      if (d.ups === 0 && d.left === 15) return false;
+      if (!Array.isArray(d.lit) || d.lit.length !== cars.length || d.lit.some(function (b) { return b !== 0 && b !== 1; })) return false;
+      var lit = 0, litPay = 0, all = 0, best = 0;
+      cars.forEach(function (c, i) { all += c.v; best = Math.max(best, c.v); if (d.lit[i]) { lit++; litPay += c.v; } });
+      if (lit === cars.length || lit > 15 - d.left) return false;
+      if (!int(d.score, d.ups * (250 + all) + litPay, Math.min(100000, d.ups * 250 + best * (15 * (d.ups + 1) - d.left)))) return false;
+      if (typeof d.head !== 'number' || !(d.head >= 0 && d.head < P)) return false;
+      this.reset();
+      var start = +(this.opt && this.opt.start) || 0;
+      if (d.ups) { this.setLevel((start + d.ups) % LEVELS.length); this.level = start + 1 + d.ups; }
+      this.ups = d.ups; this.left = d.left; this.score = d.score; this.head = d.head;
+      cars.forEach(function (c, i) { c.lit = !!d.lit[i]; });
+      // (no balls left: its last ball had already landed, and the game ends as soon as it's picked up)
+      this.held.visible = d.left > 0;
+      return true;
     },
     // What goes on the board when the run ends.
     final: function () {
