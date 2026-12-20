@@ -632,7 +632,10 @@
     }
     const list = $('found');
     // Where the two boxes that slide on a sideways phone were left, to put them back after drawing them again.
-    const slidTo = [list.scrollTop, $('strip').scrollTop];
+    // A slide to a new word that's still on its way counts as already there.
+    // A new round starts both at the top.
+    if (seen.key !== S.roundKey) slide.to = null;
+    const slidTo = seen.key !== S.roundKey ? [0, 0] : [slide.to !== null ? slide.to : list.scrollTop, $('strip').scrollTop];
     list.innerHTML = '';
     const sorted = S.found.slice().sort((a, b) => b.word.length - a.word.length || a.word.localeCompare(b.word));
     // A word found since the last time this round was drawn (never on the round's first drawing).
@@ -681,9 +684,7 @@
       $('doneBtn').disabled = false;
       $('doneBtn').textContent = 'End this round now';
     }
-    list.scrollTop = slidTo[0];
-    $('strip').scrollTop = slidTo[1];
-    fitSlides(fresh);
+    fitSlides(fresh, slidTo);
     tick();
   }
 
@@ -694,6 +695,9 @@
   // first, so a new short word lands out of sight: the box slides to a new word once, when it's found. Any other
   // drawing leaves both boxes where a finger left them.
   const seen = { key: null, words: new Set() };
+  // Where the words found are sliding to, while they slide (null otherwise). Drawing the round again in the
+  // middle of a slide finishes it; a finger on the box takes over.
+  const slide = { to: null, timer: 0 };
   const CUT = 0.7;   // how much of the cut row shows
   function rowsOf(box) {
     const top = box.getBoundingClientRect().top - box.scrollTop;
@@ -719,14 +723,19 @@
     box.classList.toggle('more-t', max > 1 && box.scrollTop > 1);
     box.classList.toggle('more-b', max > 1 && box.scrollTop < max - 1);
   }
-  function fitSlides(fresh) {
+  // `at` is where each box was before the round was drawn again (the words found, then the scores); without it
+  // they stay where they are.
+  function fitSlides(fresh, at) {
     const found = $('found'), strip = $('strip'), side = found.parentNode;
-    found.style.maxHeight = strip.style.maxHeight = '';
     // Only where the boxes slide (a phone turned sideways). Anywhere else the page is as it was.
     if (getComputedStyle(found).overflowY === 'visible' || $('play').classList.contains('hidden')) {
+      found.style.maxHeight = strip.style.maxHeight = '';
       for (const box of [found, strip]) box.classList.remove('more-t', 'more-b');
       return;
     }
+    at = at || [slide.to !== null ? slide.to : found.scrollTop, strip.scrollTop];
+    // The room for the two boxes is worked out from the column, not by letting them go to see how tall they'd
+    // be: a box let go for a moment loses its place.
     const css = getComputedStyle(side), gap = parseFloat(css.rowGap) || 0;
     const shown = [...side.children].filter(el => el.offsetHeight);
     let room = side.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - gap * (shown.length - 1);
@@ -740,10 +749,13 @@
       const least = scores.length > 1 ? scores[1].top + scores[1].h * CUT : 0;
       const keep = room - (2 * pitch + h * CUT) >= least ? 2 * pitch + h * CUT : pitch + h * CUT;
       const tall = cutHeight(scores, room - keep);
-      if (tall !== null) strip.style.maxHeight = `${tall}px`;
-    }
-    const tall = cutHeight(words, found.clientHeight);
-    if (tall !== null) found.style.maxHeight = `${tall}px`;
+      strip.style.maxHeight = tall === null ? '' : `${tall}px`;
+      room -= tall === null ? (scores.length ? scores[scores.length - 1].top + scores[scores.length - 1].h : 0) : tall;
+    } else strip.style.maxHeight = '';
+    const tall = cutHeight(words, room);
+    found.style.maxHeight = tall === null ? '' : `${tall}px`;
+    found.scrollTop = at[0];
+    strip.scrollTop = at[1];
     // Slide to a word that was just found, when it isn't whole inside the box. The box moves by whole rows, so
     // its bottom edge is still partway down one.
     if (fresh && words.length > 1 && found.scrollHeight > found.clientHeight + 1) {
@@ -756,15 +768,30 @@
       if (r.top < b.top - 0.5) to = row * pitch;
       else if (r.bottom > b.bottom - (below ? 8 : -0.5)) to = (row - whole + 1) * pitch;   // under the fade counts as out of sight
       if (to !== null) {
+        to = Math.max(0, Math.min(to, found.scrollHeight - found.clientHeight));
         const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        found.scrollTo({ top: Math.max(0, to), behavior: calm ? 'auto' : 'smooth' });
+        slide.to = to;
+        clearTimeout(slide.timer);
+        slide.timer = setTimeout(() => { slide.to = null; }, 800);
+        found.scrollTo({ top: to, behavior: calm ? 'auto' : 'smooth' });
       }
     }
     markEdges(found);
     markEdges(strip);
   }
   for (const id of ['found', 'strip']) $(id).addEventListener('scroll', () => markEdges($(id)), { passive: true });
-  addEventListener('resize', () => { if (!$('play').classList.contains('hidden')) fitSlides(null); });
+  // A finger (or a wheel) on the words found takes over from a slide that's on its way.
+  for (const ev of ['touchstart', 'pointerdown', 'wheel']) $('found').addEventListener(ev, () => { slide.to = null; }, { passive: true });
+  // When the screen turns or changes size, the boxes are fitted once the column beside the letters has its new
+  // size. The window's own resize comes first, before the top bar has said how tall the screen is now
+  // (--app-h), so fitting there measured the old screen. Fitting changes only the two boxes, never the column,
+  // the count line or the round's button, so this can't set itself off.
+  const refit = () => { if (!$('play').classList.contains('hidden')) fitSlides(null); };
+  if (window.ResizeObserver) {
+    const watch = new ResizeObserver(refit);
+    for (const el of [$('found').parentNode, $('goal'), $('doneBtn')]) watch.observe(el);
+  }
+  addEventListener('resize', () => requestAnimationFrame(refit));
 
   function tap(i) {
     if (!playing() || S.guess.includes(i) || S.busy) return;

@@ -176,10 +176,10 @@ html:not(.tv) .steps-on.steps-wide > #optionsPanel > .seg { grid-row: 3; margin-
   html:not(.tv) body:has(#play:not(.hidden)) {
     max-width: none; padding-left: 0; padding-right: 0; padding-bottom: 0;
     --bar-w: calc(min(1100px, 100vw) - 32px); --gap: 18px; --title-h: 24px;
-    --main: calc((var(--bar-w) - var(--gap)) * 0.58); --tall: calc(var(--app-h, 100dvh) - 76px - 12px);
+    --main: calc((var(--bar-w) - var(--gap)) * 0.58); --bar-h: 76px; --tall: calc(var(--app-h, 100dvh) - var(--bar-h) - 12px);
   }
   html:not(.tv) body:has(#play:not(.hidden)) > header.top {
-    position: absolute; top: 82px; height: var(--title-h); box-sizing: border-box; padding: 0 !important; margin: 0;
+    position: absolute; top: calc(var(--bar-h) + 6px); height: var(--title-h); box-sizing: border-box; padding: 0 !important; margin: 0;
     left: calc(50% - var(--bar-w) / 2 + var(--main) + var(--gap)); width: calc(var(--bar-w) - var(--main) - var(--gap));
   }
   html:not(.tv) #play:not(.hidden) {
@@ -220,4 +220,8 @@ html:not(.tv) .steps-on.steps-wide > #optionsPanel > .seg { grid-row: 3; margin-
   html:not(.tv) body:has(#play:not(.hidden)) { --main: calc((var(--bar-w) - var(--gap)) * 0.62); --gap: 14px; }
   html:not(.tv) #play .sc-tiles { gap: 4px; }
   html:not(.tv) #play .sc-guess { gap: 4px; }
+}
+/* The top bar is 64px tall up to 640 wide (topbar.css), so the game's name and the two parts start that much higher. */
+@media (orientation: landscape) and (max-height: 600px) and (min-width: 560px) and (max-width: 640px) and (pointer: coarse) {
+  html:not(.tv) body:has(#play:not(.hidden)) { --bar-h: 64px; }
 }

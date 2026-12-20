@@ -34,6 +34,29 @@ The two screens left over from the sideways layouts, and one table in How to pla
   - The words found are sorted longest first, so a new short word lands below the others. The box slides to a
     word once, when it's found (`seen` remembers the round's words), by whole rows, so the bottom edge still
     cuts a row. Any other drawing puts both boxes back where a finger left them.
+  - Three bugs in that script, found by playing it in a room, fixed 2026-12-19:
+    - **After turning the device the boxes stayed the wrong height until the next tap.** The script fitted
+      them on the window's `resize`, which comes before `topbar.js` hears the visual viewport's `resize` and
+      sets `--app-h`. The column is built from `--app-h`, so the script measured the old screen (going from
+      740x360 to 844x334, the column was still 272px at the window's `resize` and 246px a moment later). Now a
+      `ResizeObserver` on the column, the count line and the round's button fits the boxes once they have
+      their new size, and the window's `resize` waits a frame. Fitting changes only the two boxes, never
+      those three, so it can't set itself off.
+    - **In a room the box didn't reach a new word.** The slide is a smooth one, and the room's own update
+      draws the round again a moment after every word. That drawing read the box part way there and put it
+      back there. A letter tapped during the slide did the same on one device. Now the script remembers where
+      a slide is going (`slide.to`, for 0.8 seconds or until a finger touches the box), and a drawing in the
+      middle of it finishes it.
+    - **A slid box moved back when the round was drawn again.** The script let both boxes go to their full
+      height to measure them, and a box let go loses its place: the words found went from the end to 15px
+      short of it, and the scores went back to the top. Now the room for the two boxes is worked out from
+      the column without letting them go, and each box is put back to the pixel after its height is set.
+    A new round starts both boxes at the top.
+  - The game's name sat 5px onto the count line at 560 wide, because the top bar is 64px tall up to 640 wide
+    and the layout counted 76px. `--bar-h` now says which, and the two parts get those 12px too.
+  - The longest message over the letters (a 16-letter name found the full word first) wraps, and sits clear
+    of the word being spelled at all five sizes, 560 wide included. The fullest-round test now puts it there
+    and checks that nothing on the left sits on the thing under it.
 - **Chess's "Your game's settings"** (after Create a game lobby) on a phone turned sideways (`chess.css`). The
   page was 590px tall, with Create lobby at 409 to 460 and Back at 468 to 519. Now How Multiplayer works is on
   the left, your name and Play as are beside it, and Back and Create lobby share the last row, ending at 316.

@@ -963,6 +963,8 @@ for (const [label, viewport] of SCUFFLE_SIDEWAYS) {
           ? 'There are <b>44</b> words of 3 or more letters hiding in here. You\'ve found <b>41</b>. <span class="got">★ You found the full word!</span>' : goal;
         const tiles = document.getElementById('tiles');
         if (opt.seven && tiles.children.length < 7) tiles.appendChild(tiles.lastElementChild.cloneNode(true));
+        // The longest line the game says over the letters: a 16-letter name found the full word first.
+        document.getElementById('news').textContent = opt.players ? '⚡ Samantha12345678 found the full word first! You can still find it too.' : '';
         found.scrollTop = strip.scrollTop = 0;
         window.dispatchEvent(new Event('resize'));
       }, { goal, opt });
@@ -983,6 +985,10 @@ for (const [label, viewport] of SCUFFLE_SIDEWAYS) {
           if (!hit || !(hit === b || b.contains(hit))) bad.push(`${b.id || 'a letter'} is covered`);
         }
         if (box('.sc-keys').right > box('#found').left) bad.push('the keys run under the words found');
+        // Nothing sits on the thing under it: the left part top to bottom, and the game's name over the count line.
+        const stack = ['.hud', '#news', '#guess', '#tiles', '.sc-keys'];
+        for (let i = 1; i < stack.length; i++) if (box(stack[i - 1]).bottom > box(stack[i]).top + 0.5) bad.push(`${stack[i - 1]} runs ${Math.round(box(stack[i - 1]).bottom - box(stack[i]).top)}px onto ${stack[i]}`);
+        if (box('header.top h1').bottom > box('#goal').top + 0.5) bad.push(`the game's name runs ${Math.round(box('header.top h1').bottom - box('#goal').top)}px onto the count line`);
         const name = document.querySelector('header.top h1');
         if (name.scrollWidth > name.clientWidth + 1) bad.push('the game\'s name is cut off');
         for (const sel of opt.players ? ['#found', '#strip'] : ['#found']) {
@@ -1083,6 +1089,204 @@ test('Shuffle Scuffle slides the words found to a new word once, on a small phon
   await page.waitForTimeout(500);
   expect(await found.evaluate(el => el.scrollTop), 'the box stays where a finger left it').toBe(0);
   await page.screenshot({ path: info.outputPath('scuffle-slid.png') });
+  await ctx.close();
+});
+
+// What's wrong with the two sliding boxes and the round's button as they are now (a phone turned sideways): the
+// button on the screen, nothing for the page to scroll, and a box that holds more than it shows ending partway
+// down a row. Each box has to be at a whole row for the last one, which it is unless a finger moved it.
+const slideReport = page => page.evaluate(() => {
+  const bad = [];
+  const done = document.getElementById('doneBtn').getBoundingClientRect();
+  if (done.top < 60 || done.bottom > innerHeight + 1) bad.push(`the round's button is at ${Math.round(done.top)}-${Math.round(done.bottom)} of ${innerHeight}`);
+  if (document.documentElement.scrollHeight > innerHeight + 1) bad.push(`the page scrolls (${document.documentElement.scrollHeight} tall of ${innerHeight})`);
+  for (const id of ['found', 'strip']) {
+    const el = document.getElementById(id), b = el.getBoundingClientRect();
+    if (!b.height) continue;
+    if (b.bottom > innerHeight + 1) bad.push(`#${id} ends at ${Math.round(b.bottom)} of ${innerHeight}`);
+    const rows = [...el.children].map(li => li.getBoundingClientRect());
+    const below = rows.some(r => r.top >= b.bottom - 0.5);
+    const cut = rows.find(r => r.top < b.bottom - 0.5 && r.bottom > b.bottom + 0.5);
+    const share = cut ? Math.round((b.bottom - cut.top) / cut.height * 100) : null;
+    if (cut ? share < 30 || share > 85 : below) bad.push(`#${id} (${Math.round(b.height)}px) ends ${cut ? share + '% down a row' : 'between two rows'}`);
+  }
+  return bad;
+});
+// Whether a word found is whole inside the words-found box, clear of the fade when there's more below.
+const wordInside = (page, word) => page.locator('#found').evaluate((el, word) => {
+  const b = el.getBoundingClientRect();
+  const li = [...el.children].find(x => x.textContent.startsWith(word + '+'));
+  if (!li) return `${word} isn't in the list`;
+  const r = li.getBoundingClientRect();
+  const more = el.scrollTop < el.scrollHeight - el.clientHeight - 1;
+  return r.top >= b.top - 0.5 && r.bottom <= b.bottom - (more ? 8 : -0.5) ? '' : `${word} is at ${Math.round(r.top)}-${Math.round(r.bottom)}, the box is ${Math.round(b.top)}-${Math.round(b.bottom)} (slid to ${Math.round(el.scrollTop)})`;
+}, word);
+// Types a word that the game will take, and waits until it's in the list.
+async function findWord(page, word) {
+  const before = await page.locator('#found li:not(.empty)').count();
+  await page.keyboard.type(word);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#found li:not(.empty)')).not.toHaveCount(before, { timeout: 8000 });
+  await expect(page.locator('#guess .sc-slot.on')).toHaveCount(0);
+}
+// The words hiding in a round's letters, in the order the page lists them (longest first, then by the alphabet).
+const scuffle = require('../../scuffle/game');
+const hiding = letters => scuffle.findWords(letters.join(''), 'kids').sort((a, b) => b.length - a.length || a.localeCompare(b));
+const TURNS = [[{ width: 360, height: 740 }, { width: 740, height: 360 }], [{ width: 844, height: 334 }], [{ width: 667, height: 375 }], [{ width: 740, height: 360 }]];
+
+// One device, on a small phone turned sideways, with the box full (thirty made-up longer words come with what the
+// arcade answers). Turning the device upright and back, or to another sideways size, fits the boxes again with
+// nobody tapping (2026-12-19: they were fitted before the top bar had said how tall the screen is, and stayed
+// wrong until the next tap). A letter tapped while the box slides to a new word doesn't stop the slide short. And
+// a box slid by a finger keeps its place through a tap, to the pixel, even at its very end.
+test('Shuffle Scuffle on one device, sideways: the words found are fitted after a turn, reach a new word under a tap, and keep their place', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here.');
+  test.setTimeout(60000);
+  const { ctx, page } = await openAt(browser, '/scuffle.html', { width: 740, height: 360 }, 0);
+  const pads = Array.from({ length: 30 }, (_, i) => ({ word: `${i < 26 ? 'AAAA' : 'AAAB'}${String.fromCharCode(65 + (i % 26))}`, points: 40 }));
+  await page.route(/\/api\/scuffle\/solo\/[^/]+\/word$/, async route => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (body.state && body.state.round && Array.isArray(body.state.round.found)) body.state.round.found.push(...pads);
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.locator('[data-mode="free"]').click();
+  await page.locator('#secondsSeg button').last().click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#tiles .sc-tile').first()).toBeVisible();
+  const letters = (await page.locator('#tiles .sc-tile').allInnerTexts()).map(t => t.trim().toUpperCase());
+  const short = hiding(letters).filter(w => w.length <= 4);
+  expect(short.length, `short words in ${letters.join('')}`).toBeGreaterThanOrEqual(3);
+  const found = page.locator('#found');
+  await findWord(page, short[0]);
+  await page.waitForTimeout(900);
+  await found.evaluate(el => { el.scrollTop = 0; });
+  await page.waitForTimeout(100);
+  expect(await slideReport(page), 'at rest').toEqual([]);
+
+  // Turned upright and back, then to two other sideways sizes, and back: nobody taps.
+  for (const sizes of TURNS) {
+    for (const size of sizes) { await page.setViewportSize(size); await page.waitForTimeout(350); }
+    await page.waitForTimeout(400);
+    const size = sizes[sizes.length - 1];
+    const report = await slideReport(page);
+    await page.screenshot({ path: info.outputPath(`turned-${size.width}x${size.height}.png`) });
+    expect(report, `after turning to ${size.width}x${size.height}: ${report.join('; ')}`).toEqual([]);
+  }
+
+  // A second word, and a letter tapped 60ms after it lands in the list, while the box is on its way to it.
+  await found.evaluate(el => { el.scrollTop = 0; });
+  await page.evaluate(word => {
+    const list = document.getElementById('found');
+    const watch = new MutationObserver(() => {
+      if (![...list.children].some(li => li.textContent.startsWith(word + '+'))) return;
+      watch.disconnect();
+      setTimeout(() => { document.querySelector('#tiles .sc-tile:not(.used)').click(); window.tappedDuringSlide = true; }, 60);
+    });
+    watch.observe(list, { childList: true });
+  }, short[1]);
+  await page.keyboard.type(short[1]);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.tappedDuringSlide);
+  await page.waitForTimeout(1000);
+  expect(await wordInside(page, short[1]), 'a second later, with a letter tapped during the slide').toBe('');
+  await page.locator('#clearBtn').click();
+
+  // Slid by a finger to its very end, and to a place between rows: a tap leaves it there.
+  await page.waitForTimeout(900);
+  for (const where of ['end', 'between rows']) {
+    const at = await found.evaluate((el, where) => { el.scrollTop = where === 'end' ? el.scrollHeight : 47; return el.scrollTop; }, where);
+    expect(at).toBeGreaterThan(0);
+    await page.locator('#tiles .sc-tile').first().click();
+    await page.locator('#shuffleBtn').click();
+    await page.waitForTimeout(300);
+    expect(await found.evaluate(el => el.scrollTop), `slid to the ${where}, then a letter and Shuffle`).toBe(at);
+    await page.locator('#clearBtn').click();
+    expect(await found.evaluate(el => el.scrollTop), `slid to the ${where}, then Clear`).toBe(at);
+  }
+  await ctx.close();
+});
+
+// The same in a real room of seven (2026-12-19): the host's device is a small phone turned sideways, and six more
+// players join through the arcade's own API. The room's own updates draw the round again a moment after every
+// word, which is what stopped the slide short and moved a slid box back.
+test('Shuffle Scuffle in a room, sideways: the boxes are fitted after a turn, reach a new word, and keep their place through the room\'s updates', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here.');
+  test.setTimeout(120000);
+  const { ctx, page } = await openAt(browser, '/scuffle.html', { width: 740, height: 360 }, 0);
+  await page.locator('#modeSeg [data-mode="host"]').click();
+  await page.locator('#hostName').fill('Tester');
+  await page.locator('#roundsSeg button').last().click();
+  await page.locator('#secondsSeg button').last().click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#lobby')).toBeVisible();
+  const room = await page.evaluate(() => JSON.parse(sessionStorage.getItem('scuffle.room')));
+  const post = async (path, body) => {
+    const res = await page.request.post(`/api/scuffle/rooms/${room.code}${path}`, { data: body });
+    expect(res.ok(), `${path}: ${res.status()}`).toBe(true);
+    return res.json();
+  };
+  const others = [];
+  for (const name of ['Maribel', 'Katerina', 'Rowan', 'Alexandria', 'Kim', 'Bo']) others.push(await post('/join', { name }));
+  await expect(page.locator('#lobbyPlayers li')).toHaveCount(7);
+  await page.locator('#startBtn').click();
+  await expect(page.locator('#play')).toBeVisible();
+  // A round with enough words to fill the box (a round has eight at the least; most have far more). The host
+  // ends a thin round and starts the next.
+  const me = { playerId: room.playerId, token: room.token };
+  let letters, words;
+  for (let round = 0; ; round++) {
+    await expect(page.locator('#tiles .sc-tile').first()).toBeVisible();
+    letters = (await page.locator('#tiles .sc-tile').allInnerTexts()).map(t => t.trim().toUpperCase());
+    words = hiding(letters);
+    if (words.length >= 14) break;
+    expect(round, 'a round with 14 words or more in seven rounds').toBeLessThan(6);
+    await post('/next', me);
+    await expect(page.locator('#reveal')).toBeVisible();
+    await post('/next', me);
+    await expect(page.locator('#play')).toBeVisible();
+    await expect.poll(async () => (await page.locator('#tiles .sc-tile').allInnerTexts()).join(''), { timeout: 5000 }).not.toBe(letters.join(''));
+  }
+  // Every word but the one that sorts last, which is kept for later.
+  const last = words[words.length - 1];
+  for (const w of words.slice(0, -1)) await findWord(page, w);
+  await page.waitForTimeout(900);
+  const found = page.locator('#found'), strip = page.locator('#strip');
+  await found.evaluate(el => { el.scrollTop = 0; });
+  await page.waitForTimeout(200);
+  for (const box of [found, strip]) expect(await box.evaluate(el => el.scrollHeight > el.clientHeight + 1), 'both boxes hold more than they show').toBe(true);
+  expect(await slideReport(page), 'at rest').toEqual([]);
+
+  // Turned upright and back, then to two other sideways sizes, and back: nobody taps.
+  for (const sizes of TURNS) {
+    for (const size of sizes) { await page.setViewportSize(size); await page.waitForTimeout(350); }
+    await page.waitForTimeout(400);
+    const size = sizes[sizes.length - 1];
+    const report = await slideReport(page);
+    await page.screenshot({ path: info.outputPath(`room-turned-${size.width}x${size.height}.png`) });
+    expect(report, `after turning to ${size.width}x${size.height}: ${report.join('; ')}`).toEqual([]);
+  }
+
+  // Both boxes slid by a finger, to places between rows: another player's word (the room tells everyone) and
+  // then a tap leave them there.
+  const at = [await found.evaluate(el => { el.scrollTop = 20; return el.scrollTop; }), await strip.evaluate(el => { el.scrollTop = 30; return el.scrollTop; })];
+  expect(at).toEqual([20, 30]);
+  await post('/word', { playerId: others[0].playerId, token: others[0].token, word: words[0] });
+  await expect(strip.locator('li', { hasText: 'Maribel (1)' })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect([await found.evaluate(el => el.scrollTop), await strip.evaluate(el => el.scrollTop)], 'after another player found a word').toEqual(at);
+  await page.locator('#tiles .sc-tile').first().click();
+  await page.locator('#clearBtn').click();
+  expect([await found.evaluate(el => el.scrollTop), await strip.evaluate(el => el.scrollTop)], 'after a letter and Clear').toEqual(at);
+
+  // The word that sorts last, found with the box at its top: a second later it's whole inside the box.
+  await found.evaluate(el => { el.scrollTop = 0; });
+  await strip.evaluate(el => { el.scrollTop = 0; });
+  await findWord(page, last);
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: info.outputPath('room-new-word.png') });
+  expect(await wordInside(page, last), 'a second after it was found').toBe('');
+  expect(await found.evaluate(el => el.scrollTop), 'the box slid to it').toBeGreaterThan(0);
   await ctx.close();
 });
 
