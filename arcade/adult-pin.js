@@ -14,7 +14,7 @@
 // be guessed, and a role from a real sign-in is a better answer to "is this a
 // adult?". An old ADULT_PIN in .env is ignored, with a note at startup.
 
-const rateLimit = require('express-rate-limit');
+const { rateLimit, MemoryStore } = require('express-rate-limit');
 
 function fail(message, status) {
   return Object.assign(new Error(message), { status });
@@ -51,7 +51,7 @@ if (process.env.ADULT_PIN) {
 // Every place that checks an adult pass from a request body shares one limiter:
 // 20 wrong ones in 10 minutes from one address, then a wait. Right ones don't
 // count. The routes say whether a check was right through res.locals.pinOk.
-const tries = new rateLimit.MemoryStore();
+const tries = new MemoryStore();
 const limiter = rateLimit({
   windowMs: 10 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
   store: tries,

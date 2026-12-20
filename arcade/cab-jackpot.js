@@ -9,7 +9,7 @@
 // really won here, a short time ago, and each win can be saved once.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 
 // start: what it goes back to; step: what each game adds; base: the best score a game can make without the jackpot.

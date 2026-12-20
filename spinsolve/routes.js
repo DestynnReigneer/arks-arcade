@@ -6,7 +6,7 @@
 // every score.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 const comm = require('../arcade/comm');
 const adultPin = require('../arcade/adult-pin');

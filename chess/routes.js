@@ -8,7 +8,7 @@
 // seat follow its profile to another device.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const rooms = require('./rooms');
 
 const router = express.Router();
