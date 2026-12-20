@@ -322,7 +322,8 @@ for (const G of LIST) {
   });
 
   test(`${G.name}: a reload comes back to the same game, New game asks before it is erased, and it is only its owner's`, async ({ page }) => {
-    test.setTimeout(120000);
+    // Big Swing's takes over a minute on a fast computer (real pitches, several reloads), so a slow one needs room.
+    test.setTimeout(300000);
     await open(page);
     await play(page);
     await page.keyboard.press('p');
