@@ -245,7 +245,7 @@
     reset: function () {
       while (this.loose.children.length) this.loose.remove(this.loose.children[0]);
       this.carObjs.forEach(function (c) { c.lit = false; c.glow = 0; for (var i = c.g.children.length - 1; i >= c.kids; i--) c.g.remove(c.g.children[i]); });
-      this.setLevel(+(this.opt && this.opt.start) || 0); this.levelUpT = 0; this.ups = 0; this.before = null;
+      this.setLevel(+(this.opt && this.opt.start) || 0); this.levelUpT = 0; this.ups = 0;
       this.head = P * 0.7; this.score = 0; this.left = 15; this.ballSt = null; this.over = false; this.result = ''; this.bonus = false; this.t = 0; this.inCar = []; this.rollers = [];
       this.held.visible = true; this.held.position.copy(this.top); this.cast.start(); this.boltT = 30 + Math.random() * 25; this.uvT = 45 + Math.random() * 30; this.uv = 0; this.clackT = 0;
       this.sparks.clear(); this.pop.clear(); this.signBulbs.mode = 'chase'; this.lightsOut = 0; this.uvOn = 0; CAB.tint(1, 1, 1);
@@ -253,8 +253,6 @@
     },
     press: function () {
       if (this.over || this.left <= 0 || this.ballSt) return;
-      // (what the game was before this ball, in case it's paused and kept while the ball is on its way)
-      this.before = this.snap();
       this.left--; this.held.visible = false; S.fx.plop();
       var m = CAB.ball(0xffd23f, BR); m.castShadow = true; m.position.copy(this.top); this.loose.add(m);
       this.ballSt = { m: m, st: 'spiral', t: 0, dist: 0 };
@@ -427,12 +425,18 @@
       var up = this.levelUpT > 0;
       return { v: 1, ups: this.ups + (up ? 1 : 0), left: up ? 15 : this.left, score: this.score, lit: this.carObjs.map(function (c) { return !up && c.lit ? 1 : 0; }), head: wrap(this.head) };
     },
-    // A game stopped while a ball is on its way down is kept as it was before that ball, so the ball is dropped
-    // again. Before the first ball there's nothing to keep.
+    // A game kept while a ball is on its way down is kept as if that ball missed (the maintainer, 2026-12-19): the
+    // ball is spent and lights nothing, so nobody drops a bad ball again. If it was the last ball, what's kept is a
+    // game that ends as soon as it's picked up. Before the first ball there's nothing to keep.
     freeze: function () {
       if (this.over) return null;
-      var b = this.ballSt, d = b && b.st !== 'miss' ? this.before : this.snap();
-      return d && (d.ups > 0 || d.left < 15) ? d : null;
+      var d = this.snap();
+      return d.ups > 0 || d.left < 15 ? d : null;
+    },
+    // The line under a paused game, and in the Continue row.
+    pausedLine: function (d) {
+      var n = function (n) { return n.toLocaleString('en-US'); };
+      return 'Paused on level ' + n((+(this.opt && this.opt.start) || 0) + 1 + d.ups) + ' with ' + d.left + (d.left === 1 ? ' ball' : ' balls') + ' left and ' + n(d.score) + (d.score === 1 ? ' point' : ' points');
     },
     // Takes only what a real game could be: at most 15 balls, no more cars lit than balls dropped on this level (and
     // never all of them, since that starts the next level), and a score between what the lit cars and the levels

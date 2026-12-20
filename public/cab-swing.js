@@ -126,7 +126,7 @@
     reset: function () {
       this.runs = 0; this.outs = 0; this.strikes = 0; this.on = [0, 0, 0]; this.over = false; this.result = ''; this.big = false; this.mph = 0;
       this.phase = 'wait'; this.wait = 1.6; this.pull = 0; this.holding = false; this.angle = REST; this.swingV = 0; this.swung = false; this.hype = 0; this.first = true;
-      this.pitches = 0; this.before = null;
+      this.pitches = 0;
       this.b.visible = false; this.trail.forEach(function (t) { t.visible = false; }); this.sparks.clear(); this.reshuffle(); this.lights();
     },
     audio: function (ev) { S.fx.crowd(ev === 'start' || ev === 'resume'); },
@@ -137,8 +137,7 @@
       this.swingV = 3 + 5 * this.power; this.swingA = 150 + 210 * this.power; this.pull = 0; this.swung = true; S.fx.swish(this.power);
     },
     pitch: function () {
-      // (what the game was before this pitch, in case it's paused and kept while the ball is on its way)
-      this.before = this.snap(); this.pitches++;
+      this.pitches++;
       CAB.clearCall(); this.phase = 'pitch'; this.b.visible = true; this.b.position.copy(this.chuteA); this.cq = 0; this.swung = false;
       var r = Math.random(); this.pv = r < 0.18 ? 12 : r < 0.6 ? 9.5 : 7.5; this.mph = Math.round(this.pv * 6.6); this.redraw();
       if (this.pv >= 12) CAB.toast(this.first0 ? 'Batter up! FASTBALL!' : 'FASTBALL!'); else if (this.first0) CAB.toast('Batter up!'); this.first0 = false;
@@ -146,11 +145,13 @@
     nextPitch: function (secs) { this.phase = 'wait'; this.wait = secs || 2.1; this.shuffleT = 0.9; },
     out: function (text, sub) {
       this.outs++; this.strikes = 0; this.redraw();
-      if (this.outs >= 3) {
-        this.over = true; this.result = 'Three outs. ' + this.runs + (this.runs === 1 ? ' run' : ' runs') + (this.big ? ' and the Big Win!' : '.');
-        CAB.call('THREE OUTS', '', 'Game over: ' + this.runs + (this.runs === 1 ? ' run' : ' runs'), 3); S.fx.sad();
-      } else { CAB.call(text, '', sub || (this.outs + (this.outs === 1 ? ' out' : ' outs')), 1.7); S.fx.sad(); }
+      if (this.outs >= 3) this.threeOuts();
+      else { CAB.call(text, '', sub || (this.outs + (this.outs === 1 ? ' out' : ' outs')), 1.7); S.fx.sad(); }
       this.nextPitch(2.3);
+    },
+    threeOuts: function () {
+      this.over = true; this.result = 'Three outs. ' + this.runs + (this.runs === 1 ? ' run' : ' runs') + (this.big ? ' and the Big Win!' : '.');
+      CAB.call('THREE OUTS', '', 'Game over: ' + this.runs + (this.runs === 1 ? ' run' : ' runs'), 3); S.fx.sad();
     },
     strike: function () {
       S.fx.mitt(); this.strikes++; this.redraw();
@@ -200,6 +201,8 @@
       if (!live) return;
       var p = this.b.position;
       if (this.phase === 'wait') {
+        // (a game picked up with its third out already made ends here)
+        if (this.outs >= 3 && !this.over) { this.threeOuts(); return; }
         if (this.shuffleT > 0) { this.shuffleT -= dt; if (Math.floor(this.shuffleT * 14) !== Math.floor((this.shuffleT + dt) * 14)) { this.reshuffle(); S.fx.click(2); } }
         this.wait -= dt;
         if (this.wait <= 0 && !this.over) { if (this.first) { this.first0 = true; this.first = false; } this.pitch(); }
@@ -270,20 +273,29 @@
     // ---- a paused game (cab-frame.js keeps it) ----
     // The game between pitches: the runs, the outs, the strikes, who's on base, and how many pitches there have been.
     snap: function () { return { v: 1, runs: this.runs, outs: this.outs, strikes: this.strikes, on: this.on.slice(), pitches: this.pitches }; },
-    // A game stopped while a pitch is on its way (or has been hit and is still rolling) is kept as it was before that
-    // pitch, so the pitch is thrown again. Before the first pitch has ended there's nothing to keep.
+    // A game kept while a pitch is on its way (or has been hit and is still rolling) is kept as if that pitch was
+    // missed (the maintainer, 2026-12-19): a strike, and an out if it was the third, so nobody takes a bad pitch
+    // again. If that was the third out, what's kept is a game that ends as soon as it's picked up. Before the first
+    // pitch there's nothing to keep.
     freeze: function () {
       if (this.over) return null;
-      var d = this.phase === 'wait' ? this.snap() : this.before;
-      return d && d.pitches > 0 ? d : null;
+      var d = this.snap();
+      if (this.phase !== 'wait') { d.strikes++; if (d.strikes >= 3) { d.strikes = 0; d.outs++; } }
+      return d.pitches > 0 ? d : null;
     },
-    // Takes only what a real game could be: at most two outs and two strikes, and no more runs and runners than
+    // The line under a paused game, and in the Continue row.
+    pausedLine: function (d) {
+      var n = function (n) { return n.toLocaleString('en-US'); };
+      return 'Paused with ' + n(d.runs) + (d.runs === 1 ? ' run' : ' runs') + ' and ' + d.outs + (d.outs === 1 ? ' out' : ' outs');
+    },
+    // Takes only what a real game could be: at most two strikes, three outs only with no strikes (the game that ends
+    // when it's picked up), and no more runs and runners than
     // there have been hits. Every pitch is a strike, an out or a hit, and every hit puts one batter on base, so
     // the runs and the runners together can't be more than the pitches that weren't strikes or outs.
     thaw: function (d) {
       var int = function (n, lo, hi) { return Number.isInteger(n) && n >= lo && n <= hi; };
       if (!d || typeof d !== 'object' || d.v !== 1) return false;
-      if (!int(d.runs, 0, 300) || !int(d.outs, 0, 2) || !int(d.strikes, 0, 2) || !int(d.pitches, 1, 5000)) return false;
+      if (!int(d.runs, 0, 300) || !int(d.outs, 0, 3) || !int(d.strikes, 0, d.outs === 3 ? 0 : 2) || !int(d.pitches, 1, 5000)) return false;
       if (!Array.isArray(d.on) || d.on.length !== 3 || d.on.some(function (b) { return b !== 0 && b !== 1; })) return false;
       if (d.runs + d.on[0] + d.on[1] + d.on[2] > d.pitches - d.outs - d.strikes) return false;
       this.reset();

@@ -201,7 +201,7 @@
     reset: function () {
       if (this.played) this.retune(); this.played = true;
       var first = +(this.opt.start || 0) || 0; if (this.lvIndex !== first) this.buildLevel(first); this.level = first + 1; this.jackpot = 200; this.jackTex.redraw();
-      this.lapped = false; this.ups = 0; this.before = null; this.score = 0; this.left = BALLS; this.over = false; this.result = ''; this.s = 0; this.v = 0; this.st = 'ready'; this.pull = 0; this.holding = false; this.passed = -1;
+      this.lapped = false; this.ups = 0; this.score = 0; this.left = BALLS; this.over = false; this.result = ''; this.s = 0; this.v = 0; this.st = 'ready'; this.pull = 0; this.holding = false; this.passed = -1;
       this.sparks.clear(); this.pop.clear(); this.jackBulbs.mode = 'chase'; this.place();
     },
     audio: function (ev) {
@@ -218,8 +218,6 @@
     press: function () { if (this.over || this.st !== 'ready') return; this.holding = true; },
     release: function () {
       if (!this.holding) return; this.holding = false; this.lastPull = this.pull;
-      // (what the game was before this ball, in case it's paused and kept while the ball is rolling)
-      this.before = this.snap();
       this.v = (4 + 16 * this.pull) * this.tune * (1 + gauss() * NOISE);
       S.fx.launch(this.pull); CAB.shake(0.05 + this.pull * 0.1);
       this.pull = 0; this.st = 'roll'; this.left--; this.passed = -1; this.sunk = false;
@@ -347,14 +345,22 @@
     // The game between balls: how many Super Bonuses there have been (with the level it started at, that's the level
     // it's on), the balls left, the score, the jackpot, and where the sliding jackpot was.
     snap: function () { return { v: 1, ups: this.ups, left: this.left, score: this.score, jackpot: this.jackpot, zt: this.lv.zone ? this.zt % this.lv.zone[2] : 0 }; },
-    // A game stopped while the ball is rolling is kept as it was before that ball, so the ball is launched again. Once
-    // the ball has stopped, what's kept is what the next ball starts from (the next level after a Super Bonus).
-    // Before the first ball there's nothing to keep.
+    // A game kept while the ball is rolling is kept as if that ball won nothing (the maintainer, 2026-12-19): the
+    // ball is spent and the jackpot grows by the least a ball adds, so nobody launches a bad ball again. Once the
+    // ball has stopped, what's kept is what the next ball starts from (the next level after a Super Bonus). If it
+    // was the last ball, what's kept is a game that ends as soon as it's picked up. Before the first ball there's
+    // nothing to keep.
     freeze: function () {
       if (this.over) return null;
-      var d = this.st === 'roll' ? this.before : this.snap();
-      if (d && this.st !== 'roll' && this.levelUp) { d.ups++; d.left = reached(+(this.opt.start || 0) || 0, d.ups).last; d.jackpot = 200; d.zt = 0; }
-      return d && (d.ups > 0 || d.left < BALLS) ? d : null;
+      var d = this.snap();
+      if (this.st === 'roll') d.jackpot += GROW_MIN;
+      else if (this.levelUp) { d.ups++; d.left = reached(+(this.opt.start || 0) || 0, d.ups).last; d.jackpot = 200; d.zt = 0; }
+      return d.ups > 0 || d.left < BALLS ? d : null;
+    },
+    // The line under a paused game, and in the Continue row.
+    pausedLine: function (d) {
+      var n = function (n) { return n.toLocaleString('en-US'); };
+      return 'Paused on level ' + n((+(this.opt.start || 0) || 0) + 1 + d.ups) + ' with ' + d.left + (d.left === 1 ? ' ball' : ' balls') + ' left and ' + n(d.score) + (d.score === 1 ? ' point' : ' points');
     },
     // Takes only what a real game could be: no more balls than the last refill gave, a jackpot that grew by what the
     // balls since then could add, and a score no higher than the balls played so far could win (each Super Bonus

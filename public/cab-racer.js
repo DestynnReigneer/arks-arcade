@@ -506,6 +506,8 @@
       var d = this.lapStart;
       return d && !this.over ? { v: 1, lap: d.lap, total: d.total, best: d.best } : null;
     },
+    // The line under a paused race, and in the Continue row.
+    pausedLine: function (d) { return 'Paused on lap ' + (d.lap + 1) + ' of 3'; },
     // Takes only what a real race could be. The clock is worked out, never read: 32 seconds, 24 more for each lap
     // done, less the time so far, and it has to have time left. A lap can't be done in under ten seconds (the
     // leaderboard takes no race under thirty), and the best lap is the only lap after one, or no slower than half

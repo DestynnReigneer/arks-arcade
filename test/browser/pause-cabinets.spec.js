@@ -5,13 +5,20 @@
 // waits on the game's own stage behind Continue and New game, picking it up counts 3, 2, 1 in the small ring at
 // the top of the game, and New game asks before it's erased.
 //
-// What's kept is the game between balls (the Racer: at the start of the lap), so a game stopped while a ball is
-// on its way comes back as it was before that ball.
+// What's kept is the game between balls (the Racer: at the start of the lap). A ball on its way when the game is
+// kept counts as missed: a strike in Big Swing, a ball spent with nothing scored in the Launcher and the Train
+// Station. If that was the last ball, the kept game ends as soon as it's picked up.
 //
 // CabTest (cab-frame.js) steps each game by hand. Each game says:
 //   play(page)    gets past the start's own count and plays until there is something worth keeping
 //   facts(page)   what has to come back the same
 //   fly(page)     sends the next ball on its way and stops while it's still undecided (the Racer: drives on a bit)
+//   missed(facts) the facts once that ball has counted as missed (the Racer: the same facts)
+//   line(facts)   the line under the paused game and in the kept record
+//   lines(page)   the game's line for the numbers the maintainer approved it with, and its singulars
+//   now(page)     where the ball is, in the game's own word (optional)
+//   settle(page)  lets the ball on its way finish (optional)
+//   last(page)    makes the next ball the game's last one (optional)
 //   bad(frozen)   copies of a frozen game changed into something no real game could be
 //   end(page)     ends the game, and answers what the end window should show: { score } or { text }
 //   held(page)    anything more that has to be true of the game waiting on the stage (optional)
@@ -39,10 +46,19 @@ const GAMES = [
     facts: page => page.evaluate(() => { const g = CabTest.game; return { runs: g.runs, outs: g.outs, strikes: g.strikes, on: g.on.slice(), pitches: g.pitches }; }),
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); for (let k = 0; k < 900 && g.phase !== 'pitch'; k++) CabTest.step(1 / 30); CabTest.tick(0.1); return g.phase; }),
     flying: 'pitch',
+    missed: f => Object.assign({}, f, { strikes: f.strikes + 1, pitches: f.pitches + 1 }),
+    line: f => `Paused with ${f.runs} ${f.runs === 1 ? 'run' : 'runs'} and ${f.outs} ${f.outs === 1 ? 'out' : 'outs'}`,
+    lines: page => page.evaluate(() => { const g = CabTest.game; return [g.pausedLine({ runs: 4, outs: 2 }), g.pausedLine({ runs: 1, outs: 1 }), g.pausedLine({ runs: 0, outs: 0 })]; }),
+    approved: ['Paused with 4 runs and 2 outs', 'Paused with 1 run and 1 out', 'Paused with 0 runs and 0 outs'],
+    now: page => page.evaluate(() => CabTest.game.phase),
+    settle: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); for (let k = 0; k < 900 && g.phase !== 'wait'; k++) CabTest.step(1 / 30); CabTest.tick(0); }),
+    // Two outs and two strikes: a pitch missed now is the third out.
+    last: page => page.evaluate(() => { const g = CabTest.game; g.outs = 2; g.strikes = 2; return { score: g.runs, line: `Paused with ${g.runs} ${g.runs === 1 ? 'run' : 'runs'} and 3 outs` }; }),
     bad: f => [
       change(f, g => { g.runs = 200; }),                 // more runs than there were hits
       change(f, g => { g.on = [1, 1, 1]; g.pitches = 2; g.runs = 0; g.strikes = 0; }),   // three runners from two pitches
-      change(f, g => { g.outs = 3; }),
+      change(f, g => { g.outs = 3; }),                   // three outs with a strike on top (three outs and no strikes is the game that ends when it's picked up)
+      change(f, g => { g.outs = 4; g.strikes = 0; }),
       change(f, g => { g.strikes = 3; }),
       change(f, g => { g.on = [1, 2, 0]; }),
       change(f, g => { g.pitches = 0; g.runs = 0; g.on = [0, 0, 0]; g.strikes = 0; }),
@@ -67,6 +83,15 @@ const GAMES = [
     facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.score, level: g.level, index: g.lvIndex, left: g.left, jackpot: g.jackpot, ups: g.ups, lapped: g.lapped, st: g.st }; }),
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); g.press(); CabTest.step(0.4); g.release(); CabTest.step(0.15); CabTest.tick(0); return g.st; }),
     flying: 'roll',
+    // (a ball that wins nothing still adds the least a ball adds to the jackpot)
+    missed: f => Object.assign({}, f, { left: f.left - 1, jackpot: f.jackpot + 5 }),
+    line: f => `Paused on level ${f.level} with ${f.left} ${f.left === 1 ? 'ball' : 'balls'} left and ${f.score.toLocaleString('en-US')} ${f.score === 1 ? 'point' : 'points'}`,
+    lines: page => page.evaluate(() => { const g = CabTest.game, was = g.opt; g.opt = { start: '0' }; const out = [g.pausedLine({ ups: 2, left: 5, score: 1400 }), g.pausedLine({ ups: 0, left: 1, score: 1 })]; g.opt = was; return out; }),
+    approved: ['Paused on level 3 with 5 balls left and 1,400 points', 'Paused on level 1 with 1 ball left and 1 point'],
+    now: page => page.evaluate(() => CabTest.game.st),
+    settle: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); for (let k = 0; k < 3000 && g.st !== 'ready' && !g.over; k++) CabTest.step(1 / 30); CabTest.tick(0); }),
+    // (the balls that are skipped here each add to the jackpot, as balls that won nothing would have)
+    last: page => page.evaluate(() => { const g = CabTest.game; g.jackpot += 8 * (g.left - 1); g.left = 1; return { score: g.score, line: `Paused on level ${g.level} with 0 balls left and ${g.score.toLocaleString('en-US')} ${g.score === 1 ? 'point' : 'points'}` }; }),
     bad: f => [
       change(f, g => { g.score = 49999; }),              // more than the balls played so far could win
       change(f, g => { g.score = 199; }),                // less than one Super Bonus pays
@@ -114,6 +139,13 @@ const GAMES = [
     facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.score, level: g.level, index: g.lvIndex, left: g.left, lit: g.carObjs.map(c => (c.lit ? 1 : 0)), ups: g.ups }; }),
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); g.press(); CabTest.step(0.3); CabTest.tick(0); return g.ballSt ? g.ballSt.st : 'none'; }),
     flying: 'spiral',
+    missed: f => Object.assign({}, f, { left: f.left - 1 }),
+    line: f => `Paused on level ${f.level} with ${f.left} ${f.left === 1 ? 'ball' : 'balls'} left and ${f.score.toLocaleString('en-US')} ${f.score === 1 ? 'point' : 'points'}`,
+    lines: page => page.evaluate(() => { const g = CabTest.game, was = g.opt; g.opt = { start: '0' }; const out = [g.pausedLine({ ups: 1, left: 9, score: 320 }), g.pausedLine({ ups: 0, left: 1, score: 1 })]; g.opt = was; return out; }),
+    approved: ['Paused on level 2 with 9 balls left and 320 points', 'Paused on level 1 with 1 ball left and 1 point'],
+    now: page => page.evaluate(() => (CabTest.game.ballSt ? CabTest.game.ballSt.st : 'none')),
+    settle: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); for (let k = 0; k < 900 && g.ballSt; k++) CabTest.step(1 / 30); CabTest.step(0.5); CabTest.tick(0); }),
+    last: page => page.evaluate(() => { const g = CabTest.game; g.left = 1; return { score: g.score, line: `Paused on level ${g.level} with 0 balls left and ${g.score.toLocaleString('en-US')} ${g.score === 1 ? 'point' : 'points'}` }; }),
     bad: f => [
       change(f, g => { g.score = 99999; }),              // more than every ball so far could pay
       change(f, g => { g.score = 0; }),                  // less than the lit cars paid
@@ -169,6 +201,10 @@ const GAMES = [
     held: page => page.evaluate(() => { const g = CabTest.game, d = g.lapStart; return g.lap === d.lap && g.total === d.total && g.best === d.best && Math.abs(g.time - (32 + 24 * d.lap - d.total)) < 1e-9 && g.v === 0 && g.idx === 2; }),
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); CabTest.step(1); CabTest.tick(0); return g.total > g.lapStart.total + 0.9 ? 'driving' : 'not'; }),
     flying: 'driving',
+    missed: f => f,
+    line: f => `Paused on lap ${f.lap + 1} of 3`,
+    lines: page => page.evaluate(() => { const g = CabTest.game; return [g.pausedLine({ lap: 1 }), g.pausedLine({ lap: 2 })]; }),
+    approved: ['Paused on lap 2 of 3', 'Paused on lap 3 of 3'],
     bad: f => [
       change(f, g => { g.total = 5; g.best = 5; }),      // a lap faster than any car can go
       change(f, g => { g.total = 60; g.best = 60; }),    // no time left on the clock
@@ -232,7 +268,7 @@ for (const G of LIST) {
     await expect(page.locator('.cab-stage .paused-count')).toHaveCount(0);
   }
 
-  test(`${G.name}: Back pauses the game and keeps it, Continue counts down and carries on, and ${G.id === 'racer' ? 'a lap partway around starts again' : 'a ball on its way is given back'}`, async ({ page }) => {
+  test(`${G.name}: Back pauses the game and keeps it, Continue counts down and carries on, and ${G.id === 'racer' ? 'a lap partway around starts again' : 'a ball on its way counts as missed'}`, async ({ page }) => {
     test.setTimeout(120000);
     const problems = watchProblems(page);
     await open(page);
@@ -261,8 +297,11 @@ for (const G of LIST) {
     // (a banner or a message from the game that was going isn't left over the one that's waiting)
     await expect(page.locator('.cab-toast')).toBeHidden();
     await expect(page.locator('.cab-call')).toBeHidden();
-    // (No line of its own yet, so the game's name stands over the buttons.)
-    await expect(page.locator('.cab-msg')).toHaveText(await page.evaluate(() => CabTest.game.name));
+    // The paused line, in the shape the maintainer approved, on the stage and in the kept record.
+    expect(await G.lines(page)).toEqual(G.approved);
+    await expect(page.locator('.cab-msg')).toHaveText(G.line(before));
+    const record = () => page.evaluate(id => JSON.parse(localStorage.getItem(`paused.${id}.${ArcadePaused.owner()}`)), G.id);
+    expect((await record()).detail).toBe(G.line(before));
 
     // Continue: the kept copy goes at once, the ring counts, and the game is where it was.
     await page.locator('#continueBtn').click();
@@ -272,20 +311,33 @@ for (const G of LIST) {
     await expect(page.locator('.cab-go')).toHaveText('Restart');
     await expect(page.locator('.cab-pause')).toHaveText('Pause');
 
-    // A ball on its way when Back is pressed: the game that's kept is the one from before that ball (the Racer:
-    // partway around a lap, the race from the start of that lap).
+    // A ball on its way when Back is pressed counts as missed in the game that's kept (the Racer: partway around
+    // a lap, the race from the start of that lap).
     expect(await G.fly(page)).toBe(G.flying);
+    const after = G.missed(before);
     await page.goBack();
     await expect.poll(() => phase(page)).toBe('held');
-    expect(await G.facts(page)).toEqual(before);
+    expect(await G.facts(page)).toEqual(after);
     if (G.held) expect(await G.held(page)).toBe(true);
-    const rec = await page.evaluate(id => JSON.parse(localStorage.getItem(`paused.${id}.${ArcadePaused.owner()}`)), G.id);
-    expect(rec.detail).toBe('');
+    await expect(page.locator('.cab-msg')).toHaveText(G.line(after));
+    expect((await record()).detail).toBe(G.line(after));
     // Space continues too.
     await page.locator('#continueBtn').evaluate(el => el.blur());
     await page.keyboard.press(' ');
     await counted(page);
-    expect(await G.facts(page)).toEqual(before);
+    expect(await G.facts(page)).toEqual(after);
+
+    // The game's own Pause in the middle of a ball freezes it there, and Resume carries on with that ball.
+    expect(await G.fly(page)).toBe(G.flying);
+    await page.keyboard.press('p');
+    expect(await phase(page)).toBe('paused');
+    await page.locator('.cab-pause').click();
+    await counted(page);
+    if (G.now) {
+      expect(await G.now(page)).toBe(G.flying);
+      await page.evaluate(() => CabTest.step(0.2));
+      expect(await G.now(page)).toBe(G.flying);
+    }
 
     // The game's own pause keeps it as well, P during the count pauses again, and Resume counts in the ring.
     await page.keyboard.press('p');
@@ -301,14 +353,24 @@ for (const G of LIST) {
     await page.locator('.cab-pause').click();
     await counted(page);
 
-    // The game that was picked up ends like any other, and nothing is kept after it.
-    if (G.end) {
-      const shows = await G.end(page);
-      await expect(page.locator('.ew-card')).toBeVisible({ timeout: 8000 });
-      if (shows.text) await expect(page.locator('.ew-card .ew-score')).toHaveText(shows.text);
-      else expect(Number((await page.locator('.ew-card .ew-score').textContent()).replace(/\D/g, ''))).toBe(shows.score);
-      expect(await kept(page)).toBe(0);
-    }
+    // The last ball on its way when Back is pressed: the kept game is over, and picking it up ends it and shows
+    // the score, with nothing kept after it. (The Racer has no ball: its race is ended by hand.)
+    let shows;
+    if (G.last) {
+      await G.settle(page);
+      shows = await G.last(page);
+      expect(await G.fly(page)).toBe(G.flying);
+      await page.goBack();
+      await expect.poll(() => phase(page)).toBe('held');
+      await expect(page.locator('.cab-msg')).toHaveText(shows.line);
+      expect((await record()).detail).toBe(shows.line);
+      await page.locator('#continueBtn').click();
+      await page.evaluate(() => CabTest.manual(false));
+    } else shows = await G.end(page);
+    await expect(page.locator('.ew-card')).toBeVisible({ timeout: 12000 });
+    if (shows.text) await expect(page.locator('.ew-card .ew-score')).toHaveText(shows.text);
+    else expect(Number((await page.locator('.ew-card .ew-score').textContent()).replace(/\D/g, ''))).toBe(shows.score);
+    expect(await kept(page)).toBe(0);
     expect(problems).toEqual([]);
   });
 
@@ -424,9 +486,9 @@ for (const G of LIST) {
   }
 }
 
-// Bucket Drop isn't kept yet (its balls, its clock and the arcade's jackpot need a rule first), but it runs in the
-// same frame: its own pause carries on with the ring, and Back is its Start, with nothing kept.
-test('Bucket Drop: its pause counts in the ring, and Back goes to Start with nothing kept', async ({ page }) => {
+// Bucket Drop can't be paused and kept (leave-asks.spec.js has its Back), but it runs in the same frame: its own
+// pause carries on with the ring.
+test('Bucket Drop: its own pause counts in the ring, and nothing is kept', async ({ page }) => {
   test.setTimeout(90000);
   await quietFonts(page);
   await openPage(page, '/');
@@ -439,14 +501,11 @@ test('Bucket Drop: its pause counts in the ring, and Back goes to Start with not
   expect(await phase(page)).toBe('play');
   await page.keyboard.press('p');
   expect(await phase(page)).toBe('paused');
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.')).length)).toBe(0);
   await page.keyboard.press('p');
   expect((await st(page)).counting).toBe(true);
   await expect(page.locator('.cab-stage .paused-count')).toBeVisible();
   await expect(page.locator('.cab-big')).toHaveText('');
   await expect.poll(() => phase(page), { timeout: 6000 }).toBe('play');
-  await page.goBack();
-  await expect.poll(() => phase(page)).toBe('idle');
   await expect(page.locator('#continueBtn')).toHaveCount(0);
-  await expect(page.locator('.cab-go')).toHaveText('Start');
-  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.')).length)).toBe(0);
 });
