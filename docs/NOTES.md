@@ -7,6 +7,41 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Small repairs: the join card after a reload, tokens, a count of the games dealt (2026-12-19)
+
+Five small things, none of them with new wording.
+
+- **The join card no longer comes back over a game after a reload.** A device that joined through a link
+  (`page.html?join=CODE`, what a TV's QR code opens) keeps `?join=CODE` in its address. On a reload the page
+  read the link before it looked for the seat it had saved, so the lobby's card ("This game already
+  started...") sat over its own game until Not now, and in the lobby it offered to join a second time. The
+  start-up code of Uh-Oh: Part Deux, Dare Devil, Shuffle Scuffle and Know-It-All now reads the saved seat
+  first and skips the card when the link names the lobby the device is already in. A link to a different
+  lobby still opens its card. Chess already worked this way, Words with Family finds a seat by profile, and
+  Rambler keeps no seat across a reload (as before). Test: `test/browser/join-reload.spec.js`, all four games,
+  in the lobby and in the middle of a game.
+- **A table's and a seat's token are compared in constant time** with `sameSecret` (the kit's compare, through
+  `arcade/security.js`): `arcade/party-tables.js` (both card games), and `authenticate` in Chess, Know-It-All,
+  Shuffle Scuffle and Rambler, and the device key of a Words with Family game on one device. What's accepted
+  didn't change. `test/api.test.js` checks a token one character off, a shortened one, one sent as a list and
+  someone else's are all refused where the real one works, that no reply from a room carries every hand, and
+  that a drawn card is only named to the player on turn.
+- **A table counts the games it has dealt** (`deal` on the table in `arcade/party-tables.js`, kept across a
+  restart and sent with every snapshot of both card games: 0 in a lobby, 1 for the first game, one more for
+  each game after). `applySnap` in `public/partdeux.js` puts the device in nobody's hands when the number
+  changes. Before, a device holding two players that missed the end of one game (its live updates were away)
+  and next heard from the room in the middle of the following game still showed the hand of whoever was
+  looking last. A table saved before this comes back with 1 if it has a game. Dare Devil gets the number too
+  and doesn't need it yet: its page keeps nothing from one game to the next. Tests: `test/api.test.js`
+  (dealing again raises it) and `test/browser/partdeux-deal.spec.js`, which takes a device's live updates
+  away, plays the game out, deals the next and brings them back.
+- **Two test clean-ups.** `rambler-profile.spec.js` closes the two browsers it opens, pass or fail. Dare
+  Devil's end window test looks for a button and taps it in one step in the page, like Uh-Oh's.
+- **For new tests that make lobbies:** each card game lets one visitor make or join 60 tables in ten minutes,
+  and every suite in `npm test` shares one server and so one count. Uh-Oh: Part Deux's is nearly used up by
+  the end of the run (six more made `test/removals.test.js` fail), so the new checks use the tables
+  `test/api.test.js` already makes.
+
 ## Tower Defense: the keys on two lines, and a Tesla that gets faster with each upgrade (2026-12-19)
 
 The maintainer's answers to the last two tower lines.
