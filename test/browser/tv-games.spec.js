@@ -231,6 +231,38 @@ test('Tumbler Rumble with the remote and a controller', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// A run can't be paused and kept for later, so the remote's Back asks first, on the TV's own card, with the
+// highlight on Keep playing.
+test('Tumbler Rumble on the TV: Back in the middle of a run asks first', async ({ page }) => {
+  const problems = await openTv(page, '/tumbler.html');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => !!window.TumblerTest)).toBe(true);
+  const mode = () => page.evaluate(() => window.TumblerTest.state().mode);
+  // (during the run's own 3, 2, 1, so no lock is due yet)
+  await page.keyboard.press('Escape');
+  const card = page.locator('.tv-confirm');
+  await expect(card).toBeVisible();
+  await expect(card.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
+  await expect(card.locator('.tv-btn')).toHaveText(['Keep playing', 'Leave']);
+  await expect(card.locator('.tv-btn').first()).toBeFocused();
+  expect(await mode()).toBe('paused');
+  if (process.env.LEAVE_SHOTS) await page.screenshot({ path: `${process.env.LEAVE_SHOTS}/leave-tumbler-tv.png` });
+  // OK on Keep playing: the run counts down and carries on.
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  expect(await mode()).toBe('resuming');
+  // Back again, then over to Leave: the run is given up and the start is back.
+  await page.keyboard.press('Escape');
+  await expect(card).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.tv-btn').nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.body.dataset.state)).toBe('ready');
+  expect(new URL(page.url()).pathname).toBe('/tumbler.html');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Snake with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/snake.html');
   await expectTvLayout(page);

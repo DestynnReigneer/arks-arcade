@@ -637,13 +637,19 @@
     msg(TvPlay.on ? 'Ready?' : 'Tap to play', TvPlay.on ? 'Press OK on Play to start.' : 'Tap anywhere on the lock, or press Space, to start.');
   }
 
-  // Back: a run (or its results) goes back to the start, asking first while
-  // the lock is turning, and from there to the arcade.
+  // Back: a run (or its results) goes back to the start, and from there to the arcade. A run can't be paused
+  // and kept for later, so Back asks first while the lock is turning: the run waits while the question is up,
+  // and Keep playing carries on with the usual short countdown.
+  // (The question and its two answers are the arcade's own, in topbar.js.)
+  let pausedForBack = false;
   ArcadeBack.setup({
     atMenu: () => mode === 'idle' || mode === 'starting',
     back: toIdle,
-    busy: () => ['playing', 'paused', 'resuming', 'finishing'].includes(mode),
-    pause: () => pause()
+    asks: true,
+    busy: () => ['playing', 'paused', 'resuming'].includes(mode),
+    // (a countdown that was already running stops too: the run goes back to paused)
+    pause: () => { pausedForBack = mode === 'playing' || mode === 'resuming'; if (mode === 'resuming') mode = 'paused'; else pause(); },
+    stay: () => { if (pausedForBack) { pausedForBack = false; resume(); } }
   });
 
   // ---- on the TV ----------------------------------------------------------------------------
