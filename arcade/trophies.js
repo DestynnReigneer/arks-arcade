@@ -14,7 +14,7 @@
 // Today list. Words with Family's boards come from crisscross/results.js.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 
 const profiles = () => require('./profiles');

@@ -3,7 +3,7 @@
 // /api/scuffle: Shuffle Scuffle's solo games, the daily board and rooms.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const adultPin = require('../arcade/adult-pin');
 const adultJoin = require('../arcade/adult-join');
 const { today } = require('../rambler/progress');

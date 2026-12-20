@@ -110,7 +110,7 @@ function publicUrl() {
 const router = express.Router();
 
 // The home page checks this every few seconds.
-const listLimiter = require('express-rate-limit')({
+const listLimiter = require('express-rate-limit').rateLimit({
   windowMs: 10 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Slow down a little, then try again.' }
 });
