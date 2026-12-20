@@ -176,7 +176,7 @@
     if (S.es) S.es.close();
     const { code, playerId, token } = S.table;
     S.es = new EventSource(`${API}/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
-    S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
+    S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The card saying who removed them and why comes from removal.js.
     S.es.addEventListener('removed', () => { closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
@@ -187,8 +187,15 @@
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); } else again(); }).catch(again);
+        .then(r => { if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
     };
+  }
+
+  // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
+  function reopenLink() {
+    const code = S.skippedLink;
+    S.skippedLink = '';
+    if (code) lobby().openFromLink(code);
   }
   function closeRoom() {
     if (S.es) { S.es.close(); S.es = null; }
@@ -549,6 +556,8 @@
     // already in that game, so it goes straight back to its seat with no join card over it.
     const join = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
     if (join && !TV && !(saved && saved.code === join)) lobby().openFromLink(join);
+    // If that seat turns out to be gone (the lobby closed, or the host removed this player), the link is opened then.
+    else if (join && !TV) S.skippedLink = join;
     if (saved) { S.table = saved; connect(); }
   })();
 })();

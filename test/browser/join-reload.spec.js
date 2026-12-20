@@ -11,10 +11,10 @@ const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
 
 const GAMES = [
-  { title: 'Uh-Oh: Part Deux', page: '/partdeux.html', api: '/api/partdeux', card: '.pl-details', name: '.pl-details [data-name]', join: '.pl-details [data-join]', game: '#game', second: true },
-  { title: 'Dare Devil', page: '/daredevil.html', api: '/api/daredevil', card: '.pl-details', name: '.pl-details [data-name]', join: '.pl-details [data-join]', game: '#game', second: true },
-  { title: 'Shuffle Scuffle', page: '/scuffle.html', api: '/api/scuffle', card: '#detailsView', name: '#joinName', join: '#joinBtn', game: '#play' },
-  { title: 'Know-It-All', page: '/trivia.html', api: '/api/trivia', card: '#detailsView', name: '#joinName', join: '#joinBtn', game: '#play' }
+  { title: 'Uh-Oh: Part Deux', id: 'partdeux', seat: 'pd.room', gone: 'Choose List Hosted Games to see the ones that are.', page: '/partdeux.html', api: '/api/partdeux', card: '.pl-details', name: '.pl-details [data-name]', join: '.pl-details [data-join]', game: '#game', second: true },
+  { title: 'Dare Devil', id: 'daredevil', seat: 'dd.room', gone: 'Choose List Hosted Games to see the ones that are.', page: '/daredevil.html', api: '/api/daredevil', card: '.pl-details', name: '.pl-details [data-name]', join: '.pl-details [data-join]', game: '#game', second: true },
+  { title: 'Shuffle Scuffle', id: 'scuffle', seat: 'scuffle.room', gone: 'Here are the ones that are.', page: '/scuffle.html', api: '/api/scuffle', card: '#detailsView', name: '#joinName', join: '#joinBtn', game: '#play' },
+  { title: 'Know-It-All', id: 'trivia', seat: 'trivia.room', gone: 'Here are the ones that are.', page: '/trivia.html', api: '/api/trivia', card: '#detailsView', name: '#joinName', join: '#joinBtn', game: '#play' }
 ];
 
 // Reloads, and waits until the page has had its chance to ask for the list of lobbies (which is what
@@ -112,5 +112,68 @@ for (const g of GAMES) {
     await post(`/rooms/${code}/leave`, host);
     // The pass above is turned down when the drawn card ended the turn by itself; that's Sam's, not this page's.
     expect(problems, problems.join('\n')).toEqual([]);
+  });
+}
+
+// The saved seat can be for a lobby that's gone, or for a seat the host took away, while the device was on
+// another page. The link the device opens then still gets its turn: the line that says the game isn't
+// available, or the lobby's join card. (The page used to stop at the setup screen with only a short pop-up.)
+for (const [g, how] of GAMES.flatMap(g => [[g, 'closed'], [g, 'removed']])) {
+  // (Shuffle Scuffle has no Remove Player.)
+  if (how === 'removed' && g.id === 'scuffle') continue;
+  const what = how === 'closed' ? 'a saved seat in a lobby that closed doesn\'t stop the link from saying so' : 'a player removed while away gets the lobby\'s join card from the link';
+  test(`${g.title}: ${what}`, async ({ page, request }) => {
+    test.skip(test.info().project.name !== 'phone', 'once is enough, and each game only lets one visitor make so many lobbies');
+    test.setTimeout(90000);
+    await quietFonts(page);
+    const post = async (path, data) => {
+      const r = await request.post(path, { data });
+      return { status: r.status(), body: await r.json().catch(() => ({})) };
+    };
+    const seatOf = who => ({ playerId: who.playerId, token: who.token });
+    // Opens the lobby's link and joins it from the card. -> the seat the page saved.
+    const joinByLink = async code => {
+      await openPage(page, `${g.page}?join=${code}`);
+      await page.getByRole('button', { name: /Play as a guest/ }).click();
+      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await expect(page.locator('.apf')).toBeHidden();
+      const close = page.locator('.tut-x');
+      if (await close.isVisible().catch(() => false)) await close.click();
+      await expect(page.locator(g.card)).toBeVisible();
+      await page.locator(g.name).fill('Pat');
+      await page.locator(g.join).click();
+      await expect(page.locator('#lobby')).toBeVisible();
+      return page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), g.seat);
+    };
+
+    if (how === 'closed') {
+      // The lobby closes while the device is on another page.
+      const tv = (await post(`${g.api}/rooms`, { name: 'TV', screen: true })).body;
+      await joinByLink(tv.code);
+      await page.goto('/healthz');
+      expect((await post(`${g.api}/rooms/${tv.code}/leave`, seatOf(tv))).status).toBe(200);
+      await page.goto(`${g.page}?join=${tv.code}`);
+      await expect(page.locator('#setupMsg')).toContainText(`This game isn't available. ${g.gone}`);
+      await expect(page.locator('#setup')).toBeVisible();
+      await expect(page.locator(g.card)).toBeHidden();
+      expect(await page.evaluate(key => sessionStorage.getItem(key), g.seat)).toBeNull();
+      return;
+    }
+
+    // The host removes the player while the device is on another page.
+    const hana = (await post(`${g.api}/rooms`, { name: 'Hana' })).body;
+    const mine = await joinByLink(hana.code);
+    await page.goto('/healthz');
+    const removed = await post('/api/removals', { game: g.id, code: hana.code, ...seatOf(hana), seat: mine.playerId, reason: 'stalling', note: 'a test' });
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+    await page.goto(`${g.page}?join=${hana.code}`);
+    // The card that says who removed them comes first, and the lobby's join card is waiting under it.
+    const ok = page.locator('.arm-card button', { hasText: 'OK' });
+    await expect(ok).toBeVisible();
+    await ok.click();
+    await expect(page.locator('.arm-card')).toHaveCount(0);
+    await expect(page.locator(g.card)).toBeVisible();
+    expect(await page.evaluate(key => sessionStorage.getItem(key), g.seat)).toBeNull();
+    await post(`${g.api}/rooms/${hana.code}/leave`, seatOf(hana));
   });
 }

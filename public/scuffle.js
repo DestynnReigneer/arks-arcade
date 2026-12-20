@@ -431,7 +431,7 @@
     const q = `playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(tk)}`;
     S.es = new EventSource(`/api/scuffle/rooms/${code}/events?${q}`);
     S.fresh = true;
-    S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
+    S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => {
       leaveRoom();
@@ -445,9 +445,16 @@
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/scuffle/rooms/${code}?${q}`).then(r => {
-        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); toast('That game has ended.'); } else again();
+        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); toast('That game has ended.'); reopenLink(); } else again();
       }).catch(again);
     };
+  }
+
+  // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
+  function reopenLink() {
+    const code = S.skippedLink;
+    S.skippedLink = '';
+    if (code) openFromLink(code);
   }
 
   function leaveRoom() {
@@ -966,5 +973,7 @@
   // already in that game, so it goes straight back to its seat with no join card over it.
   const joinParam = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
   if (joinParam && !TV && !(saved && saved.code === joinParam)) openFromLink(joinParam);
+  // If that seat turns out to be gone (the lobby closed), the link is opened then.
+  else if (joinParam && !TV) S.skippedLink = joinParam;
   if (saved) { S.room = saved; connect(); }
 })();
