@@ -50,6 +50,55 @@ const GAMES = [
       change(f, g => { g.v = 2; })
     ],
     end: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); const runs = g.runs; for (let i = g.outs; i < 3; i++) g.out('OUT!'); CabTest.tick(0.2); return { score: runs }; })
+  },
+  {
+    name: 'ARKS Launcher', path: '/launcher.html', id: 'launcher', setup: true,
+    // A real ball, then a ball stopped at the Super Bonus by hand (so the next level, with its refill), then a real ball.
+    play: page => page.evaluate(() => {
+      const g = CabTest.game;
+      CabTest.manual(true); CabTest.tick(3.5);
+      const settle = () => { for (let k = 0; k < 3000 && g.st !== 'ready' && !g.over; k++) CabTest.step(1 / 30); };
+      const ball = () => { g.press(); CabTest.step(0.4); g.release(); CabTest.step(0.1); settle(); };
+      ball();
+      g.press(); CabTest.step(0.4); g.release(); g.passed = g.JI; g.s = g.gateObjs[g.JI].s + 0.44; g.v = 0; g.settle(); settle();
+      ball();
+      CabTest.tick(0.1);
+    }),
+    facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.score, level: g.level, index: g.lvIndex, left: g.left, jackpot: g.jackpot, ups: g.ups, lapped: g.lapped, st: g.st }; }),
+    fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); g.press(); CabTest.step(0.4); g.release(); CabTest.step(0.15); CabTest.tick(0); return g.st; }),
+    flying: 'roll',
+    bad: f => [
+      change(f, g => { g.score = 49999; }),              // more than the balls played so far could win
+      change(f, g => { g.score = 199; }),                // less than one Super Bonus pays
+      change(f, g => { g.left = 9; }),                   // more balls than a refill gives
+      change(f, g => { g.jackpot = 199; }),
+      change(f, g => { g.jackpot = 5000; }),             // a jackpot that grew more than the balls since could add
+      change(f, g => { g.ups = 0; }),                    // the same score with no Super Bonus behind it
+      change(f, g => { g.ups = 401; }),
+      change(f, g => { g.left = 2.5; }),
+      change(f, g => { g.zt = -1; }),
+      change(f, g => { g.v = 3; }),
+      change(f, (g, c) => { c.opt.start = '99'; })       // a level there isn't
+    ],
+    end: page => page.evaluate(() => {
+      const g = CabTest.game; CabTest.manual(true);
+      g.left = 1; g.press(); CabTest.step(0.2); g.release();
+      for (let k = 0; k < 3000 && !g.over; k++) CabTest.step(1 / 30);
+      CabTest.tick(0.2); return { score: g.score };
+    }),
+    // A game that came back on a later level than it started at, and a game whose last ball had already stopped.
+    extra: async page => {
+      const got = await page.evaluate(() => {
+        const g = CabTest.game, opt = { start: '18' };
+        const a = CabTest.load({ opt, g: { v: 1, ups: 3, left: 4, score: 700, jackpot: 200, zt: 0 } });
+        const lapped = { level: g.level, index: g.lvIndex, lapped: g.lapped, left: g.left, start: g.opt.start };
+        const b = CabTest.load({ opt, g: { v: 1, ups: 3, left: 5, score: 700, jackpot: 200, zt: 0 } });
+        const c = CabTest.load({ opt: { start: '0' }, g: { v: 1, ups: 0, left: 0, score: 40, jackpot: 240, zt: 0 } });
+        return { a, lapped, b, c, st: g.st, left: g.left };
+      });
+      // (started at level 19, three Super Bonuses: around past level 20 to level 2, with half refills)
+      expect(got).toEqual({ a: true, lapped: { level: 22, index: 1, lapped: true, left: 4, start: '18' }, b: false, c: true, st: 'done', left: 0 });
+    }
   }
 ];
 // One game can be picked with PAUSED_ONLY (its id), for a quick run while working on it.
