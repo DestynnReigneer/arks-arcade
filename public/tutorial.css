@@ -30,6 +30,13 @@
 .tut-body table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .tut-body td { padding: 6px 4px; border-top: 1px solid rgba(244, 236, 208, 0.1); vertical-align: top; }
 .tut-body td:first-child { white-space: nowrap; font-weight: 700; padding-right: 10px; }
+/* A table with long names in its first column (.tut-stack, Know-It-All's ways to play): each row is a small
+   block, the name over what it means. The card is never wider than 440px, so side by side the name took 237px
+   and left what it means 157px at the most, and 68px on a 360-wide phone, a word to a line. */
+.tut-body table.tut-stack, .tut-body .tut-stack tbody, .tut-body .tut-stack tr, .tut-body .tut-stack td { display: block; }
+.tut-body .tut-stack tr { padding: 6px 0; border-top: 1px solid rgba(244, 236, 208, 0.1); }
+.tut-body .tut-stack td { padding: 0 4px; border-top: 0; }
+.tut-body .tut-stack td:first-child { white-space: normal; padding-right: 4px; }
 .tut-tiles { display: flex; gap: 5px; justify-content: center; margin: 10px 0 12px; }
 .tut-tiles span {
   width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center;
