@@ -422,14 +422,16 @@
     msg('Tumbler Rumble', pausedLine());
     held.show(true);
     if (!TvPlay.on) held.focus();
-    // The arcade checks a run against the one it handed out. If it no longer has that run, nothing played from
-    // here could count, so the paused run is let go.
+    // The arcade checks a run against the one it handed out. If it no longer has that run, or the run has
+    // already ended there (it was finished on another device), nothing played from here could count, so the
+    // paused run is let go.
     const id = run.runId;
-    api(`/api/tumbler/run/${id}`).catch(e => {
-      if (e.status !== 404 || mode !== 'held' || !run || run.runId !== id) return;
+    const letGo = () => {
+      if (mode !== 'held' || !run || run.runId !== id) return;
       ArcadePaused.clear('tumbler');
       toIdle();
-    });
+    };
+    api(`/api/tumbler/run/${id}`).then(r => { if (r && r.finished) letGo(); }, e => { if (e.status === 404) letGo(); });
   }
   // The line under the game's name while a paused run waits. Tumbler Rumble has none yet: the four approved
   // paused lines name apples, a level, a stage or a clock, and a run here counts locks and waves.
