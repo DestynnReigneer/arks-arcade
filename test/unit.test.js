@@ -1616,6 +1616,103 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
   }
+  console.log('\n-- tower defense: a level stopped partway --');
+  {
+    // The engine freezes a level to plain data and thaws it again (public/paused.js keeps the copy). A thawed
+    // level is the level that was frozen, it plays on the same as the one that never stopped, and anything that
+    // isn't a level in progress thaws to nothing.
+    const T = require(path.join(ROOT, 'public/towers-engine.js'));
+    const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const round = v => JSON.parse(JSON.stringify(v));
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const TYPES = ['archer', 'poison', 'archer', 'laser', 'net', 'cannon', 'frost', 'tesla', 'sniper', 'flame', 'rocket', 'goldmine', 'flag'];
+    // A player who only looks at the game in front of them: builds the next kind of tower on the free square
+    // nearest the road when there's gold for it, upgrades now and then, and calls a wave early sometimes.
+    const spots = g => {
+      const out = [];
+      for (let y = 0; y < T.ROWS; y++) for (let x = 0; x < T.COLS; x++) if (T.canBuild(g, x, y)) {
+        let near = 99;
+        for (const sq of g.map.squares.flat()) near = Math.min(near, Math.abs(sq[0] - x) + Math.abs(sq[1] - y));
+        out.push({ x, y, near });
+      }
+      return out.sort((p, q) => p.near - q.near || p.y - q.y || p.x - q.x);
+    };
+    const act = (g, tick) => {
+      if (g.phase === 'won' || g.phase === 'lost') return;
+      if (tick % 15 === 0) {
+        const type = TYPES[g.towers.length % TYPES.length], spot = spots(g)[0];
+        if (spot && g.gold >= T.TOWERS[type].levels[0].cost) T.build(g, type, spot.x, spot.y);
+        const up = g.towers.find(t => T.upgradeCost(t) != null && g.gold >= T.upgradeCost(t) + 150);
+        if (up) T.upgrade(g, up.id);
+      }
+      if (tick % 200 === 199 && T.canCall(g)) T.startWave(g);
+    };
+    const play = (g, from, n) => { for (let i = from; i < from + n; i++) { act(g, i); T.step(g, 1 / 30); } };
+    let allSame = true, allOn = true, seen = { shots: 0, enemies: 0, build: 0, queue: 0, poison: 0, heat: 0, grounded: 0 }, why = '';
+    for (const [map, level, stops] of [['snail', 'easy', [600, 1500, 3900, 4200, 'break']], ['fork', 'easy', [900, 1200, 2700]], ['lava', 'easy', [1200, 2100]], ['fair', 'easy', [2700, 4200]], ['mine', 'easy', [3000, 4500]]]) {
+      for (let stop of stops) {
+        const g = T.create({ map, level, rand: seeded(11) });
+        // ('break' stops in the break after wave 3, between waves.)
+        if (stop === 'break') { stop = 0; while (stop < 3000 && !(g.phase === 'build' && g.wave === 3)) { act(g, stop); T.step(g, 1 / 30); stop++; } } else play(g, 0, stop);
+        if (g.phase === 'won' || g.phase === 'lost') { why += ` ${map}@${stop} ended`; allOn = false; continue; }
+        const frozen = round(T.freeze(g));
+        const t = T.thaw(frozen, { rand: seeded(77) });
+        g.rand = seeded(77);
+        // (Making a level asks for a random number or two, so both carry on from the same place.)
+        if (t) t.rand = seeded(77);
+        if (!t || !same(T.freeze(t), frozen)) { allSame = false; why += ` ${map}@${stop} thawed differently`; continue; }
+        seen.shots += frozen.shots.length; seen.enemies += frozen.enemies.length; seen.queue += frozen.spawnQueue.length; seen.build += frozen.phase === 'build' ? 1 : 0;
+        seen.poison += frozen.enemies.filter(e => e[13] > 0).length; seen.heat += frozen.towers.filter(x => x[8] > 0).length; seen.grounded += frozen.enemies.filter(e => e[9]).length;
+        // (What a step works out for itself came back too: where each monster stands, what each tower cost, its flag.)
+        const derived = x => JSON.stringify([x.towers.map(w => [w.spent, w.high, w.boost]), x.enemies.map(e => [e.x, e.y, !!e.inside])]);
+        if (derived(t) !== derived(g)) { allSame = false; why += ` ${map}@${stop} derived`; }
+        play(g, stop, 900); play(t, stop, 900);
+        if (!same(T.freeze(t), T.freeze(g)) || t.phase !== g.phase || t.lives !== g.lives) { allSame = false; why += ` ${map}@${stop} played on differently`; }
+        if (!(t.time > frozen.time)) { allSame = false; why += ` ${map}@${stop} stood still`; }
+      }
+    }
+    ok('towers: a thawed level is the level that was frozen, and plays on the same as the one that never stopped', allSame && allOn, why);
+    ok('towers: …with shots in the air, monsters on the road and still to come, poison, a warm laser, a netted bat, and a break between waves',
+      Object.values(seen).every(n => n > 0), JSON.stringify(seen));
+
+    const g = T.create({ map: 'snail', level: 'easy', rand: seeded(11) });
+    play(g, 0, 2700);
+    const fz = round(T.freeze(g));
+    const not = d => T.thaw(d) === null;
+    const put = (list, i, j, v) => list.map((row, n) => (n === i ? row.map((x, m) => (m === j ? v : x)) : row));
+    ok('towers: the level used for the next checks is in the middle of a wave', fz.phase === 'wave' && fz.enemies.length > 0 && fz.towers.length > 3 && T.thaw(fz) !== null && fz.score > 0);
+    ok('towers: what isn\'t a level thaws to nothing', [null, 'hello', [], {}, { ...fz, v: 2 }, { ...fz, map: 'constructor' }, { ...fz, map: ['snail'] }, { ...fz, level: '__proto__' },
+      { ...fz, level: 'impossible' }, { ...fz, phase: 'won' }, { ...fz, phase: 'lost' }, { ...fz, wave: 99 }, { ...fz, wave: 1.5 }, { ...fz, lives: 0 }, { ...fz, lives: 999 },
+      { ...fz, towers: 'many' }, { ...fz, enemies: null }, { ...fz, shots: {} }, { ...fz, spawnQueue: 'ogre' }, { ...fz, time: 1e300 }, { ...fz, countdown: 5 }, { ...fz, rush: 1 }, { ...fz, nextRoute: 1 }].every(not));
+    ok('towers: a score the waves so far couldn\'t have given thaws to nothing', not({ ...fz, score: T.scoreBy('snail', 'easy', fz.wave, false) + 1 }) && not({ ...fz, score: T.maxScore('snail', 'easy') }) &&
+      not({ ...fz, score: -5 }) && not({ ...fz, score: 12.5 }) && not({ ...fz, kills: 100000 }) && T.thaw({ ...fz, score: T.scoreBy('snail', 'easy', fz.wave, false) }) !== null);
+    ok('towers: the ceiling at each wave is under the map\'s own, which the leaderboard holds scores to', (() => {
+      for (const id of Object.keys(T.MAPS)) for (const lv of Object.keys(T.DIFFICULTY)) {
+        const waves = T.MAPS[id].waves;
+        for (let n = 0; n <= waves; n++) if (T.scoreBy(id, lv, n, true) >= T.maxScore(id, lv) || T.scoreBy(id, lv, n, false) > T.scoreBy(id, lv, n, true)) return false;
+        if (T.maxScore(id, lv) > 250000) return false;
+      }
+      return true;
+    })());
+    ok('towers: a Campaign\'s score from the levels before is counted in, and only that much', T.thaw({ ...fz, score: fz.score + 4000 }, { carry: 4000 }) !== null &&
+      not({ ...fz, score: fz.score + 4000 }) && T.thaw(fz, { carry: fz.score + 1 }) === null && T.thaw(fz, { carry: -1 }) === null && T.thaw(fz, { carry: 'lots' }) === null);
+    ok('towers: more gold than the level has handed out thaws to nothing', not({ ...fz, gold: 1e6 }) && not({ ...fz, gold: -1 }) && not({ ...fz, gold: '500' }));
+    ok('towers: towers that couldn\'t stand there thaw to nothing', not({ ...fz, towers: put(fz.towers, 0, 1, 'deathray') }) && not({ ...fz, towers: put(fz.towers, 0, 1, 'constructor') }) &&
+      not({ ...fz, towers: put(fz.towers, 0, 4, 7) }) && not({ ...fz, towers: put(put(fz.towers, 0, 2, g.map.squares[0][3][0]), 0, 3, g.map.squares[0][3][1]) }) &&
+      not({ ...fz, towers: put(put(fz.towers, 1, 2, fz.towers[0][2]), 1, 3, fz.towers[0][3]) }) && not({ ...fz, towers: put(fz.towers, 1, 0, fz.towers[0][0]) }) &&
+      not({ ...fz, towers: put(fz.towers, 0, 2, 40) }) && not({ ...fz, towers: [...fz.towers, [1, 2, 3]] }) && not({ ...fz, towers: put(fz.towers, 0, 5, 900) }));
+    ok('towers: monsters that couldn\'t be on the road thaw to nothing', not({ ...fz, enemies: put(fz.enemies, 0, 1, 'dragon') }) && not({ ...fz, enemies: put(fz.enemies, 0, 2, 1e9) }) &&
+      not({ ...fz, enemies: put(fz.enemies, 0, 3, 1e9) }) && not({ ...fz, enemies: put(fz.enemies, 0, 2, 0) }) && not({ ...fz, enemies: put(fz.enemies, 0, 4, 9999) }) &&
+      not({ ...fz, enemies: put(fz.enemies, 0, 5, 3) }) && not({ ...fz, enemies: put(fz.enemies, 0, 8, 5) }) && not({ ...fz, enemies: Array.from({ length: 5000 }, () => fz.enemies[0]) }) &&
+      not({ ...fz, spawnQueue: ['ogre', 'ogre', 'ogre'] }) && not({ ...fz, spawnQueue: Array.from({ length: 500 }, () => 'slime') }) && not({ ...fz, phase: 'build', countdown: 3 }) && T.thaw({ ...fz, phase: 'build', countdown: 3, enemies: [], spawnQueue: [] }) !== null);
+    ok('towers: a shot nothing could have fired thaws to nothing', not({ ...fz, shots: [['arrow', 1, 1, 1, 1, 1, 1, 1e6, 0, 0]] }) && not({ ...fz, shots: [['beam', 1, 1, 1, 1, 1, 1, 5, 0, 0]] }) &&
+      not({ ...fz, shots: [['ball', 1, 1, 1, 1, 1, 1, 5, 1, 1, 40, 0]] }) && not({ ...fz, shots: [['arrow', 1, 1, 1e9, 1, 1, 1, 5, 0, 0]] }) && not({ ...fz, shots: [['arrow']] }) && not({ ...fz, shots: ['arrow'] }));
+    const fresh = T.create({ map: 'fork', level: 'hard', rand: seeded(4) });
+    T.build(fresh, 'archer', spots(fresh)[0].x, spots(fresh)[0].y);
+    const early = round(T.freeze(fresh));
+    ok('towers: a level with one tower and its first wave still counting down thaws too', (() => { const t = T.thaw(early); return !!t && t.wave === 0 && t.countdown === T.FIRST_BREAK && t.towers.length === 1 && same(T.freeze(t), early); })());
+  }
+
   console.log('\n-- a paused game in Snake, Block Drop and Brick Breaker --');
   {
     // Each engine freezes a game to plain data and thaws it again (public/paused.js keeps the copy). A thawed

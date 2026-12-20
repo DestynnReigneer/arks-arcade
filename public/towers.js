@@ -68,6 +68,8 @@
   let g = null;
   let state = 'ready';        // ready (no wave yet) | playing | over
   let paused = false;
+  let held = false;           // a paused level waits behind Continue and New game
+  let counting = null;        // the 3, 2, 1 before a paused level moves again
   let speed = 1;
   let picked = null;          // { x, y } square
   let armed = null;           // a tower picked first, waiting for a square
@@ -215,7 +217,10 @@
     killDrag();
     screen = 'setup';
     run = null;
+    stopCount();
     paused = false;
+    held = false;
+    message(null);
     shell.hideOver();
     document.body.dataset.screen = 'setup';
     document.body.dataset.state = 'ready';
@@ -268,6 +273,7 @@
     else run = null;
     if (run) { run.who = whoPlays(); [mapId, level] = levels()[run.step]; }
     keepRun();
+    pausedGame.began();
     reset();
   }
   $('continueBtn').addEventListener('click', () => { const r = keptRun(); if (r) { Blip.unlock(); startGame(r); } });
@@ -279,14 +285,17 @@
   });
 
   // A new map: gold, lives and towers start over; a Campaign's score carries on.
-  function reset() {
+  // (thawed: a paused level being put back, as it was.)
+  function reset(thawed = null) {
     killDrag();
+    stopCount();
+    held = false;
     if (run) [mapId, level] = levels()[run.step];
-    g = E.create({ map: mapId, level });
-    if (run) g.score = run.score;
+    g = thawed || E.create({ map: mapId, level });
+    if (run && !thawed) g.score = run.score;
     if (!view) view = GameShell.fitCanvas($('canvas'), { aspect: () => (turned ? E.ROWS / E.COLS : E.COLS / E.ROWS), maxHeight: () => (window.innerWidth >= 900 || shortUpright.matches ? Infinity : Math.max(320, window.innerHeight * 0.66)), fitScreen: 'phone' });
     else view.resize();
-    state = 'ready';
+    state = thawed && thawed.wave > 0 ? 'playing' : 'ready';
     paused = false;
     $('pauseBtn').textContent = '⏸';
     message(null);
@@ -297,11 +306,11 @@
     groundKey = '';
     const m = E.MAPS[mapId];
     const two = g.map.kind === 'fork' ? 'The road splits!' : g.map.kind === 'two' ? 'Two ways in!' : '';
-    banner = run
+    banner = thawed ? null : run
       ? { text: stepName(run.step), sub: levelName(level), t: 3.5 }
       : { text: m.label, sub: `${levelName(level)} · ${two || 'Build a tower and the waves will come.'}`, t: 3 };
     shell.hideOver();
-    document.body.dataset.state = 'ready';
+    document.body.dataset.state = state;
     btnKey = nextKey = barKey = '';
     for (const k of Object.keys(couldPay)) delete couldPay[k];
     hud();
@@ -387,6 +396,7 @@
   }
 
   function callWave() {
+    if (held) { resume(); return; }
     if (paused) pause(false);
     if (state === 'over') return;
     if (!E.startWave(g)) return;
@@ -407,17 +417,111 @@
     Blip.tune(boss ? [[220, 0.15], [196, 0.15], [165, 0.3]] : [[440, 0.08], [660, 0.12]], { type: 'square', volume: 0.05 });
   }
 
-  function pause(on = !paused) {
+  // A level counts as begun once there's something to lose: a tower, a wave, or the first wave's clock.
+  const begun = () => !!g && (g.towers.length > 0 || g.wave > 0 || g.countdown != null);
+  // Pausing a level that's begun freezes it and keeps it (public/paused.js), so Back, a reload or the page
+  // closing never loses it. Carrying on counts 3, 2, 1 first, with the map in view.
+  function pause(on = counting ? true : !paused) {
     if (state === 'over' || screen !== 'play') return;
-    paused = on;
-    if (on) message('Paused', TvPlay.on ? 'Press OK on the map, or Start on a game controller, to keep going.' : 'Tap or press P to keep going.');
-    else { last = performance.now(); message(null); }
-    $('pauseBtn').textContent = paused ? '▶' : '⏸';
+    if (held) { if (!on) resume(); return; }
+    if (!on) { if (paused) resume(); return; }
+    if (paused && !counting) return;
+    stopCount();
+    paused = true;
+    message('Paused', TvPlay.on ? 'Press OK on the map, or Start on a game controller, to keep going.' : 'Tap or press P to keep going.');
+    $('pauseBtn').textContent = '▶';
+    if (begun()) pausedGame.keep();
+  }
+  function stopCount() {
+    if (counting) { counting.cancel(); counting = null; }
+  }
+  function resume() {
+    if (screen !== 'play' || state === 'over' || !paused || counting) return;
+    if (!pausedGame.pickUp()) return;
+    held = false;
+    document.body.dataset.state = state;
+    message(null);
+    Blip.unlock();
+    counting = ArcadePaused.count($('stage'), () => {
+      counting = null;
+      paused = false;
+      last = performance.now();
+      $('pauseBtn').textContent = '⏸';
+    });
+  }
+  // The paused level waiting: the map as it was left, behind Continue and New game.
+  function hold() {
+    killDrag();
+    stopCount();
+    cancelPick();
+    held = true;
+    paused = true;
+    document.body.dataset.state = 'held';
+    $('pauseBtn').textContent = '▶';
+    message('Tower Defense', `${pausedLine()}.`);
+    heldBtns.focus();
   }
   function message(title, text) {
     $('stageMsg').classList.toggle('hidden', !title);
-    if (title) { $('stageMsg').firstElementChild.textContent = title; $('stageMsg').lastElementChild.textContent = text || ''; }
+    heldBtns.show(!!title && held);
+    if (title) { $('stageMsg').querySelector('b').textContent = title; const line = $('stageMsg').querySelector('span'); line.textContent = text || ''; line.hidden = !text; }
   }
+  // The line under the game's name while a paused level waits: a Campaign names its level, Free Play its wave.
+  const pausedLine = () => `Paused on ${run ? `level ${run.step + 1}` : `wave ${g.wave} of ${g.waves}`} with ${g.score.toLocaleString('en-US')} point${g.score === 1 ? '' : 's'}`;
+  // The most a Campaign can have scored before its level n.
+  const scoreBefore = (c, n) => E.CAMPAIGNS[c].slice(0, n).reduce((sum, [id, lv]) => sum + E.maxScore(id, lv), 0);
+  // A paused level as plain data: the level itself (the engine's freeze), the speed, and the Campaign it's part of.
+  function freeze() {
+    return {
+      v: 1, speed, level: E.freeze(g),
+      run: run ? { camp: run.camp, step: run.step, score: run.score, kills: run.kills, saved: run.saved ? { id: run.saved.id, key: run.saved.key } : null } : null
+    };
+  }
+  // …and back again. It reads from storage, so everything is checked: the Campaign has to be one of the three, on
+  // one of its levels, with a score from the levels before that they could have given, and the level itself has
+  // to be one the engine could have been in the middle of. Null for anything else.
+  function thaw(d) {
+    try {
+      if (!d || typeof d !== 'object' || d.v !== 1 || !SPEEDS.includes(d.speed) || !d.level || typeof d.level !== 'object') return null;
+      let r = null;
+      if (d.run != null) {
+        const q = d.run;
+        if (typeof q !== 'object' || !Number.isInteger(q.camp) || q.camp < 0 || q.camp >= E.CAMPAIGNS.length) return null;
+        if (!Number.isInteger(q.step) || q.step < 0 || q.step >= E.CAMPAIGNS[q.camp].length) return null;
+        if (!Number.isInteger(q.score) || q.score < 0 || q.score > scoreBefore(q.camp, q.step) || !Number.isInteger(q.kills) || q.kills < 0 || q.kills > 100000) return null;
+        const [id, lv] = E.CAMPAIGNS[q.camp][q.step];
+        if (d.level.map !== id || d.level.level !== lv) return null;
+        const saved = q.saved && Number.isInteger(q.saved.id) && typeof q.saved.key === 'string' && q.saved.key.length <= 200 ? { id: q.saved.id, key: q.saved.key } : null;
+        r = { camp: q.camp, step: q.step, score: q.score, kills: q.kills, saved, saving: null };
+      }
+      const game = E.thaw(d.level, { carry: r ? r.score : 0 });
+      return game ? { game, run: r, speed: d.speed } : null;
+    } catch { return null; }
+  }
+  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => pausedGame.wantNew() });
+  // (The setup screen has a Continue of its own, for a saved Campaign, so this one goes by another name.)
+  $('stageMsg').querySelector('#continueBtn').id = 'pausedContinueBtn';
+  const pausedGame = ArcadePaused.keeper('towers', {
+    at: () => (screen === 'setup' ? 'ready' : held ? 'held' : state === 'over' ? 'over' : paused && !counting ? 'paused' : 'live'),
+    freeze, line: pausedLine,
+    load(data) {
+      const t = thaw(data);
+      if (!t) return false;
+      screen = 'play';
+      document.body.dataset.screen = 'play';
+      $('setup').classList.add('hidden');
+      $('play').classList.remove('hidden');
+      run = t.run;
+      if (run) run.who = whoPlays();
+      else { mapId = t.game.map.id; level = t.game.level; }
+      setSpeed(t.speed);
+      reset(t.game);
+      return true;
+    },
+    hold,
+    fresh: () => showSetup(),
+    resume
+  });
 
   // ---- the info panel under the map ------------------------------------------------------------
   function renderInfo(force) {
@@ -632,6 +736,7 @@
     if (state === 'over') return;
     // While a tower is being dragged, a number key or another finger doesn't swap it for a different one.
     if (drag && drag.on && !drag.dead) return;
+    if (held) return;
     if (paused) pause(false);
     if (picked && E.canBuild(g, picked.x, picked.y)) { doBuild(type); return; }
     const def = E.TOWERS[type];
@@ -695,7 +800,7 @@
     if (drag) return;
     dragged = false;   // a new press: the click after it is its own
     const b = e.target.closest('button[data-type]');
-    if (!b || e.button !== 0 || TvPlay.on || state === 'over' || screen !== 'play') return;
+    if (!b || e.button !== 0 || TvPlay.on || state === 'over' || screen !== 'play' || held) return;
     drag = { type: b.dataset.type, id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, dead: false, left: false, touch: e.pointerType !== 'mouse', btn: b, had: picked };
   });
   window.addEventListener('pointermove', e => {
@@ -760,7 +865,9 @@
   }
 
   function attempt(fn) {
-    try { fn(); react(); renderInfo(true); renderBar(); hud(); return true; }
+    if (held) return false;
+    // (A tower built, upgraded or sold while the level is paused is part of the kept level too.)
+    try { fn(); react(); renderInfo(true); renderBar(); hud(); if (paused && !counting && begun()) pausedGame.keep(); return true; }
     catch (e) { toast(e.message); Blip.tone(140, 0.08, { type: 'square', volume: 0.04 }); return false; }
   }
   // Where a picked tower's card takes the towers' place (towers.html): a phone turned sideways and a short computer window.
@@ -1943,6 +2050,7 @@
   $('stage').addEventListener('pointerdown', e => {
     // While a tower is being dragged, another finger on the map does nothing.
     if (drag && drag.on) return;
+    if (held) return;
     if (paused) { pause(false); return; }
     if (state === 'over' || screen !== 'play') return;
     // A right-click lets go of whatever was picked.
@@ -1998,6 +2106,8 @@
     if (help.isOpen || screen !== 'play') return;
     const k = e.key;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // A paused level waiting: Space, Enter and P continue it, and nothing else is the level's.
+    if (held) { if (!e.repeat && heldBtns.continues(e)) { e.preventDefault(); resume(); } return; }
     // A tower's key builds it on the picked square, or picks that tower first when no square is.
     const which = k.length === 1 ? KEYS.indexOf(k.toUpperCase()) : -1;
     if (which >= 0 && which < TYPES.length) { const type = TYPES[which]; if (picked) doBuild(type); else chooseTower(type); return; }
@@ -2012,6 +2122,8 @@
   $('pauseBtn').addEventListener('click', () => pause());
   $('scoresBtn').addEventListener('click', () => shell.openScores(run ? campBoard(run.camp) : mode === 'free' ? mapId : campBoard(camp)));
   document.addEventListener('visibilitychange', () => { if (document.hidden && state !== 'over') pause(true); });
+  // The page closing or reloading: the level is frozen and kept.
+  window.addEventListener('pagehide', () => { if (state !== 'over') pause(true); });
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('towers');
@@ -2075,7 +2187,7 @@
     // On the setup the highlight starts on the bright button: Continue when a Campaign is saved, Play otherwise.
     // (Both are marked data-tv-start in the markup, Continue first: tv.js gives the highlight to the first marked
     // button that's showing, before this is ever asked.)
-    start: () => (screen === 'setup' ? ($('continueBtn').classList.contains('hidden') ? $('playBtn') : $('continueBtn')) : state !== 'over' ? $('stage') : null),
+    start: () => (screen === 'setup' ? ($('continueBtn').classList.contains('hidden') ? $('playBtn') : $('continueBtn')) : held ? $('pausedContinueBtn') : state !== 'over' ? $('stage') : null),
     navButtons: { 2: ' ', 3: 'u', 4: '-', 5: '+', 9: 'p' },
     goAfter: $('hud'),
     hint: 'Move around the map with the arrows and press OK on a square to build there, or on a tower to upgrade or sell it. Press OK on Start wave when you\'re ready. On a game controller, X calls the next wave, Y upgrades the picked tower, L1 and R1 change the speed, and Start pauses.'
@@ -2085,7 +2197,7 @@
     map.tabIndex = 0;
     map.setAttribute('aria-label', 'The map. The arrows move around it, and OK picks the square.');
     window.addEventListener('keydown', e => {
-      if (document.activeElement !== map || help.isOpen || screen !== 'play' || state === 'over' || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (document.activeElement !== map || help.isOpen || screen !== 'play' || state === 'over' || (held && e.key !== 'Enter') || e.altKey || e.ctrlKey || e.metaKey) return;
       if (!cursor || cursor.x >= E.COLS || cursor.y >= E.ROWS) cursor = picked ? { ...picked } : { x: Math.floor(E.COLS / 2), y: Math.floor(E.ROWS / 2) };
       const step = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
       if (step) {
@@ -2105,20 +2217,28 @@
     }, true);
   }
 
-  // Back: from a game back to the setup (asking first while the waves are going,
-  // or in a Campaign past its first level), and from the setup to the arcade.
-  ArcadeBack.setup({ atMenu: () => screen === 'setup', back: () => showSetup(), busy: () => screen === 'play' && (state === 'playing' || (!!run && run.step > 0 && state !== 'over')), pause: () => pause(true) });
+  // Back: a level that's begun is paused and kept, and waits behind Continue and New game; Back from there
+  // leaves for the arcade. A level with nothing built yet, or one that's over, goes back to the setup, and
+  // the setup to the arcade.
+  ArcadeBack.setup({
+    atMenu: () => screen === 'setup' || held,
+    back: () => {
+      if (screen === 'play' && state !== 'over' && begun()) { pause(true); hold(); } else showSetup();
+    }
+  });
 
   // For the browser tests only (a browser driven by Playwright says so in
   // navigator.webdriver): set the gold, and jump to the last wave and win it.
   if (navigator.webdriver) {
     window.TowersTest = {
-      state: () => ({ screen, mode, state, gold: g && g.gold, score: g && g.score, wave: g && g.wave, waves: g && g.waves, map: mapId, level, turned, towers: g ? g.towers.length : 0, armed, picked, run: run && { step: run.step, saved: run.saved && run.saved.id } }),
+      state: () => ({ screen, mode, state, paused, held, counting: !!counting, speed, gold: g && g.gold, score: g && g.score, wave: g && g.wave, waves: g && g.waves, map: mapId, level, turned, towers: g ? g.towers.length : 0, armed, picked, run: run && { step: run.step, saved: run.saved && run.saved.id } }),
       // Waits for a Campaign's save to finish, and says where it went.
       runSaved: () => (run && run.saving ? run.saving.then(r => r.id, () => null) : null),
       setGold: n => { g.gold = n; hud(); },
       // The game itself, a tower built straight onto a square, and a square picked as a tap would.
       game: () => g,
+      // A paused level: the page's own freeze and thaw, and stopping the way the pause button does.
+      freeze, thaw: d => !!thaw(d), pause: () => pause(true),
       build: (type, x, y) => E.build(g, type, x, y),
       pick: (x, y) => pickSquare(x, y),
       // An empty square to build on, nearest the middle of the map, with where it is on the screen (0 to 1 across and down).
@@ -2148,5 +2268,7 @@
 
   paintBar();
   showSetup();
+  // A level paused earlier by whoever is playing waits on its map.
+  pausedGame.look();
   requestAnimationFrame(frame);
 })();
