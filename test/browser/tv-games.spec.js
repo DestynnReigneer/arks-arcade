@@ -303,6 +303,10 @@ test('Bucket Drop on the TV: Back in the middle of a game asks first', async ({ 
   await page.keyboard.press('p');
   await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true })));
   await expect(card).toBeVisible();
+  // (Escape is this game's pause and resume too: with the card up it does nothing)
+  await page.keyboard.press('Escape');
+  await expect(card).toBeVisible();
+  expect((await facts()).phase).toBe('paused');
   await page.waitForTimeout(1000);
   expect(await facts()).toEqual(was);
   if (process.env.LEAVE_SHOTS) await page.screenshot({ path: `${process.env.LEAVE_SHOTS}/leave-bucketdrop-tv.png` });

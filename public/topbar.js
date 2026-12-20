@@ -338,7 +338,7 @@ window.ArcadeBack = (() => {
   // (the remote can answer it); elsewhere a card in the arcade's colors. Games use
   // it too (ArcadeBack.ask) instead of the browser's own confirm box; `no` is the
   // safe answer and gets the focus.
-  const TV_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Tab: 1, Escape: 1, GoBack: 1, BrowserBack: 1 };
+  const TV_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Tab: 1, GoBack: 1, BrowserBack: 1 };
   function ask(text, { yes = 'Leave', no = 'Keep playing' } = {}) {
     if (window.ArcadeTV && window.ArcadeTV.on) {
       // The TV's card moves its highlight with the arrows and OK (tv.js). Every other key stops here while the
@@ -370,9 +370,12 @@ window.ArcadeBack = (() => {
       const stay = root.querySelector('[data-stay]'), leave = root.querySelector('[data-leave]');
       const key = e => {
         e.stopPropagation();
-        if (e.key === 'Escape') { e.preventDefault(); done(false); return; }
+        // (the browser's own keys stay the browser's: a reload, Back with Alt, the function keys)
+        const k = String(e.key || '');
+        if (e.ctrlKey || e.altKey || e.metaKey || /^F\d+$/.test(k)) return;
+        if (k === 'Escape') { e.preventDefault(); done(false); return; }
         const at = document.activeElement, inside = at === stay || at === leave;
-        if (e.key === 'Tab' || e.key.startsWith('Arrow')) { e.preventDefault(); (at === stay ? leave : stay).focus(); return; }
+        if (k === 'Tab' || k.startsWith('Arrow')) { e.preventDefault(); (at === stay ? leave : stay).focus(); return; }
         // (a key that would press something outside the card, or scroll the page under it, does nothing)
         if (!inside) e.preventDefault();
       };
