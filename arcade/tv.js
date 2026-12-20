@@ -18,7 +18,7 @@
 
 const crypto = require('node:crypto');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const QRCode = require('qrcode');
 
 const PAIR_COOKIE = 'arcade_tvpair';

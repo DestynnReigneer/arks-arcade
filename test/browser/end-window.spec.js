@@ -698,8 +698,9 @@ test('Rambler solo: the round\'s results stay on the page under the window', asy
 
 // The card games on one device, played to the end by tapping whatever the turn needs. They have no board,
 // so no score to save and no High scores.
-// inPage: click each button in the page itself, for games whose cards overlap (a click at a spot can land on
-// the card next to the one meant).
+// inPage: look for each button and click it in the page itself, in one step. Both card games use it: the page
+// can't draw itself again between the look and the tap, and where cards overlap, a click at a spot can land on
+// the card next to the one meant.
 async function playCards(page, steps, max = 400, inPage = false) {
   for (let i = 0; i < max && !(await card(page).isVisible()); i++) {
     // Uh-Oh's gift card opens a picker over the hand and waits for it. A person can't reach the hand
@@ -752,7 +753,9 @@ test('Dare Devil: a quick game on one device ends in the window, with no High sc
   await nextStep(page);
   await page.locator('#lengthSeg [data-v="quick"]').click();
   await page.locator('#goBtn').click();
-  await playCards(page, ['#calloutOk', '.ab-confirm [data-leave]', '#dctGo', '#doneBtn', '#deckBtn']);
+  // Looked at and tapped in one step in the page, like Uh-Oh below: a look and then a tap could land either
+  // side of the page drawing itself again.
+  await playCards(page, ['#calloutOk', '.ab-confirm [data-leave]', '#dctGo', '#doneBtn', '#deckBtn'], 400, true);
   await checkCard(page, { scores: false });
   await expect(card(page).locator('.ew-title')).toContainText('is the Dare Devil!');
   await card(page).getByRole('button', { name: '▶ Play again' }).click();

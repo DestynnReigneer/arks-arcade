@@ -20,8 +20,7 @@
 //                                   out by trying them all.)
 
 const crypto = require('node:crypto');
-const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = rateLimit;
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 
 const MAX = 4;
 

@@ -6,7 +6,7 @@
 // passes in its tables and config.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const adultPin = require('./adult-pin');
 const adultJoin = require('./adult-join');
 const removals = require('./removals');

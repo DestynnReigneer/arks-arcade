@@ -8,7 +8,7 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('./db');
 const dictionary = require('./rambler/dictionary');
 const wordlessHints = require('./arcade/wordless-hints');
