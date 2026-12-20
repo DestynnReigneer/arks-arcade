@@ -40,6 +40,9 @@ asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving t
   the game has ended (`ended(data)` on each game). Back then goes straight to the usual end: the game is put
   on the stage as kept, ends there, and the end window shows the score, which is saved the usual way. The
   same happens when such a game is found after a reload or after the page was closed. Nothing stays kept.
+  The page claims the kept copy by its stamp first (`claim()` on the keeper, phase `ending` in the frame), the
+  way picking a game up does: the same ended game open in two tabs, or found on two devices by someone signed
+  in, ends and saves its score in one of them, and the other gets a fresh start.
 - **A kept game belongs to the person who was playing.** Restart while paused, and a kept game that can't be
   read back, give up that person's copy (`drop()` on the keeper), whoever is picked on the device by then.
 - **What each `thaw` checks.** These games send their own score, so a kept game is only taken when a real game
@@ -53,8 +56,8 @@ asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving t
   - The Train Station: at most 15 balls, no more cars lit than balls dropped on this level, never every car
     lit, and a score between what the lit cars and the cleared levels paid and 40 for every ball so far plus
     250 for each level. Once a level has been cleared, one more car may be lit than balls dropped: a ball
-    dropped while All Aboard is still showing comes down on the next level, and a game where it lit a car
-    there (one car lit, 15 balls) used to be refused and lost.
+    dropped while All Aboard is still showing comes down on the next level, so a game where it lit a car
+    there (one car lit, 15 balls) is a real one and is taken.
 - **The paused lines** (the maintainer's, 2026-12-19; `pausedLine(data)` in each game): Big Swing "Paused with
   4 runs and 2 outs", the Launcher "Paused on level 3 with 5 balls left and 1,400 points", the Train Station
   "Paused on level 2 with 9 balls left and 320 points". Singulars are "1 run", "1 out", "1 ball left" and "1
@@ -72,6 +75,9 @@ asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving t
 - **Known and left:** the game's random numbers aren't seeded, so the pitch or the gust that comes after a
   pickup isn't the one that would have come. The balls sitting in the Train Station's cars aren't put back
   (the cars stay lit). On a TV the New game question has two answers, as in the other games.
+- **Known and left:** in ARKS Racer, Keep playing and the game's own Resume start the car again from a
+  standstill (a car that isn't being driven is stopped, in `update` in `cab-racer.js`; it was so before this
+  work).
 - **Bucket Drop and the Racer can't be paused and kept (the maintainer, 2026-12-19),** like Tumbler Rumble. The
   frame sets `asks` for a game without `freeze()` (the next section has how `asks` works). Once the game has
   begun (`begun()`: the first ball dropped in Bucket Drop, the race's clock running in the Racer), Back pauses
