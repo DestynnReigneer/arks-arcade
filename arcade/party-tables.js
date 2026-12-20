@@ -196,7 +196,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   // Seats (more players on one phone) have no token, so they never sign in.
   const member = (t, id) => t.players.get(id) || (t.screen && t.screen.id === id ? t.screen : null);
   function authenticate(t, playerId, token) {
-    const p = member(t, String(playerId || ''));
+    const p = member(t, typeof playerId === 'string' ? playerId : '');
     if (!p || !p.token || !sameToken(token, p.token)) throw fail('You are not in this game.', 403);
     return p;
   }

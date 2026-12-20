@@ -142,8 +142,9 @@ function room(code) {
 // A device in the room: a player, or the screen.
 const member = (r, id) => r.players.find(x => x.id === id) || (r.screen && r.screen.id === id ? r.screen : null);
 function authenticate(r, playerId, token) {
-  const p = member(r, String(playerId || ''));
-  if (!p || !token || !sameSecret(String(token), p.token)) throw fail('You are not in this game.', 403);
+  // Only text counts: anything else a request can carry here (a list, an object) is nobody's seat or token.
+  const p = member(r, typeof playerId === 'string' ? playerId : '');
+  if (!p || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
   return p;
 }
 const requireHost = (r, p) => { if (r.hostId !== p.id) throw fail('Only the host can do that.', 403); };

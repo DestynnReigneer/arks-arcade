@@ -644,6 +644,19 @@ async function run({ base, root }) {
   ok('a wrong token is refused',
     (await api(`/rooms/${host.code}/start`, 'POST', { playerId: g.playerId, token: 'nope' })).status === 403);
   ok('a guest cannot start the round', (await api(`/rooms/${host.code}/start`, 'POST', g)).status === 403);
+  // A token or a seat that isn't text is refused like any wrong one, not answered with a server error.
+  const odd = [{ toString: 1 }, { length: 3 }, [g.token], 7, true, null];
+  const oddTokens = [];
+  for (const token of odd) oddTokens.push((await api(`/rooms/${host.code}/start`, 'POST', { playerId: g.playerId, token })).status);
+  ok('a token that isn\'t text is refused, whatever it is', oddTokens.every(st => st === 403), oddTokens.join());
+  const oddSeats = [];
+  // (Sent bare: this file's api() looks a profile up by the seat a request names.)
+  for (const playerId of odd) {
+    oddSeats.push((await fetch(`${API}/rooms/${host.code}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playerId, token: g.token }) })).status);
+  }
+  ok('…and so is a seat that isn\'t text', oddSeats.every(st => st === 403), oddSeats.join());
+  ok('…and the same in the address', (await api(`/rooms/${host.code}?playerId=${g.playerId}&token[toString]=1`)).status === 403 &&
+    (await api(`/rooms/${host.code}?playerId[toString]=1&token=${g.token}`)).status === 403);
 
   // List Hosted Games: the lobby is found in a list, and nobody types a code.
   const hostedNow = async () => (await api('/lobbies')).data.lobbies;
@@ -1395,6 +1408,12 @@ async function run({ base, root }) {
     ok('Uh-Oh: …nor can the token sent as a list, or someone else\'s token',
       (await party('partdeux', `${room}/act`, 'POST', { playerId: pdGuest.playerId, token: [pdGuest.token], action: 'draw' })).status === 403 &&
       (await party('partdeux', `${room}/act`, 'POST', { playerId: pdGuest.playerId, token: pdRoom.token, action: 'draw' })).status === 403);
+    const oddUhOh = [];
+    for (const odd of [{ toString: 1 }, 7, null]) {
+      oddUhOh.push((await party('partdeux', `${room}/act`, 'POST', { playerId: pdGuest.playerId, token: odd, action: 'draw' })).status);
+      oddUhOh.push((await party('partdeux', `${room}/act`, 'POST', { playerId: odd, token: pdGuest.token, action: 'draw' })).status);
+    }
+    ok('Uh-Oh: a token or a seat that isn\'t text is refused, not answered with a server error', oddUhOh.every(st => st === 403), oddUhOh.join());
     ok('Uh-Oh: the real one can', (await look(guestSeat)).status === 200 && (await party('partdeux', `${room}/chat`, 'POST', { ...guestSeat, text: 'hi' })).status === 200);
     // Whoever's turn it is draws until a drawn card fits: the turn stays theirs, and the game remembers the card.
     const seats = { [pdRoom.playerId]: hostSeat, [pdGuest.playerId]: guestSeat };
