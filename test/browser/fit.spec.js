@@ -80,7 +80,8 @@ const GAMES = [
       two: ['#levelList', '#lengthSeg', '.steps-back', '#goBtn'] } },
   { name: 'Uh-Oh: Part Deux', path: '/partdeux.html', start: ['#goBtn', '#passReady'], board: null, need: ['#drawPile', '#discard', '#hand', '#drawBtn'],
     setup: ['#levelList', '#modeSeg', '#nameList .name-row:last-child', '#addPlayerBtn', '#goBtn'] },
-  { name: 'Shuffle Scuffle', path: '/scuffle.html', start: ['#goBtn'], board: null, need: ['#tiles', '#enterBtn'],
+  { name: 'Shuffle Scuffle', path: '/scuffle.html', start: ['#goBtn'], board: null,
+    need: ['.hud', '#guess', '#tiles', '#shuffleBtn', '#clearBtn', '#backBtn', '#enterBtn', '#goal', '#found', '#doneBtn'],
     setup: ['#modeSeg', '#dictSeg', '#goBtn'] },
   // The 3D cabinet games draw in software in the test browser, slowly, so they get triple time.
   { name: 'Big Swing', path: '/bigswing.html', start: ['.cab-go'], board: '#stage', need: ['#stage', '.cab-pad'], slow: true },
@@ -91,11 +92,6 @@ const GAMES = [
 
 // Game and size pairs that don't fit yet, with why. Fixed in order on the to-do list.
 const KNOWN = {
-  // Shuffle Scuffle joined this list for its setup screen (2026-11-24); its play screen wasn't part of the sideways
-  // layouts, so Enter (or the bottom of the page) is still below a sideways phone's screen.
-  "Shuffle Scuffle @ phone turned sideways": "the play screen isn't fitted to a sideways phone yet: the page is 547px tall on a 390px screen",
-  "Shuffle Scuffle @ small phone turned sideways": "the play screen isn't fitted to a sideways phone yet: Enter ends at 387 of 360",
-  "Shuffle Scuffle @ phone turned sideways with the browser bars showing": "the play screen isn't fitted to a sideways phone yet: Enter ends at 387 of 334",
   "Space Sharks @ phone turned sideways": "skip: Space Sharks is played upright; turned sideways it pauses and asks for the phone to be upright (sharks-pause.spec.js)",
   "Space Sharks @ small phone turned sideways": "skip: Space Sharks is played upright; turned sideways it pauses and asks for the phone to be upright (sharks-pause.spec.js)",
   "Space Sharks @ phone turned sideways with the browser bars showing": "skip: Space Sharks is played upright; turned sideways it pauses and asks for the phone to be upright (sharks-pause.spec.js)",
@@ -928,6 +924,125 @@ for (const [label, viewport] of SIDEWAYS) {
       return bad;
     });
     expect(out).toEqual([]);
+    await ctx.close();
+  });
+}
+
+// Shuffle Scuffle at its fullest on a phone turned sideways (2026-12-19): 26 words found, twelve players' scores and
+// a two-line message. The letters and the four keys stay big enough for a thumb, the round's button stays on the
+// screen, and the words found and the scores slide inside their own boxes under a fade, not the page.
+for (const [label, viewport] of SIDEWAYS) {
+  test(`Shuffle Scuffle's fullest round fits a ${label}`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const { ctx, page } = await openAt(browser, '/scuffle.html', viewport, 0);
+    await page.locator('[data-mode="free"]').click();
+    await page.locator('#goBtn').click();
+    await expect(page.locator('#tiles .sc-tile').first()).toBeVisible();
+    await page.evaluate(() => {
+      const found = document.getElementById('found');
+      found.innerHTML = '';
+      for (let i = 0; i < 26; i++) found.insertAdjacentHTML('beforeend', '<li>WORDS<small>+40</small></li>');
+      const strip = document.getElementById('strip');
+      strip.classList.remove('hidden');
+      strip.innerHTML = '';
+      for (let i = 0; i < 12; i++) strip.insertAdjacentHTML('beforeend', `<li><span>Player Name${i} (12)</span><b>1,240</b></li>`);
+      document.getElementById('news').textContent = '⚡ Samantha12345678 found the full word first! You can still find it too.';
+    });
+    await page.waitForTimeout(300);
+    const out = await page.evaluate(() => {
+      const bad = [];
+      const box = s => document.querySelector(s).getBoundingClientRect();
+      for (const sel of ['.hud', '#news', '#guess', '#tiles', '#enterBtn', '#goal', '#found', '#strip', '#doneBtn']) {
+        const r = box(sel);
+        if (r.top < 70 || r.bottom > innerHeight + 1 || r.left < -1 || r.right > innerWidth + 1) bad.push(`${sel} is at ${Math.round(r.top)}-${Math.round(r.bottom)} of ${innerHeight}`);
+      }
+      for (const b of document.querySelectorAll('#tiles .sc-tile, .sc-keys .sc-key, #doneBtn')) {
+        const r = b.getBoundingClientRect();
+        const least = b.id === 'doneBtn' ? 36 : 44;
+        if (r.width < least || r.height < least) bad.push(`${b.id || 'a letter'} is ${Math.round(r.width)}x${Math.round(r.height)}, under ${least}px`);
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!hit || !(hit === b || b.contains(hit))) bad.push(`${b.id || 'a letter'} is covered`);
+      }
+      // The two halves don't overlap: nothing on the left reaches the words found.
+      if (box('.sc-keys').right > box('#found').left) bad.push('the keys run under the words found');
+      for (const sel of ['#found', '#strip']) {
+        const el = document.querySelector(sel);
+        if (el.getBoundingClientRect().height < 30) bad.push(`${sel} is ${Math.round(el.getBoundingClientRect().height)}px tall`);
+        const mask = getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage;
+        if (el.scrollHeight > el.clientHeight + 1 && (!mask || mask === 'none')) bad.push(`${sel} slides but nothing fades at its edge`);
+      }
+      if (document.documentElement.scrollHeight > innerHeight + 1) bad.push(`the page scrolls (${document.documentElement.scrollHeight} tall)`);
+      if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`the page scrolls sideways (${document.documentElement.scrollWidth} wide)`);
+      return bad;
+    });
+    await page.screenshot({ path: info.outputPath('scuffle-full.png') });
+    expect(out, out.join('\n')).toEqual([]);
+    await ctx.close();
+  });
+}
+
+// Chess's "Your game's settings" (after Create a game lobby), at every size: the note, the name, Play as, Create lobby
+// and Back are whole on the screen, and on a phone turned sideways nothing scrolls, with or without a message, and
+// with a profile (no name to type).
+for (const [label, viewport, touch, covered = 0] of SIZES) {
+  test(`Chess's game settings fit a ${label} (${viewport.width}×${viewport.height})`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const { ctx, page } = await openAt(browser, '/chess.html', viewport, covered, touch, touch && viewport.width < 900);
+    await page.locator('#modeSeg [data-mode="host"]').click();
+    await expect(page.locator('#create')).toBeVisible();
+    await page.waitForTimeout(300);
+    const need = ['#create h2', '#create .lb-section-label', '#create .hint', '#hostNameRow', '#createColorSeg', '#createBtn', '#createBack'];
+    const sideways = viewport.width > viewport.height && viewport.height < 500;
+    const scrolls = async () => {
+      const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+      return sideways && tall > viewport.height + 1 ? [`the page scrolls (${tall} tall of ${viewport.height})`] : [];
+    };
+    const report = [...await setupReport(page, need, covered), ...await scrolls()];
+    await page.screenshot({ path: info.outputPath('chess-settings.png') });
+    const small = await page.evaluate(() => [...document.querySelectorAll('#createColorSeg button, #createBtn, #createBack')]
+      .map(b => [b.textContent.trim(), Math.round(b.getBoundingClientRect().height)]).filter(([, h]) => h < 36));
+    expect(small, 'buttons under 36px').toEqual([]);
+    // A message about the last try.
+    await page.evaluate(() => { document.getElementById('createMsg').textContent = 'Could not reach the server.'; });
+    report.push(...(await setupReport(page, ['#createMsg', '#createBtn', '#createBack'], covered)).map(x => `with a message: ${x}`), ...await scrolls());
+    // With a profile the name row is away.
+    await page.evaluate(() => { document.getElementById('createMsg').textContent = ''; document.getElementById('hostNameRow').classList.add('hidden'); });
+    report.push(...(await setupReport(page, need.filter(s => s !== '#hostNameRow'), covered)).map(x => `with a profile: ${x}`), ...await scrolls());
+    expect(report, report.join('\n')).toEqual([]);
+    await ctx.close();
+  });
+}
+
+// Know-It-All's Ways to play table in How to play on a narrow phone: the name of each way and what it means are
+// both wide enough to read. Side by side, what it means was 68px wide at 360, a word to a line.
+for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
+  test(`Know-It-All's Ways to play can be read on a ${viewport.width}x${viewport.height} phone`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const { ctx, page } = await openAt(browser, '/trivia.html', viewport, 0);
+    await page.evaluate(() => document.getElementById('helpBtn').click());
+    await expect(page.locator('.tut-card')).toBeVisible();
+    await page.locator('.tut-next').click();
+    await expect(page.locator('.tut-title')).toHaveText('Ways to play');
+    const cells = await page.evaluate(() => [...document.querySelectorAll('.tut-body td')].map(td => {
+      const r = td.getBoundingClientRect(), cs = getComputedStyle(td);
+      const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.6;
+      return { text: td.textContent.trim().replace(/\s+/g, ' '), width: Math.round(r.width), right: Math.round(r.right),
+        lines: Math.round((r.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / line), cut: td.scrollWidth > td.clientWidth + 1 };
+    }));
+    expect(cells).toHaveLength(6);
+    await page.screenshot({ path: info.outputPath('ways-to-play.png') });
+    const bad = [];
+    for (const c of cells) {
+      const words = c.text.split(' ').length;
+      if (c.width < 200) bad.push(`"${c.text}" is ${c.width}px wide`);
+      // At 200px and more, about five words fit a line; a word to a line would be as many lines as words.
+      if (c.lines > Math.ceil(words / 3)) bad.push(`"${c.text}" takes ${c.lines} lines for ${words} words`);
+      if (c.cut || c.right > viewport.width) bad.push(`"${c.text}" is cut off`);
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
+    // Every word is still there.
+    expect(cells.map(c => c.text).join(' | ')).toBe('🙂 Solo | Just you. Get on the 🏆 board. | 📱 Multiplayer-Shared device | Take turns; everyone gets their own questions. | '
+      + '📱📱 Multiplayer-Multiple devices | Players use their own devices. The quickest to answer correctly, receives the highest score. Join from 🔎 List Hosted Games.');
     await ctx.close();
   });
 }
