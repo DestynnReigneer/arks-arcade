@@ -38,7 +38,8 @@ Each had a real cause, two of them in the games.
   the tap only says so); it now draws, as a person would.
 - **Known and left:** a Gift that is the last card in a hand is still lit when it matches the pile, and the
   line over it still says to play a lit-up card, though it can't be played. Whether it should be lit is the
-  maintainer's call. Dare Devil's end window test taps in two steps too (it was not one of the three).
+  maintainer's call. (Dare Devil's end window test tapped in two steps too; it taps in one now, in the small
+  repairs section at the top.)
   After a draw that fits, only the drawn card can be played, and a tap on any other card gives the line about
   not matching the color or number even when that card does match. The line is wording, so it's the
   maintainer's call too.
