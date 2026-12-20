@@ -126,6 +126,7 @@
     reset: function () {
       this.runs = 0; this.outs = 0; this.strikes = 0; this.on = [0, 0, 0]; this.over = false; this.result = ''; this.big = false; this.mph = 0;
       this.phase = 'wait'; this.wait = 1.6; this.pull = 0; this.holding = false; this.angle = REST; this.swingV = 0; this.swung = false; this.hype = 0; this.first = true;
+      this.pitches = 0; this.before = null;
       this.b.visible = false; this.trail.forEach(function (t) { t.visible = false; }); this.sparks.clear(); this.reshuffle(); this.lights();
     },
     audio: function (ev) { S.fx.crowd(ev === 'start' || ev === 'resume'); },
@@ -136,6 +137,8 @@
       this.swingV = 3 + 5 * this.power; this.swingA = 150 + 210 * this.power; this.pull = 0; this.swung = true; S.fx.swish(this.power);
     },
     pitch: function () {
+      // (what the game was before this pitch, in case it's paused and kept while the ball is on its way)
+      this.before = this.snap(); this.pitches++;
       CAB.clearCall(); this.phase = 'pitch'; this.b.visible = true; this.b.position.copy(this.chuteA); this.cq = 0; this.swung = false;
       var r = Math.random(); this.pv = r < 0.18 ? 12 : r < 0.6 ? 9.5 : 7.5; this.mph = Math.round(this.pv * 6.6); this.redraw();
       if (this.pv >= 12) CAB.toast(this.first0 ? 'Batter up! FASTBALL!' : 'FASTBALL!'); else if (this.first0) CAB.toast('Batter up!'); this.first0 = false;
@@ -263,6 +266,31 @@
     trailStep: function () {
       var tr = this.trail; for (var i = tr.length - 1; i > 0; i--) { tr[i].position.copy(tr[i - 1].position); tr[i].visible = tr[i - 1].visible; }
       tr[0].position.copy(this.b.position); tr[0].visible = true;
+    },
+    // ---- a paused game (cab-frame.js keeps it) ----
+    // The game between pitches: the runs, the outs, the strikes, who's on base, and how many pitches there have been.
+    snap: function () { return { v: 1, runs: this.runs, outs: this.outs, strikes: this.strikes, on: this.on.slice(), pitches: this.pitches }; },
+    // A game stopped while a pitch is on its way (or has been hit and is still rolling) is kept as it was before that
+    // pitch, so the pitch is thrown again. Before the first pitch has ended there's nothing to keep.
+    freeze: function () {
+      if (this.over) return null;
+      var d = this.phase === 'wait' ? this.snap() : this.before;
+      return d && d.pitches > 0 ? d : null;
+    },
+    // Takes only what a real game could be: at most two outs and two strikes, and no more runs and runners than
+    // there have been hits. Every pitch is a strike, an out or a hit, and every hit puts one batter on base, so
+    // the runs and the runners together can't be more than the pitches that weren't strikes or outs.
+    thaw: function (d) {
+      var int = function (n, lo, hi) { return Number.isInteger(n) && n >= lo && n <= hi; };
+      if (!d || typeof d !== 'object' || d.v !== 1) return false;
+      if (!int(d.runs, 0, 300) || !int(d.outs, 0, 2) || !int(d.strikes, 0, 2) || !int(d.pitches, 1, 5000)) return false;
+      if (!Array.isArray(d.on) || d.on.length !== 3 || d.on.some(function (b) { return b !== 0 && b !== 1; })) return false;
+      if (d.runs + d.on[0] + d.on[1] + d.on[2] > d.pitches - d.outs - d.strikes) return false;
+      this.reset();
+      this.runs = d.runs; this.outs = d.outs; this.strikes = d.strikes; this.on = d.on.slice(); this.pitches = d.pitches;
+      this.big = d.runs >= 10; this.first = false;
+      this.lights();
+      return true;
     },
     // What goes on the board when the run ends.
     final: function () { return { score: this.runs || 0, board: 'runs', detail: (this.big ? 'Big Win, ' : '') + (this.runs === 1 ? '1 run' : (this.runs || 0) + ' runs') }; },

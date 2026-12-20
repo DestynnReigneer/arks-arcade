@@ -1,0 +1,273 @@
+'use strict';
+
+// A paused game in the 3D cabinet games (cab-frame.js keeps it; pause-rest.spec.js and pause-games.spec.js have
+// the other games). The rule is the same: Back, a reload or the page closing pauses the game and keeps it, it
+// waits on the game's own stage behind Continue and New game, picking it up counts 3, 2, 1 in the small ring at
+// the top of the game, and New game asks before it's erased.
+//
+// What's kept is the game between balls (the Racer: at the start of the lap), so a game stopped while a ball is
+// on its way comes back as it was before that ball.
+//
+// CabTest (cab-frame.js) steps each game by hand. Each game says:
+//   play(page)    gets past the start's own count and plays until there is something worth keeping
+//   facts(page)   what has to come back the same
+//   fly(page)     sends the next ball on its way and stops while it's still undecided (the Racer: drives on a bit)
+//   bad(frozen)   copies of a frozen game changed into something no real game could be
+//   end(page)     ends the game, and answers what the end window should show: { score } or { text }
+//   held(page)    anything more that has to be true of the game waiting on the stage (optional)
+//   extra(page, frozen)   more checks of what the page takes and refuses (optional)
+
+const { test, expect } = require('@playwright/test');
+const { quietFonts, watchProblems, openPage } = require('./helpers');
+
+const st = page => page.evaluate(() => CabTest.state());
+const phase = async page => (await st(page)).phase;
+const change = (frozen, fn) => { const c = JSON.parse(JSON.stringify(frozen)); fn(c.g, c); return c; };
+
+const GAMES = [
+  {
+    name: 'Big Swing', path: '/bigswing.html', id: 'bigswing', setup: false,
+    // Three pitches, each one hit: a double, a single and a double, so there are runs and runners, then a strike.
+    play: page => page.evaluate(() => {
+      const g = CabTest.game;
+      CabTest.manual(true); CabTest.tick(3.5);
+      const pitch = () => { for (let k = 0; k < 900 && g.phase !== 'pitch'; k++) CabTest.step(1 / 30); };
+      for (const kind of ['2B', '1B', '2B']) { pitch(); g.b.visible = false; g.hit(kind); }
+      pitch(); g.b.visible = false; g.strike();
+      CabTest.tick(0.1);
+    }),
+    facts: page => page.evaluate(() => { const g = CabTest.game; return { runs: g.runs, outs: g.outs, strikes: g.strikes, on: g.on.slice(), pitches: g.pitches }; }),
+    fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); for (let k = 0; k < 900 && g.phase !== 'pitch'; k++) CabTest.step(1 / 30); CabTest.tick(0.1); return g.phase; }),
+    flying: 'pitch',
+    bad: f => [
+      change(f, g => { g.runs = 200; }),                 // more runs than there were hits
+      change(f, g => { g.on = [1, 1, 1]; g.pitches = 2; g.runs = 0; g.strikes = 0; }),   // three runners from two pitches
+      change(f, g => { g.outs = 3; }),
+      change(f, g => { g.strikes = 3; }),
+      change(f, g => { g.on = [1, 2, 0]; }),
+      change(f, g => { g.pitches = 0; g.runs = 0; g.on = [0, 0, 0]; g.strikes = 0; }),
+      change(f, g => { g.runs = 1.5; }),
+      change(f, g => { g.v = 2; })
+    ],
+    end: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); const runs = g.runs; for (let i = g.outs; i < 3; i++) g.out('OUT!'); CabTest.tick(0.2); return { score: runs }; })
+  }
+];
+// One game can be picked with PAUSED_ONLY (its id), for a quick run while working on it.
+const only = process.env.PAUSED_ONLY;
+const LIST = only ? GAMES.filter(G => G.id === only) : GAMES;
+
+for (const G of LIST) {
+  const kept = page => page.evaluate(id => Object.keys(localStorage).filter(k => k.startsWith(`paused.${id}.`)).length, G.id);
+
+  async function open(page) {
+    await quietFonts(page);
+    await openPage(page, '/');
+    await openPage(page, G.path);
+    await page.getByRole('button', { name: /Play as a guest/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
+    await expect(page.locator('.cab-stage canvas')).toHaveCount(1);
+  }
+  async function play(page) {
+    await page.locator('.cab-go').click();
+    await G.play(page);
+    expect(await phase(page)).toBe('play');
+  }
+  // Continue (or the game's own Resume) counts in the ring, with nothing in the middle of the game, and then plays.
+  async function counted(page) {
+    const s = await st(page);
+    expect(s.phase).toBe('count');
+    expect(s.counting).toBe(true);
+    await expect(page.locator('.cab-stage .paused-count')).toBeVisible();
+    await expect(page.locator('.cab-big')).toHaveText('');
+    await expect.poll(() => phase(page), { timeout: 6000 }).toBe('play');
+    await expect(page.locator('.cab-stage .paused-count')).toHaveCount(0);
+  }
+
+  test(`${G.name}: Back pauses the game and keeps it, Continue counts down and carries on, and a ball on its way is given back`, async ({ page }) => {
+    test.setTimeout(120000);
+    const problems = watchProblems(page);
+    await open(page);
+
+    // Before anything has happened there's nothing to keep: Back is the start, as it always was.
+    await page.locator('.cab-go').click();
+    await page.evaluate(() => { CabTest.manual(true); CabTest.tick(3.5); });
+    await page.goBack();
+    await expect.poll(async () => (await st(page)).phase).toBe('idle');
+    expect((await st(page)).setup).toBe(G.setup);
+    expect(await kept(page)).toBe(0);
+    await expect(page.locator('#continueBtn')).toBeHidden();
+
+    await play(page);
+    const before = await G.facts(page);
+    await page.goBack();
+    await expect.poll(() => phase(page)).toBe('held');
+    expect(await kept(page)).toBe(1);
+    expect(await G.facts(page)).toEqual(before);
+    if (G.held) expect(await G.held(page)).toBe(true);
+    await expect(page.locator('#continueBtn')).toBeVisible();
+    await expect(page.locator('#continueBtn')).toBeFocused();
+    await expect(page.locator('#newBtn')).toBeVisible();
+    await expect(page.locator('.cab-go')).toBeHidden();
+    await expect(page.locator('.cab-pause')).toBeHidden();
+    // (No line of its own yet, so the game's name stands over the buttons.)
+    await expect(page.locator('.cab-msg')).toHaveText(await page.evaluate(() => CabTest.game.name));
+
+    // Continue: the kept copy goes at once, the ring counts, and the game is where it was.
+    await page.locator('#continueBtn').click();
+    expect(await kept(page)).toBe(0);
+    await counted(page);
+    expect(await G.facts(page)).toEqual(before);
+    await expect(page.locator('.cab-go')).toHaveText('Restart');
+    await expect(page.locator('.cab-pause')).toHaveText('Pause');
+
+    // A ball on its way when Back is pressed: the game that's kept is the one from before that ball.
+    expect(await G.fly(page)).toBe(G.flying);
+    await page.goBack();
+    await expect.poll(() => phase(page)).toBe('held');
+    expect(await G.facts(page)).toEqual(before);
+    if (G.held) expect(await G.held(page)).toBe(true);
+    const rec = await page.evaluate(id => JSON.parse(localStorage.getItem(`paused.${id}.${ArcadePaused.owner()}`)), G.id);
+    expect(rec.detail).toBe('');
+    // Space continues too.
+    await page.locator('#continueBtn').evaluate(el => el.blur());
+    await page.keyboard.press(' ');
+    await counted(page);
+    expect(await G.facts(page)).toEqual(before);
+
+    // The game's own pause keeps it as well, P during the count pauses again, and Resume counts in the ring.
+    await page.keyboard.press('p');
+    expect(await phase(page)).toBe('paused');
+    expect(await kept(page)).toBe(1);
+    await page.keyboard.press('p');
+    expect((await st(page)).counting).toBe(true);
+    expect(await kept(page)).toBe(0);
+    await page.keyboard.press('p');
+    expect(await phase(page)).toBe('paused');
+    expect(await kept(page)).toBe(1);
+    await expect(page.locator('.cab-stage .paused-count')).toHaveCount(0);
+    await page.locator('.cab-pause').click();
+    await counted(page);
+
+    // The game that was picked up ends like any other, and nothing is kept after it.
+    if (G.end) {
+      const shows = await G.end(page);
+      await expect(page.locator('.ew-card')).toBeVisible({ timeout: 8000 });
+      if (shows.text) await expect(page.locator('.ew-card .ew-score')).toHaveText(shows.text);
+      else expect(Number((await page.locator('.ew-card .ew-score').textContent()).replace(/\D/g, ''))).toBe(shows.score);
+      expect(await kept(page)).toBe(0);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test(`${G.name}: a reload comes back to the same game, New game asks before it is erased, and it is only its owner's`, async ({ page }) => {
+    test.setTimeout(120000);
+    await open(page);
+    await play(page);
+    await page.keyboard.press('p');
+    expect(await phase(page)).toBe('paused');
+    const before = await G.facts(page);
+    const frozen = await page.evaluate(() => CabTest.freeze());
+    expect(frozen).toBeTruthy();
+    const back = async () => { await page.reload(); await page.waitForLoadState('networkidle'); await expect(page.locator('.cab-stage canvas')).toHaveCount(1); };
+    await back();
+    await expect.poll(() => phase(page)).toBe('held');
+    expect((await st(page)).setup).toBe(false);
+    expect(await G.facts(page)).toEqual(before);
+
+    const card = page.locator('.ab-confirm');
+    await page.locator('#newBtn').click();
+    await expect(card).toContainText('You have a paused game. Starting a new game will erase it.');
+    await expect(card.getByRole('button')).toHaveText(['Continue paused game', 'Start a new game anyway', 'Cancel']);
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    expect(await phase(page)).toBe('held');
+    expect(await kept(page)).toBe(1);
+    // Continue paused game is the same as Continue.
+    await page.locator('#newBtn').click();
+    await page.evaluate(() => CabTest.manual(true));
+    await card.getByRole('button', { name: 'Continue paused game' }).click();
+    expect((await st(page)).counting).toBe(true);
+    expect(await kept(page)).toBe(0);
+    await page.keyboard.press('p');
+    expect(await kept(page)).toBe(1);
+    await page.goBack();
+    await expect.poll(() => phase(page)).toBe('held');
+
+    // Someone else on the same device isn't handed it.
+    const me = await page.evaluate(() => ArcadePaused.owner());
+    const mine = await page.evaluate(([id, who]) => localStorage.getItem(`paused.${id}.${who}`), [G.id, me]);
+    await page.evaluate(([id, who, rec]) => { localStorage.removeItem(`paused.${id}.${who}`); localStorage.setItem(`paused.${id}.g:somebody else`, rec); }, [G.id, me, mine]);
+    await back();
+    expect(await phase(page)).toBe('idle');
+    await expect(page.locator('#continueBtn')).toBeHidden();
+    await page.evaluate(([id, who, rec]) => { localStorage.removeItem(`paused.${id}.g:somebody else`); localStorage.setItem(`paused.${id}.${who}`, rec); }, [G.id, me, mine]);
+    await back();
+    await expect.poll(() => phase(page)).toBe('held');
+
+    // Start a new game anyway: the paused game is gone and the game's start (or its setup) is back.
+    await page.locator('#newBtn').click();
+    await card.getByRole('button', { name: 'Start a new game anyway' }).click();
+    await expect.poll(() => phase(page)).toBe('idle');
+    expect((await st(page)).setup).toBe(G.setup);
+    expect(await kept(page)).toBe(0);
+    await expect(page.locator('#continueBtn')).toBeHidden();
+    await expect(page.locator('.cab-go')).toBeVisible();
+    await expect(page.locator('.cab-go')).toHaveText('Start');
+
+    // What was frozen reads back, and what couldn't be a game doesn't.
+    expect(await page.evaluate(d => CabTest.load(d), frozen)).toBe(true);
+    expect(await G.facts(page)).toEqual(before);
+    const junk = [null, 7, 'x', [], {}, { opt: {} }, { opt: frozen.opt }, { opt: frozen.opt, g: null }, { opt: frozen.opt, g: {} }, { g: frozen.g }, ...G.bad(frozen)];
+    for (const j of junk) expect(await page.evaluate(d => CabTest.load(d), j), JSON.stringify(j).slice(0, 160)).toBe(false);
+    if (G.extra) await G.extra(page, frozen);
+    // A kept game that can't be read is dropped, and the start is a fresh one.
+    await page.evaluate(([id, state]) => localStorage.setItem(`paused.${id}.${ArcadePaused.owner()}`, JSON.stringify({ state, detail: 'x', at: Date.now(), stamp: 'aaaaaaaa', sent: false })), [G.id, G.bad(frozen)[0]]);
+    await back();
+    expect(await phase(page)).toBe('idle');
+    await expect.poll(() => kept(page)).toBe(0);
+  });
+}
+
+// The paused entry and the count on a phone, upright and turned sideways.
+const SIZES = [['upright', { width: 390, height: 844 }], ['sideways', { width: 844, height: 390 }]];
+for (const G of LIST) {
+  for (const [label, viewport] of SIZES) {
+    test(`${G.name} on a phone ${label}: the paused entry and the countdown are whole on the screen`, async ({ browser }, info) => {
+      test.skip(info.project.name !== 'phone', 'one project is enough: the sizes are set here');
+      test.setTimeout(120000);
+      const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, baseURL: info.project.use.baseURL });
+      const page = await ctx.newPage();
+      await quietFonts(page);
+      await openPage(page, '/');
+      await openPage(page, G.path);
+      await page.getByRole('button', { name: /Play as a guest/ }).click();
+      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
+      await page.locator('.cab-go').click();
+      await G.play(page);
+      await page.goBack();
+      await expect.poll(() => phase(page)).toBe('held');
+      const inside = async sel => {
+        const el = page.locator(sel).first();
+        await expect(el).toBeVisible();
+        const [box, stage] = [await el.boundingBox(), await page.locator('.cab-stage').boundingBox()];
+        expect(box.x, sel).toBeGreaterThanOrEqual(stage.x - 0.5);
+        expect(box.y, sel).toBeGreaterThanOrEqual(stage.y - 0.5);
+        expect(box.x + box.width, sel).toBeLessThanOrEqual(stage.x + stage.width + 0.5);
+        expect(box.y + box.height, sel).toBeLessThanOrEqual(stage.y + stage.height + 0.5);
+        expect(box.x + box.width, sel).toBeLessThanOrEqual(viewport.width);
+        expect(box.y + box.height, sel).toBeLessThanOrEqual(viewport.height);
+      };
+      await inside('#continueBtn');
+      await inside('#newBtn');
+      // (the picture is drawn once more first, so the screenshot shows the game that's waiting)
+      await page.evaluate(() => CabTest.tick(0.05));
+      const shot = async name => { if (process.env.PAUSED_SHOTS) await page.screenshot({ path: `${process.env.PAUSED_SHOTS}/${G.id}-${label}-${name}.png` }); };
+      await shot('entry');
+      await page.locator('#continueBtn').click();
+      await inside('.paused-count');
+      await shot('count');
+      await ctx.close();
+    });
+  }
+}
