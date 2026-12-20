@@ -1360,6 +1360,17 @@ async function run({ base, root }) {
   await party('partdeux', `/rooms/${pdRoom.code}/start`, 'POST', { playerId: pdRoom.playerId, token: pdRoom.token });
   const pdSnap = (await party('partdeux', `/rooms/${pdRoom.code}?playerId=${pdGuest.playerId}&token=${pdGuest.token}`)).data;
   ok('Uh-Oh: each phone sees only its own hand', pdSnap.game.hand.length === 7 && pdSnap.game.hands === undefined && pdSnap.game.drinking === true);
+  // A table counts the games it has dealt, and says so with every reply.
+  {
+    const key = { 'X-Table-Token': pdLocal.data.token };
+    ok('Uh-Oh: a one-device game is its table\'s first', pdLocal.data.deal === 1 && pdDraw.data.deal === 1, JSON.stringify(pdLocal.data.deal));
+    const again = await party('partdeux', `/local/${pdLocal.data.id}/rematch`, 'POST', null, key);
+    ok('Uh-Oh: dealing again makes it 2', again.status === 200 && again.data.deal === 2, JSON.stringify(again.data.deal));
+    ok('Uh-Oh: …and again, 3, and asking for the game says the same', (await party('partdeux', `/local/${pdLocal.data.id}/rematch`, 'POST', null, key)).data.deal === 3 &&
+      (await party('partdeux', `/local/${pdLocal.data.id}`, 'GET', null, key)).data.deal === 3);
+    ok('Uh-Oh: a room\'s first game is 1, for everyone in it', pdSnap.deal === 1 &&
+      (await party('partdeux', `/rooms/${pdRoom.code}?playerId=${pdRoom.playerId}&token=${pdRoom.token}`)).data.deal === 1);
+  }
   // Tokens are checked whole. "near" is the same length as the real one, with only its last character different.
   {
     const near = t => t.slice(0, -1) + (t.endsWith('0') ? '1' : '0');

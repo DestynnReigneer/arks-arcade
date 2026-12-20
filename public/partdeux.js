@@ -236,7 +236,10 @@
     // was still the one looking, so when a room's next game gave them the first turn, a device that holds two
     // players showed their hand with no hand-over card.
     const wasPlaying = S.snap && S.snap.game && S.snap.game.phase !== 'over';
-    if (snap.game && snap.game.phase !== 'over' && !wasPlaying) S.viewer = null;
+    // The table counts its games (deal). A page that missed the end of one game and next hears from the room in
+    // the middle of the following one was still playing as far as it knew; the count says it's a new game.
+    const newDeal = !!S.snap && snap.deal !== undefined && S.snap.deal !== undefined && snap.deal !== S.snap.deal;
+    if (snap.game && snap.game.phase !== 'over' && (!wasPlaying || newDeal)) S.viewer = null;
     S.snap = snap;
     document.documentElement.classList.toggle('adult-mode', levelInfo(snap.level).adult);
     document.body.classList.toggle('tv-screen', !!snap.isScreen);

@@ -73,8 +73,9 @@ Each had a real cause, two of them in the games.
   - The room test steers the game so the first seat wins: that player then pressed I'm ready last and also
     gets the next game's first turn, which is the only case the fix is for.
   - Known and left: a picker open when the hand-over card comes up was not reproduced in a browser (a tap
-    that opens one isn't taken while a move is on its way); the cancel is there in case. A device that
-    missed the end of a game and comes back in the middle of the next keeps its last viewer.
+    that opens one isn't taken while a move is on its way); the cancel is there in case. (A device that
+    missed the end of a game and came back in the middle of the next kept its last viewer; the table's count
+    of its games fixed that, in the small repairs section at the top.)
 - **The TV's yes-or-no card highlights No at once** (`confirmOnTv` in `public/tv.js`). It used to wait a frame,
   and a press that had already moved to Yes was sent back to No. The Dare Devil TV test hit that every time
   under the browser test library 1.65, which is updated in the same change (with express-rate-limit 8.7.6).
