@@ -26,6 +26,7 @@
 //    host at most 10 at once.
 
 const crypto = require('node:crypto');
+const { sameSecret } = require('../arcade/security');
 const Chess = require('../public/chess-engine');
 const db = require('../db');
 const chat = require('../arcade/room-chat').create('chess');
@@ -157,7 +158,7 @@ function room(code) {
 
 function authenticate(r, playerId, token) {
   const p = r.players.find(x => x.id === playerId);
-  if (!p || p.token !== token) throw fail('You are not in this game.', 403);
+  if (!p || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
   return p;
 }
 

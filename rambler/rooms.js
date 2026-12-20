@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { sameSecret } = require('../arcade/security');
 const round = require('./round');
 const boards = require('./boards');
 
@@ -265,7 +266,7 @@ function requireRoom(code) {
 function authenticate(room, id, suppliedToken) {
   const key = String(id || '');
   const player = room.players.get(key) || (room.screen && room.screen.id === key ? room.screen : null);
-  if (!player || !suppliedToken || player.token !== String(suppliedToken)) {
+  if (!player || !suppliedToken || !sameSecret(String(suppliedToken), player.token)) {
     throw fail('Not a member of this room.', 403);
   }
   return player;

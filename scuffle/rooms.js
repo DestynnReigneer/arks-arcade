@@ -13,6 +13,7 @@
 // time left on its clock all come back, and the pages carry on by themselves.
 
 const crypto = require('node:crypto');
+const { sameSecret } = require('../arcade/security');
 const game = require('./game');
 const adultJoin = require('../arcade/adult-join');
 // A seat saved before kids were marked (2026-11-15) has no kid field. One that
@@ -142,7 +143,7 @@ function room(code) {
 const member = (r, id) => r.players.find(x => x.id === id) || (r.screen && r.screen.id === id ? r.screen : null);
 function authenticate(r, playerId, token) {
   const p = member(r, String(playerId || ''));
-  if (!p || !token || p.token !== String(token)) throw fail('You are not in this game.', 403);
+  if (!p || !token || !sameSecret(String(token), p.token)) throw fail('You are not in this game.', 403);
   return p;
 }
 const requireHost = (r, p) => { if (r.hostId !== p.id) throw fail('Only the host can do that.', 403); };

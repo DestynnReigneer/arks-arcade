@@ -27,6 +27,9 @@
 //     levels: { [id]: { adult } }       which levels are adult
 
 const crypto = require('node:crypto');
+// A table's or a seat's token is compared in constant time, whatever was sent (kit/security.js).
+const { sameSecret } = require('./security');
+const sameToken = (given, real) => typeof given === 'string' && sameSecret(given, real);
 const adultJoin = require('./adult-join');
 // A seat saved before kids were marked (2026-11-15) has no kid field. One that
 // also had no adult's sign-in may be a kid's, so it counts as one.
@@ -151,7 +154,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   function local(id, token) {
     const t = tables.get(String(id || ''));
     if (!t || t.kind !== 'local') throw fail('That game has ended.', 404);
-    if (t.token !== token) throw fail('Not your game.', 403);
+    if (!sameToken(token, t.token)) throw fail('Not your game.', 403);
     return t;
   }
 
@@ -186,7 +189,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   const member = (t, id) => t.players.get(id) || (t.screen && t.screen.id === id ? t.screen : null);
   function authenticate(t, playerId, token) {
     const p = member(t, String(playerId || ''));
-    if (!p || !p.token || p.token !== token) throw fail('You are not in this game.', 403);
+    if (!p || !p.token || !sameToken(token, p.token)) throw fail('You are not in this game.', 403);
     return p;
   }
   // The players a device plays for: itself (unless it's the screen) and its seats.
