@@ -258,6 +258,9 @@ for (const G of LIST) {
     await expect(page.locator('#newBtn')).toBeVisible();
     await expect(page.locator('.cab-go')).toBeHidden();
     await expect(page.locator('.cab-pause')).toBeHidden();
+    // (a banner or a message from the game that was going isn't left over the one that's waiting)
+    await expect(page.locator('.cab-toast')).toBeHidden();
+    await expect(page.locator('.cab-call')).toBeHidden();
     // (No line of its own yet, so the game's name stands over the buttons.)
     await expect(page.locator('.cab-msg')).toHaveText(await page.evaluate(() => CabTest.game.name));
 
@@ -420,3 +423,30 @@ for (const G of LIST) {
     });
   }
 }
+
+// Bucket Drop isn't kept yet (its balls, its clock and the arcade's jackpot need a rule first), but it runs in the
+// same frame: its own pause carries on with the ring, and Back is its Start, with nothing kept.
+test('Bucket Drop: its pause counts in the ring, and Back goes to Start with nothing kept', async ({ page }) => {
+  test.setTimeout(90000);
+  await quietFonts(page);
+  await openPage(page, '/');
+  await openPage(page, '/bucketdrop.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
+  await page.locator('.cab-go').click();
+  await page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); CabTest.tick(3.5); g.press(); CabTest.step(2); CabTest.tick(0); });
+  expect(await phase(page)).toBe('play');
+  await page.keyboard.press('p');
+  expect(await phase(page)).toBe('paused');
+  await page.keyboard.press('p');
+  expect((await st(page)).counting).toBe(true);
+  await expect(page.locator('.cab-stage .paused-count')).toBeVisible();
+  await expect(page.locator('.cab-big')).toHaveText('');
+  await expect.poll(() => phase(page), { timeout: 6000 }).toBe('play');
+  await page.goBack();
+  await expect.poll(() => phase(page)).toBe('idle');
+  await expect(page.locator('#continueBtn')).toHaveCount(0);
+  await expect(page.locator('.cab-go')).toHaveText('Start');
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.')).length)).toBe(0);
+});

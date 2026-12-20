@@ -196,7 +196,8 @@ const CabFrame = (() => {
     function hold() {
       up(); if (g.steer) g.steer(null, false); stopRing();
       if (g.audio) g.audio('stop'); S.stopMusic(0.3);
-      clearBubbles(); callEl.hidden = true;
+      // (nothing from the game that was going is left over the one that's waiting)
+      clearBubbles(); callEl.hidden = true; toastEl.hidden = true; toastT = 0;
       showSetup(false);
       phase = 'held'; bigEl.textContent = ''; goFlash = 0; pauseBtn.hidden = true;
       msgEl.textContent = (kept && g.pausedLine && g.pausedLine(kept.g)) || g.name;
