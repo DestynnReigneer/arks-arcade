@@ -83,7 +83,7 @@ for (const G of GAMES) {
     const before = await G.facts(page);
     expect(before.score).toBeGreaterThan(0);
     await expect(msg(page)).toContainText(G.title);
-    if (G.line) await expect(msg(page).locator('span')).toHaveText(G.line(before));
+    if (G.line) await expect(msg(page).locator('span')).toHaveText(`${G.line(before)}.`);
     await expect(page.locator('#continueBtn')).toBeVisible();
     await expect(page.locator('#newBtn')).toBeVisible();
     // How to play stays shut unless it's asked for.
@@ -303,7 +303,7 @@ test('Tower Defense: Back pauses a Campaign level and keeps it, and Continue cou
   expect((await TD.st(page)).screen).toBe('play');
   await expect(page.locator('#setup')).toBeHidden();
   await expect(page.locator('#stageMsg')).toContainText('Tower Defense');
-  await expect(page.locator('#stageMsg span')).toHaveText(`Paused on level 1 with ${before.score.toLocaleString('en-US')} point${before.score === 1 ? '' : 's'}`);
+  await expect(page.locator('#stageMsg span')).toHaveText(`Paused on level 1 with ${before.score.toLocaleString('en-US')} point${before.score === 1 ? '' : 's'}.`);
   await expect(page.locator('#pausedContinueBtn')).toBeVisible();
   await expect(page.locator('#newBtn')).toBeVisible();
   await expect(page.locator('.tut-overlay:not([hidden])')).toHaveCount(0);
@@ -373,7 +373,7 @@ test('Tower Defense: a reload comes back to the same level, New game asks before
   expect((await TD.st(page)).screen).toBe('play');
   // A Free Play level names its wave where a Campaign names its level.
   await expect(page.locator('#stageMsg b')).toHaveText('Tower Defense');
-  await expect(page.locator('#stageMsg span')).toHaveText(`Paused on wave ${before.wave} of ${(await TD.st(page)).waves} with ${before.score.toLocaleString('en-US')} point${before.score === 1 ? '' : 's'}`);
+  await expect(page.locator('#stageMsg span')).toHaveText(`Paused on wave ${before.wave} of ${(await TD.st(page)).waves} with ${before.score.toLocaleString('en-US')} point${before.score === 1 ? '' : 's'}.`);
   // The same line is the one kept for the Continue row.
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem(`paused.towers.${ArcadePaused.owner()}`)).detail)).toBe(await page.locator('#stageMsg span').textContent());
 
