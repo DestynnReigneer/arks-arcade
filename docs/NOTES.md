@@ -1,11 +1,66 @@
 # Status and to-dos
 
-Last updated 2026-12-09. Update this file whenever a piece of work lands or
+Last updated 2026-12-19. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Dino Dash, Tumbler Rumble and Tower Defense keep a paused game too (2026-12-19)
+
+The same rule as Space Sharks, Snake, Block Drop and Brick Breaker (the sections from 2026-12-07 below): Back, a
+reload, the page closing or the game's own pause freezes the game and keeps it, it waits behind Continue and New
+game, picking it up counts 3, 2, 1 in the ring at the top of the game, and New game asks first. All three use
+`keeper`, `buttons` and `count` from `public/paused.js`, and all three are in `GAMES` in `arcade/paused.js`,
+so each is in its owner's Continue row. Back no longer asks whether to leave in any of them.
+
+- **Dino Dash** (`public/dino.js`, `freeze` and `thaw`): the distance run, the dino's height and speed, every
+  cactus and bird with where it is, the gap to the next one, the ground, the clouds, day or night. What comes next
+  is as random as it always was. `thaw` works a cactus's size out from its kind, and takes no distance past
+  what the leaderboard can hold.
+- **Tumbler Rumble** (`freeze` and `thaw` in `public/tumbler-engine.js`): a run is its seed and its taps, so
+  that's all that's kept, with the run's id and the clock to the millisecond. `thaw` plays the taps back and
+  takes them only if every one is a pop. The arcade still works the score out from the seed and the taps when the
+  run ends, so a paused run can't change it. **A paused run lasts as long as the arcade keeps the run,** and
+  that's 30 days now for a run that hasn't ended (`KEEP_OPEN_MS` in `tumbler/routes.js`; it was a day), with
+  at most 20,000 open runs. A run the arcade no longer has is let go when the page asks about it. Carrying on
+  after a pause counts in the shared ring now, and the big button counts along.
+- **Tower Defense** (`freeze` and `thaw` in `public/towers-engine.js`, and the page's own around them in
+  `public/towers.js`): the map and difficulty, gold, lives, the wave and its clock, every tower with its level,
+  cooldown and count, every monster with its health, how far it has walked, its slow and its poison, the monsters
+  still to come, every shot in the air, which side is rushing, the speed, and the Campaign it's part of (its
+  level, the score from the levels before and its row on the leaderboard). The puffs and floating numbers aren't
+  kept. A paused level waits on its own map, not on the setup, and New game goes to the setup. A level with
+  nothing built and no wave isn't kept: Back from it is the setup, as before. A tower built, upgraded or sold
+  while paused is kept too.
+- **A paused level can't raise a score.** The arcade keeps no table of towers and plays nothing back, and a
+  Tower Defense score was always sent by the page and held to the leaderboard's limit, so a paused level hands
+  out nothing a made-up request couldn't already send. On top of that, `thaw` takes a score only up to what
+  the waves so far can give (`scoreBy`: every monster of every wave up to this one, and each cleared wave's
+  bonus), gold only up to what the level has handed out, towers only where one can stand, monsters only with
+  the health their wave gives, and the monsters still to come only as the end of this wave's own list. A
+  Campaign's score from earlier levels can't be more than those levels can give (`maxScore`). `maxScore` and
+  the leaderboards' limits are unchanged, and a unit test holds `scoreBy` under `maxScore` on every map.
+- **Tests:** `test/browser/pause-rest.spec.js` (each game: Back, Continue and the count, the game's own pause, a
+  reload, the three answers, another guest's fresh start, what can't be a game; a phone upright and sideways),
+  `test/unit.test.js` ("tower defense: a level stopped partway": frozen at fourteen moments on five maps and
+  played on beside the one that never stopped), `test/tumbler-keep-check.js`, `test/tumbler.test.js` and
+  `test/continue.test.js`. `DinoTest`, `TumblerPaused` and the new parts of `TowersTest` only exist under
+  `navigator.webdriver`.
+- **Waiting on the maintainer: the paused lines.** None of the four approved lines fits Dino Dash, Tumbler
+  Rumble or a Free Play level of Tower Defense, so those show the game's name with Continue and New game and
+  no line, and their line in the Continue row is empty. A Tower Defense Campaign uses "Paused on level 3 with
+  4,200 points". The lines are `pausedLine` in `dino.js`, `tumbler.js` and `towers.js`.
+- **Not done: the five 3D cabinet games** (Big Swing, Bucket Drop, the Launcher, the Train Station, the Racer).
+  Each keeps its game inside its own script, next to the 3D models it moves, so each needs its own freeze and
+  thaw, a safe moment to pause at (between balls; the Racer has none, a lap is always in motion), a paused
+  line, and the shared frame's own pause, its count in the middle of the game and its "Leave this game?"
+  changed to this rule.
+- **Known and left:** Tumbler Rumble's stage is taller than a phone turned sideways (it was before), so the
+  ring is off the screen there while the big button counts. In Tower Defense the next random pick (which road a
+  wave takes on a fork, which side rushes) isn't the one the level would have made without the pause, since the
+  game's random numbers were never seeded. On a TV the New game question has two answers, as in the other games.
 
 ## Tower Defense: the keys on two lines, and a Tesla that gets faster with each upgrade (2026-12-19)
 
@@ -454,8 +509,8 @@ picking it up counts 3, 2, 1, and New game asks first. Back no longer asks wheth
   what isn't a game thaws to nothing), `continue.test.js`, and `test/browser/pause-games.spec.js` (the same
   two tests for each game). `SnakeTest`, `BlocksTest` and `BricksTest` only exist under `navigator.webdriver`.
 - **Known and left:** the paused lines ("Paused with 12 apples and 240 points", "Paused on level 3 with 4,200
-  points", "Paused with 1:12 left and 4,200 points") are new wording. Dino Dash, Tower Defense, Tumbler Rumble
-  and the 3D cabinet games don't keep a game yet.
+  points", "Paused with 1:12 left and 4,200 points") are new wording. Dino Dash, Tower Defense and Tumbler Rumble
+  keep a game since 2026-12-19 (the section at the top); the 3D cabinet games don't yet.
 
 ## How to play opens when it's asked for (2026-12-07)
 
