@@ -20,10 +20,23 @@ Five small things, none of them with new wording.
   lobby still opens its card. Chess already worked this way, Words with Family finds a seat by profile, and
   Rambler keeps no seat across a reload (as before). Test: `test/browser/join-reload.spec.js`, all four games,
   in the lobby and in the middle of a game.
+  - **When the saved seat turns out to be gone, the link gets its turn after all.** The lobby may have closed,
+    or the host may have removed the player, while the device was on another page. The page finds out when
+    the room answers 404 or 403 (`connect()` in each page), drops the seat, and then opens the link it
+    skipped at start-up (`reopenLink`, from `S.skippedLink`): a closed lobby gets "This game isn't
+    available." with the rest of that line, and an open one gets its join card, under the card that says who
+    removed them. The skipped link is forgotten as soon as the room answers the seat, so a game that ends
+    later in the same visit gets only the pop-up, as before, and a page with no link never does this. The
+    same spec covers both cases (Shuffle Scuffle has no Remove Player, so only the first there).
 - **A table's and a seat's token are compared in constant time** with `sameSecret` (the kit's compare, through
   `arcade/security.js`): `arcade/party-tables.js` (both card games), and `authenticate` in Chess, Know-It-All,
   Shuffle Scuffle and Rambler, and the device key of a Words with Family game on one device. What's accepted
-  didn't change. `test/api.test.js` checks a token one character off, a shortened one, one sent as a list and
+  didn't change, with one exception: only text counts as a token or a seat's id in the card games, Rambler
+  and Shuffle Scuffle now. Rambler and Shuffle Scuffle used to turn whatever was sent into text first, so a
+  token sent as a one-item list was taken as its text (no page sends one), and an object that can't be
+  turned into text got a server error (500) where a wrong token gets 403. The card games had the same 500
+  for a seat's id. `test/api.test.js` and `test/scuffle.test.js` send six kinds of non-text and expect 403
+  each time. `test/api.test.js` also checks a token one character off, a shortened one, one sent as a list and
   someone else's are all refused where the real one works, that no reply from a room carries every hand, and
   that a drawn card is only named to the player on turn.
 - **A table counts the games it has dealt** (`deal` on the table in `arcade/party-tables.js`, kept across a
@@ -31,7 +44,8 @@ Five small things, none of them with new wording.
   each game after). `applySnap` in `public/partdeux.js` puts the device in nobody's hands when the number
   changes. Before, a device holding two players that missed the end of one game (its live updates were away)
   and next heard from the room in the middle of the following game still showed the hand of whoever was
-  looking last. A table saved before this comes back with 1 if it has a game. Dare Devil gets the number too
+  looking last. A table saved before this comes back with 1 if it has a game and 0 if it has none, and so does
+  one whose number isn't a number (`test/restart.test.js` writes all three while the arcade is stopped). Dare Devil gets the number too
   and doesn't need it yet: its page keeps nothing from one game to the next. Tests: `test/api.test.js`
   (dealing again raises it) and `test/browser/partdeux-deal.spec.js`, which takes a device's live updates
   away, plays the game out, deals the next and brings them back.
