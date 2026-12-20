@@ -12,7 +12,7 @@ order they were clicked, and keep the rest pinned here.
 Big Swing, ARKS Launcher, ARKS Train Station and ARKS Racer follow the same rule as the other games (the next
 section and the ones from 2026-12-07): Back, a reload, the page closing or the game's own Pause keeps the game,
 it waits behind Continue and New game, picking it up counts 3, 2, 1 in the ring at the top of the game, and New
-game asks first. Bucket Drop isn't kept yet (the last bullet says why).
+game asks first. Bucket Drop can't be kept: Back asks before leaving it (the last bullet).
 
 - **The frame does it once** (`public/cab-frame.js`, "a paused game"). A game that has `freeze()` and
   `thaw(data)` is kept through `keeper`, `buttons` and `count` from `public/paused.js`. `freeze()` answers the
@@ -25,16 +25,18 @@ game asks first. Bucket Drop isn't kept yet (the last bullet says why).
   big one in the middle, with GO!.
 - **Back** from a game with something to keep pauses it, keeps it and shows it waiting; Back from there leaves
   for the arcade. Before anything has happened (no ball played, the first lap) there's nothing to keep, and
-  Back is the setup or Start as before. The frame's "Leave this game? Your score won't be saved." is gone: it
-  hadn't been asked since Back stopped asking (2026-11-15), and now the game is kept.
-- **Between balls (the maintainer, 2026-12-19).** Big Swing, the Launcher and the Train Station are kept as the
-  game stood between balls: the score, the level, the outs or the balls left, and the train's place on the
-  track. **A ball on its way when the game is kept is given back:** the kept game is the one from before that
-  ball (`before`, taken as each ball is let go), so the pitch is thrown again, the ball is launched again, or
-  the ball is dropped again. A ball that has already stopped counts: after a Super Bonus or All Aboard the kept
-  game is the next level, and after the last ball it's a game that ends as soon as it's picked up. The game's
-  own Pause and Resume, with the page staying open, carries on in the middle of the ball as it always did; only
-  a game picked up from Continue starts at the ball.
+  Back is the setup or Start as before. The frame's "Leave this game? Your score won't be saved." is gone from
+  these four: the game is kept.
+- **Between balls, and a ball on its way counts as missed (the maintainer, 2026-12-19).** Big Swing, the
+  Launcher and the Train Station are kept as the game stands between balls: the score, the level, the outs or
+  the balls left, and the train's place on the track. A ball that's still undecided when the game is kept (by
+  Back, a reload or the page closing) counts as missed in the kept game: a strike in Big Swing (an out if it
+  was the third), a ball spent with nothing scored in the Launcher (the jackpot grows by 5, the least a ball
+  adds) and in the Train Station. So a pitch, a launch or a drop that's going badly can't be taken again. If
+  that was the last ball or the third out, the kept game is over: its line says so ("0 balls left", "3
+  outs"), and picking it up ends it and shows the score. A ball that has already stopped counts as it landed:
+  after a Super Bonus or All Aboard the kept game is the next level. The game's own Pause and Resume, with the
+  page staying open, freezes in the middle of the ball and carries on with it, as it always did.
 - **The Racer is kept by the lap (the maintainer, 2026-12-19):** the race as it stood at the start of the lap
   it's on (laps done, time so far, best lap). Picked up, the car is on the start line, standing still, with
   that lap to drive again. That costs a second or two against a lap entered at speed, which was chosen on
@@ -42,8 +44,9 @@ game asks first. Bucket Drop isn't kept yet (the last bullet says why).
   its start is a new race.
 - **What each `thaw` checks.** These games send their own score, so a kept game is only taken when a real game
   could have got there. The leaderboards' limits (`arcade/scores.js`) are unchanged.
-  - Big Swing: at most two outs and two strikes, and the runs and the runners together no more than the pitches
-    that weren't strikes or outs (every hit puts one batter on base).
+  - Big Swing: at most two strikes, three outs only with no strikes (the game that ends when it's picked up),
+    and the runs and the runners together no more than the pitches that weren't strikes or outs (every hit
+    puts one batter on base).
   - The Launcher: the level is worked out from the level it started at and the Super Bonuses so far, never
     read. No more balls than the last refill gave, a jackpot between 5 and 83 more for each ball since, and a
     score between 200 for each Super Bonus and what the balls played so far could win.
@@ -53,23 +56,31 @@ game asks first. Bucket Drop isn't kept yet (the last bullet says why).
   - The Racer: the clock is worked out (32 seconds, 24 more for each lap done, less the time so far) and has to
     have time left, a lap can't be under ten seconds (the leaderboard takes no race under thirty), and the best
     lap has to fit the time.
-- **No paused lines yet.** The four games are built with no line of their own (`pausedLine(data)` on a game is
-  where one goes), so the stage shows the game's name over Continue and New game, and the Continue row says
-  "Paused". The lines are the maintainer's to pick.
+- **The paused lines** (the maintainer's, 2026-12-19; `pausedLine(data)` in each game): Big Swing "Paused with
+  4 runs and 2 outs", the Launcher "Paused on level 3 with 5 balls left and 1,400 points", the Train Station
+  "Paused on level 2 with 9 balls left and 320 points", the Racer "Paused on lap 2 of 3". Singulars are "1
+  run", "1 out", "1 ball left" and "1 point". The same line is under the game in the Continue row.
 - **Tests:** `test/browser/pause-cabinets.spec.js`, through `CabTest` (which gained `freeze`, `load`, and `held`
   and `counting` in `state()`): for each game, nothing kept before the first ball, Back and Continue with the
-  ring, a ball on its way given back, the game's own pause, a reload, the three answers, another guest's fresh
-  start, what can't be a game, a picked-up game ending and saving, and a phone upright and sideways.
+  ring, the paused line on the stage and in the kept record, a ball on its way counted as missed, the game's
+  own pause in the middle of a ball, the last ball missed and the game ending when it's picked up, a reload,
+  the three answers, another guest's fresh start, what can't be a game, and a phone upright and sideways.
   `test/continue.test.js` has the four in the Continue row.
-- **Known and left:** giving a ball back means a pitch, a launch or a drop that's going badly can be taken
-  again by pressing Back and Continue, and a lap in the Racer can be driven again the same way. The game's
-  random numbers aren't seeded, so the pitch or the gust that comes after a pickup isn't the one that would
-  have come. The balls sitting in the Train Station's cars aren't put back (the cars stay lit). On a TV the
-  New game question has two answers, as in the other games.
-- **Bucket Drop isn't kept, and waits on a rule.** Its 30-second clock is no trouble (it already stops while
-  the game is paused). The trouble is the jackpot the whole arcade plays for, which takes all 50 balls caught:
-  with a ball in the air given back, as in the other three, a ball that's about to miss could be taken again
-  with Back and Continue until all 50 are in. Its pause and Back work as before, with the ring for the count.
+- **Known and left:** a lap in the Racer can be driven again by pressing Back and Continue (from a standing
+  start, which is the cost). A ball hit well in Big Swing and still rolling when Back is pressed is a strike in
+  the kept game, the same as any other undecided ball. The game's random numbers aren't seeded, so the pitch
+  or the gust that comes after a pickup isn't the one that would have come. The balls sitting in the Train
+  Station's cars aren't put back (the cars stay lit). On a TV the New game question has two answers, as in the
+  other games.
+- **Bucket Drop can't be paused and kept (the maintainer, 2026-12-19),** like Tumbler Rumble: "if they back
+  out a warning says they will lose the progress of the game, option to continue playing or leave." The frame
+  sets `asks` for a game without `freeze()` (the next section has how `asks` works): once the first ball has
+  dropped (`begun()` in `cab-bucket.js`), Back pauses the game, so the 30-second clock stops, and asks. Keep
+  playing counts in the ring and carries on, and Leave goes back to Start with nothing kept. Before the first
+  ball, and on Start or the end window, Back doesn't ask. On a TV Escape is still the frame's pause, and the
+  remote's Back key asks. The question is the same placeholder, waiting on the maintainer. Tests: Bucket
+  Drop's rows in `test/browser/leave-asks.spec.js`, one in `tv-games.spec.js`, and its own pause in
+  `pause-cabinets.spec.js`.
 
 ## Dino Dash and Tower Defense keep a paused game too, and Tumbler Rumble asks before leaving (2026-12-19)
 
