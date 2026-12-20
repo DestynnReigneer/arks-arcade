@@ -624,15 +624,23 @@
       guess.appendChild(s);
     }
     const list = $('found');
+    // Where the two boxes that slide on a sideways phone were left, to put them back after drawing them again.
+    const slidTo = [list.scrollTop, $('strip').scrollTop];
     list.innerHTML = '';
     const sorted = S.found.slice().sort((a, b) => b.word.length - a.word.length || a.word.localeCompare(b.word));
+    // A word found since the last time this round was drawn (never on the round's first drawing).
+    const known = seen.key === S.roundKey ? seen.words : null;
+    let fresh = null;
     for (const f of sorted) {
       const li = document.createElement('li');
       li.className = f.word.length === S.letters.length ? 'full' : '';
       li.textContent = f.word;
       if (f.points) li.insertAdjacentHTML('beforeend', `<small>+${f.points}</small>`);
       list.appendChild(li);
+      if (known && !known.has(f.word)) fresh = li;
     }
+    seen.key = S.roundKey;
+    seen.words = new Set(S.found.map(f => f.word));
     if (!sorted.length) list.innerHTML = '<li class="empty">Words you find show up here.</li>';
     const gotFull = S.found.some(f => f.word.length === S.letters.length);
     const count = S.room ? S.snap.round.wordCount : S.solo.round.wordCount;
@@ -666,8 +674,90 @@
       $('doneBtn').disabled = false;
       $('doneBtn').textContent = 'End this round now';
     }
+    list.scrollTop = slidTo[0];
+    $('strip').scrollTop = slidTo[1];
+    fitSlides(fresh);
     tick();
   }
+
+  // ---- a phone turned sideways: the two boxes that slide ---------------------------------------
+  // Beside the letters, the words found and a room's scores each slide inside a box of their own (scuffle.css). A
+  // box holding more than it shows has to look it, so its bottom edge is set partway down a row, never between
+  // two rows, and an edge with more beyond it fades (.more-t and .more-b). The words found are sorted longest
+  // first, so a new short word lands out of sight: the box slides to a new word once, when it's found. Any other
+  // drawing leaves both boxes where a finger left them.
+  const seen = { key: null, words: new Set() };
+  const CUT = 0.7;   // how much of the cut row shows
+  function rowsOf(box) {
+    const top = box.getBoundingClientRect().top - box.scrollTop;
+    const rows = [];
+    // In the order they're on the screen (your own score is moved to the front there, not in the page).
+    const cells = [...box.children].map(li => li.getBoundingClientRect()).filter(r => r.height).sort((a, b) => a.top - b.top);
+    for (const r of cells) {
+      const last = rows[rows.length - 1];
+      if (last && Math.abs(last.top - (r.top - top)) < 2) last.h = Math.max(last.h, r.height);
+      else rows.push({ top: r.top - top, h: r.height });
+    }
+    return rows;
+  }
+  // The tallest a box can be within `room` with its edge partway down a row; null when every row fits whole.
+  function cutHeight(rows, room) {
+    if (!rows.length || rows[rows.length - 1].top + rows[rows.length - 1].h <= room + 0.5) return null;
+    let j = Math.min(1, rows.length - 1);
+    for (let i = 1; i < rows.length; i++) if (rows[i].top + rows[i].h * CUT <= room) j = i;
+    return Math.round(rows[j].top + rows[j].h * CUT);
+  }
+  function markEdges(box) {
+    const max = box.scrollHeight - box.clientHeight;
+    box.classList.toggle('more-t', max > 1 && box.scrollTop > 1);
+    box.classList.toggle('more-b', max > 1 && box.scrollTop < max - 1);
+  }
+  function fitSlides(fresh) {
+    const found = $('found'), strip = $('strip'), side = found.parentNode;
+    found.style.maxHeight = strip.style.maxHeight = '';
+    // Only where the boxes slide (a phone turned sideways). Anywhere else the page is as it was.
+    if (getComputedStyle(found).overflowY === 'visible' || $('play').classList.contains('hidden')) {
+      for (const box of [found, strip]) box.classList.remove('more-t', 'more-b');
+      return;
+    }
+    const css = getComputedStyle(side), gap = parseFloat(css.rowGap) || 0;
+    const shown = [...side.children].filter(el => el.offsetHeight);
+    let room = side.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - gap * (shown.length - 1);
+    for (const el of shown) if (el !== found && el !== strip) room -= el.offsetHeight;
+    const words = rowsOf(found);
+    if (shown.includes(strip)) {
+      // The words found keep two rows and the cut one when there's room for that beside one row of scores and
+      // its cut one, and one row and the cut one when there isn't. The scores get the rest.
+      const h = words.length ? words[0].h : 27, pitch = h + (parseFloat(getComputedStyle(found).rowGap) || 0);
+      const scores = rowsOf(strip);
+      const least = scores.length > 1 ? scores[1].top + scores[1].h * CUT : 0;
+      const keep = room - (2 * pitch + h * CUT) >= least ? 2 * pitch + h * CUT : pitch + h * CUT;
+      const tall = cutHeight(scores, room - keep);
+      if (tall !== null) strip.style.maxHeight = `${tall}px`;
+    }
+    const tall = cutHeight(words, found.clientHeight);
+    if (tall !== null) found.style.maxHeight = `${tall}px`;
+    // Slide to a word that was just found, when it isn't whole inside the box. The box moves by whole rows, so
+    // its bottom edge is still partway down one.
+    if (fresh && words.length > 1 && found.scrollHeight > found.clientHeight + 1) {
+      const r = fresh.getBoundingClientRect(), b = found.getBoundingClientRect();
+      const pitch = words[1].top - words[0].top;
+      const row = Math.round((r.top - b.top + found.scrollTop - words[0].top) / pitch);
+      const whole = Math.max(1, Math.floor((found.clientHeight + pitch - words[0].h) / pitch));   // rows that fit whole
+      const below = found.scrollTop < found.scrollHeight - found.clientHeight - 1;
+      let to = null;
+      if (r.top < b.top - 0.5) to = row * pitch;
+      else if (r.bottom > b.bottom - (below ? 8 : -0.5)) to = (row - whole + 1) * pitch;   // under the fade counts as out of sight
+      if (to !== null) {
+        const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        found.scrollTo({ top: Math.max(0, to), behavior: calm ? 'auto' : 'smooth' });
+      }
+    }
+    markEdges(found);
+    markEdges(strip);
+  }
+  for (const id of ['found', 'strip']) $(id).addEventListener('scroll', () => markEdges($(id)), { passive: true });
+  addEventListener('resize', () => { if (!$('play').classList.contains('hidden')) fitSlides(null); });
 
   function tap(i) {
     if (!playing() || S.guess.includes(i) || S.busy) return;

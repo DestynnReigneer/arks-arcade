@@ -171,7 +171,7 @@ html:not(.tv) .steps-on.steps-wide > #optionsPanel > .seg { grid-row: 3; margin-
 /* A phone turned sideways while a round is on: nothing to scroll. The clock, the word being spelled, the letters
    and the four keys are on the left, as tall as the screen under the top bar. Beside them are the game's name,
    how many words there are, the words found, everyone's score in a room, and the button that ends the round.
-   The words found take the room that's left and slide under a fade when there are many; so do the scores. */
+   The words found take the room that's left and slide when there are many; so do the scores. */
 @media (orientation: landscape) and (max-height: 600px) and (min-width: 560px) and (pointer: coarse) {
   html:not(.tv) body:has(#play:not(.hidden)) {
     max-width: none; padding-left: 0; padding-right: 0; padding-bottom: 0;
@@ -199,13 +199,25 @@ html:not(.tv) .steps-on.steps-wide > #optionsPanel > .seg { grid-row: 3; margin-
   html:not(.tv) #play .sc-tile { flex-basis: 54px; max-height: 54px; font-size: 28px; }
   html:not(.tv) #play .sc-key { height: 48px; }
   html:not(.tv) #play .sc-goal { font-size: 12.5px; line-height: 1.4; }
-  html:not(.tv) #play .sc-found, html:not(.tv) #play .score-strip {
-    overflow: auto; scrollbar-width: none; align-content: flex-start; padding-bottom: 10px;
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
-  }
+  /* The two boxes that slide. scuffle.js (fitSlides) sets each one's height so that its bottom edge is partway
+     down a row whenever it holds more than it shows, and marks the edges with more beyond them, which fade. */
+  html:not(.tv) #play .sc-found, html:not(.tv) #play .score-strip { overflow: auto; scrollbar-width: none; align-content: flex-start; overscroll-behavior: contain; }
   html:not(.tv) #play .sc-found::-webkit-scrollbar, html:not(.tv) #play .score-strip::-webkit-scrollbar { display: none; }
-  html:not(.tv) #play .sc-found { flex: 1 1 0; min-height: 40px; }
-  /* Two rows of scores at the most; more slide under the fade. */
-  html:not(.tv) #play .score-strip { max-height: 74px; justify-content: flex-start; }
-  html:not(.tv) #play #doneBtn { min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
+  html:not(.tv) #play .more-b { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 15px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 15px), transparent); }
+  html:not(.tv) #play .more-t { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 15px); mask-image: linear-gradient(to bottom, transparent, #000 15px); }
+  html:not(.tv) #play .more-t.more-b { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 15px, #000 calc(100% - 15px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 15px, #000 calc(100% - 15px), transparent); }
+  /* The words found: the room that's left, and never less than one row and most of the next. */
+  html:not(.tv) #play .sc-found { flex: 1 1 0; min-height: 46px; }
+  /* A room's scores are sorted highest first; your own comes first here, so it's in view without sliding. */
+  html:not(.tv) #play .score-strip { justify-content: flex-start; }
+  html:not(.tv) #play .score-strip li.me { order: -1; }
+  html:not(.tv) #play #doneBtn { min-height: 40px; padding-top: 8px; padding-bottom: 8px; margin-top: auto; }
+  /* The game's name stays whole beside the letters on a narrow screen. */
+  html:not(.tv) body:has(#play:not(.hidden)) > header.top h1 { font-size: clamp(13px, 2.5vw, 21px); }
+}
+/* A small phone turned sideways: the letters get more of the width, so seven of them are still 40px across. */
+@media (orientation: landscape) and (max-height: 600px) and (min-width: 560px) and (max-width: 699px) and (pointer: coarse) {
+  html:not(.tv) body:has(#play:not(.hidden)) { --main: calc((var(--bar-w) - var(--gap)) * 0.62); --gap: 14px; }
+  html:not(.tv) #play .sc-tiles { gap: 4px; }
+  html:not(.tv) #play .sc-guess { gap: 4px; }
 }

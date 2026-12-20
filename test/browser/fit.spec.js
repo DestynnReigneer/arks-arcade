@@ -928,58 +928,161 @@ for (const [label, viewport] of SIDEWAYS) {
   });
 }
 
-// Shuffle Scuffle at its fullest on a phone turned sideways (2026-12-19): 26 words found, twelve players' scores and
-// a two-line message. The letters and the four keys stay big enough for a thumb, the round's button stays on the
-// screen, and the words found and the scores slide inside their own boxes under a fade, not the page.
-for (const [label, viewport] of SIDEWAYS) {
-  test(`Shuffle Scuffle's fullest round fits a ${label}`, async ({ browser }, info) => {
+// Shuffle Scuffle at its fullest on a phone turned sideways (2026-12-19): 41 words found, then nine players' scores
+// too, each with the line that counts the words on its usual lines and on one more, and with seven letters. The
+// letters and the keys stay 40px or more, the round's button stays on the screen and nothing scrolls but the two
+// boxes. A box that holds more than it shows must look it: its bottom edge falls partway down a row, never between
+// two, under a fade. And your own score is in view without sliding, though the scores are sorted highest first.
+const SCUFFLE_SIDEWAYS = [...SIDEWAYS, ['smaller phone turned sideways', { width: 667, height: 375 }], ['narrowest phone turned sideways', { width: 560, height: 360 }]];
+for (const [label, viewport] of SCUFFLE_SIDEWAYS) {
+  test(`Shuffle Scuffle's fullest round fits a ${label} (${viewport.width}×${viewport.height})`, async ({ browser }, info) => {
     test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
     const { ctx, page } = await openAt(browser, '/scuffle.html', viewport, 0);
     await page.locator('[data-mode="free"]').click();
     await page.locator('#goBtn').click();
     await expect(page.locator('#tiles .sc-tile').first()).toBeVisible();
-    await page.evaluate(() => {
-      const found = document.getElementById('found');
-      found.innerHTML = '';
-      for (let i = 0; i < 26; i++) found.insertAdjacentHTML('beforeend', '<li>WORDS<small>+40</small></li>');
-      const strip = document.getElementById('strip');
-      strip.classList.remove('hidden');
-      strip.innerHTML = '';
-      for (let i = 0; i < 12; i++) strip.insertAdjacentHTML('beforeend', `<li><span>Player Name${i} (12)</span><b>1,240</b></li>`);
-      document.getElementById('news').textContent = '⚡ Samantha12345678 found the full word first! You can still find it too.';
-    });
-    await page.waitForTimeout(300);
-    const out = await page.evaluate(() => {
-      const bad = [];
-      const box = s => document.querySelector(s).getBoundingClientRect();
-      for (const sel of ['.hud', '#news', '#guess', '#tiles', '#enterBtn', '#goal', '#found', '#strip', '#doneBtn']) {
-        const r = box(sel);
-        if (r.top < 70 || r.bottom > innerHeight + 1 || r.left < -1 || r.right > innerWidth + 1) bad.push(`${sel} is at ${Math.round(r.top)}-${Math.round(r.bottom)} of ${innerHeight}`);
-      }
-      for (const b of document.querySelectorAll('#tiles .sc-tile, .sc-keys .sc-key, #doneBtn')) {
-        const r = b.getBoundingClientRect();
-        const least = b.id === 'doneBtn' ? 36 : 44;
-        if (r.width < least || r.height < least) bad.push(`${b.id || 'a letter'} is ${Math.round(r.width)}x${Math.round(r.height)}, under ${least}px`);
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        if (!hit || !(hit === b || b.contains(hit))) bad.push(`${b.id || 'a letter'} is covered`);
-      }
-      // The two halves don't overlap: nothing on the left reaches the words found.
-      if (box('.sc-keys').right > box('#found').left) bad.push('the keys run under the words found');
-      for (const sel of ['#found', '#strip']) {
-        const el = document.querySelector(sel);
-        if (el.getBoundingClientRect().height < 30) bad.push(`${sel} is ${Math.round(el.getBoundingClientRect().height)}px tall`);
-        const mask = getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage;
-        if (el.scrollHeight > el.clientHeight + 1 && (!mask || mask === 'none')) bad.push(`${sel} slides but nothing fades at its edge`);
-      }
-      if (document.documentElement.scrollHeight > innerHeight + 1) bad.push(`the page scrolls (${document.documentElement.scrollHeight} tall)`);
-      if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`the page scrolls sideways (${document.documentElement.scrollWidth} wide)`);
-      return bad;
-    });
-    await page.screenshot({ path: info.outputPath('scuffle-full.png') });
-    expect(out, out.join('\n')).toEqual([]);
+    const goal = await page.locator('#goal').innerHTML();
+    const bad = [];
+    for (const [what, opt] of [
+      ['41 words', { words: 41 }],
+      ['41 words, a longer count line', { words: 41, longGoal: true }],
+      ['nine players', { words: 41, players: 9 }],
+      ['nine players, a longer count line, seven letters', { words: 41, players: 9, longGoal: true, seven: true }]
+    ]) {
+      // The page draws these itself in a real game; here they're put in, and a resize makes it fit them again.
+      await page.evaluate(({ goal, opt }) => {
+        const found = document.getElementById('found'), strip = document.getElementById('strip');
+        found.innerHTML = '';
+        for (let i = 0; i < opt.words; i++) found.insertAdjacentHTML('beforeend', `<li>${'WORDSXY'.slice(0, i < 6 ? 6 : i < 16 ? 5 : i < 28 ? 4 : 3)}<small>+${i < 6 ? 60 : 40}</small></li>`);
+        strip.innerHTML = '';
+        strip.classList.toggle('hidden', !opt.players);
+        // Sorted highest first, as the game does, so the player's own score ("Tester") is the last of nine.
+        const names = ['Jo', 'Maribel', 'Sam', 'Katerina', 'Rowan', 'Alexandria', 'Kim', 'Bo', 'Tester'];
+        for (let i = 0; i < (opt.players || 0); i++) strip.insertAdjacentHTML('beforeend', `<li class="${i === opt.players - 1 ? 'me' : i % 3 === 0 ? 'done' : ''}"><span>${names[i]} (${12 - i})</span><b>${(1240 - i * 90).toLocaleString('en-US')}</b></li>`);
+        document.getElementById('goal').innerHTML = opt.longGoal
+          ? 'There are <b>44</b> words of 3 or more letters hiding in here. You\'ve found <b>41</b>. <span class="got">★ You found the full word!</span>' : goal;
+        const tiles = document.getElementById('tiles');
+        if (opt.seven && tiles.children.length < 7) tiles.appendChild(tiles.lastElementChild.cloneNode(true));
+        found.scrollTop = strip.scrollTop = 0;
+        window.dispatchEvent(new Event('resize'));
+      }, { goal, opt });
+      await page.waitForTimeout(250);
+      const out = await page.evaluate(opt => {
+        const bad = [];
+        const box = s => document.querySelector(s).getBoundingClientRect();
+        for (const sel of ['.hud', '#news', '#guess', '#tiles', '#enterBtn', '#goal', '#found', ...(opt.players ? ['#strip'] : []), '#doneBtn']) {
+          const r = box(sel);
+          if (r.top < 60 || r.bottom > innerHeight + 1 || r.left < -1 || r.right > innerWidth + 1) bad.push(`${sel} is at ${Math.round(r.top)}-${Math.round(r.bottom)} of ${innerHeight}`);
+        }
+        for (const b of document.querySelectorAll('#tiles .sc-tile, .sc-keys .sc-key, #doneBtn')) {
+          const r = b.getBoundingClientRect();
+          if ((b.id !== 'doneBtn' && r.width < 40) || r.height < 40) bad.push(`${b.id || 'a letter'} is ${Math.round(r.width)}x${Math.round(r.height)}, under 40px`);
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          if (!hit || !(hit === b || b.contains(hit))) bad.push(`${b.id || 'a letter'} is covered`);
+        }
+        if (box('.sc-keys').right > box('#found').left) bad.push('the keys run under the words found');
+        const name = document.querySelector('header.top h1');
+        if (name.scrollWidth > name.clientWidth + 1) bad.push('the game\'s name is cut off');
+        for (const sel of opt.players ? ['#found', '#strip'] : ['#found']) {
+          const el = document.querySelector(sel), b = el.getBoundingClientRect();
+          const rows = [...el.children].map(li => li.getBoundingClientRect()).sort((x, y) => x.top - y.top);
+          // The first row is whole, so there's always something to read.
+          if (rows[0].bottom > b.bottom + 0.5) bad.push(`${sel} is ${Math.round(b.height)}px tall, less than a row`);
+          if (el.scrollHeight <= el.clientHeight + 1) { bad.push(`${sel} was meant to hold more than it shows`); continue; }
+          const cut = rows.find(r => r.top < b.bottom && r.bottom > b.bottom);
+          const share = cut ? (b.bottom - cut.top) / cut.height : 0;
+          if (!cut || share < 0.3 || share > 0.85) bad.push(`${sel} (${Math.round(b.height)}px) ends ${cut ? Math.round(share * 100) + '% down a row' : 'between two rows'}, so it looks complete`);
+          const mask = getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage;
+          if (!mask || mask === 'none') bad.push(`${sel} slides but nothing fades at its edge`);
+        }
+        if (opt.players) {
+          const me = box('#strip li.me'), b = box('#strip');
+          if (me.top < b.top - 0.5 || me.bottom > b.bottom + 0.5) bad.push(`the player's own score is out of sight (${Math.round(me.top)}-${Math.round(me.bottom)}, the box is ${Math.round(b.top)}-${Math.round(b.bottom)})`);
+        }
+        if (document.documentElement.scrollHeight > innerHeight + 1) bad.push(`the page scrolls (${document.documentElement.scrollHeight} tall)`);
+        if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`the page scrolls sideways (${document.documentElement.scrollWidth} wide)`);
+        return bad;
+      }, opt);
+      bad.push(...out.map(x => `${what}: ${x}`));
+      // The longer count line really is a line longer on the small sideways phone, where it's three lines.
+      if (opt.longGoal && viewport.width === 740) expect((await page.locator('#goal').boundingBox()).height, 'the count line is three lines').toBeGreaterThan(48);
+      await page.screenshot({ path: info.outputPath(`scuffle-${what.replace(/[^a-z0-9]+/gi, '-')}.png`) });
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
     await ctx.close();
   });
 }
+
+// A word just found is slid into view once (the words found are sorted longest first, so a short one lands below
+// the others), the edge it slid away from fades, and drawing the round again for anything else leaves the box where
+// a finger left it. Thirty made-up longer words are added to what the arcade answers, so the box is full.
+test('Shuffle Scuffle slides the words found to a new word once, on a small phone turned sideways', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here.');
+  const { ctx, page } = await openAt(browser, '/scuffle.html', { width: 740, height: 360 }, 0);
+  const pads = Array.from({ length: 30 }, (_, i) => ({ word: `${i < 26 ? 'AAAA' : 'AAAB'}${String.fromCharCode(65 + (i % 26))}`, points: 40 }));
+  await page.route(/\/api\/scuffle\/solo\/[^/]+\/word$/, async route => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (body.state && body.state.round && Array.isArray(body.state.round.found)) body.state.round.found.push(...pads);
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.locator('[data-mode="free"]').click();
+  await page.locator('#secondsSeg button').last().click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#tiles .sc-tile').first()).toBeVisible();
+  const letters = (await page.locator('#tiles .sc-tile').allInnerTexts()).map(t => t.trim().toUpperCase());
+  const can = w => { const left = [...letters]; return [...w].every(ch => { const at = left.indexOf(ch); if (at < 0) return false; left.splice(at, 1); return true; }); };
+  const tries = COMMON.filter(w => w.length <= 4 && can(w)).sort((a, b) => a.length - b.length);
+  const found = page.locator('#found');
+  const has = w => found.locator('li').filter({ hasText: new RegExp(`^${w}\\+`) }).count();
+  const got = [];
+  // Find one word (the arcade's answer brings the thirty with it), then leave the box at its top.
+  const play = async () => {
+    while (tries.length) {
+      const w = tries.shift();
+      await page.keyboard.type(w);
+      await page.keyboard.press('Enter');
+      await expect.poll(async () => (await has(w)) || (await page.locator('#guess .sc-slot.on').count()) === 0 || await page.locator('#guess.bad').count(), { timeout: 5000 }).toBeTruthy();
+      await page.waitForTimeout(150);
+      if (await has(w)) { got.push(w); return w; }
+      await page.keyboard.press('Escape');
+    }
+    throw new Error(`no more words to try from ${letters.join('')}`);
+  };
+  await play();
+  await page.waitForTimeout(700);
+  await found.evaluate(el => { el.scrollTop = 0; });
+  await page.locator('#shuffleBtn').click();
+  await page.locator('#tiles .sc-tile').first().click();
+  await page.locator('#clearBtn').click();
+  await page.waitForTimeout(400);
+  expect(await found.evaluate(el => el.scrollTop), 'drawing the round again leaves the box at its top').toBe(0);
+  // A second word: it sorts after the thirty, below what the box shows.
+  const word = await play();
+  const where = () => found.evaluate((el, word) => {
+    const b = el.getBoundingClientRect();
+    const li = [...el.children].find(x => x.textContent.startsWith(word + '+'));
+    const r = li.getBoundingClientRect();
+    const more = el.scrollTop < el.scrollHeight - el.clientHeight - 1;
+    const cut = [...el.children].map(x => x.getBoundingClientRect()).find(x => x.top < b.bottom && x.bottom > b.bottom);
+    const mask = getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage || '';
+    return { inside: r.top >= b.top - 0.5 && r.bottom <= b.bottom - (more ? 8 : -0.5), at: el.scrollTop, more,
+      share: cut ? Math.round((b.bottom - cut.top) / cut.height * 100) : null, topFades: /transparent,/.test(mask.replace(/rgba\(0, 0, 0, 0\)/g, 'transparent')) };
+  }, word);
+  await expect.poll(async () => (await where()).inside, { timeout: 4000, message: `${word} is slid into view` }).toBe(true);
+  await page.waitForTimeout(500);
+  const end = await where();
+  expect(end.at, 'the box slid').toBeGreaterThan(0);
+  expect(end.topFades, 'the top edge fades once there are words above it').toBe(true);
+  if (end.more) { expect(end.share, 'the bottom edge cuts a row').toBeGreaterThanOrEqual(30); expect(end.share).toBeLessThanOrEqual(85); }
+  // Back at the top by a finger, and another drawing doesn't pull it down to that word again.
+  await found.evaluate(el => { el.scrollTop = 0; });
+  await page.locator('#shuffleBtn').click();
+  await page.waitForTimeout(500);
+  expect(await found.evaluate(el => el.scrollTop), 'the box stays where a finger left it').toBe(0);
+  await page.screenshot({ path: info.outputPath('scuffle-slid.png') });
+  await ctx.close();
+});
 
 // Chess's "Your game's settings" (after Create a game lobby), at every size: the note, the name, Play as, Create lobby
 // and Back are whole on the screen, and on a phone turned sideways nothing scrolls, with or without a message, and
@@ -1013,12 +1116,14 @@ for (const [label, viewport, touch, covered = 0] of SIZES) {
   });
 }
 
-// Know-It-All's Ways to play table in How to play on a narrow phone: the name of each way and what it means are
-// both wide enough to read. Side by side, what it means was 68px wide at 360, a word to a line.
-for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
-  test(`Know-It-All's Ways to play can be read on a ${viewport.width}x${viewport.height} phone`, async ({ browser }, info) => {
+// Know-It-All's Ways to play table in How to play, at every size: the name of each way and what it means are both
+// wide enough to read. The card is never wider than 440px, so side by side what it means was 157px wide at the
+// most and 68px on a 360-wide phone, a word to a line. Each row is a small block now, the name over what it means.
+for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 740, height: 360 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
+  test(`Know-It-All's Ways to play can be read on a ${viewport.width}x${viewport.height} screen`, async ({ browser }, info) => {
     test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
-    const { ctx, page } = await openAt(browser, '/trivia.html', viewport, 0);
+    const touch = viewport.width < 1300;
+    const { ctx, page } = await openAt(browser, '/trivia.html', viewport, 0, touch, touch && viewport.width < 900);
     await page.evaluate(() => document.getElementById('helpBtn').click());
     await expect(page.locator('.tut-card')).toBeVisible();
     await page.locator('.tut-next').click();

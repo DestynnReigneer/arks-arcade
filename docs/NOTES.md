@@ -14,28 +14,49 @@ The two screens left over from the sideways layouts, and one table in How to pla
 - **Shuffle Scuffle's play screen on a phone turned sideways** (`scuffle.css`, and two wrappers in
   `scuffle.html`, `.sc-main` and `.sc-side`). The page was 547px tall on screens 334 to 390px tall, with Enter
   ending at 387. Now the round, the clock and the score, the word being spelled, the letters and the four keys
-  are on the left (58% of the width), and the game's name, how many words there are, the words found, everyone's
-  score in a room and the button that ends the round are beside them. Nothing scrolls at 844x390, 740x360 or
-  844x334. The letters are 54px and the keys 48px tall. The words found take the room that's left and slide
-  under a fade when there are many, and so do a room's scores past two rows. The rule needs a touch screen at
-  least 560px wide, like the sideways setups, so an upright phone is unchanged.
+  are on the left (58% of the width, 62% under 700 wide), and the game's name, how many words there are, the
+  words found, everyone's score in a room and the button that ends the round are beside them. Nothing scrolls
+  at 844x390, 740x360, 844x334, 667x375 or 560x360. The letters are 54px (42px for seven letters on a 560-wide
+  screen) and the keys 48px tall. The rule needs a touch screen at least 560px wide, like the sideways setups,
+  so an upright phone is unchanged.
+- **The two boxes that slide there** (`fitSlides` in `scuffle.js`). The words found and a room's scores each
+  slide inside a box of their own, and a box holding more than it shows has to look it:
+  - Its bottom edge is always 70% of the way down a row, never between two rows, and that edge fades. The page
+    sets each box's height for that every time the round is drawn and when the screen changes size. The first
+    version's boxes could end exactly between rows (140px was four rows of words, and the scores' 74px was two
+    rows), which looked like the whole list.
+  - The edge with more beyond it fades, top or bottom (`.more-t`, `.more-b`), and a box with nothing more has
+    no fade.
+  - In a room the words found keep two rows and the cut one when there's room for that beside one row of scores
+    and its cut one, and one row and the cut one when there isn't. The scores get the rest.
+  - Your own score comes first in the scores there (`order: -1` on `.me`), so it's in view without sliding. The
+    rest stay sorted highest first.
+  - The words found are sorted longest first, so a new short word lands below the others. The box slides to a
+    word once, when it's found (`seen` remembers the round's words), by whole rows, so the bottom edge still
+    cuts a row. Any other drawing puts both boxes back where a finger left them.
 - **Chess's "Your game's settings"** (after Create a game lobby) on a phone turned sideways (`chess.css`). The
   page was 590px tall, with Create lobby at 409 to 460 and Back at 468 to 519. Now How Multiplayer works is on
   the left, your name and Play as are beside it, and Back and Create lobby share the last row, ending at 316.
   A message about the last try shows under How Multiplayer works. The bug-report button waits in the top bar's
   menu there, as on the other setups.
 - **Know-It-All's Ways to play table** in How to play (`.tut-stack` in `tutorial.css`, on the table in
-  `trivia.js`). The names never wrap and took 237px, which left what each way means 68px on a 360-wide phone and
-  75px at 390, a word to a line (16 lines for the last row). On a screen up to 480px wide each row is now a small
-  block, the name over what it means, 282px wide at 360. No word changed. Wider screens keep the table side by
-  side, where what it means has 157px.
+  `trivia.js`). The names never wrap and took 237px. The card is never wider than 440px, so that left what each
+  way means 157px at the most, and 68px on a 360-wide phone, a word to a line (16 lines for the last row). Each
+  row is now a small block at every size, the name over what it means: 282px wide at 360, and 394px from a
+  sideways phone up to a laptop. No word changed.
 - **Tests** (`fit.spec.js`): Shuffle Scuffle's three sideways lines are out of `KNOWN`, and its play check now
   looks at the clock, the word, every key, the words found and the round's button. New: Shuffle Scuffle's
-  fullest round sideways (26 words, twelve scores, a two-line message), Chess's game settings at every size
-  (also with a message, and with a profile), and the Ways to play table at 360 and 390 wide.
+  fullest round at five sideways sizes (41 words, then nine players too, with the count line a line longer and
+  with seven letters: nothing scrolls, 40px letters and keys, each box's edge partway down a row, your own score
+  in view), the slide to a new word (once, with the top edge fading, and not on other drawings), Chess's game
+  settings at every size (also with a message, and with a profile), and the Ways to play table at six sizes.
+- **For new tests:** Shuffle Scuffle's setup asks the arcade about today's daily whenever it's drawn, and that
+  shares a limit of 120 in ten minutes with starting a game, so a test that opens the page many times gets
+  "That's a lot of taps in a short time." Open it once and put the cases through the same page.
 - **Known and left:** upright, Shuffle Scuffle's page still scrolls once many words are found (834px on a
-  412x640 phone with 26 words); the letters and keys stay on the screen. The Ways to play table is still side
-  by side on a phone turned sideways, where the card scrolls.
+  412x640 phone with 26 words); the letters and keys stay on the screen. On a phone turned sideways the How to
+  play card still scrolls on the Ways to play page, though less (67 to 123px, from 154 to 210): the picture, the
+  title, the dots and the buttons take about 230px of a card that's 302 to 358px tall there, in every game.
 
 ## Tower Defense: the keys on two lines, and a Tesla that gets faster with each upgrade (2026-12-19)
 
