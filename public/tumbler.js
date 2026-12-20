@@ -17,13 +17,11 @@
   const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
   // idle -> starting -> playing (<-> paused -> resuming) -> finishing -> over
-  // held: the start, with a paused run waiting behind Continue and New game (paused.js).
   let mode = 'idle';
   let run = null;          // what /start said: runId, seed
   let sim = null;          // the live simulation
   let t0 = 0;              // performance.now() when the run's clock started
-  let pausedTotal = 0, pausedAt = 0;
-  let counting = null;     // the 3, 2, 1 before a paused run moves again
+  let pausedTotal = 0, pausedAt = 0, resumeAt = 0;
   let pausedForHelp = false;
   let overSince = 0;
   let result = null;       // the server's verdict
@@ -32,7 +30,7 @@
 
   const now = () => performance.now();
   function gameTime() {
-    if (mode === 'paused' || mode === 'resuming' || mode === 'held') return pausedAt - t0 - pausedTotal;
+    if (mode === 'paused' || mode === 'resuming') return pausedAt - t0 - pausedTotal;
     return now() - t0 - pausedTotal;
   }
 
@@ -255,8 +253,8 @@
   function popButton() {
     let label = 'START', state = 'start';
     if (mode === 'starting') { label = '…'; state = 'wait'; }
-    else if (mode === 'paused' || mode === 'held') label = 'GO ON';
-    else if (mode === 'resuming') { const ring = $('stage').querySelector('.paused-count'); label = (ring && ring.textContent) || '…'; state = 'wait'; }
+    else if (mode === 'paused') label = 'GO ON';
+    else if (mode === 'resuming') { label = String(Math.max(1, Math.ceil((resumeAt - now()) / 1000))); state = 'wait'; }
     else if (mode === 'playing') {
       const c = countAt(gameTime());
       if (c > 0) { label = String(c); state = 'wait'; } else { label = 'POP!'; state = 'live'; }
@@ -294,6 +292,14 @@
   function frame() {
     requestAnimationFrame(frame);
     pollPads();
+    if (mode === 'resuming') {
+      const left = resumeAt - now();
+      if (left <= 0) {
+        pausedTotal += resumeAt - pausedAt;
+        mode = 'playing';
+        msg(null);
+      } else msg(String(Math.ceil(left / 1000)), 'Get ready…');
+    }
     countdownTick();
     if (mode === 'playing' && E.advance(sim, gameTime())) gameOver();
     Blip.musicPlaying(mode === 'playing' || mode === 'resuming');
@@ -306,7 +312,6 @@
     if (title === null) { $('msg').classList.add('hidden'); return; }
     $('msgTitle').textContent = title;
     $('msgText').textContent = text;
-    $('msgText').hidden = !text;
     $('msg').classList.remove('hidden');
   }
   const say = text => { $('say').textContent = text; };
@@ -323,7 +328,6 @@
       msg('Tap to play', e.message);
       return;
     }
-    paused.began();
     sim = E.create(run.seed);
     t0 = now();
     pausedTotal = 0;
@@ -350,8 +354,6 @@
     Blip.unlock();
     if (mode === 'idle') { begin(); return; }
     if (mode === 'paused') { resume(); return; }
-    // With a paused run waiting, the big button under the lock carries on; the lock itself has the two buttons.
-    if (mode === 'held') { if (source === 'button' || source === 'pad') resume(); return; }
     if (mode !== 'playing') return;
     const t = Math.round(gameTime());
     // A press during the countdown does nothing (the button is dimmed then).
@@ -387,76 +389,17 @@
     }
   }
 
-  // Whenever the run stops partway (its own pause, Back, the page closing), it's frozen and kept (paused.js).
   function pause() {
-    if (mode === 'resuming') stopCount();
-    // (The run's clock stops on a whole millisecond, the way taps are counted, so a kept run is exact.)
-    else if (mode === 'playing') pausedAt = t0 + pausedTotal + Math.floor(now() - t0 - pausedTotal);
-    else return;
+    if (mode !== 'playing') return;
     mode = 'paused';
+    pausedAt = now();
     msg('Paused', `${TvPlay.on ? 'Press OK' : 'Tap the lock'} when you're ready. You'll get a short countdown before it turns again.`);
-    paused.keep();
   }
-  function stopCount() { if (counting) counting.cancel(); counting = null; }
-  // 3, 2, 1 in a ring at the top of the lock, and the light turns again from where it stopped.
   function resume() {
-    if (mode !== 'paused' && mode !== 'held') return;
-    if (!paused.pickUp()) return;
-    Blip.unlock();
+    if (mode !== 'paused') return;
     mode = 'resuming';
-    document.body.dataset.state = 'playing';
-    held.show(false);
-    msg(null);
-    counting = ArcadePaused.count($('stage'), () => {
-      counting = null;
-      if (mode !== 'resuming') return;
-      pausedTotal += now() - pausedAt;
-      mode = 'playing';
-    });
+    resumeAt = now() + (reduced ? 2000 : 3000);
   }
-  // The start, with the paused run behind it: Continue, or New game.
-  function hold() {
-    stopCount();
-    mode = 'held';
-    document.body.dataset.state = 'held';
-    msg('Tumbler Rumble', pausedLine());
-    held.show(true);
-    if (!TvPlay.on) held.focus();
-    // The arcade checks a run against the one it handed out. If it no longer has that run, or the run has
-    // already ended there (it was finished on another device), nothing played from here could count, so the
-    // paused run is let go.
-    const id = run.runId;
-    const letGo = () => {
-      if (mode !== 'held' || !run || run.runId !== id) return;
-      ArcadePaused.clear('tumbler');
-      toIdle();
-    };
-    api(`/api/tumbler/run/${id}`).then(r => { if (r && r.finished) letGo(); }, e => { if (e.status === 404) letGo(); });
-  }
-  // The line under the game's name while a paused run waits. Tumbler Rumble has none yet: the four approved
-  // paused lines name apples, a level, a stage or a clock, and a run here counts locks and waves.
-  const pausedLine = () => '';
-  const held = ArcadePaused.buttons($('msg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
-  const paused = ArcadePaused.keeper('tumbler', {
-    at: () => (mode === 'idle' ? 'ready' : mode === 'held' || mode === 'paused' ? mode : mode === 'finishing' || mode === 'over' ? 'over' : 'live'),
-    freeze: () => E.freeze(sim, gameTime(), run.runId),
-    line: pausedLine,
-    // The taps so far are played again, so the lock, the light and the count are where they were.
-    load: data => {
-      const kept = E.thaw(data);
-      if (!kept) return false;
-      sim = kept.sim;
-      run = { runId: kept.runId, seed: sim.seed };
-      pausedAt = now(); pausedTotal = 0; t0 = pausedAt - kept.t;
-      result = null;
-      lastCount = countAt(kept.t);
-      effects.length = 0;
-      shown = {};
-      return true;
-    },
-    hold, resume,
-    fresh: () => toIdle()
-  });
 
   // ---- the end of a run ---------------------------------------------------------------------
   async function gameOver() {
@@ -592,12 +535,6 @@
       if (e.key === 'Escape' && !$('scores').classList.contains('hidden')) closeScores();
       return;
     }
-    // On the start with a paused run, the keys belong to its two buttons; with neither picked, Space, Enter
-    // and P continue.
-    if (mode === 'held' && !TvPlay.on) {
-      if (held.continues(e)) { e.preventDefault(); resume(); }
-      return;
-    }
     if (e.key !== ' ' && e.key !== 'Enter') return;
     // On the game-over panel, Space and Enter work its buttons instead.
     if (mode === 'over' || mode === 'finishing') return;
@@ -692,8 +629,6 @@
 
   // The start, waiting for a tap.
   function toIdle() {
-    stopCount();
-    held.show(false);
     mode = 'idle';
     sim = null; run = null; result = null;
     effects.length = 0;
@@ -702,15 +637,19 @@
     msg(TvPlay.on ? 'Ready?' : 'Tap to play', TvPlay.on ? 'Press OK on Play to start.' : 'Tap anywhere on the lock, or press Space, to start.');
   }
 
-  // Back: a run that's going is paused and kept, and waits on the start. From the start, Back goes to the
-  // arcade. After a run has ended, Back goes to a fresh start.
+  // Back: a run (or its results) goes back to the start, and from there to the arcade. A run can't be paused
+  // and kept for later, so Back asks first while the lock is turning: the run waits while the question is up,
+  // and Keep playing carries on with the usual short countdown.
+  // (The question and its two answers are the arcade's own, in topbar.js.)
+  let pausedForBack = false;
   ArcadeBack.setup({
-    atMenu: () => mode === 'idle' || mode === 'starting' || mode === 'held',
-    back: () => {
-      pause();
-      if (mode === 'paused') hold();
-      else toIdle();
-    }
+    atMenu: () => mode === 'idle' || mode === 'starting',
+    back: toIdle,
+    asks: true,
+    busy: () => ['playing', 'paused', 'resuming'].includes(mode),
+    // (a countdown that was already running stops too: the run goes back to paused)
+    pause: () => { pausedForBack = mode === 'playing' || mode === 'resuming'; if (mode === 'resuming') mode = 'paused'; else pause(); },
+    stay: () => { if (pausedForBack) { pausedForBack = false; resume(); } }
   });
 
   // ---- on the TV ----------------------------------------------------------------------------
@@ -720,24 +659,13 @@
     stage: $('zone'),
     steering: () => mode !== 'idle' && mode !== 'over',
     active: () => mode === 'playing' || mode === 'resuming',
-    begin: () => (mode === 'held' ? resume() : tap('key')),
-    ready: () => mode === 'idle' || mode === 'held',
+    begin: () => tap('key'),
+    ready: () => mode === 'idle',
     buttons: { 2: ' ', 5: ' ', 7: ' ' },
     hint: 'Press OK the moment the light is on the gold lock. On a game controller, A, X, R1 or the right trigger pops it too, and Start pauses.'
   });
   if (TvPlay.on) { $('msgTitle').textContent = 'Ready?'; $('msgText').textContent = 'Press OK on Play to start.'; }
 
-  // Only in the browser tests: where a run stands, and the page's own pause.
-  if (navigator.webdriver) {
-    window.TumblerPaused = {
-      mode: () => mode, pause,
-      msToNextPin: () => (sim && !sim.over ? E.centerAt(sim) - gameTime() : null),
-      facts: () => ({ score: sim.pops, wave: E.waveOf(sim.pops), streak: sim.streak, taps: sim.taps.length, t: Math.round(gameTime()), marker: Math.round(E.markerAt(sim, gameTime()) * 100) / 100, lock: Math.round(E.pinAngle(sim) * 100) / 100 }),
-      freeze: () => E.freeze(sim, gameTime(), run.runId)
-    };
-  }
-
   // ---- start ---------------------------------------------------------------------------------
   requestAnimationFrame(frame);
-  paused.look();
 })();

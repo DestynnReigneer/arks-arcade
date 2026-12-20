@@ -31,7 +31,6 @@ const GAMES = {
   blocks: { label: 'Block Drop', page: 'blocks.html' },
   bricks: { label: 'Brick Breaker', page: 'bricks.html' },
   dino: { label: 'Dino Dash', page: 'dino.html' },
-  tumbler: { label: 'Tumbler Rumble', page: 'tumbler.html' },
   towers: { label: 'Tower Defense', page: 'towers.html' },
   bigswing: { label: 'Big Swing', page: 'bigswing.html' },
   launcher: { label: 'ARKS Launcher', page: 'launcher.html' },
