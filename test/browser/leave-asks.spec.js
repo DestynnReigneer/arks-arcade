@@ -117,9 +117,25 @@ for (const G of GAMES) {
     if (G.score != null) expect(was.score).toBe(G.score);
     await page.waitForTimeout(1200);
     expect(await G.facts(page)).toEqual(was);
+    // Every key is the card's while it's up. P and a letter do nothing: the game stays where it is under the card.
+    // Tab and the arrows move between the two answers.
+    await page.keyboard.press('p');
+    await page.keyboard.press('x');
+    await page.waitForTimeout(300);
+    await expect(card).toBeVisible();
+    expect(await G.facts(page)).toEqual(was);
+    expect(await G.counting(page)).toBe(false);
+    await page.keyboard.press('Tab');
+    await expect(card.getByRole('button', { name: 'Leave' })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(card.getByRole('button', { name: 'Keep playing' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(card.getByRole('button', { name: 'Keep playing' })).toBeFocused();
 
     // Keep playing: the usual count, and the game is where it was.
-    await card.getByRole('button', { name: 'Keep playing' }).click();
+    // Space presses Keep playing, the button with the focus: the card goes and there is one countdown.
+    await page.keyboard.press(' ');
     await expect(card).toHaveCount(0);
     expect(await G.counting(page)).toBe(true);
     expect(await G.facts(page)).toEqual(Object.assign({}, was, { waiting: false }));

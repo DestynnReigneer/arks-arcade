@@ -306,8 +306,7 @@ window.ArcadeBack = (() => {
   const ours = s => !!(s && s[MARK]);
   const atMenu = () => { try { return !cfg || !!cfg.atMenu(); } catch { return true; } };
   // What Back asks in a game that can't be kept (`asks`), unless the game has a question of its own. The two
-  // answers are the question card's own: Keep playing and Leave (`ask` below).
-  // PROPOSED wording, waiting on the maintainer.
+  // answers are the question card's own: Keep playing and Leave (`ask` below). (The maintainer's wording, 2026-12-19.)
   const LEAVE_QUESTION = 'Leave this game? You\'ll lose your progress.';
 
   function label() {
@@ -339,8 +338,17 @@ window.ArcadeBack = (() => {
   // (the remote can answer it); elsewhere a card in the arcade's colors. Games use
   // it too (ArcadeBack.ask) instead of the browser's own confirm box; `no` is the
   // safe answer and gets the focus.
+  const TV_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Tab: 1, Escape: 1, GoBack: 1, BrowserBack: 1 };
   function ask(text, { yes = 'Leave', no = 'Keep playing' } = {}) {
-    if (window.ArcadeTV && window.ArcadeTV.on) return window.ArcadeTV.confirm(text, { yes, no });
+    if (window.ArcadeTV && window.ArcadeTV.on) {
+      // The TV's card moves its highlight with the arrows and OK (tv.js). Every other key stops here while the
+      // card is up, so a controller's button can't reach the game under it.
+      const quiet = e => { if (!TV_KEYS[e.key]) e.stopPropagation(); };
+      document.addEventListener('keydown', quiet, true);
+      document.addEventListener('keyup', quiet, true);
+      const off = () => { document.removeEventListener('keydown', quiet, true); document.removeEventListener('keyup', quiet, true); };
+      return window.ArcadeTV.confirm(text, { yes, no }).then(ok => { off(); return ok; }, err => { off(); throw err; });
+    }
     return new Promise(resolve => {
       const root = document.createElement('div');
       root.className = 'ab-confirm';
@@ -356,16 +364,29 @@ window.ArcadeBack = (() => {
       root.querySelector('[data-q]').textContent = text;
       root.querySelector('[data-stay]').textContent = no;
       root.querySelector('[data-leave]').textContent = yes;
-      const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
-      const done = ok => { root.remove(); document.removeEventListener('keydown', key, true); resolve(ok); };
+      // While the card is up, every key is the card's: none reaches the game under it (P or Space used to carry
+      // the game on behind the card). Enter and Space still press the button that has the focus, and the arrows
+      // and Tab move between the two.
+      const stay = root.querySelector('[data-stay]'), leave = root.querySelector('[data-leave]');
+      const key = e => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); done(false); return; }
+        const at = document.activeElement, inside = at === stay || at === leave;
+        if (e.key === 'Tab' || e.key.startsWith('Arrow')) { e.preventDefault(); (at === stay ? leave : stay).focus(); return; }
+        // (a key that would press something outside the card, or scroll the page under it, does nothing)
+        if (!inside) e.preventDefault();
+      };
+      const quiet = e => e.stopPropagation();
+      const done = ok => { root.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', quiet, true); resolve(ok); };
       root.querySelector('[data-stay]').onclick = () => done(false);
       // The second click of a double click on whatever opened this card can land on this button (the card is
       // centered, so the two can line up): only a click of its own says yes.
       root.querySelector('[data-leave]').onclick = e => { if (e.detail > 1) return; done(true); };
       root.addEventListener('click', e => { if (e.target === root) done(false); });
       document.addEventListener('keydown', key, true);
+      document.addEventListener('keyup', quiet, true);
       document.body.appendChild(root);
-      root.querySelector('[data-stay]').focus();
+      stay.focus();
     });
   }
 

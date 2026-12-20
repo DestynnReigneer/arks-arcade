@@ -314,6 +314,10 @@ test('Tower Defense: Back pauses a Campaign level and keeps it, and Continue cou
   await page.locator('#waveBtn').dispatchEvent('pointerdown');
   expect(await TD.facts(page)).toEqual(before);
   expect((await TD.st(page)).held).toBe(true);
+  // The wave button and the towers are dimmed while it waits, and take no presses.
+  const dimmed = sel => page.locator(sel).evaluate(el => { const c = getComputedStyle(el); return [c.opacity, c.pointerEvents].join(); });
+  expect(await dimmed('.wave-bar')).toBe('0.4,none');
+  expect(await dimmed('.build-bar')).toBe('0.4,none');
 
   // Continue: the kept copy goes, a 3, 2, 1 shows at the top of the map, and only then does anything move.
   await page.locator('#pausedContinueBtn').click();

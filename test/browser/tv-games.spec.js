@@ -233,6 +233,9 @@ test('Tumbler Rumble with the remote and a controller', async ({ page }) => {
 
 // A run can't be paused and kept for later, so the remote's Back asks first, on the TV's own card, with the
 // highlight on Keep playing.
+// Is the TV's highlight (a ring around what has the focus) drawn on this?
+const highlighted = locator => locator.evaluate(el => { const c = getComputedStyle(el); return el === document.activeElement && c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2; });
+
 test('Tumbler Rumble on the TV: Back in the middle of a run asks first', async ({ page }) => {
   const problems = await openTv(page, '/tumbler.html');
   await page.keyboard.press('Enter');
@@ -245,6 +248,15 @@ test('Tumbler Rumble on the TV: Back in the middle of a run asks first', async (
   await expect(card.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
   await expect(card.locator('.tv-btn')).toHaveText(['Keep playing', 'Leave']);
   await expect(card.locator('.tv-btn').first()).toBeFocused();
+  expect(await mode()).toBe('paused');
+  // The highlight shows on the card, though the run under it still has the arrows.
+  expect(await highlighted(card.locator('.tv-btn').first())).toBe(true);
+  // A key that isn't the remote's (Space is this game's own key) is the card's while it's up: the run stays
+  // paused under it.
+  await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true })));
+  await page.keyboard.press('p');
+  await page.waitForTimeout(300);
+  await expect(card).toBeVisible();
   expect(await mode()).toBe('paused');
   if (process.env.LEAVE_SHOTS) await page.screenshot({ path: `${process.env.LEAVE_SHOTS}/leave-tumbler-tv.png` });
   // OK on Keep playing: the run counts down and carries on.
