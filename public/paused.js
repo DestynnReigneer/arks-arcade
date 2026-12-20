@@ -122,12 +122,29 @@ window.ArcadePaused = (() => {
     } catch { return local; }
   }
 
+  // Two tabs opened at the same moment can both still see the kept copy: a tab hears of another tab's change to
+  // the device's storage a moment late. So a pickup also takes the browser's lock named after the copy's stamp
+  // and holds it for as long as the page lives; only one tab can. True when this tab is the one.
+  function only(stamp) {
+    return new Promise(resolve => {
+      try {
+        if (!navigator.locks || !navigator.locks.request) { resolve(true); return; }
+        navigator.locks.request(`arcade.paused.${stamp}`, { ifAvailable: true }, lock => {
+          resolve(!!lock);
+          return lock ? new Promise(() => {}) : undefined;
+        }).catch(() => resolve(true));
+      } catch { resolve(true); }
+    });
+  }
+
   // Picks a paused game up: true when it was still there to take. The copy goes either way.
   async function take(game, stamp, who = owner()) {
     const k = keyFor(game, who), local = read(k);
     // Another tab on this device got to it first.
     if (!local || local.stamp !== stamp) return false;
     write(k, null);
+    // (or is getting to it right now)
+    if (!(await only(stamp))) return false;
     const t = online(who);
     if (!t) return true;
     try {
@@ -243,7 +260,15 @@ window.ArcadePaused = (() => {
         });
         return true;
       },
-      // The kept copy is given up without asking (Restart while paused, or a kept game that had already ended).
+      // Claims the kept copy for this page, by its stamp, and answers whether it was this page's to take: a copy
+      // is handed out once, so another tab or another device that got to it first makes this false. (For a
+      // kept game that had already ended: only the page that gets it shows the end and saves the score.)
+      claim() {
+        const asked = stamp;
+        stamp = '';
+        return asked ? take(game, asked, mine) : Promise.resolve(false);
+      },
+      // The kept copy is given up without asking (Restart while paused, or a kept game that can't be read back).
       // It's the copy of the person the game belongs to, whoever is picked now.
       drop() { clear(game, mine); stamp = ''; },
       // New game, with a paused one waiting: asks first.

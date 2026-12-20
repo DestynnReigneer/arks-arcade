@@ -20,7 +20,7 @@
 //
 // A paused game (public/paused.js): a game that has freeze() and thaw(data) is kept whenever it stops partway (its
 // own Pause, Back, the page being hidden or closed). freeze() answers the game as plain data at the last moment it
-// can be picked up from (between balls, or the start of a lap), or null while there's nothing to keep yet; thaw(data)
+// can be picked up from (between balls), or null while there's nothing to keep yet; thaw(data)
 // loads that into the game and answers false for anything that couldn't be one of its games. A kept game waits on
 // the game's own stage behind Continue and New game, and carrying on counts 3, 2, 1 in the small ring at the top of
 // the game. A game can also have pausedLine(data), the line under the buttons and in the Continue row.
@@ -197,15 +197,24 @@ const CabFrame = (() => {
     }
     // A kept game that had already ended (its last ball or its third out was on its way when it was kept).
     const finished = d => !!(d && g.ended && g.ended(d.g));
-    // Such a game isn't held: it's on the stage, loaded, and it ends there at once, with the usual end and score.
+    // Such a game isn't held: it's on the stage, loaded, and it ends there, with the usual end and score. A kept
+    // copy is handed out once, so the page first claims it (phase 'ending', with nothing moving): the same game
+    // open in two tabs, or on two devices, ends and saves its score in one of them, and the other gets a fresh start.
     function finish() {
       up(); if (g.steer) g.steer(null, false); stopRing();
       if (g.audio) g.audio('stop'); S.stopMusic(0.3);
-      keeper.drop(); kept = null;
+      kept = null;
       clearBubbles(); callEl.hidden = true; toastEl.hidden = true; toastT = 0;
       showSetup(false); showHeld(false);
       bigEl.textContent = ''; goFlash = 0; msgEl.textContent = ''; goBtn.textContent = 'Restart'; pauseBtn.hidden = true;
-      phase = 'play';
+      phase = 'ending';
+      const mine = ok => {
+        // (Restart or Back got there first: the page has moved on)
+        if (phase !== 'ending') return;
+        if (ok) { phase = 'play'; return; }
+        fresh(); keeper.look();
+      };
+      keeper.claim().then(mine, () => mine(false));
     }
     // The stage with the paused game on it, waiting behind Continue and New game.
     function hold() {
@@ -403,7 +412,7 @@ const CabFrame = (() => {
     }
     // quiet: step the game without drawing it (the browser tests fast-forward this way)
     function tick(dt, quiet) {
-      if (phase === 'paused') { if (!quiet) CAB.render(g.scene, g.cam, dt); return; }
+      if (phase === 'paused' || phase === 'ending') { if (!quiet) CAB.render(g.scene, g.cam, dt); return; }
       if (phase === 'count' && !ring) {
         count -= dt; const c = Math.ceil(count); bigEl.textContent = c > 0 ? String(c) : '';
         if (c !== lastCount && c > 0) { lastCount = c; S.fx.count(false); }

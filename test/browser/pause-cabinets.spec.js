@@ -430,6 +430,41 @@ for (const G of LIST) {
     expect(await page.evaluate(([id, who]) => localStorage.getItem(`paused.${id}.${who}`), [G.id, second])).toBe(rec);
     expect(problems).toEqual([]);
   });
+
+  test(`${G.name}: a kept game that had ended, opened in two tabs at once, ends and saves its score in one of them`, async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'laptop', 'one project is enough');
+    test.setTimeout(120000);
+    await open(page);
+    await play(page);
+    const shows = await G.last(page);
+    expect(await G.fly(page)).toBe(G.flying);
+    await page.keyboard.press('p');
+    expect(await kept(page)).toBe(1);
+    // Every score sent from here on, from any tab.
+    const sent = [];
+    context.on('request', r => { if (r.method() === 'POST' && /\/api\/scores\//.test(r.url())) sent.push(r.url()); });
+    const tabs = [await context.newPage(), await context.newPage()];
+    for (const t of tabs) await quietFonts(t);
+    await Promise.all(tabs.map(t => t.goto(G.path)));
+    await Promise.all(tabs.map(t => t.waitForLoadState('networkidle')));
+    // One of the two has the end window with the score; the other is a fresh start with nothing waiting.
+    const ended = async t => (await t.evaluate(() => (window.CabTest ? CabTest.state().phase : ''))) === 'over';
+    await expect.poll(async () => (await Promise.all(tabs.map(ended))).filter(Boolean).length, { timeout: 20000 }).toBe(1);
+    const [done, other] = (await ended(tabs[0])) ? tabs : [tabs[1], tabs[0]];
+    await expect(done.locator('.ew-card')).toBeVisible({ timeout: 12000 });
+    expect(Number((await done.locator('.ew-card .ew-score').textContent()).replace(/\D/g, ''))).toBe(shows.score);
+    await other.waitForTimeout(3000);
+    expect(await other.evaluate(() => CabTest.state().phase)).toBe('idle');
+    await expect(other.locator('.ew-card')).toBeHidden();
+    await expect(other.locator('#continueBtn')).toBeHidden();
+    expect(await kept(page)).toBe(0);
+    // The first tab, still paused in the middle of that ball, can't carry it on either: the game was handed out.
+    await page.keyboard.press('p');
+    await expect.poll(() => phase(page)).toBe('idle');
+    await page.waitForTimeout(1000);
+    expect(sent.length, sent.join('\n')).toBeLessThanOrEqual(1);
+    if (shows.score > 0) expect(sent.length).toBe(1);
+  });
 }
 
 // The paused entry and the count on a phone, upright and turned sideways.
