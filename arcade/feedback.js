@@ -64,6 +64,16 @@ function picturePath(file) {
   return file && /^\d+\.(png|jpg)$/.test(file) ? path.join(DIR, file) : null;
 }
 
+// Answers with a saved picture. `file` is a full path from picturePath(), so its name is only ever digits and
+// ".png" or ".jpg". Express won't send a file when any folder on the way to it starts with a dot, which made
+// every screenshot answer 404 whenever the arcade itself sat inside such a folder. So Express is given the
+// pictures' folder as the place to look and only the file's name to find there: the dot rule then looks at
+// the name alone.
+function sendPicture(res, file) {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.type(file.endsWith('.png') ? 'png' : 'jpeg').sendFile(path.basename(file), { root: path.dirname(file) });
+}
+
 function removePicture(file) {
   const p = picturePath(file);
   if (!p) return;
@@ -112,5 +122,5 @@ function details(req, sent = {}) {
   };
 }
 
-module.exports = { readPicture, savePicture, picturePath, removePicture, pictureFits, picturesTotal, cleanPage, details, appVersion,
+module.exports = { readPicture, savePicture, picturePath, sendPicture, removePicture, pictureFits, picturesTotal, cleanPage, details, appVersion,
   MAX_PICTURE, MAX_TOTAL, BODY_LIMIT };
