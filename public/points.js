@@ -17,7 +17,9 @@
 // can't be read are in TYPED below, and test/points.test.js checks them against the game.
 //
 // Adding a game: a builder in CHARTS under the page's name (sharks for sharks.html), returning
-//   { title, head?: ['', 'Easy', 'Hard'], rows: [[label, value...] | { group: 'A heading row' }], tip? }
+//   { title, head?: ['', 'Easy', 'Hard'], rows: [[label, value...] | { group: 'A heading row', cols?: true }], tip? }
+// (a row with only a label takes the whole width, { note: '...' } is a line under the row before it, and cols says the
+// column names again beside a heading that's far from the top; labelWidth is the first column's share, 55 unless set)
 // or a promise of one. `env` holds what the page has: the engines, the cabinet game (`cab`), Wordless's scoring,
 // Rambler's pointsFor, and fetchJson for a /config.
 
@@ -35,7 +37,7 @@
   // The numbers no page can read, each checked against the game by test/points.test.js.
   const TYPED = {
     ramblerTheme: 2,          // rambler/scoring.js THEME_MULTIPLIER (the page doubles a themed word by hand)
-    bucketJackpotStep: 10     // arcade/cab-jackpot.js JACKPOTS.bucketdrop.step (the jackpot lives on the server)
+    bucketJackpotStep: 250    // arcade/cab-jackpot.js JACKPOTS.bucketdrop.step (the jackpot lives on the server)
   };
 
   const CHARTS = {
@@ -46,11 +48,11 @@
         title: 'Wordless points',
         rows: [
           ['🏁 Guess the word', fmt(S.BASE)],
-          ['🔁 Each guess after your first', minus(S.GUESS_PENALTY)],
+          ['🔁 Each additional guess, you lose', minus(S.GUESS_PENALTY)],
           ['💡 Each hint you use', minus(S.HINT_PENALTY)],
           ['⚡ Speed bonus', `up to ${plus(S.SPEED_BONUS_MAX)}`]
         ],
-        tip: `The speed bonus drops by ${S.SPEED_BONUS_PER_SEC} every second, so it's gone after ${fmt(S.SPEED_BONUS_MAX / S.SPEED_BONUS_PER_SEC)} seconds.`
+        tip: `The speed bonus drops ${S.SPEED_BONUS_PER_SEC} points/sec.`
       };
     },
 
@@ -67,10 +69,11 @@
       return {
         title: 'Rambler points',
         rows: rows.map((r, i) => [
-          i === rows.length - 1 ? `${r.from} letters or more` : r.from === r.to ? `${r.from} letters` : `${r.from} or ${r.to} letters`,
+          (i === rows.length - 1 ? `${r.from} letters or more` : r.from === r.to ? `${r.from} letters` : `${r.from} or ${r.to} letters`) +
+            (i === 0 && pf('AAA', 5) === 0 ? ' (4 on the 5×5 grid)' : ''),
           pts(r.p)
         ]),
-        tip: `A theme pack's words score ${TYPED.ramblerTheme === 2 ? 'double' : `${TYPED.ramblerTheme} times as much`}. Playing with others, a word more than one of you found scores nothing for anyone.`
+        tip: `A theme pack's words score ${TYPED.ramblerTheme === 2 ? 'double' : `${TYPED.ramblerTheme} times as much`}. In a lobby, if two of you find the same word, neither of you gets points for it.`
       };
     },
 
@@ -83,9 +86,10 @@
         if (!by.has(v)) by.set(v, []);
         by.get(v).push(ch);
       }
-      const letters = [...by.entries()].sort((a, b) => a[0] - b[0]).map(([v, chs]) => [chs.sort().join(' '), fmt(v)]);
+      const letters = [...by.entries()].sort((a, b) => a[0] - b[0]).map(([v, chs]) => [chs.sort().join(' - '), fmt(v)]);
       return {
         title: 'Words with Family points',
+        labelWidth: 68,
         rows: [
           { group: 'Letters' },
           ...letters,
@@ -97,7 +101,7 @@
           ['3W', 'word × 3'],
           ['🎉 All seven tiles in one turn', plus(c.allTilesBonus)]
         ],
-        tip: 'A bonus square only counts on the turn a tile lands on it.'
+        tip: 'L is letter and W is word, so 2L doubles that letter and 3W triples the whole word. The ★ is the starting square and doubles the first word.'
       };
     },
 
@@ -122,15 +126,16 @@
       const cash = s.wedges.filter(w => typeof w === 'number');
       return {
         title: 'Spin & Solve money',
+        labelWidth: 42,
         rows: [
-          ['🎡 The wheel', `${money(Math.min(...cash))} to ${money(Math.max(...cash))}`],
-          ['🔤 Each time your consonant is in the puzzle', 'what the wheel landed on'],
-          ['🅰️ Buying a vowel', `−${money(s.vowelCost)}`],
-          ['✅ Solving the puzzle', `your money from this round, at least ${money(s.solveMin)}`],
-          ['💸 Bankrupt', "you lose this round's money and your turn"],
-          ['🙅 Lose a turn', 'your turn ends, your money stays']
+          ["🎡 The wheel's range", `${money(Math.min(...cash))} to ${money(Math.max(...cash))}`],
+          ['🔤 Consonant value', 'Value presented on wheel after spin'],
+          ['🅰️ Cost to buy each vowel', `−${money(s.vowelCost)}`],
+          ['✅ Solve the puzzle', `Money earned for round at time of solve, ${money(s.solveMin)} minimum.`],
+          ['💸 Bankrupt', "Lose this round's money and your turn"],
+          ['🙅 Lose a turn', 'Your turn ends, money stays']
         ],
-        tip: `Only whoever solves keeps this round's money. Playing solo, you get ${s.maxStrikes} strikes a round, and the ${ordinal(s.maxStrikes)} loses the round's money.`
+        tip: `Whoever solves keeps their money, the rest go to $0 for that round. Playing solo? You'll get ${s.maxStrikes} strikes a round, the ${ordinal(s.maxStrikes)} will cost you your round's money.`
       };
     },
 
@@ -141,8 +146,8 @@
       return {
         title: 'Know-It-All points',
         rows: [row('🟢 Easy question', 'easy'), row('🟡 Medium question', 'medium'), row('🔴 Hard question', 'hard'),
-          ['❌ A wrong answer, or none', fmt(R.points('medium', false, 1, 1))]],
-        tip: 'The faster you answer, the closer you get to the bigger number.'
+          ['❌ No/Wrong answer', fmt(R.points('medium', false, 1, 1))]],
+        tip: 'The faster you answer, the bigger the bonus.'
       };
     },
 
@@ -157,7 +162,7 @@
           ['🍎 Apple', ...speeds.map(s => fmt(E.APPLE_POINTS * s.mult))],
           ['⭐ Golden star', ...speeds.map(s => fmt(E.STAR_POINTS * s.mult))]
         ],
-        tip: `A golden star shows up with every ${ordinal(E.STAR_EVERY)} apple, so grab it before its ring runs out.`
+        tip: `A golden star shows up with every ${ordinal(E.STAR_EVERY)} apple, so grab it before its ring times out.`
       };
     },
 
@@ -171,8 +176,8 @@
           ...[1, 2, 3, 4].map(n => [`Clear ${rows(n)}`, fmt(E.LINE_POINTS[n])]),
           ["🌀 A T-spin (the T piece's last move is a turn into a tight spot)", fmt(E.TSPIN_POINTS[0])],
           ['🌀 A T-spin that clears 1, 2 or 3 rows', `${fmt(E.TSPIN_POINTS[1])}, ${fmt(E.TSPIN_POINTS[2])} or ${fmt(E.TSPIN_POINTS[3])}`],
-          ['🔗 A combo, clearing rows piece after piece', `${[1, 2, 3].map(k => plus(E.COMBO_POINTS * k)).join(', ')} and up`],
-          ['🔁 Back-to-back: 4 rows or a T-spin when your last clear was one too', `× ${E.B2B}`],
+          ['🔗 A combo, clearing rows subsequently', `${[1, 2, 3].map(k => plus(E.COMBO_POINTS * k)).join(', ')} and up`],
+          ['🔁 Back-to-back: 4 rows or a T-spin, twice in a row', `× ${E.B2B}`],
           ['✨ Perfect clear, an empty well', plus(E.PERFECT_POINTS)],
           ['⏬ Dropping a piece all the way', `${fmt(E.HARD_DROP_POINTS)} for each row it falls`],
           ['⬇️ Speeding a piece down', `${fmt(E.SOFT_DROP_POINTS)} for each row it falls`]
@@ -193,9 +198,9 @@
           ['Plain brick', brick(1)],
           ['Outlined brick (2 hits)', brick(2)],
           ['Gray metal brick (3 hits)', brick(3)],
-          ['Gold brick', 'never breaks'],
+          ['Gold bricks never break'],
           ['🎁 Catching a power-up', fmt(P.power)],
-          ['🏁 Clearing a level', `${fmt(P.clear)}, plus ${fmt(P.perLife)} for each life left`]
+          ['🏁 Clearing a level bonus', `${fmt(P.clear)}, plus ${fmt(P.perLife)} for each life left`]
         ]
       };
     },
@@ -211,12 +216,13 @@
         rows: [
           { group: 'Each monster defeated' },
           ...Object.values(E.ENEMIES).map(m => [`${m.emoji} ${m.label}`, ...each(m.reward * E.SCORE.perGold)]),
-          { group: 'Waves and winning' },
-          ['🌊 Each wave you clear (wave 5 pays 5 times this)', ...each(E.SCORE.perWave)],
-          ['🏰 Winning the map', ...each(E.SCORE.win)],
-          ['❤️ Each life left when you win', ...each(E.SCORE.perLife)]
+          { group: 'Waves and winning', cols: true },
+          ["🌊 Each wave you clear, times the wave's number", ...each(E.SCORE.perWave)],
+          { note: `Clearing wave 5 on ${levels[0].label} pays ${fmt(E.SCORE.perWave * levels[0].points)} × 5 = ${fmt(E.SCORE.perWave * levels[0].points * 5)}.` },
+          ['🏰 Win the map', ...each(E.SCORE.win)],
+          ['❤️ Bonus for each life left when you win', ...each(E.SCORE.perLife)]
         ],
-        tip: 'Gold is for building towers, and it never counts toward your score.'
+        tip: "Gold only buys towers. It isn't part of your score."
       };
     },
 
@@ -291,26 +297,27 @@
           ['📈 Each ball that misses it', `jackpot ${plus(s.grow[0])} to ${fmt(s.grow[1])}`],
           ['🍀 A surprise jackpot boost, now and then', `${plus(s.boost[0])} to ${fmt(s.boost[1])}`]
         ],
-        tip: 'A ball too soft to reach the first gate scores nothing.'
+        tip: "A ball that doesn't reach the first gate doesn't score."
       };
     },
 
     bigswing(env) {
       const s = env.cab && env.cab.scoring;
       if (!s || !s.bases) return null;
-      const moves = n => `you and every runner move ${n} ${n === 1 ? 'base' : 'bases'}`;
+      const moves = n => `You and every runner move ${n} ${n === 1 ? 'base' : 'bases'}`;
       return {
         title: 'Big Swing runs',
+        labelWidth: 42,
         rows: [
           ['Single', moves(s.bases['1B'])],
           ['Double', moves(s.bases['2B'])],
           ['Triple', moves(s.bases['3B'])],
-          ['💥 Home run', s.bases.HR >= 4 ? 'you and every runner come home' : moves(s.bases.HR)],
+          ['💥 Home run', s.bases.HR >= 4 ? 'Every player crosses home plate and scores!' : moves(s.bases.HR)],
           ['🏃 Every runner who gets home', '1 run'],
-          [`❌ An out slot, or ${s.strikes} strikes`, '1 out'],
+          [`❌ An out, or ${s.strikes} strikes`, '1 out'],
           [`🏆 Get to ${s.bigWin} runs`, 'the Big Win']
         ],
-        tip: `${s.outs === 3 ? 'Three' : fmt(s.outs)} outs end the game.`
+        tip: `${s.outs === 3 ? 'Three' : fmt(s.outs)} outs and it's Game over.`
       };
     }
   };
@@ -371,6 +378,7 @@
       }
       const table = document.createElement('table');
       table.className = 'pc-table' + (chart.head && chart.head.length > 2 ? ' pc-wide' : '');
+      if (chart.labelWidth) table.style.setProperty('--pc-label', chart.labelWidth + '%');
       const cols = chart.head ? chart.head.length : 2;
       if (chart.head) {
         const tr = table.createTHead().insertRow();
@@ -381,9 +389,13 @@
         const tr = tb.insertRow();
         if (!Array.isArray(r)) {
           tr.className = 'pc-group';
-          const td = tr.insertCell(); td.colSpan = cols; td.textContent = r.group;
+          if (r.note) tr.className = 'pc-note';
+          const td = tr.insertCell(); td.textContent = r.note || r.group;
+          if (r.cols && chart.head) chart.head.slice(1).forEach(h => { const c = tr.insertCell(); c.className = 'pc-v'; c.textContent = h; });
+          else td.colSpan = cols;
           continue;
         }
+        if (r.length === 1) { tr.className = 'pc-full'; const td = tr.insertCell(); td.colSpan = cols; td.textContent = r[0]; continue; }
         r.forEach((cell, i) => { const td = tr.insertCell(); td.textContent = cell; if (i) td.className = 'pc-v'; });
       }
       body.appendChild(table);

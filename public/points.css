@@ -48,8 +48,9 @@ html.pc-lock, html.pc-lock body { overflow: hidden !important; }
 .pc-table td { padding: 8px 6px; border-top: 1px solid var(--pc-line); vertical-align: middle; overflow-wrap: break-word; }
 .pc-table tbody tr:first-child td { border-top: 0; }
 .pc-table td:first-child, .pc-table th:first-child { padding-left: 0; }
-/* The label column gets a real share of the width, so a short label never breaks next to a long value. */
-.pc-table:not(.pc-wide) td:first-child { width: 55%; }
+/* The label column gets a real share of the width, so a short label never breaks next to a long value. A chart
+   with long labels or long values sets its own share (labelWidth in points.js). */
+.pc-table:not(.pc-wide) td:first-child { width: var(--pc-label, 55%); }
 .pc-table.pc-wide td:first-child, .pc-table.pc-wide th:first-child { width: 42%; }
 .pc-table .pc-v { text-align: right; font-weight: 800; color: var(--pc-teal); font-variant-numeric: tabular-nums; }
 .pc-table.pc-wide td.pc-v, .pc-table th.pc-v { white-space: nowrap; }
@@ -57,6 +58,11 @@ html.pc-lock, html.pc-lock body { overflow: hidden !important; }
 .pc-table:not(.pc-wide) td.pc-v { white-space: normal; }
 .pc-table .pc-group td { padding-top: 14px; border-top: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pc-pink); }
 .pc-table tbody tr:first-child.pc-group td { padding-top: 4px; }
+/* The column names said again beside a heading, a row that's one line across the whole width, and a line that
+   belongs to the row above it. */
+.pc-table .pc-group td.pc-v { color: var(--pc-teal); }
+.pc-table tr.pc-full td:first-child, .pc-table tr.pc-note td:first-child { width: auto; }
+.pc-table tr.pc-note td { padding-top: 0; border-top: 0; color: var(--pc-muted); }
 .pc-table.pc-wide { font-size: 14px; }
 .pc-table.pc-wide .pc-v { padding-left: 12px; padding-right: 0; }
 .pc-tip { margin: 10px 0 2px; font-size: 14px; line-height: 1.45; color: var(--pc-muted); }

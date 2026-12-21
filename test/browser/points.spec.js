@@ -121,7 +121,7 @@ test('the chart closes with its ✕, Esc and a tap outside, and leaves no step b
 
   await openChart(page);
   await expect(page.locator('.pc-title')).toHaveText('Words with Family points');
-  await expect(chart(page).locator('tr', { hasText: 'Q Z' }).locator('td').last()).toHaveText('10');
+  await expect(chart(page).locator('tr', { hasText: 'Q - Z' }).locator('td').last()).toHaveText('10');
   await page.locator('.pc-x').click();
   await expect(chart(page)).toHaveCount(0);
 
@@ -139,6 +139,20 @@ test('the chart closes with its ✕, Esc and a tap outside, and leaves no step b
   await page.goBack();
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');
   expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Tower Defense on a small phone: Easy, Medium and Hard stand right above the waves too', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await quietFonts(page);
+  await openPage(page, '/towers.html');
+  await asGuest(page);
+  await openChart(page);
+  const group = chart(page).locator('tr.pc-group', { hasText: 'Waves and winning' });
+  await expect(group.locator('td')).toHaveText(['Waves and winning', 'Easy', 'Medium', 'Hard']);
+  // Each name sits over its own column of numbers.
+  const mids = row => row.locator('td.pc-v').evaluateAll(l => l.map(td => Math.round(td.getBoundingClientRect().right)));
+  expect(await mids(group)).toEqual(await mids(chart(page).locator('tr', { hasText: 'Win the map' })));
+  await expect(chart(page).locator('tr.pc-note td')).toHaveText('Clearing wave 5 on Easy pays 100 × 5 = 500.');
 });
 
 test('a game with no points has no Points in its menu', async ({ page }) => {

@@ -85,13 +85,13 @@ async function run({ base } = {}) {
     ok(`${game}: has a page`, fs.existsSync(path.join(ROOT, 'public', `${game}.html`)));
     ok(`${game}: builds a title and rows`, !!chart && typeof chart.title === 'string' && Array.isArray(chart.rows) && chart.rows.length > 0);
     const cols = chart && chart.head ? chart.head.length : 2;
-    ok(`${game}: every row fills every column`, !!chart && chart.rows.every(r => !Array.isArray(r) || (r.length === cols && r.every(c => typeof c === 'string' && c.length && !/undefined|NaN/.test(c)))));
+    ok(`${game}: every row fills every column`, !!chart && chart.rows.every(r => !Array.isArray(r) || ((r.length === cols || r.length === 1) && r.every(c => typeof c === 'string' && c.length && !/undefined|NaN/.test(c)))));
   }
   ok('Space Sharks has no chart yet (its bomb is being redesigned)', !Object.hasOwn(P.CHARTS, 'sharks'));
   for (const game of ['racer', 'sudoku', 'clueless', 'partdeux', 'tumbler', 'dino']) ok(`${game} has no chart (no points to chart)`, !Object.hasOwn(P.CHARTS, game));
 
   console.log('\n-- the words follow the house rules --');
-  const words = Object.entries(charts).flatMap(([g, c]) => [c.title, c.tip || '', ...(c.head || []), ...c.rows.flatMap(r => (Array.isArray(r) ? r : [r.group]))].map(t => [g, t]));
+  const words = Object.entries(charts).flatMap(([g, c]) => [c.title, c.tip || '', ...(c.head || []), ...c.rows.flatMap(r => (Array.isArray(r) ? r : [r.group || r.note]))].map(t => [g, t]));
   for (const [g, t] of words) {
     if (/grown.?up/i.test(t)) ok(`${g}: says adult, never grown-up`, false, t);
     if (/\bboard\b/i.test(t)) ok(`${g}: no bare "board"`, false, t);
@@ -115,10 +115,15 @@ async function run({ base } = {}) {
   }
   ok('rambler: the page scores every length the way the server does', [4, 5].every(size => [3, 4, 5, 6, 7, 8, 9, 10].every(n => pagePointsFor('A'.repeat(n), size) === rambler.wordPoints('A'.repeat(n), size))));
   ok('rambler: theme words are worth what the server multiplies by', P.TYPED.ramblerTheme === rambler.THEME_MULTIPLIER);
-  ok('rambler: 8 letters or more is 11 points', cell(charts.rambler, '8 letters or more') === `${rambler.wordPoints('AAAAAAAA', 4)} points`);
-  ok('rambler: 3 or 4 letters is 1 point', cell(charts.rambler, '3 or 4 letters') === '1 point');
+  ok('rambler: 8 letters or more is 20 points', cell(charts.rambler, '8 letters or more') === '20 points' && cell(charts.rambler, '8 letters or more') === `${rambler.wordPoints('AAAAAAAA', 4)} points`);
+  ok('rambler: 3 or 4 letters is 2 points', cell(charts.rambler, '3 or 4 letters (4 on the 5×5 grid)') === '2 points');
+  {
+    // How to play has the same table, typed into the page.
+    const help = [...read('public/rambler-help.js').matchAll(/<td>(\d)(?:–\d|\+)? letters<\/td><td>(\d+) points/g)].map(m => [Number(m[1]), Number(m[2])]);
+    ok('rambler: How to play says the same points', help.length === 5 && help.every(([n, p]) => p === rambler.wordPoints('A'.repeat(n), 4)), JSON.stringify(help));
+  }
   // Words with Family
-  ok('words with family: Q and Z are worth 10', cell(charts.crisscross, 'Q Z') === String(CC.VALUES.Q));
+  ok('words with family: Q and Z are worth 10', cell(charts.crisscross, 'Q - Z') === String(CC.VALUES.Q));
   ok('words with family: every letter is listed once', charts.crisscross.rows.filter(Array.isArray).map(r => r[0]).join(' ').split(/\s+/).filter(x => /^[A-Z]$/.test(x)).length === Object.keys(CC.VALUES).filter(k => k !== '?').length);
   ok('words with family: all seven tiles', cell(charts.crisscross, '🎉 All seven tiles in one turn') === `+${CC.ALL_TILES_BONUS}`);
   ok('words with family: the labels match the squares on the game', /tw: '3W', dw: '2W', tl: '3L', dl: '2L'/.test(read('public/crisscross.js')));
@@ -126,9 +131,18 @@ async function run({ base } = {}) {
   ok('shuffle scuffle: 7 letters', cell(charts.scuffle, '7 letters') === String(SG.POINTS[7]));
   ok('shuffle scuffle: the full word', cell(charts.scuffle, '★ The full word, using every letter') === `+${SG.FULL_BONUS}`);
   // Spin & Solve
-  ok('spin & solve: a vowel', cell(charts.spinsolve, '🅰️ Buying a vowel') === `−$${SS.VOWEL_COST}`);
-  ok('spin & solve: the wheel', cell(charts.spinsolve, '🎡 The wheel') === '$300 to $1,000');
-  ok('spin & solve: solving pays at least SOLVE_MIN', cell(charts.spinsolve, '✅ Solving the puzzle').endsWith(`$${SS.SOLVE_MIN.toLocaleString('en-US')}`));
+  ok('spin & solve: a vowel', cell(charts.spinsolve, '🅰️ Cost to buy each vowel') === `−$${SS.VOWEL_COST}`);
+  ok('spin & solve: the wheel', cell(charts.spinsolve, "🎡 The wheel's range") === '$300 to $1,000');
+  ok('spin & solve: solving pays at least SOLVE_MIN', cell(charts.spinsolve, '✅ Solve the puzzle').endsWith(`$${SS.SOLVE_MIN.toLocaleString('en-US')} minimum.`));
+  {
+    // Solving with less than the minimum pays the minimum, and the others lose this round's money and nothing else.
+    const g = SS.start({ pool: [{ category: 'THING', answer: 'A TEST' }], names: ['Kim', 'Sam'], rounds: 2, level: 'kids' });
+    g.players[0].round = 400; g.players[1].round = 900; g.players[1].total = 2000;
+    const paid = SS.solve(g, g.puzzle.answer);
+    ok('spin & solve: solving with $400 pays the minimum', paid.won === SS.SOLVE_MIN && g.players[0].total === SS.SOLVE_MIN);
+    ok('spin & solve: the others keep the money from earlier rounds', g.players[1].round === 0 && g.players[1].total === 2000);
+    SS.games.delete(g.id);
+  }
   // Know-It-All
   ok('know-it-all: a hard question', cell(charts.trivia, '🔴 Hard question') === `${TR.BASE.hard} to ${TR.points('hard', true, 1, 1)}`);
   // Snake: play it and compare.
@@ -165,7 +179,21 @@ async function run({ base } = {}) {
   }
   // Tower Defense
   ok('tower defense: an ogre on Hard', cell(charts.towers, '👹 Ogre', 3) === Math.round(TD.ENEMIES.ogre.reward * TD.SCORE.perGold * TD.DIFFICULTY.hard.points).toLocaleString('en-US'));
-  ok('tower defense: winning on Medium', cell(charts.towers, '🏰 Winning the map', 2) === (TD.SCORE.win * 1.5).toLocaleString('en-US'));
+  ok('tower defense: winning on Medium', cell(charts.towers, '🏰 Win the map', 2) === (TD.SCORE.win * 1.5).toLocaleString('en-US'));
+  ok('tower defense: the worked example is the engine\'s own number', charts.towers.rows.some(r => r.note === 'Clearing wave 5 on Easy pays 100 × 5 = 500.') && TD.SCORE.perWave * TD.DIFFICULTY.easy.points * 5 === 500);
+  // Block Drop's back-to-back: 4 rows after a T-spin, or after another 4 rows, is worth half again.
+  {
+    const four = b2b => {
+      const g = BD.create({ rand: () => 0.5 });
+      g.board = g.board.map((row, y) => row.map((c, x) => (y >= g.board.length - 4 && x < 9 ? 'I' : y === g.board.length - 5 && x < 3 ? 'I' : c)));
+      g.piece = { type: 'I', x: 7, y: g.board.length - 4, rot: 1 };
+      g.b2b = b2b; g.combo = -1;
+      const s0 = g.score; BD.hardDrop(g);
+      return { points: g.lastPoints, b2b: g.b2b, gained: g.score - s0 };
+    };
+    const first = four(false), second = four(first.b2b);
+    ok('block drop: 4 rows twice in a row is back-to-back', first.points === 800 && first.b2b === true && second.points === 1200, JSON.stringify([first, second]));
+  }
   // Chess: the engine's winPoints and the chart agree.
   ok('chess: a slow win on Hard is the base', CH.winPoints('hard', 200, 0) === Number(cell(charts.chess, '🏆 Beat the computer', 3)));
   ok('chess: one quick move more', CH.winPoints('medium', 79, 0) - CH.winPoints('medium', 80, 0) === Number(cell(charts.chess, '⚡ Win in under 80 moves, for each move you saved', 2).slice(1)));
@@ -184,7 +212,7 @@ async function run({ base } = {}) {
   })());
   ok('train: a short car', cell(charts.train, '🚃 Short car, the hard one') === '40');
   ok('launcher: gates from 5 to 50', cell(charts.launcher, '🚦 The last gate your ball passes') === '5 to 50');
-  ok('big swing: a home run is four bases', cell(charts.bigswing, '💥 Home run') === 'you and every runner come home' && cell(charts.bigswing, 'Double') === 'you and every runner move 2 bases');
+  ok('big swing: a home run is four bases', cell(charts.bigswing, '💥 Home run') === 'Every player crosses home plate and scores!' && cell(charts.bigswing, 'Double') === 'You and every runner move 2 bases');
 
   console.log('\n-- the live configs carry what the chart reads --');
   if (base) {

@@ -1125,8 +1125,8 @@
     const p = DIFFICULTY[level].points;
     let s = 0;
     for (let n = 1; n <= wave; n++) {
-      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * 10 * p);
-      if (n < wave || cleared) s += Math.round(100 * n * p);
+      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * SCORE.perGold * p);
+      if (n < wave || cleared) s += Math.round(SCORE.perWave * n * p);
     }
     return s;
   }

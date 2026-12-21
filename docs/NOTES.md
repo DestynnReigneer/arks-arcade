@@ -10,7 +10,26 @@ order they were clicked, and keep the rest pinned here.
 ## A Points chart in every game's menu (2026-12-14)
 
 The maintainer asked for a short chart of how scoring works in each game, like a casino's payout chart, opened from
-the top bar's menu (the waffle). **The wording is new and waits for the maintainer's approval before merging.**
+the top bar's menu (the waffle). The maintainer went through every line on 2026-12-21 and rewrote many of them.
+
+**What changed with that review (2026-12-21):**
+
+- **Rambler's words are worth about twice as much:** 2 points for 3 or 4 letters, then 4, 6, 10, and 20 for 8 or more
+  (`wordPoints` in `rambler/scoring.js`, `pointsFor` in `public/rambler.js`, and the table in How to play; the tests
+  hold all three together). A round's coins come from its score, so `coinsFor` in `rambler/progress.js` now divides
+  by 24 (it was 12) and a round pays about the coins it did. The MEGA WORD banner goes by the word (8 letters or more), not its points. The
+  50 and 100 point milestones are unchanged, so they're easier to reach.
+- **Bucket Drop's jackpot grows by 250 every game** (it was 10). An amount already stored carries on from where it is.
+  There's no cap on it, and the board takes scores up to 1,000,000, so a jackpot nobody has won for about 4,000 games
+  would be too big to save. The screen draws an amount of six digits a little narrower.
+- **ARKS Launcher:** a ball that misses the Super Bonus adds 25 to 40 (it was 5 to 8), and a surprise boost adds 75 to
+  100 (it was 25 to 75). A paused game kept before this still comes back (`GROW_KEPT`). The board's limit of 50,000 is unchanged.
+- **Scores already on the boards weren't touched.** Old Rambler and Launcher scores are from the smaller numbers.
+- **In a chart,** a row can be one line across (Brick Breaker's gold bricks), a `note` can sit under a row (Tower
+  Defense's worked example), a heading can say the column names again (`cols`), and a chart can set how wide its labels
+  are (`labelWidth`).
+- **Three lines say the game's rule where the first wording didn't:** solving pays at least $1,000 even with less than
+  that in the round, the others lose only that round's money, and 4 rows count for back-to-back as well as T-spins.
 
 - **`public/points.js` and `points.css`:** one popup for every game. `topbar.js` loads the script and puts
   **💯 Points** in the menu on a page that has a chart (`ArcadePoints.has()`). The chart is a title, a table and at
@@ -140,7 +159,7 @@ asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving t
   place on the track. A ball that's still undecided when the game is kept (by Back, a reload or the page
   closing) counts as missed in the kept game: a strike in Big Swing (an out if it was the third; a ball that
   was hit and is still rolling is undecided too, and is a strike), a ball spent with nothing scored in the
-  Launcher (the jackpot grows by 5, the least a ball adds) and in the Train Station. A ball that has already
+  Launcher (the jackpot grows by 25, the least a ball adds) and in the Train Station. A ball that has already
   stopped counts as it landed: after a Super Bonus or All Aboard the kept game is the next level. The game's
   own Pause and Resume, with the page staying open, freezes in the middle of the ball and carries on with it.
 - **A game that's over isn't held.** When the ball that counts as missed was the last one, or the third out,
@@ -158,7 +177,7 @@ asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving t
     and the runners together no more than the pitches that weren't strikes or outs (every hit puts one batter
     on base).
   - The Launcher: the level is worked out from the level it started at and the Super Bonuses so far, never
-    read. No more balls than the last refill gave, a jackpot between 5 and 83 more for each ball since, and a
+    read. No more balls than the last refill gave, a jackpot between 5 and 140 more for each ball since (a miss adds at least 25 now, and 5 is for games kept before), and a
     score between 200 for each Super Bonus and what the balls played so far could win.
   - The Train Station: at most 15 balls, no more cars lit than balls dropped on this level, never every car
     lit, and a score between what the lit cars and the cleared levels paid and 40 for every ball so far plus
@@ -2220,7 +2239,7 @@ emoji 🪣). Built from the approved mockup, including the maintainer's LED jack
 
 - **The jackpot is the arcade's, not the device's.** In the mockup each device kept its own; here
   `arcade/cab-jackpot.js` keeps it in the settings table (`cab_jackpot_bucketdrop`): it starts at 1,000, each finished
-  game adds 10 (`POST /api/cab-jackpot/bucketdrop/played`), and a win (`{ won: true }`) records the amount and starts
+  game adds 250 (10 until 2026-12-21; `POST /api/cab-jackpot/bucketdrop/played`), and a win (`{ won: true }`) records the amount and starts
   it over. The page reads it on load and after every game.
 - **Checking a score:** a perfect game without the jackpot is exactly 750 (50 catches, and catching all 50 means the
   streak never broke, so all ten 25-point bonuses). The board takes up to 750; above that, only 750 plus a jackpot won
