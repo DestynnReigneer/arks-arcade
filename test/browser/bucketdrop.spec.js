@@ -1,7 +1,7 @@
 'use strict';
 
 // Bucket Drop in a real browser: the 3D turntable draws, balls drop and some land in the cups, the time runs out, the
-// arcade's jackpot grows by 10, and the points go on the board. CabTest (cab-frame.js) steps the game by hand.
+// arcade's jackpot grows by 250, and the points go on the board. CabTest (cab-frame.js) steps the game by hand.
 
 const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
@@ -40,8 +40,8 @@ test('playing Bucket Drop and saving the points', async ({ page, isMobile }) => 
   await expect(page.locator('.ew-card')).toBeVisible({ timeout: 5000 });
   const points = Number((await page.locator('.ew-card .ew-score').textContent()).replace(/,/g, ''));
   expect(points).toBeGreaterThanOrEqual(caught * 10);
-  // at least 10 more (the phone and laptop runs can play at the same time, each adding 10)
-  await expect.poll(async () => (await (await page.request.get('/api/cab-jackpot/bucketdrop')).json()).amount).toBeGreaterThanOrEqual(before + 10);
+  // at least 250 more (the phone and laptop runs can play at the same time, each adding 250)
+  await expect.poll(async () => (await (await page.request.get('/api/cab-jackpot/bucketdrop')).json()).amount).toBeGreaterThanOrEqual(before + 250);
 
   // Nobody types initials or presses Save: the guest's score goes on the board under the guest's name by itself.
   await expect(page.locator('input.ini')).toHaveCount(0);

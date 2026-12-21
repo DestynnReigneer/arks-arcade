@@ -21,7 +21,7 @@ Guess the hidden word in six tries, with a theme for every word.
 A word hunt against the clock: find words by joining letters that touch on a grid.
 
 - Rolls the **real printed dice**: the 16-die 4x4 set and the 25-die 5x5 Big set, Qu tile included. Boards are re-rolled until they hold enough words to be worth playing.
-- Standard scoring (3–4 letters = 1, 5 = 2, 6 = 3, 7 = 5, 8+ = 11); 5x5 boards require four letters.
+- Longer words are worth more (3–4 letters = 2, 5 = 4, 6 = 6, 7 = 10, 8+ = 20); 5x5 boards require four letters.
 - **Duplicate cancellation** — a word more than one player found scores nothing for anyone, which is the rule that makes hunting obscure words pay.
 - End-of-round reveal showing every word nobody found.
 - Three ways to play:
@@ -196,7 +196,7 @@ A 3D drop cabinet, in the spirit of the ones where clear cups ride a spinning tu
 seconds (the clock starts on the first tap), and each tap drops a ball from the clear tube above the cups. The
 turntable speeds up as the time runs down. A catch is 10 points and every 5 in a row adds 25, so a perfect game
 without the jackpot is 750. Catching all 50 wins **the arcade's jackpot**, shown in red LED letters on the big screen:
-it starts at 1,000 and grows by 10 after every game anyone plays, until somebody wins it. Everyone plays it the same
+it starts at 1,000 and grows by 250 after every game anyone plays, until somebody wins it. Everyone plays it the same
 way, with big cups on a fast turntable, so there are no settings to pick and one board to climb. The game is
 `public/cab-bucket.js`.
 

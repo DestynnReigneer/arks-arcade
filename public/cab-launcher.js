@@ -40,7 +40,7 @@
   ];
   var BALLS = 8, REFILL2 = 4, SET2 = 5, RAMP_G = 16, HOLE_V = 3, HOLE_COST = 1.0, BACK_G = 6;
   // The Super Bonus: where it starts, what a ball that misses it adds (from and to), and now and then a boost on top.
-  var JACK0 = 200, GROW = [5, 8], BOOST = [25, 75], BOOST_CHANCE = 0.12;
+  var JACK0 = 200, GROW = [25, 40], BOOST = [75, 100], BOOST_CHANCE = 0.12;
   var CAMY = 12, CAMB = 12.5, CAML = 8;
   var END = 24, A_UP = 5.5, GATE_COST = 0.3, NOISE = 0.045, TILT = 0.11, Z0 = 8;
   // the fan's gusts: smooth but uneven, so it never settles into an easy rhythm
@@ -53,9 +53,10 @@
     return { idx: idx, lapped: lapped, last: last, handed: handed };
   }
   // The most one ball can win at a gate that isn't the Super Bonus, and the most one ball can add to the jackpot
-  // (5 to 8, and now and then a boost of 25 to 75).
+  // (GROW, and now and then a BOOST on top). A game kept before 2026-12-21 grew by as little as 5 a ball, and it can
+  // still be picked up, so GROW_KEPT is the least a kept game's jackpot may have grown.
   var GATE_MAX = Math.max.apply(null, LEVELS.map(function (l) { return Math.max.apply(null, l.gates.map(function (gt) { return gt[1] === 'J' ? 0 : gt[1]; })); }));
-  var GROW_MIN = 5, GROW_MAX = 8 + 75, SCORE_MAX = 50000;
+  var GROW_MIN = GROW[0], GROW_MAX = GROW[1] + BOOST[1], GROW_KEPT = 5, SCORE_MAX = 50000;
   function gauss() { var u = 1 - Math.random(), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 
   var g = {
@@ -377,7 +378,7 @@
       var start = +(this.opt.start || 0) || 0, r = reached(start, d.ups);
       if (!int(d.left, 0, r.last) || (d.ups === 0 && d.left === BALLS)) return false;
       var used = r.last - d.left, plain = r.handed - d.left - d.ups;
-      if (!int(d.jackpot, 200 + GROW_MIN * used, 200 + GROW_MAX * used)) return false;
+      if (!int(d.jackpot, 200 + GROW_KEPT * used, 200 + GROW_MAX * used)) return false;
       if (!int(d.score, 200 * d.ups, Math.min(SCORE_MAX, 200 * d.ups + (GATE_MAX + GROW_MAX) * plain))) return false;
       if (typeof d.zt !== 'number' || !(d.zt >= 0 && d.zt < 1000)) return false;
       this.reset();

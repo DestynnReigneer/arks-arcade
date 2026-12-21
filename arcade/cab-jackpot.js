@@ -15,7 +15,7 @@ const db = require('../db');
 // start: what it goes back to; step: what each game adds; base: the best score a game can make without the jackpot.
 const JACKPOTS = {
   // 50 balls at 10 points, plus 25 for every 5 in a row: catching all 50 means a perfect streak, so exactly 750.
-  bucketdrop: { start: 1000, step: 10, base: 750 }
+  bucketdrop: { start: 1000, step: 250, base: 750 }
 };
 const CLAIM_MS = 15 * 60 * 1000;
 

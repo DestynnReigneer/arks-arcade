@@ -124,7 +124,8 @@
         x.fillStyle = '#050505'; rr(x, x0, y0, pw, ph, 14); x.fill();
         var gl = x.createLinearGradient(0, y0, 0, y0 + ph * 0.5); gl.addColorStop(0, 'rgba(255,255,255,.10)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gl; rr(x, x0, y0, pw, ph * 0.5, 14); x.fill();
         LED.text(x, 'JACKPOT', cx, y0 + 22, 30, 54);
-        LED.text(x, String(self.jackpot), cx, y0 + 98, 38, 70, 5);
+        // five digits fit at full size; six (from 100,000) are drawn a little narrower
+        LED.text(x, String(self.jackpot), cx, y0 + 98, Math.min(38, 190 / String(self.jackpot).length), 70, 5);
         // the bulbs: every third one lit, stepping around the frame
         var bulbs = [], step = 26, bx0 = x0 - 13, by0 = y0 - 13, bw = pw + 26, bh = ph + 26;
         for (var u = 0; u <= bw; u += step) bulbs.push([bx0 + u, by0]);

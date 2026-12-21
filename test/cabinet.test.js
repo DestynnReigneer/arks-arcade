@@ -61,7 +61,7 @@ async function run({ base, root }) {
   const start = (await jp('')).amount;
   ok('the jackpot starts at 1,000 or more', start >= 1000, String(start));
   const grown = (await jp('/played', { won: false })).amount;
-  ok('every game adds 10 to the jackpot', grown === start + 10, `${start} -> ${grown}`);
+  ok('every game adds 250 to the jackpot', grown === start + 250, `${start} -> ${grown}`);
   const fake = await post('bucketdrop', { initials: 'CAB', score: 750 + grown, board: 'big-fast' });
   ok('a jackpot score nobody won is refused', fake.status === 400, String(fake.status));
   const after = (await jp('/played', { won: true })).amount;
