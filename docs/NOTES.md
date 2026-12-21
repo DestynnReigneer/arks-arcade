@@ -42,6 +42,23 @@ reached nobody. Words with Family always sent `/crisscross.html?game=...`, which
 - **Not checked here:** that a notification really arrives on a phone. That needs the real sign-in service,
   so it wants a try after the next pull: make a Chess move while the other player has the game closed.
 
+## Feedback screenshots opened when the arcade sits in a dot-folder (2026-12-20)
+
+The admin page opens a feedback message's screenshot through `/api/comm/admin/feedback/:id/picture`. The
+route handed Express the picture's full path, and Express won't send a file when any folder on the way to it
+has a name that starts with a dot. So when the arcade's own folder sat inside one (a copy checked out under a
+`.something` folder, for example), every screenshot answered 404, and the test `the admin can open the
+screenshot` failed there and nowhere else.
+
+- **The fix** is `sendPicture()` in `arcade/feedback.js`, which the route in `arcade/comm.js` now calls.
+  Express is given the pictures' folder as the place to look and only the file's name to find in it, so its
+  dot rule looks at the name alone. The name can't lead out of that folder: it comes from the message's own
+  row, was made by the arcade as the message's number plus `.png` or `.jpg`, and `picturePath()` turns away
+  anything that isn't exactly that.
+- **The test** (`test/unit.test.js`, "a feedback screenshot opens wherever the arcade sits") serves a picture
+  through `sendPicture()` from a temporary folder with a `.hidden` part in its path, so it checks this
+  wherever the tests run. Sending the full path, as before, answers 404 there.
+
 ## Three of the 3D cabinet games keep a paused game, and two ask before leaving (2026-12-19)
 
 Big Swing, ARKS Launcher and ARKS Train Station follow the same rule as the other games (the next section and

@@ -70,6 +70,33 @@ async function run() {
     for (const [label, passed, details] of checks) ok(label, passed, details);
   }
 
+  console.log('\n-- a feedback screenshot opens wherever the arcade sits --');
+  {
+    // Express refuses to send a file when a folder on the way to it starts with a dot. The arcade can sit inside
+    // such a folder, so the picture is served here from one, through the same helper the admin page's route uses.
+    const os = require('node:os'), fsx = require('node:fs'), http = require('node:http');
+    const { sendPicture } = require(path.join(ROOT, 'arcade/feedback.js'));
+    const top = fsx.mkdtempSync(path.join(os.tmpdir(), 'arcade-shot-'));
+    const dir = path.join(top, '.hidden', 'data', 'feedback');
+    fsx.mkdirSync(dir, { recursive: true });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    fsx.writeFileSync(path.join(dir, '7.png'), png);
+    fsx.writeFileSync(path.join(dir, '8.jpg'), png);
+    const app = require('express')();
+    app.get('/picture/:name', (req, res) => sendPicture(res, path.join(dir, req.params.name)));
+    const server = http.createServer(app);
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    const at = `http://127.0.0.1:${server.address().port}/picture/`;
+    const shot = await fetch(at + '7.png'), bytes = Buffer.from(await shot.arrayBuffer());
+    ok('a screenshot is sent from a folder whose path has a part that starts with a dot', shot.status === 200 && bytes.equals(png), `status ${shot.status}`);
+    ok('…as a picture the browser won\'t guess at', shot.headers.get('content-type') === 'image/png' && shot.headers.get('x-content-type-options') === 'nosniff');
+    const jpg = await fetch(at + '8.jpg');
+    ok('…and a .jpg one as a JPEG', jpg.status === 200 && jpg.headers.get('content-type') === 'image/jpeg', `status ${jpg.status}`);
+    ok('one that isn\'t there is a 404', (await fetch(at + '9.png')).status === 404);
+    await new Promise(r => server.close(r));
+    try { fsx.rmSync(top, { recursive: true, force: true }); } catch { /* the system clears its temp folder */ }
+  }
+
   console.log('\n-- dice and board shape --');
   ok('4x4 rolls 16 tiles', dice.rollBoard(4).length === 16);
   ok('5x5 rolls 25 tiles', dice.rollBoard(5).length === 25);

@@ -338,8 +338,7 @@ function adminRouter(requireAdmin) {
     const row = db.db.prepare('SELECT picture FROM comm_feedback WHERE id = ?').get(Number(req.params.id) || 0);
     const file = row && extras.picturePath(row.picture);
     if (!file) return res.status(404).json({ error: 'No screenshot for that one.' });
-    res.set('X-Content-Type-Options', 'nosniff');
-    res.type(file.endsWith('.png') ? 'png' : 'jpeg').sendFile(file);
+    extras.sendPicture(res, file);
   });
 
   // The thread: replies between the admin and the sender. Opening a new one counts as seeing it.
