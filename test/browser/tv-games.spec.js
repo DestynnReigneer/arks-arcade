@@ -486,6 +486,8 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   await page.keyboard.up('ArrowLeft');
   expect(await page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(before);
   await expect.poll(() => page.evaluate(() => SharksTest.game().shots), { timeout: 15000 }).toBeGreaterThan(0);
+  // (So the Auto shoot switch isn't on a TV.)
+  await expect(page.locator('#autoBtn')).toBeHidden();
   // OK while playing changes nothing (the ship already shoots by itself, and there's no bomb anymore).
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => SharksTest.state())).toBe('playing');

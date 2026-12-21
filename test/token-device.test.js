@@ -87,6 +87,8 @@ async function run({ base, fake, fetch: bare, admin: ADMIN }) {
     { what: 'the trophy page', ask: (t, c) => ask('/api/trophies?summary=1', { token: t, cookie: c }), as: r => r.data && r.data.you === true },
     { what: 'reading a paused game', ask: (t, c) => ask('/api/paused/snake', { token: t, cookie: c }), as: r => r.status === 200 },
     { what: 'keeping a paused game', ask: (t, c) => ask('/api/paused/snake', { method: 'PUT', token: t, cookie: c, body: { data: { v: 1 }, stamp: 'a1b2c3d4e5f6a7b8', line: 'x' } }), as: r => r.status !== 401 },
+    { what: 'reading a setting of your own', ask: (t, c) => ask('/api/my-settings/sharks-auto-shoot', { token: t, cookie: c }), as: r => r.status === 200 },
+    { what: 'changing a setting of your own', ask: (t, c) => ask('/api/my-settings/sharks-auto-shoot', { method: 'PUT', token: t, cookie: c, body: { value: true } }), as: r => r.status === 200 },
     { what: 'the Continue row', ask: (t, c) => ask('/api/continue/leave', { method: 'POST', token: t, cookie: c, body: { game: 'nothing', id: 'x' } }), as: r => r.status !== 401 && r.status !== 403, same: true },
     { what: 'saving an avatar (the token in the body)', ask: (t, c) => ask(`/api/profiles/${kim.id}`, { method: 'PATCH', cookie: c, body: { token: t, boardShow: 'name' } }), as: r => r.status !== 401 },
     { what: 'a score (the token in the body)', ask: (t, c) => ask('/api/scores/snake', { method: 'POST', cookie: c, body: { score: 10, name: guest(), profileToken: t } }), as: scored },

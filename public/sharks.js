@@ -32,6 +32,7 @@
   let pointerX = null;     // where a finger or mouse wants the ship (world units)
   let keys = { left: false, right: false };
   let fireQueued = false, fireHeld = false, touching = false, finger = null;
+  let auto = false;        // Auto shoot is on: the ship shoots as if the button were held down
   let counted = false;
   let bolts = [], rings = [];   // lightning jumping between sharks, and rings spreading from a burst or a comet
   const now = () => performance.now() / 1000;
@@ -230,7 +231,7 @@
       else if (Math.ceil(count / COUNT_EACH) !== was) Blip.tone(440, 0.08, { type: 'square', volume: 0.035 });
     }
     if (state === 'playing' && !help.isOpen) {
-      const input = { fire: fireQueued, hold: fireHeld || touching || (TvPlay.on && tvPlaying) };
+      const input = { fire: fireQueued, hold: fireHeld || touching || auto || (TvPlay.on && tvPlaying) };
       fireQueued = false;
       if (pointerX != null) input.x = pointerX;
       else input.move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -1013,6 +1014,18 @@
   window.addEventListener('pagehide', () => pause(true));
   $('continueBtn').addEventListener('click', () => resume());
   $('newBtn').addEventListener('click', () => wantNew());
+  // Auto shoot, in the top bar's menu: a person's own choice, on again the next time they open the game
+  // (my-settings.js). It holds the shoot button down for you and nothing more, so the shots, the points and the
+  // leaderboard are the same. A TV always shoots by itself, so the choice isn't there.
+  const AUTO = 'sharks-auto-shoot';
+  function showAuto() {
+    auto = !TvPlay.on && ArcadeSettings.get(AUTO);
+    $('autoBtn').dataset.note = auto ? 'On' : 'Off';
+    $('autoBtn').setAttribute('aria-pressed', String(auto));
+  }
+  function lookForAuto() { showAuto(); if (!TvPlay.on) ArcadeSettings.load(AUTO).then(showAuto); }
+  $('autoBtn').addEventListener('click', () => { ArcadeSettings.set(AUTO, !auto); showAuto(); });
+  lookForAuto();
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('sharks');
@@ -1120,6 +1133,7 @@
   // Someone else is picked while a paused game waits: it goes back to waiting for its own person, and the start
   // screen shows whatever the new person has paused.
   ArcadeProfile.onChange(() => {
+    lookForAuto();
     if (state === 'held' && ArcadePaused.owner() !== mine) newGame();
     if (state === 'ready') lookForPaused();
   });

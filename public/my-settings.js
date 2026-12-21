@@ -1,0 +1,76 @@
+'use strict';
+
+// A person's own on-or-off settings in the games, like Space Sharks' Auto shoot.
+//
+// Someone signed in has theirs kept with their profile on the arcade (arcade/my-settings.js), so it's the same on
+// every device they use, and this device remembers the last answer so the game starts with it right away. A
+// guest's choice stays on the device.
+//
+//   ArcadeSettings.get('sharks-auto-shoot')         // true or false, for whoever is playing right now
+//   await ArcadeSettings.load('sharks-auto-shoot')  // the same, after asking the arcade
+//   ArcadeSettings.set('sharks-auto-shoot', true)
+
+window.ArcadeSettings = (() => {
+  // (ArcadeProfile is a const of its own script, not a property of window.)
+  const token = () => { try { return ArcadeProfile.token() || ''; } catch { return ''; } };
+  const who = () => { try { const p = ArcadeProfile.get(); return p && p.id != null && token() ? `p:${p.id}` : 'guest'; } catch { return 'guest'; } };
+  const keyFor = (name, owner) => `setting.${name}.${owner}`;
+  // Storage can be off (a private window): the choice then lasts as long as the page.
+  const spare = new Map();
+  const read = k => {
+    if (spare.has(k)) return spare.get(k);
+    try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; }
+  };
+  const write = (k, rec) => {
+    try { if (rec) localStorage.setItem(k, JSON.stringify(rec)); else localStorage.removeItem(k); } catch { spare.set(k, rec); }
+  };
+  // How many times each one was changed on this page, so an answer that was on its way can tell it's an old one.
+  const changes = new Map();
+  const count = k => changes.get(k) || 0;
+  const url = name => `/api/my-settings/${encodeURIComponent(name)}`;
+
+  // Requests go one after another, so two quick taps arrive in the order they were made.
+  let line = Promise.resolve();
+  const inLine = fn => { const p = line.then(fn, fn); line = p.catch(() => {}); return p; };
+
+  // sent: the arcade has this choice. One it never got (the connection dropped) is sent again at the next load.
+  function send(name, k, value, t) {
+    const at = count(k);
+    return inLine(() => fetch(url(name), {
+      method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Profile-Token': t }, body: JSON.stringify({ value })
+    }).then(r => { if (r.ok && count(k) === at) write(k, { value, sent: true }); })).catch(() => { /* sent again later */ });
+  }
+
+  function get(name) {
+    const rec = read(keyFor(name, who()));
+    return !!(rec && rec.value === true);
+  }
+
+  function set(name, value) {
+    const owner = who(), k = keyFor(name, owner);
+    changes.set(k, count(k) + 1);
+    write(k, { value: !!value, sent: false });
+    if (owner !== 'guest') send(name, k, !!value, token());
+  }
+
+  async function load(name) {
+    const owner = who();
+    if (owner === 'guest') return get(name);
+    const k = keyFor(name, owner), t = token(), before = read(k), at = count(k);
+    if (before && before.sent === false) {
+      await send(name, k, before.value === true, t);
+      return get(name);
+    }
+    try {
+      const r = await inLine(() => fetch(url(name), { headers: { 'X-Profile-Token': t }, cache: 'no-store' }));
+      if (r.ok) {
+        const { value } = await r.json();
+        // (Changed here while the arcade was answering: the newer choice stays.)
+        if (count(k) === at) write(k, typeof value === 'boolean' ? { value, sent: true } : null);
+      }
+    } catch { /* what this device remembers stands */ }
+    return get(name);
+  }
+
+  return { get, set, load };
+})();

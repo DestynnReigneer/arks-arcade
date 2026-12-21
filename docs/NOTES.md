@@ -7,6 +7,31 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Space Sharks: Auto shoot in the menu, and a place for a person's own settings (2026-12-21)
+
+The maintainer asked for the TV's shoot-by-itself as a choice on laptops and phones, with no effect on scores, that a
+person's account remembers.
+
+- **The switch** is "Auto shoot" in the waffle menu on Space Sharks' page, with On or Off under it. It's a button in
+  the game's header (`#autoBtn`) that the menu takes over, like Sudoku's switches, and `no-tv` keeps it off a TV,
+  where the ship always shoots by itself. Opening the menu pauses the game, as it always has.
+- **It only holds the button:** `hold` in the input `sharks.js` hands the game is true while it's on, the same as a
+  finger or Space held down, so the shots, the points and the leaderboard are the same. Nothing is shot on the start
+  screen, in a pause, during the 3, 2, 1 or behind the menu or How to play, since the game isn't stepped then.
+  Shooting yourself still works while it's on.
+- **Where it's kept:** the arcade had no place for a person's settings (the home page's order of games is a table of
+  its own), so there's a small one now: `profile_settings` in the arcade's own database (`arcade/my-settings.js`,
+  `GET` and `PUT /api/my-settings/:name`), on or off for each name in `NAMES`. Whose setting it is comes only from the
+  person's profile token, which counts only on the device it was handed to, so nobody can read or change someone
+  else's. Another game's switch is one more name in that list.
+- **On the page** `public/my-settings.js` (`ArcadeSettings.get`, `load`, `set`) remembers the last answer on the device,
+  so the game starts right away with it, then asks the arcade. A choice the arcade couldn't be told is sent the next
+  time. A guest's choice stays on the device, for every guest there.
+- **Tests:** `test/my-settings.test.js` (kept per person, refused without a token, only on or off),
+  `token-device.test.js` (two more ways in), `sharks-auto.spec.js` (the menu, a guest's reload, two devices of one
+  person and someone else's, no shots while it's paused, counting or covered) and `tv-games.spec.js` (not on a TV).
+- **Waiting on the maintainer:** the words "Auto shoot", "On" and "Off". How to play doesn't mention it.
+
 ## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)
 
 The maintainer picked these on 2026-12-13. Everything is in `public/sharks-engine.js` (its top comment tells the
