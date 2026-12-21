@@ -52,7 +52,7 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
 - **From the wording review (the maintainer, 2026-12-21):**
   - Nothing pops up when blast shots end. The timer at the bottom right has its name now ("Blast shots", beside the
     ring), blinks for its last 5 seconds and goes away (`blastTimer` in `sharks.js`: dimmed half of every 0.8
-    seconds, only while the 10 seconds are counting, so not in a pause or between stages). On a device that asks for
+    seconds, only while the 10 seconds are counting, so not in a pause, between stages or in a swim-by). On a device that asks for
     less motion it turns white once and holds still. Blast shots are the only power-up with a clock, so no other one
     had a line like that; "Spread shot lost", "Rapid fire lost" and "Shield popped!" are about being hit and stay.
   - **The extra ship comes at 10,000 points, then every 20,000** (30,000, 50,000 and on; it was 20,000, then every
@@ -66,6 +66,15 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
   - A blast shot on Old Ironjaw's armor still bursts, and sharks taken out by lightning, spikes or a burst are paid
     times the combo and never add to it (both confirmed).
   - How to play's Specials page is longer now, so on a phone screen up to 700 tall its lines sit closer together.
+- **From the play-test (2026-12-21):**
+  - "Extra ship!" floats up above the ship like "Shield up!". It was a pop-up at the bottom of the page, which covered
+    the ship on a phone and swallowed a finger put down on it. The shared pop-up (`.toast` in `arcade-ui.css`) lets
+    taps through now in every game: they only ever say something, and Rambler's and Tower Defense's already did.
+  - Ink clouds are a lighter violet, and each shark in one has see-through ink and dark drips over it for as long as it
+    can't shoot or dive (`inkedOver`, asking the engine's own `inked`). Shots are drawn on top of it.
+  - The puffer is emerald green with white spines, since orange got lost among the tiger sharks.
+  - **Known and left:** at 320x568, and on a phone turned sideways, the long How to play pages scroll inside their
+    card, with Next below the edge. The card belongs to every game, so changing it is a separate piece of work.
 - **Capsules:** every 15 sharks taken out (`CAPSULE_EVERY`, counting splashed sharks, pups and swim-by sharks), a
   capsule drops from the 15th and floats down at 70 units a second. The ship catches it by touching it; missed, it
   falls off the bottom. What's in it is picked by the game's seeded generator with weights spread 3, rapid 3,
@@ -75,7 +84,8 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
 - **Blast shots:** `g.blast` counts down 10 seconds (`BLAST_TIME`) while a stage is being fought. Every shot that
   hits a shark (or the boss) bursts there and hits every shark within 40 units (`BLAST_R`: the ones beside and
   above or below, not the corners). The shots are orange while it lasts, and a ring at the bottom right shows the
-  time left, with its name beside it. In a swim-by the shots stay plain (my call), so every shark counted toward all 36 is one you shot.
+  time left, with its name beside it. In a swim-by the shots stay plain, so every shark counted toward all 36 is
+  one you shot, and the 10 seconds wait: the clock stops and the timer is out of sight until the next stage.
   Losing a ship doesn't end them.
 - **Specials** (`specialsFor`, `placeSpecials`): the battery from stage 2 (2 and 3 have one), the puffer at 4, the
   comet at 6, battery and puffer at 7, the squid at 8, then one or two of the four a stage picked by the seeded
@@ -95,7 +105,7 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
     the combo, but only your own shots add to the chain. A splitter taken out by a splash doesn't split.
   - Each special has a floating label when it goes off, and its own look drawn in code and its own color: an
     electric-blue battery strapped on a blue-glowing shark, a big white ice comet with a periwinkle tail (drawn over
-    the sharks so its tail shows), a coral squid, a round spiny orange puffer, ice blocks, ink blots with a dotted
+    the sharks so its tail shows), a coral squid, a round spiny green puffer, ice blocks, ink blots with a dotted
     edge, and lightning bolts drawn one jump after another. Blast shots are red-orange, so none of them is the
     spread shot's gold.
   - **Floating words** have a dark outline, so they read over ice, sharks of their own color and bursts. A new word

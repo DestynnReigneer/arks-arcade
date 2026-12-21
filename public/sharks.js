@@ -7,12 +7,12 @@
 (() => {
   const { $ } = ArcadeKit;
   const E = SharksEngine;
-  const COLORS = { reef: '#2de2e6', tiger: '#ff9f2c', hammer: '#c86bff', armor: '#9fb4d6', split: '#b6ff4a', pup: '#b6ff4a', squid: '#ff7a8a', puffer: '#ff8c42' };
+  const COLORS = { reef: '#2de2e6', tiger: '#ff9f2c', hammer: '#c86bff', armor: '#9fb4d6', split: '#b6ff4a', pup: '#b6ff4a', squid: '#ff7a8a', puffer: '#14d968' };
   // Each capsule's color, and the label that floats up when the ship catches it.
   const CAPSULE_COLORS = { spread: '#ffd23f', rapid: '#3ddc84', shield: '#9ff6ff', blast: '#ff4d2e' };
   // The specials: each one's color, and the label that floats up when it goes off.
-  // (Each its own color: electric blue, white ice, coral and orange, none of them the spread shot's gold.)
-  const SPECIAL_COLORS = { battery: '#8fdcff', comet: '#ffffff', squid: '#ff7a8a', puffer: '#ff8c42' };
+  // (Each its own color, and none a shark has: electric blue, white ice, coral and emerald green.)
+  const SPECIAL_COLORS = { battery: '#8fdcff', comet: '#ffffff', squid: '#ff7a8a', puffer: '#14d968' };
   const COMET_TAIL = '#8c9dff';   // the comet's periwinkle tail and glow
   const SPECIAL_SAYS = { battery: 'Chain lightning!', comet: 'Frozen solid!', squid: 'Ink cloud!', puffer: 'Spikes!' };
   const fmt = n => n.toLocaleString('en-US');
@@ -330,7 +330,7 @@
         say('Ship captured!', g.ships > 0 ? 'Shoot that hammerhead to get it back.' : '', 2.2);
       } else if (ev.t === 'rescue') Blip.tune([[392, 0.08], [523, 0.08], [659, 0.08], [784, 0.2]], { type: 'square', volume: 0.05 });
       else if (ev.t === 'twin') { Blip.tune([[523, 0.08], [784, 0.08], [1047, 0.22]], { type: 'square', volume: 0.06 }); say('Two ships!', 'You have double the shots now.', 1.6); }
-      else if (ev.t === 'extra') { Blip.tune([[784, 0.07], [988, 0.07], [1319, 0.2]], { type: 'square', volume: 0.06 }); ArcadeKit.toast('🚀 Extra ship!', 1400); }
+      else if (ev.t === 'extra') { Blip.tune([[784, 0.07], [988, 0.07], [1319, 0.2]], { type: 'square', volume: 0.06 }); float({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 34, text: '🚀 Extra ship!', life: 1.4, color: '#2de2e6' }); }
       else if (ev.t === 'stage') {
         if (ev.boss) say(`Stage ${ev.stage}: ${E.BOSS_NAME}`, 'Shoot off its fins, and hit its mouth when the jaws open!', 2.6);
         else say(ev.bonus ? `Stage ${ev.stage}: Swim-by` : `Stage ${ev.stage}`, ev.bonus ? `Nothing can hurt you, hit all ${E.BONUS_COUNT} sharks!` : ev.name, ev.bonus ? 2.4 : 1.6);
@@ -502,6 +502,22 @@
     ctx.restore();
   }
 
+  // A shark in an ink cloud: see-through ink over it, so it looks inked for as long as it can't shoot or dive, with
+  // drips of ink on its back. Its shape still shows through.
+  function inkedOver(ctx, e) {
+    const R = e.r * 1.75;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    const ink = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    ink.addColorStop(0, 'rgba(50,28,90,0.46)'); ink.addColorStop(0.7, 'rgba(58,34,102,0.42)'); ink.addColorStop(1, 'rgba(84,58,128,0)');
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+    ctx.rotate(e.ang);
+    ctx.fillStyle = 'rgba(20,8,40,0.8)';
+    for (const [x, y, s] of [[0.35, 0.1, 0.2], [-0.15, -0.2, 0.26], [-0.55, 0.15, 0.17]]) { ctx.beginPath(); ctx.arc(x * e.r, y * e.r, s * e.r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
   // An ink squid, head toward +x: a long purple mantle with fins at the tip, big eyes, and arms trailing behind.
   function squid(ctx, e, now) {
     const r = e.r, color = COLORS.squid;
@@ -527,7 +543,7 @@
     ctx.restore();
   }
 
-  // A spiny puffer: a round yellow fish covered in spines, with a little tail, facing +x.
+  // A spiny puffer: a round green fish covered in spines, with a little tail, facing +x.
   function puffer(ctx, e, now) {
     const r = e.r * 0.85, puff = 1 + Math.sin(now * 4 + e.id) * 0.06;
     ctx.save();
@@ -542,10 +558,10 @@
       ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.18) * r * 0.9, Math.sin(a - 0.18) * r * 0.9); ctx.lineTo(Math.cos(a) * r * 1.4, Math.sin(a) * r * 1.4); ctx.lineTo(Math.cos(a + 0.18) * r * 0.9, Math.sin(a + 0.18) * r * 0.9); ctx.closePath(); ctx.fill();
     }
     const body = ctx.createRadialGradient(r * 0.2, -r * 0.3, r * 0.1, 0, 0, r);
-    body.addColorStop(0, '#ffd9b0'); body.addColorStop(1, '#e8651a');
+    body.addColorStop(0, '#c9ffdf'); body.addColorStop(0.55, COLORS.puffer); body.addColorStop(1, '#078a41');
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(120,70,0,0.45)';
+    ctx.fillStyle = 'rgba(0,70,35,0.5)';
     for (const [x, y] of [[-0.3, -0.4], [-0.45, 0.2], [0, 0.45], [0.05, -0.1]]) { ctx.beginPath(); ctx.arc(x * r, y * r, r * 0.12, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = '#ffffff';
     for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(r * 0.45, s * r * 0.4, r * 0.24, 0, Math.PI * 2); ctx.fill(); }
@@ -712,11 +728,12 @@
 
   // Blast shots' timer, or null while they're off. In its last 5 seconds it blinks, a bit over once a second, and
   // then it's gone, with no words about it. On a device that asks for less motion it turns white and stays steady.
-  // (It doesn't blink while the time isn't counting: a paused game, and between stages.)
+  // (It doesn't blink while the time isn't counting: a paused game, and between stages. In a swim-by the shots are
+  // plain and the time waits, so the timer does too, out of sight until the next stage.)
   const BLINK_FROM = 5, BLINK_EACH = 0.8;
   const CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function blastTimer() {
-    if (!(g.blast > 0)) return null;
+    if (!(g.blast > 0) || g.bonus) return null;
     const ending = g.blast <= BLINK_FROM, calm = !!CALM && CALM.matches;
     return {
       left: g.blast / E.BLAST_TIME, ending,
@@ -777,14 +794,15 @@
       ctx.restore();
     }
 
-    // ink clouds: dark, soft-edged blots, with a dotted edge so you can see where they end
+    // ink clouds: soft-edged violet blots, light enough to stand out from space, with a dotted edge so you can see
+    // where they end
     for (const c of g.inks) {
       const a = Math.min(1, c.t / 0.8), R = E.INK_R;
       ctx.save();
-      ctx.globalAlpha = 0.72 * a;
+      ctx.globalAlpha = 0.6 * a;
       for (const [ox, oy, k] of [[0, 0, 0.8], [-0.35, -0.2, 0.55], [0.4, -0.15, 0.55], [-0.2, 0.35, 0.55], [0.3, 0.35, 0.5]]) {
         const blob = ctx.createRadialGradient(c.x + ox * R, c.y + oy * R, 0, c.x + ox * R, c.y + oy * R, R * k);
-        blob.addColorStop(0, '#120a22'); blob.addColorStop(0.7, '#1e1036'); blob.addColorStop(1, 'rgba(30,16,54,0)');
+        blob.addColorStop(0, '#6a4a9c'); blob.addColorStop(0.7, '#543a80'); blob.addColorStop(1, 'rgba(84,58,128,0)');
         ctx.fillStyle = blob;
         ctx.beginPath(); ctx.arc(c.x + ox * R, c.y + oy * R, R * k, 0, Math.PI * 2); ctx.fill();
       }
@@ -803,10 +821,11 @@
       else if (e.kind === 'puffer') puffer(ctx, e, now);
       else shark(ctx, e, now);
       if (e.frozen > 0) iceBlock(ctx, e, now);
+      if (E.inked(g, e)) inkedOver(ctx, e);
     }
     for (const e of g.enemies) if (e.carry && e.state !== 'dead' && e.state !== 'wait') carriedOn(ctx, e, now);
     // a puffer's spikes, pointing the way they fly
-    ctx.fillStyle = '#fff3c4'; ctx.strokeStyle = '#e8651a'; ctx.lineWidth = 1;
+    ctx.fillStyle = '#f2fff7'; ctx.strokeStyle = COLORS.puffer; ctx.lineWidth = 1.4;
     for (const k of g.spikes) {
       ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(Math.atan2(k.vy, k.vx)); ctx.scale(big, big);
       ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-5, -2.5); ctx.lineTo(-5, 2.5); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -1125,7 +1144,7 @@
     }
   });
 
-  if (navigator.webdriver) window.SharksTest = { game: () => g, state: () => state, engine: E, blastTimer };
+  if (navigator.webdriver) window.SharksTest = { game: () => g, state: () => state, engine: E, blastTimer, floats: () => floats };
 
   newGame();
   requestAnimationFrame(frame);
