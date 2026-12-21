@@ -36,6 +36,40 @@ async function run() {
     ok('only the test suite can use it', tryPass({ NODE_ENV: 'test' }) === 'true,false');
   }
 
+  console.log('\n-- the address a notification opens --');
+  {
+    const { sitePath } = require(path.join(ROOT, 'arcade/site-path.js'));
+    ok('a path that starts with / is kept as it is', sitePath('/chess.html?room=ABCD') === '/chess.html?room=ABCD' && sitePath('/admin.html#bans') === '/admin.html#bans');
+    ok('a bare page name gets its /', sitePath('chess.html?room=ABCD') === '/chess.html?room=ABCD' && sitePath('./trivia.html?join=WXYZ') === '/trivia.html?join=WXYZ');
+    const refused = ['//elsewhere.example/x', 'https://elsewhere.example/x', 'http://elsewhere.example', 'javascript:alert(1)', 'JavaScript:alert(1)',
+      '/\\elsewhere.example', '\\\\elsewhere.example\\x', 'chess.html\\x', '/chess.html?room=AB CD', ' /chess.html', '/chess.html\n', '/a\tb',
+      '../admin.html', '/games/../admin.html', './/elsewhere.example', '', null, undefined, 7, {}, Object.create(null), '/' + 'a'.repeat(600)];
+    const got = refused.filter(u => sitePath(u) !== null);
+    ok('another site, a backslash, a space or a climb up is refused', got.length === 0, JSON.stringify(got));
+    const sneaky = ['/a/%2e%2e/b', '/a/%2E%2e/b', '/%2e/x', '/games/.%2E/admin.html', '/.//elsewhere.example', '/a//b', '/chess.html//', 'a//b'];
+    const through = sneaky.filter(u => sitePath(u) !== null);
+    ok('a dot written as %2e, and a // anywhere in the page\'s path, are refused too', through.length === 0, JSON.stringify(through));
+    ok('…but a ?question or #part may hold them', sitePath('/chess.html?back=a//b&v=1%2e2') === '/chess.html?back=a//b&v=1%2e2' && sitePath('/admin.html#a//b') === '/admin.html#a//b');
+    // The sign-in service takes 300 characters in all, the / included.
+    const long = n => '/' + 'a'.repeat(n - 1);
+    ok('a path of 300 characters is kept, and one of 301 is refused', sitePath(long(300)) === long(300) && sitePath(long(301)) === null);
+    ok('…counted after a bare name got its /', sitePath('a'.repeat(299)) === long(300) && sitePath('a'.repeat(300)) === null);
+    const serviceRule = /^\/(?![/\\])[^\s]{0,299}$/;
+    const kept = ['/chess.html?room=ABCD', 'chess.html?room=ABCD', './trivia.html?join=WXYZ', long(300), 'a'.repeat(299), '/'].map(sitePath);
+    ok('everything it lets through is something the sign-in service accepts', kept.every(u => typeof u === 'string' && serviceRule.test(u)), JSON.stringify(kept.map(u => String(u).slice(0, 40))));
+
+    // push.js itself: what it sends, what it keeps to itself and what it writes to the server log, checked in its
+    // own process with stand-ins for the database and the sign-in service (test/push-address-check.js).
+    let checks = [], why = '';
+    try {
+      const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/push-address-check.js')],
+        { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+      checks = JSON.parse(out.trim().split('\n').pop());
+    } catch (e) { why = String(e.stderr || e.message).slice(0, 400); }
+    ok('the checks on what a notification sends ran', checks.length >= 15, why);
+    for (const [label, passed, details] of checks) ok(label, passed, details);
+  }
+
   console.log('\n-- a feedback screenshot opens wherever the arcade sits --');
   {
     // Express refuses to send a file when a folder on the way to it starts with a dot. The arcade can sit inside

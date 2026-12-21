@@ -7,6 +7,41 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Chess turn and chat notices were missing the leading / in their address (2026-12-20)
+
+A notification carries the address of the page it opens when it's tapped. The sign-in service only accepts a
+path that starts with `/` there, 300 characters at the most, and turns the whole notification down otherwise.
+Chess sent `chess.html?room=...` with no `/` in front, so its "your move" and chat notifications most likely
+reached nobody. Words with Family always sent `/crisscross.html?game=...`, which is why it worked.
+
+- **The addresses that were wrong now start with `/`:** Chess's turn and chat notifications
+  (`chess/rooms.js`), and the lobby chat notifications of Know-It-All (`trivia/rooms.js`) and of the card
+  games, Uh-Oh: Part Deux and Dare Devil (`arcade/party-tables.js`), which had the same mistake. The admins'
+  notifications and the trophy posts already had it right.
+- **A wrong address can't go out quietly anymore** (`arcade/site-path.js`, used by `tell()` and `trophy()` in
+  `arcade/push.js`). A bare page name gets its `/`. Anything that isn't a page on this arcade isn't sent at
+  all: another site as `//host` or `http:`, a backslash, a space, a `..` step or a dot written as `%2e`, a
+  `//` in the page's path, more than 300 characters, or something that isn't text. A notification with no
+  address, or an empty one, goes out without an address. It still never throws, and no game waits for it.
+- **The server's log says so, once.** A refused address gets one line with the address (plain characters
+  only, anything else shown as `?`) and never who it was for. When the sign-in service itself turns a
+  notification or a trophy post down (any answer from 400 to 499), the log gets one line with the answer's
+  number and which call it was. Each different line is written once, and at most 50 of each kind, so a game
+  stuck on one mistake can't fill the log.
+- **What the tests catch.** `tell()` now puts a bare page name right before it is sent, so the address that
+  arrives at the pretend sign-in service looks fine either way. While the tests run (`NODE_ENV=test`, never
+  otherwise) the arcade also sends the address as the game wrote it, `urlAsGiven`, and the pretend service
+  keeps both for every notification and trophy post (`fake.addresses`). `test/arksid.test.js` checks the
+  address as written for a Chess move, a Chess chat message, and a chat message in a Know-It-All, an Uh-Oh
+  and a Dare Devil lobby, and ends by checking every address the whole suite asked for, as written and as
+  sent, against the service's rule (`/^\/(?![/\\])[^\s]{0,299}$/`). Taking the `/` back off any of the four
+  places above fails its own check and that last one. A new game is only caught if the suite makes it send a
+  notification, so a game that gets notifications needs a line there. The unit tests
+  (`test/unit.test.js`, `test/push-address-check.js`) cover what `sitePath()` keeps, fixes and refuses, and
+  what `tell()` and `trophy()` send and log.
+- **Not checked here:** that a notification really arrives on a phone. That needs the real sign-in service,
+  so it wants a try after the next pull: make a Chess move while the other player has the game closed.
+
 ## Feedback screenshots opened when the arcade sits in a dot-folder (2026-12-20)
 
 The admin page opens a feedback message's screenshot through `/api/comm/admin/feedback/:id/picture`. The
