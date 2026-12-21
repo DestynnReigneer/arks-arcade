@@ -19,7 +19,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const profiles = require('./profiles');
 
 const BRAND_DIR = process.env.BRAND_DIR || path.join(__dirname, '..', 'brand');

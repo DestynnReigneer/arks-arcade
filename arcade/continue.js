@@ -13,7 +13,7 @@
 // there, so the page can ask the right question (others: who else is in it).
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 
 const profiles = () => require('./profiles');
 const MAX_ROWS = 12;

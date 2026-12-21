@@ -174,6 +174,89 @@ test('Uh-Oh: Part Deux: the TV shows the table and one phone is passed around', 
   await ctx.close();
 });
 
+// One device holding two players in a TV's room: nobody's hand is drawn while the hand-over card is up, in the
+// first game and at the start of the next one. (The next game used to open on a hand with no hand-over card
+// when its first turn went to whoever pressed "I'm ready" last in the game before.)
+test('Uh-Oh: Part Deux: a device passed around shows no hand under the hand-over card, in a second game too', async ({ page, browser }, info) => {
+  info.setTimeout(300000);
+  const problems = watchProblems(page);
+  await pairTv(page, '/partdeux.html');
+  await press(page, '[data-mode="tvpass"]');
+  await press(page, '#goBtn');
+  await expect(page.locator('#joinQr')).toHaveAttribute('data-code', /^[A-Z2-9]{4}$/);
+  const code = await page.locator('#joinQr').getAttribute('data-code');
+  const { ctx, phone, problems: phoneProblems } = await phoneJoins(browser, '/partdeux.html', code);
+  await phone.locator('.pl-details [data-name]').fill('Pat');
+  await phone.locator('.pl-details [data-join]').click();
+  await expect(phone.locator('#seatBox')).toBeVisible();
+  await phone.locator('#seatName').fill('Sam');
+  await phone.locator('#seatAdd').click();
+  await expect(page.locator('#lobbyPlayers')).toContainText('on Pat\'s device');
+  await press(page, '#startBtn');
+
+  // Two turns of drawing (and keeping a card that fits): each ends with the hand-over card up for the other
+  // player, and no hand under it.
+  for (let turn = 0; turn < 2; turn++) {
+    await expect(phone.locator('#passCover')).toBeVisible();
+    await expect(phone.locator('#hand > *')).toHaveCount(0);
+    const title = await phone.locator('#passTitle').textContent();
+    await phone.locator('#passReady').click();
+    await expect(phone.locator('#hand .card')).toHaveCount(7);
+    await phone.locator('#drawBtn').click();
+    await expect(phone.locator('#keepBtn:visible, #passReady:visible').first()).toBeVisible();
+    if (await phone.locator('#keepBtn').isVisible()) await phone.locator('#keepBtn').click();
+    await expect(phone.locator('#passTitle')).not.toHaveText(title);
+  }
+  await expect(phone.locator('#passCover')).toBeVisible();
+  await expect(phone.locator('#hand > *')).toHaveCount(0);
+
+  // The two play the game out on the device, the way people would: I'm ready, a lit card (a wild's color, a
+  // Gift's card and who gets it), or a draw. A Gift that is the last card can't be played, so it draws.
+  // Sam never plays down to fewer than four cards, so Pat wins: Pat is then the last one who pressed "I'm
+  // ready", and Pat, in the first seat, also gets the next game's first turn. That's the case that used to
+  // show a hand. (Sam still plays from a big hand, so the cards keep going around.)
+  const turns = await phone.evaluate(async () => {
+    const $ = id => document.getElementById(id);
+    const up = id => !$(id).classList.contains('hidden') && $(id).getClientRects().length > 0;
+    for (let i = 0; i < 8000; i++) {
+      if (/wins!/.test($('turnLine').textContent)) return i;
+      if (up('cardSheet')) $('sheetClose').click();
+      else if (up('colorPick')) $('colorRow').querySelector('button').click();
+      else if (up('giftPick')) { $('giftCards').firstElementChild.click(); $('giftTargets').querySelector('button').click(); }
+      else if (up('passCover')) $('passReady').click();
+      else {
+        const holds = $('hand').children.length;
+        const sam = /SAM/.test($('turnLine').textContent) && holds < 6;
+        const lit = !sam && [...document.querySelectorAll('#hand .card.ok')].find(el => !(el.parentElement.children.length === 1 && el.querySelector('.sym').textContent === '🎁'));
+        if (up('uhohBtn') && !sam) $('uhohBtn').click();
+        if (lit) lit.click();
+        else if (up('drawBtn') && !$('drawBtn').disabled) $('drawBtn').click();
+        else if (up('keepBtn')) $('keepBtn').click();
+      }
+      await new Promise(next => setTimeout(next, 25));
+    }
+    return `${$('turnLine').textContent} / ${$('turnHint').textContent} / ${$('hand').children.length} in hand / ${$('deckCount').textContent}`;
+  });
+  expect(turns, 'the game ended').toEqual(expect.any(Number));
+  await expect(page.locator('#turnLine')).toContainText('Pat wins!');
+
+  // The TV deals again (what its Play again sends). The device starts the new game in nobody's hands.
+  const dealt = await page.evaluate(async () => {
+    const seat = JSON.parse(sessionStorage.getItem('pd.room'));
+    const r = await fetch(`/api/partdeux/rooms/${seat.code}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playerId: seat.playerId, token: seat.token }) });
+    return r.status;
+  });
+  expect(dealt).toBe(200);
+  await expect(phone.locator('#turnLine')).not.toContainText('wins!');
+  await expect(phone.locator('#passCover')).toBeVisible();
+  await expect(phone.locator('#hand > *')).toHaveCount(0);
+  await phone.locator('#passReady').click();
+  await expect(phone.locator('#hand .card')).toHaveCount(7);
+  expect(problems, problems.join('\n')).toEqual([]);
+  expect(phoneProblems, phoneProblems.join('\n')).toEqual([]);
+  await ctx.close();
+});
+
 test('Dare Devil: phones draw while the TV shows the card, then the remote plays alone', async ({ page, browser }) => {
   const problems = watchProblems(page);
   await pairTv(page, '/daredevil.html');
@@ -207,6 +290,15 @@ test('Dare Devil: phones draw while the TV shows the card, then the remote plays
   await expect(page.locator('#scoreStrip')).toContainText(/[1-3]/);
   await expect(page.locator('#deckLeft')).toContainText('14 of 15');
   // The TV ends it (a yes-or-no card the remote answers, not a browser box).
+  await press(page, '#quitBtn');
+  await expect(page.locator('.tv-confirm')).toBeVisible();
+  // No is highlighted as soon as the card is up, so OK alone keeps the game going.
+  await expect(page.locator('.tv-confirm .tv-btn:first-child')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tv-confirm')).toHaveCount(0);
+  await expect(page.locator('#game')).toBeVisible();
+  await expect(page.locator('#setup')).toBeHidden();
+  // Asked again, the remote moves to Yes and the game ends for everyone.
   await press(page, '#quitBtn');
   await expect(page.locator('.tv-confirm')).toBeVisible();
   await press(page, '.tv-confirm .tv-btn:nth-child(2)');

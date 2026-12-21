@@ -22,6 +22,7 @@
 // the game have a chat (arcade/room-chat.js).
 
 const crypto = require('node:crypto');
+const { sameSecret } = require('../arcade/security');
 const store = require('./store');
 const bank = require('./bank');
 const Rules = require('../public/trivia-rules');
@@ -169,7 +170,7 @@ const member = (r, id) => r.players.find(x => x.id === id) || (r.screen && r.scr
 
 function authenticate(r, playerId, token) {
   const p = member(r, playerId);
-  if (!p || !p.token || p.token !== token) throw fail('You are not in this game.', 403);
+  if (!p || !p.token || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
   return p;
 }
 
@@ -222,7 +223,7 @@ function say(code, playerId, token, text) {
   const p = authenticate(r, playerId, token);
   const adult = !!bank.LEVELS[r.settings.level].adult;
   chat.say(r.code, { seat: p.id, name: p.screen ? 'TV' : p.name, muted: r.muted.has(p.id), family: !adult,
-    tell: { to: r.players.filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Know-It-All', url: `trivia.html?join=${r.code}` } }, text);
+    tell: { to: r.players.filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Know-It-All', url: `/trivia.html?join=${r.code}` } }, text);
   touch(r);
 }
 const hostOnly = (r, p) => { if (p.id !== r.hostId) throw fail('Only the host can do that.', 403); };

@@ -26,6 +26,7 @@
 //    host at most 10 at once.
 
 const crypto = require('node:crypto');
+const { sameSecret } = require('../arcade/security');
 const Chess = require('../public/chess-engine');
 const db = require('../db');
 const chat = require('../arcade/room-chat').create('chess');
@@ -157,7 +158,7 @@ function room(code) {
 
 function authenticate(r, playerId, token) {
   const p = r.players.find(x => x.id === playerId);
-  if (!p || p.token !== token) throw fail('You are not in this game.', 403);
+  if (!p || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
   return p;
 }
 
@@ -239,7 +240,7 @@ function say(code, playerId, token, text) {
   const r = room(code);
   const p = authenticate(r, playerId, token);
   chat.say(r.code, { seat: p.id, name: p.name, muted: r.muted.has(p.id), family: true,
-    tell: { to: r.players.filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Chess', url: `chess.html?room=${r.code}` } }, text);
+    tell: { to: r.players.filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Chess', url: `/chess.html?room=${r.code}` } }, text);
   r.lastActivity = Date.now();
   broadcast(r);
   return { ok: true };
@@ -337,7 +338,7 @@ function tellTurn(r, mover) {
   const next = r.players.find(p => p.color === r.state.turn);
   if (!notifier || !next || !next.profileId || next.clients > 0 || r.ended) return;
   try {
-    notifier(next.profileId, { title: 'Chess', body: `${mover.name} moved. Your move!`, url: `chess.html?room=${r.code}`, tag: `chess-${r.code}`, kind: 'turn', from: mover.profileId || null, game: 'Chess' });
+    notifier(next.profileId, { title: 'Chess', body: `${mover.name} moved. Your move!`, url: `/chess.html?room=${r.code}`, tag: `chess-${r.code}`, kind: 'turn', from: mover.profileId || null, game: 'Chess' });
   } catch { /* a notification never stops a game */ }
 }
 

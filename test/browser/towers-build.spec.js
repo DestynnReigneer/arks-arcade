@@ -137,7 +137,16 @@ test('a picked tower\'s card says what the upgrade gives, and the keys pick all 
   const [s0, s1] = T.sniper.levels;
   expect(await flat('sniper')).toEqual({ text: `Damage ${s0.damage} · Reach ${s0.range} · 1 shot/${every(s0.rate)} sec`, next: `Next level: Damage ${s1.damage}, Reach ${s1.range}, 1 shot/${every(s1.rate)} sec` });
   expect(await flat('cannon')).toEqual({ text: 'Damage 24 · Reach 2.3 · 1 shot/1.7 sec · Blast 0.9', next: 'Next level: Damage 40, Reach 2.5, 1 shot/1.5 sec, Blast 1' });
-  await expect(page.locator('.keys-hint')).toContainText('Use 1-9, 0, Q and W to pick a tower, or select the location and the tower you want to place.');
+  // Every Tesla upgrade reads as faster on its card.
+  expect(await flat('tesla')).toEqual({ text: 'Damage 20 · Reach 2.4 · 1 shot/1.1 sec · Jumps ×3', next: 'Next level: Damage 32, Reach 2.6, 1 shot/sec, Jumps ×4' });
+  expect(T.tesla.levels.map(l => l.rate)).toEqual([0.9, 1, 1.2]);
+  // The keys: how to pick and place on the first line, everything else on a line of its own.
+  // (Read from the markup: a touch device hides the keys, and hidden text comes back without its line break.)
+  const keys = await page.locator('.keys-hint').evaluate(el => el.innerHTML.split(/<br\s*\/?>/).map(h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.trim(); }));
+  expect(keys).toEqual([
+    'Use 1-9, 0, Q and W to pick a tower, or select the location and the tower you want to place.',
+    'Esc or right-click to cancel · U to upgrade · S to sell · Space to call the next wave · +/− change speed · P to pause'
+  ]);
   // A tower picked from the row says what it does on a strip over the map, in its own line, and taps go through it.
   const say = page.locator('#towerSay');
   await expect(say).toBeHidden();
@@ -417,6 +426,57 @@ test('a saved map or difficulty that isn\'t one of the game\'s own falls back to
   expect([s.map, s.level]).toEqual(['snail', 'medium']);
   expect(problems, problems.join('\n')).toEqual([]);
 });
+
+// The play screen is whole the moment Play is pressed. The line over the towers used to be written a frame
+// later, which pushed the towers down, so a press that came in between landed on the line and not on a tower.
+test('the towers are where they stay from the moment Play is pressed', async ({ page }) => {
+  const problems = await open(page, { play: false });
+  // (Pressed and looked at in one go, before the page gets to draw its next frame.)
+  const first = await page.evaluate(() => {
+    document.getElementById('playBtn').click();
+    return { how: document.getElementById('buildHow').textContent, top: document.querySelector('#buildRow button').getBoundingClientRect().top };
+  });
+  expect(first.how).not.toBe('');
+  const later = await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done({
+    how: document.getElementById('buildHow').textContent, top: document.querySelector('#buildRow button').getBoundingClientRect().top
+  })))));
+  expect(later).toEqual(first);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The same on short upright phones, where the map is as tall as the room that's left. The map used to be
+// fitted before the lines under it were written, so the first Play after the page opened drew it too tall
+// and the towers 14 to 17px low (the last row partly off the screen) until the next frame fitted it again.
+// (The fourth number is how much of the page Chrome's row of tabs covers, told through the visual viewport.)
+for (const [width, height, covered] of [[412, 640, 0], [360, 640, 0], [320, 568, 0], [412, 860, 136]]) {
+  test(`the towers are where they stay from the moment Play is pressed on a short phone (${width}×${height}${covered ? ' with Chrome\'s tab row' : ''})`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    if (covered) {
+      await page.addInitScript(cov => {
+        const vv = new EventTarget();
+        for (const [k, get] of Object.entries({ height: () => innerHeight - cov, width: () => innerWidth, scale: () => 1, offsetTop: () => 0, offsetLeft: () => 0, pageTop: () => scrollY, pageLeft: () => scrollX })) {
+          Object.defineProperty(vv, k, { get });
+        }
+        Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+      }, covered);
+    }
+    const problems = await open(page, { play: false });
+    const look = `(() => {
+      const rows = [...document.querySelectorAll('#buildRow button')].map(b => b.getBoundingClientRect());
+      const vv = window.visualViewport;
+      return { top: rows[0].top, bottom: Math.max(...rows.map(r => r.bottom)), map: document.getElementById('canvas').getBoundingClientRect().height,
+        seen: vv ? Math.min(window.innerHeight, vv.height) : window.innerHeight };
+    })()`;
+    const first = await page.evaluate(`(() => { document.getElementById('playBtn').click(); return ${look}; })()`);
+    const later = await page.evaluate(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(${look}))))`);
+    expect(first, 'the same at the press and two frames later').toEqual(later);
+    expect(first.bottom, 'the last row of towers is on the screen').toBeLessThanOrEqual(first.seen + 0.5);
+    expect(problems, problems.join('\n')).toEqual([]);
+    await ctx.close();
+  });
+}
 
 // Dragging a tower from the bar onto the map builds it where it's let go; a tap still works as before.
 test('a tower dragged from the bar onto a lit square is built there, and let go anywhere else it goes back', async ({ page }) => {

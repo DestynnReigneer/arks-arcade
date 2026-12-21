@@ -36,6 +36,67 @@ async function run() {
     ok('only the test suite can use it', tryPass({ NODE_ENV: 'test' }) === 'true,false');
   }
 
+  console.log('\n-- the address a notification opens --');
+  {
+    const { sitePath } = require(path.join(ROOT, 'arcade/site-path.js'));
+    ok('a path that starts with / is kept as it is', sitePath('/chess.html?room=ABCD') === '/chess.html?room=ABCD' && sitePath('/admin.html#bans') === '/admin.html#bans');
+    ok('a bare page name gets its /', sitePath('chess.html?room=ABCD') === '/chess.html?room=ABCD' && sitePath('./trivia.html?join=WXYZ') === '/trivia.html?join=WXYZ');
+    const refused = ['//elsewhere.example/x', 'https://elsewhere.example/x', 'http://elsewhere.example', 'javascript:alert(1)', 'JavaScript:alert(1)',
+      '/\\elsewhere.example', '\\\\elsewhere.example\\x', 'chess.html\\x', '/chess.html?room=AB CD', ' /chess.html', '/chess.html\n', '/a\tb',
+      '../admin.html', '/games/../admin.html', './/elsewhere.example', '', null, undefined, 7, {}, Object.create(null), '/' + 'a'.repeat(600)];
+    const got = refused.filter(u => sitePath(u) !== null);
+    ok('another site, a backslash, a space or a climb up is refused', got.length === 0, JSON.stringify(got));
+    const sneaky = ['/a/%2e%2e/b', '/a/%2E%2e/b', '/%2e/x', '/games/.%2E/admin.html', '/.//elsewhere.example', '/a//b', '/chess.html//', 'a//b'];
+    const through = sneaky.filter(u => sitePath(u) !== null);
+    ok('a dot written as %2e, and a // anywhere in the page\'s path, are refused too', through.length === 0, JSON.stringify(through));
+    ok('…but a ?question or #part may hold them', sitePath('/chess.html?back=a//b&v=1%2e2') === '/chess.html?back=a//b&v=1%2e2' && sitePath('/admin.html#a//b') === '/admin.html#a//b');
+    // The sign-in service takes 300 characters in all, the / included.
+    const long = n => '/' + 'a'.repeat(n - 1);
+    ok('a path of 300 characters is kept, and one of 301 is refused', sitePath(long(300)) === long(300) && sitePath(long(301)) === null);
+    ok('…counted after a bare name got its /', sitePath('a'.repeat(299)) === long(300) && sitePath('a'.repeat(300)) === null);
+    const serviceRule = /^\/(?![/\\])[^\s]{0,299}$/;
+    const kept = ['/chess.html?room=ABCD', 'chess.html?room=ABCD', './trivia.html?join=WXYZ', long(300), 'a'.repeat(299), '/'].map(sitePath);
+    ok('everything it lets through is something the sign-in service accepts', kept.every(u => typeof u === 'string' && serviceRule.test(u)), JSON.stringify(kept.map(u => String(u).slice(0, 40))));
+
+    // push.js itself: what it sends, what it keeps to itself and what it writes to the server log, checked in its
+    // own process with stand-ins for the database and the sign-in service (test/push-address-check.js).
+    let checks = [], why = '';
+    try {
+      const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/push-address-check.js')],
+        { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+      checks = JSON.parse(out.trim().split('\n').pop());
+    } catch (e) { why = String(e.stderr || e.message).slice(0, 400); }
+    ok('the checks on what a notification sends ran', checks.length >= 15, why);
+    for (const [label, passed, details] of checks) ok(label, passed, details);
+  }
+
+  console.log('\n-- a feedback screenshot opens wherever the arcade sits --');
+  {
+    // Express refuses to send a file when a folder on the way to it starts with a dot. The arcade can sit inside
+    // such a folder, so the picture is served here from one, through the same helper the admin page's route uses.
+    const os = require('node:os'), fsx = require('node:fs'), http = require('node:http');
+    const { sendPicture } = require(path.join(ROOT, 'arcade/feedback.js'));
+    const top = fsx.mkdtempSync(path.join(os.tmpdir(), 'arcade-shot-'));
+    const dir = path.join(top, '.hidden', 'data', 'feedback');
+    fsx.mkdirSync(dir, { recursive: true });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    fsx.writeFileSync(path.join(dir, '7.png'), png);
+    fsx.writeFileSync(path.join(dir, '8.jpg'), png);
+    const app = require('express')();
+    app.get('/picture/:name', (req, res) => sendPicture(res, path.join(dir, req.params.name)));
+    const server = http.createServer(app);
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    const at = `http://127.0.0.1:${server.address().port}/picture/`;
+    const shot = await fetch(at + '7.png'), bytes = Buffer.from(await shot.arrayBuffer());
+    ok('a screenshot is sent from a folder whose path has a part that starts with a dot', shot.status === 200 && bytes.equals(png), `status ${shot.status}`);
+    ok('…as a picture the browser won\'t guess at', shot.headers.get('content-type') === 'image/png' && shot.headers.get('x-content-type-options') === 'nosniff');
+    const jpg = await fetch(at + '8.jpg');
+    ok('…and a .jpg one as a JPEG', jpg.status === 200 && jpg.headers.get('content-type') === 'image/jpeg', `status ${jpg.status}`);
+    ok('one that isn\'t there is a 404', (await fetch(at + '9.png')).status === 404);
+    await new Promise(r => server.close(r));
+    try { fsx.rmSync(top, { recursive: true, force: true }); } catch { /* the system clears its temp folder */ }
+  }
+
   console.log('\n-- dice and board shape --');
   ok('4x4 rolls 16 tiles', dice.rollBoard(4).length === 16);
   ok('5x5 rolls 25 tiles', dice.rollBoard(5).length === 25);
@@ -490,6 +551,21 @@ async function run() {
     } catch (e) { pdProblem = 'game ' + n + ': ' + e.message; }
   }
   ok('200 random games all end with a winner and no lost cards', pdDone === 200, pdProblem);
+  // A drawn card that fits can be played or kept, and the page has to be told which card it is: that puts
+  // Keep it on the screen, takes Draw off and lights only that card. A game on one device asks as nobody
+  // (it gets every hand), and used to be told nothing.
+  {
+    let g = null, who = null;
+    for (let n = 0; n < 500 && !(g && g.drew); n++) {
+      g = PD.createGame({ players: [{ id: 'p0', name: 'P0' }, { id: 'p1', name: 'P1' }] });
+      who = g.players[g.turn].id;
+      PD.draw(g, who);
+    }
+    const other = g.players.find(p => p.id !== who).id;
+    ok('a drawn card that fits is told to a game on one device', !!g.drew && PD.snapshot(g, null, { allHands: true }).drew === g.drew);
+    ok('…and to the player who drew it, but not to another player or a TV',
+      PD.snapshot(g, who).drew === g.drew && PD.snapshot(g, other).drew === null && PD.snapshot(g, null).drew === null);
+  }
   // A table is written to the database as text after every move and read back after a
   // restart, so a game has to survive that at any moment: here, after every single move.
   let pdKept = 0, pdKeptProblem = '';
@@ -1539,11 +1615,12 @@ async function run() {
     const first = ['archer', 'cannon', 'frost', 'tesla'];
     ok('twelve towers, the first four first, each with three levels and a price', Object.keys(TD.TOWERS).length === 12 && Object.keys(TD.TOWERS).slice(0, 4).join() === first.join()
       && Object.values(TD.TOWERS).every(t => t.levels.length === 3 && t.levels.every(l => l.cost > 0) && t.label && t.emoji && t.blurb));
-    ok('the first four towers have the numbers they always had', JSON.stringify(first.map(t => TD.TOWERS[t].levels)) ===
+    // The Tesla's speed went up at levels 2 and 3 on 2026-12-19, so each upgrade shows on its card as faster.
+    ok('the first four towers have the numbers they were given', JSON.stringify(first.map(t => TD.TOWERS[t].levels)) ===
       '[[{"cost":50,"range":2.6,"damage":9,"rate":1.6},{"cost":60,"range":2.9,"damage":15,"rate":1.8},{"cost":110,"range":3.2,"damage":26,"rate":2.1}],'
       + '[{"cost":80,"range":2.3,"damage":24,"rate":0.6,"splash":0.9},{"cost":90,"range":2.5,"damage":40,"rate":0.65,"splash":1},{"cost":160,"range":2.7,"damage":72,"rate":0.7,"splash":1.15}],'
       + '[{"cost":65,"range":2.2,"damage":3,"rate":1,"slow":0.4},{"cost":70,"range":2.4,"damage":5,"rate":1,"slow":0.5},{"cost":120,"range":2.7,"damage":8,"rate":1,"slow":0.6}],'
-      + '[{"cost":120,"range":2.4,"damage":20,"rate":0.9,"chain":3},{"cost":120,"range":2.6,"damage":32,"rate":0.95,"chain":4},{"cost":200,"range":2.8,"damage":50,"rate":1,"chain":5}]]');
+      + '[{"cost":120,"range":2.4,"damage":20,"rate":0.9,"chain":3},{"cost":120,"range":2.6,"damage":32,"rate":1,"chain":4},{"cost":200,"range":2.8,"damage":50,"rate":1.2,"chain":5}]]');
 
     // Sniper: one big hit on the monster with the most health, a long way off, flying or not.
     {
@@ -2038,6 +2115,115 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
   }
+  console.log('\n-- the 3D ball games: a kept game is taken back --');
+  // A bot plays Big Swing, ARKS Launcher and ARKS Train Station and has every kept moment taken back
+  // (test/cab-keep-check.js, in its own process: it loads three.js).
+  {
+    // (what it writes to its error stream is noise from three.js while it passes, and is shown when it fails)
+    const run = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'test/cab-keep-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 });
+    let checks = null;
+    try { checks = run.status === 0 ? JSON.parse(run.stdout.trim().split('\n').pop()) : null; } catch { checks = null; }
+    if (!checks) { console.error(run.stderr || String(run.error || '')); ok('the 3D ball games: test/cab-keep-check.js ran to the end', false); }
+    else for (const [label, passed] of checks) ok(label, passed);
+  }
+  console.log('\n-- tower defense: a level stopped partway --');
+  {
+    // The engine freezes a level to plain data and thaws it again (public/paused.js keeps the copy). A thawed
+    // level is the level that was frozen, it plays on the same as the one that never stopped, and anything that
+    // isn't a level in progress thaws to nothing.
+    const T = require(path.join(ROOT, 'public/towers-engine.js'));
+    const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const round = v => JSON.parse(JSON.stringify(v));
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const TYPES = ['archer', 'poison', 'archer', 'laser', 'net', 'cannon', 'frost', 'tesla', 'sniper', 'flame', 'rocket', 'goldmine', 'flag'];
+    // A player who only looks at the game in front of them: builds the next kind of tower on the free square
+    // nearest the road when there's gold for it, upgrades now and then, and calls a wave early sometimes.
+    const spots = g => {
+      const out = [];
+      for (let y = 0; y < T.ROWS; y++) for (let x = 0; x < T.COLS; x++) if (T.canBuild(g, x, y)) {
+        let near = 99;
+        for (const sq of g.map.squares.flat()) near = Math.min(near, Math.abs(sq[0] - x) + Math.abs(sq[1] - y));
+        out.push({ x, y, near });
+      }
+      return out.sort((p, q) => p.near - q.near || p.y - q.y || p.x - q.x);
+    };
+    const act = (g, tick) => {
+      if (g.phase === 'won' || g.phase === 'lost') return;
+      if (tick % 15 === 0) {
+        const type = TYPES[g.towers.length % TYPES.length], spot = spots(g)[0];
+        if (spot && g.gold >= T.TOWERS[type].levels[0].cost) T.build(g, type, spot.x, spot.y);
+        const up = g.towers.find(t => T.upgradeCost(t) != null && g.gold >= T.upgradeCost(t) + 150);
+        if (up) T.upgrade(g, up.id);
+      }
+      if (tick % 200 === 199 && T.canCall(g)) T.startWave(g);
+    };
+    const play = (g, from, n) => { for (let i = from; i < from + n; i++) { act(g, i); T.step(g, 1 / 30); } };
+    let allSame = true, allOn = true, seen = { shots: 0, enemies: 0, build: 0, queue: 0, poison: 0, heat: 0, grounded: 0 }, why = '';
+    for (const [map, level, stops] of [['snail', 'easy', [600, 1500, 3900, 4200, 'break']], ['fork', 'easy', [900, 1200, 2700]], ['lava', 'easy', [1200, 2100]], ['fair', 'easy', [2700, 4200]], ['mine', 'easy', [3000, 4500]]]) {
+      for (let stop of stops) {
+        const g = T.create({ map, level, rand: seeded(11) });
+        // ('break' stops in the break after wave 3, between waves.)
+        if (stop === 'break') { stop = 0; while (stop < 3000 && !(g.phase === 'build' && g.wave === 3)) { act(g, stop); T.step(g, 1 / 30); stop++; } } else play(g, 0, stop);
+        if (g.phase === 'won' || g.phase === 'lost') { why += ` ${map}@${stop} ended`; allOn = false; continue; }
+        const frozen = round(T.freeze(g));
+        const t = T.thaw(frozen, { rand: seeded(77) });
+        g.rand = seeded(77);
+        // (Making a level asks for a random number or two, so both carry on from the same place.)
+        if (t) t.rand = seeded(77);
+        if (!t || !same(T.freeze(t), frozen)) { allSame = false; why += ` ${map}@${stop} thawed differently`; continue; }
+        seen.shots += frozen.shots.length; seen.enemies += frozen.enemies.length; seen.queue += frozen.spawnQueue.length; seen.build += frozen.phase === 'build' ? 1 : 0;
+        seen.poison += frozen.enemies.filter(e => e[13] > 0).length; seen.heat += frozen.towers.filter(x => x[8] > 0).length; seen.grounded += frozen.enemies.filter(e => e[9]).length;
+        // (What a step works out for itself came back too: where each monster stands, what each tower cost, its flag.)
+        const derived = x => JSON.stringify([x.towers.map(w => [w.spent, w.high, w.boost]), x.enemies.map(e => [e.x, e.y, !!e.inside])]);
+        if (derived(t) !== derived(g)) { allSame = false; why += ` ${map}@${stop} derived`; }
+        play(g, stop, 900); play(t, stop, 900);
+        if (!same(T.freeze(t), T.freeze(g)) || t.phase !== g.phase || t.lives !== g.lives) { allSame = false; why += ` ${map}@${stop} played on differently`; }
+        if (!(t.time > frozen.time)) { allSame = false; why += ` ${map}@${stop} stood still`; }
+      }
+    }
+    ok('towers: a thawed level is the level that was frozen, and plays on the same as the one that never stopped', allSame && allOn, why);
+    ok('towers: …with shots in the air, monsters on the road and still to come, poison, a warm laser, a netted bat, and a break between waves',
+      Object.values(seen).every(n => n > 0), JSON.stringify(seen));
+
+    const g = T.create({ map: 'snail', level: 'easy', rand: seeded(11) });
+    play(g, 0, 2700);
+    const fz = round(T.freeze(g));
+    const not = d => T.thaw(d) === null;
+    const put = (list, i, j, v) => list.map((row, n) => (n === i ? row.map((x, m) => (m === j ? v : x)) : row));
+    ok('towers: the level used for the next checks is in the middle of a wave', fz.phase === 'wave' && fz.enemies.length > 0 && fz.towers.length > 3 && T.thaw(fz) !== null && fz.score > 0);
+    ok('towers: what isn\'t a level thaws to nothing', [null, 'hello', [], {}, { ...fz, v: 2 }, { ...fz, map: 'constructor' }, { ...fz, map: ['snail'] }, { ...fz, level: '__proto__' },
+      { ...fz, level: 'impossible' }, { ...fz, phase: 'won' }, { ...fz, phase: 'lost' }, { ...fz, wave: 99 }, { ...fz, wave: 1.5 }, { ...fz, lives: 0 }, { ...fz, lives: 999 },
+      { ...fz, towers: 'many' }, { ...fz, enemies: null }, { ...fz, shots: {} }, { ...fz, spawnQueue: 'ogre' }, { ...fz, time: 1e300 }, { ...fz, countdown: 5 }, { ...fz, rush: 1 }, { ...fz, nextRoute: 1 }].every(not));
+    ok('towers: a score the waves so far couldn\'t have given thaws to nothing', not({ ...fz, score: T.scoreBy('snail', 'easy', fz.wave, false) + 1 }) && not({ ...fz, score: T.maxScore('snail', 'easy') }) &&
+      not({ ...fz, score: -5 }) && not({ ...fz, score: 12.5 }) && not({ ...fz, kills: 100000 }) && T.thaw({ ...fz, score: T.scoreBy('snail', 'easy', fz.wave, false) }) !== null);
+    ok('towers: the ceiling at each wave is under the map\'s own, which the leaderboard holds scores to', (() => {
+      for (const id of Object.keys(T.MAPS)) for (const lv of Object.keys(T.DIFFICULTY)) {
+        const waves = T.MAPS[id].waves;
+        for (let n = 0; n <= waves; n++) if (T.scoreBy(id, lv, n, true) >= T.maxScore(id, lv) || T.scoreBy(id, lv, n, false) > T.scoreBy(id, lv, n, true)) return false;
+        if (T.maxScore(id, lv) > 250000) return false;
+      }
+      return true;
+    })());
+    ok('towers: a Campaign\'s score from the levels before is counted in, and only that much', T.thaw({ ...fz, score: fz.score + 4000 }, { carry: 4000 }) !== null &&
+      not({ ...fz, score: fz.score + 4000 }) && T.thaw(fz, { carry: fz.score + 1 }) === null && T.thaw(fz, { carry: -1 }) === null && T.thaw(fz, { carry: 'lots' }) === null);
+    ok('towers: more gold than the level has handed out thaws to nothing', not({ ...fz, gold: 1e6 }) && not({ ...fz, gold: -1 }) && not({ ...fz, gold: '500' }));
+    ok('towers: towers that couldn\'t stand there thaw to nothing', not({ ...fz, towers: put(fz.towers, 0, 1, 'deathray') }) && not({ ...fz, towers: put(fz.towers, 0, 1, 'constructor') }) &&
+      not({ ...fz, towers: put(fz.towers, 0, 4, 7) }) && not({ ...fz, towers: put(put(fz.towers, 0, 2, g.map.squares[0][3][0]), 0, 3, g.map.squares[0][3][1]) }) &&
+      not({ ...fz, towers: put(put(fz.towers, 1, 2, fz.towers[0][2]), 1, 3, fz.towers[0][3]) }) && not({ ...fz, towers: put(fz.towers, 1, 0, fz.towers[0][0]) }) &&
+      not({ ...fz, towers: put(fz.towers, 0, 2, 40) }) && not({ ...fz, towers: [...fz.towers, [1, 2, 3]] }) && not({ ...fz, towers: put(fz.towers, 0, 5, 900) }));
+    ok('towers: monsters that couldn\'t be on the road thaw to nothing', not({ ...fz, enemies: put(fz.enemies, 0, 1, 'dragon') }) && not({ ...fz, enemies: put(fz.enemies, 0, 2, 1e9) }) &&
+      not({ ...fz, enemies: put(fz.enemies, 0, 3, 1e9) }) && not({ ...fz, enemies: put(fz.enemies, 0, 2, 0) }) && not({ ...fz, enemies: put(fz.enemies, 0, 4, 9999) }) &&
+      not({ ...fz, enemies: put(fz.enemies, 0, 5, 3) }) && not({ ...fz, enemies: put(fz.enemies, 0, 8, 5) }) && not({ ...fz, enemies: Array.from({ length: 5000 }, () => fz.enemies[0]) }) &&
+      not({ ...fz, spawnQueue: ['ogre', 'ogre', 'ogre'] }) && not({ ...fz, spawnQueue: Array.from({ length: 500 }, () => 'slime') }) && not({ ...fz, phase: 'build', countdown: 3 }) && T.thaw({ ...fz, phase: 'build', countdown: 3, enemies: [], spawnQueue: [] }) !== null);
+    ok('towers: a shot nothing could have fired thaws to nothing', not({ ...fz, shots: [['arrow', 1, 1, 1, 1, 1, 1, 1e6, 0, 0]] }) && not({ ...fz, shots: [['beam', 1, 1, 1, 1, 1, 1, 5, 0, 0]] }) &&
+      not({ ...fz, shots: [['ball', 1, 1, 1, 1, 1, 1, 5, 1, 1, 40, 0]] }) && not({ ...fz, shots: [['arrow', 1, 1, 1e9, 1, 1, 1, 5, 0, 0]] }) && not({ ...fz, shots: [['arrow']] }) && not({ ...fz, shots: ['arrow'] }));
+    const fresh = T.create({ map: 'fork', level: 'hard', rand: seeded(4) });
+    T.build(fresh, 'archer', spots(fresh)[0].x, spots(fresh)[0].y);
+    const early = round(T.freeze(fresh));
+    ok('towers: a level with one tower and its first wave still counting down thaws too', (() => { const t = T.thaw(early); return !!t && t.wave === 0 && t.countdown === T.FIRST_BREAK && t.towers.length === 1 && same(T.freeze(t), early); })());
+  }
+
   console.log('\n-- a paused game in Snake, Block Drop and Brick Breaker --');
   {
     // Each engine freezes a game to plain data and thaws it again (public/paused.js keeps the copy). A thawed
