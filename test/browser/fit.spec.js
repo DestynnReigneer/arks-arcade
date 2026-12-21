@@ -1594,6 +1594,8 @@ for (const [label, viewport] of [['small phone', { width: 360, height: 640 }], [
       expect(m.covered, `${game}: nothing covers the card`).toEqual([]);
       expect(m.head, `${game}: the column names stay in view`).toBe(true);
     }
+    // Leave the 3D game first: closing the browser on a live 3D page can hang when two of these run at once.
+    await page.goto('about:blank');
     await ctx.close();
   });
 }
