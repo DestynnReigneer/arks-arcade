@@ -154,11 +154,11 @@ async function run() {
   ok('the adult list is larger than the kids list', dictionary.stats.adult > dictionary.stats.kids);
 
   console.log('\n-- scoring --');
-  ok('3 and 4 letters score 1', scoring.wordPoints('CAT', 4) === 1 && scoring.wordPoints('CATS', 4) === 1);
-  ok('5 scores 2', scoring.wordPoints('CATER', 4) === 2);
-  ok('6 scores 3', scoring.wordPoints('CATERS', 4) === 3);
-  ok('7 scores 5', scoring.wordPoints('CATERER', 4) === 5);
-  ok('8+ scores 11', scoring.wordPoints('CATERERS', 4) === 11);
+  ok('3 and 4 letters score 2', scoring.wordPoints('CAT', 4) === 2 && scoring.wordPoints('CATS', 4) === 2 && scoring.wordPoints('CATS', 5) === 2);
+  ok('5 scores 4', scoring.wordPoints('CATER', 4) === 4);
+  ok('6 scores 6', scoring.wordPoints('CATERS', 4) === 6);
+  ok('7 scores 10', scoring.wordPoints('CATERER', 4) === 10);
+  ok('8+ scores 20', scoring.wordPoints('CATERERS', 4) === 20 && scoring.wordPoints('CATERERSS', 4) === 20);
   ok('a 3-letter word scores nothing on 5x5', scoring.wordPoints('CAT', 5) === 0);
 
   console.log('\n-- duplicate cancellation --');
@@ -172,7 +172,7 @@ async function run() {
     ]
   });
   ok('a word two players found is canceled', r.canceled.includes('BBB'), JSON.stringify(r.canceled));
-  ok('both are left on 1 point', r.results[0].score === 1 && r.results[1].score === 1);
+  ok('both are left on 2 points', r.results[0].score === 2 && r.results[1].score === 2);
   ok('a tie shares rank 1', r.results.filter(p => p.rank === 1).length === 2);
   ok('the player with nothing ranks last', r.results[2].rank === 3);
 

@@ -94,11 +94,11 @@ async function api(path, { method = 'GET', body, headers: more } = {}) {
 function pointsFor(word, size) {
   const n = word.length;
   if (n < (size >= 5 ? 4 : 3)) return 0;
-  if (n <= 4) return 1;
-  if (n === 5) return 2;
-  if (n === 6) return 3;
-  if (n === 7) return 5;
-  return 11;
+  if (n <= 4) return 2;
+  if (n === 5) return 4;
+  if (n === 6) return 6;
+  if (n === 7) return 10;
+  return 20;
 }
 
 function plural(n, noun) {
@@ -1088,13 +1088,14 @@ async function marathonWord(raw) {
     $('maraGauge').classList.add('gain');
 
     applyMarathon(r, { grew });
+    const mega = word.length >= 8 && r.points > 0;
 
     // Both can happen at once. Queue the second rather than dropping it --
     // an eight-letter word that also grows the grid deserves both.
     if (grew) {
       celebrateGrowth(grew);
-      if (r.points >= 11) setTimeout(() => megaWord(word), 1700);
-    } else if (r.points >= 11) {
+      if (mega) setTimeout(() => megaWord(word), 1700);
+    } else if (mega) {
       megaWord(word);
     }
   } catch (e) {
@@ -1118,7 +1119,7 @@ function celebrateGrowth(grew) {
   Fx.burst({ count: 70, coins: 0 });
 }
 
-// Eleven points. Rare enough that a screen-filler still means something.
+// Eight letters or more. Rare enough that a screen-filler still means something.
 function megaWord(word) {
   Sound.fanfare();
   Fx.banner('MEGA WORD', word, { tone: 'gold', ms: 2200 });

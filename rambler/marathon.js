@@ -221,7 +221,7 @@ function hint(sessionId) {
 
   if (!candidates.length) throw fail('Nothing left to find on this board.', 409);
 
-  // Not the single best word -- that hands over an 11-pointer for two coins.
+  // Not the single best word -- that hands over a 20-pointer for two coins.
   // Something from the top of the pile, so it still feels like a real leg-up.
   const word = candidates[crypto.randomInt(Math.min(5, candidates.length))];
   session.revealed.push(word);
