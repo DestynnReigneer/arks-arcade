@@ -985,7 +985,18 @@ async function run() {
   const blastSwim = SH.create({ seed: 9, stage: 5 });
   blastSwim.blast = SH.BLAST_TIME;
   const swimSeen = sharkBot(blastSwim, 60, { until: 'tally' });
-  ok("in a swim-by the shots stay plain, so every shark counted toward all 36 was shot", swimSeen.tally === 1 && !swimSeen.blast && blastSwim.bonusHits > 0 && blastSwim.blast < SH.BLAST_TIME);
+  ok("in a swim-by the shots stay plain, so every shark counted toward all 36 was shot", swimSeen.tally === 1 && !swimSeen.blast && blastSwim.bonusHits > 0);
+  ok('and their 10 seconds wait for the next stage', blastSwim.blast === SH.BLAST_TIME && !SH.blastRunning(blastSwim));
+  const midSwim = SH.create({ seed: 9, stage: 5 });
+  midSwim.blast = 6.5;
+  sharkBot(midSwim, 6);
+  const swimBack = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(midSwim))));
+  ok('a game paused in a swim-by loads with the same time left on them', midSwim.phase === 'bonus' && !!swimBack && swimBack.bonus && swimBack.blast === 6.5);
+  swimBack.player.inv = 9999;
+  for (let t = 0; t < 60 && !(swimBack.stage === 6 && SH.blastRunning(swimBack)); t += 0.05) SH.step(swimBack, 0.05, {});
+  const heldTo = swimBack.blast;
+  for (let t = 0; t < 1; t += 0.05) SH.step(swimBack, 0.05, {});
+  ok('and it counts down again once stage 6 is under way', swimBack.stage === 6 && heldTo > 6.4 && swimBack.blast < heldTo - 0.9, `${heldTo} ${swimBack.blast}`);
   // the boss
   const bossAt = (stage, seed = 8) => {
     const g = SH.create({ seed, stage });

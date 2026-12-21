@@ -30,7 +30,8 @@
 // twice as fast, and twice as many in the air), a shield (takes one hit
 // instead of the ship) or blast shots (for 10 seconds every shot bursts where
 // it hits, and the burst also hits the sharks right next to it; in a swim-by
-// the shots stay plain, so all thirty-six are yours to shoot).
+// the shots stay plain, so all thirty-six are yours to shoot, and the 10
+// seconds wait for the next stage).
 //
 // Specials, in the lineup, from stage 2 (none in a swim-by): a shark with a
 // Tesla Battery strapped on, a shark carrying a frozen comet, an ink squid
@@ -349,8 +350,8 @@
   const fleet = g => (g.player.twin ? [g.player.x - TWIN, g.player.x + TWIN] : [g.player.x]);
   const escorts = g => g.enemies.filter(e => e.kind === 'pup' && e.state !== 'dead').length;
 
-  // Blast shots' 10 seconds only count down while a stage is being fought, not between stages.
-  const blastRunning = g => g.blast > 0 && (g.phase === 'attack' || g.phase === 'enter' || g.phase === 'bonus');
+  // Blast shots' 10 seconds only count down while they work: not between stages, and not in a swim-by.
+  const blastRunning = g => g.blast > 0 && !g.bonus && (g.phase === 'attack' || g.phase === 'enter');
   // The score the next extra ship comes at.
   const nextExtraAt = score => (score < FIRST_EXTRA ? FIRST_EXTRA : FIRST_EXTRA + (Math.floor((score - FIRST_EXTRA) / NEXT_EXTRA) + 1) * NEXT_EXTRA);
 
@@ -1101,6 +1102,6 @@
     BLAST_TIME, BLAST_R, SPECIALS, CARRIES, ZAP_POWER, ZAP_STRONG, ZAP_GAP, FREEZE_R, FREEZE_TIME, INK_R, INK_TIME, SPIKE_SPEED, CRITTER_POINTS,
     BOSS, BOSS_NAME, BOSS_POINTS, FIN_POINTS,
     create, step, tune, isBonus, isBoss, bossLevel, stageName, formationOf, rowsFor, specialsFor, slotOf, fleet, alive, hitRate, spline, loadStage,
-    comboOf, spreadOf, rapidOf, blastRunning, nextExtraAt, pickCapsule, freeze, thaw
+    comboOf, spreadOf, rapidOf, blastRunning, inked, nextExtraAt, pickCapsule, freeze, thaw
   };
 });
