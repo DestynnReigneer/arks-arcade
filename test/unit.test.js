@@ -43,43 +43,31 @@ async function run() {
     ok('a bare page name gets its /', sitePath('chess.html?room=ABCD') === '/chess.html?room=ABCD' && sitePath('./trivia.html?join=WXYZ') === '/trivia.html?join=WXYZ');
     const refused = ['//elsewhere.example/x', 'https://elsewhere.example/x', 'http://elsewhere.example', 'javascript:alert(1)', 'JavaScript:alert(1)',
       '/\\elsewhere.example', '\\\\elsewhere.example\\x', 'chess.html\\x', '/chess.html?room=AB CD', ' /chess.html', '/chess.html\n', '/a\tb',
-      '../admin.html', '/games/../admin.html', './/elsewhere.example', '', null, undefined, 7, {}, '/' + 'a'.repeat(600)];
+      '../admin.html', '/games/../admin.html', './/elsewhere.example', '', null, undefined, 7, {}, Object.create(null), '/' + 'a'.repeat(600)];
     const got = refused.filter(u => sitePath(u) !== null);
     ok('another site, a backslash, a space or a climb up is refused', got.length === 0, JSON.stringify(got));
+    const sneaky = ['/a/%2e%2e/b', '/a/%2E%2e/b', '/%2e/x', '/games/.%2E/admin.html', '/.//elsewhere.example', '/a//b', '/chess.html//', 'a//b'];
+    const through = sneaky.filter(u => sitePath(u) !== null);
+    ok('a dot written as %2e, and a // anywhere in the page\'s path, are refused too', through.length === 0, JSON.stringify(through));
+    ok('…but a ?question or #part may hold them', sitePath('/chess.html?back=a//b&v=1%2e2') === '/chess.html?back=a//b&v=1%2e2' && sitePath('/admin.html#a//b') === '/admin.html#a//b');
+    // The sign-in service takes 300 characters in all, the / included.
+    const long = n => '/' + 'a'.repeat(n - 1);
+    ok('a path of 300 characters is kept, and one of 301 is refused', sitePath(long(300)) === long(300) && sitePath(long(301)) === null);
+    ok('…counted after a bare name got its /', sitePath('a'.repeat(299)) === long(300) && sitePath('a'.repeat(300)) === null);
+    const serviceRule = /^\/(?![/\\])[^\s]{0,299}$/;
+    const kept = ['/chess.html?room=ABCD', 'chess.html?room=ABCD', './trivia.html?join=WXYZ', long(300), 'a'.repeat(299), '/'].map(sitePath);
+    ok('everything it lets through is something the sign-in service accepts', kept.every(u => typeof u === 'string' && serviceRule.test(u)), JSON.stringify(kept.map(u => String(u).slice(0, 40))));
 
-    // push.js itself: what it sends, and what it keeps to itself. It runs in its own process, with a stand-in for the
-    // database (one profile, p1) and for the sign-in service (which records what it was asked).
-    const { execFileSync } = require('node:child_process');
-    const script = `
-      const profiles = { prepare: () => ({ get: id => (id === 'p1' ? { arksid_user: 'u_secret_account' } : undefined) }) };
-      require.cache[require.resolve('./db')] = { id: require.resolve('./db'), filename: require.resolve('./db'), loaded: true, exports: { db: profiles } };
-      const calls = [];
-      const arks = { client: { appCall: async (m, p, b) => { calls.push({ p, url: b.url }); return { status: 200, data: { sent: 1, posted: true } }; } } };
-      const push = require('./arcade/push').createPush({ arks });
-      const lines = [];
-      console.warn = (...a) => lines.push(a.join(' '));
-      (async () => {
-        const out = [];
-        out.push(await push.tell('p1', { title: 'Chess', body: 'x', url: 'chess.html?room=ABCD' }));
-        out.push(await push.tell('p1', { title: 'Chess', body: 'x', url: '//elsewhere.example/x' }));
-        out.push(await push.tell('p1', { title: 'Chess', body: 'x', url: 'https://elsewhere.example/x' }));
-        out.push(await push.tell('p1', { title: 'Chess', body: 'x' }));
-        out.push(await push.trophy({ game: 'Chess', profileId: 'p1', score: '1', url: 'chess.html' }));
-        out.push(await push.trophy({ game: 'Chess', profileId: 'p1', score: '1', url: 'a\\\\b' }));
-        process.stdout.write(JSON.stringify({ out, calls, lines }));
-      })();`;
-    let r = null, why = '';
+    // push.js itself: what it sends, what it keeps to itself and what it writes to the server log, checked in its
+    // own process with stand-ins for the database and the sign-in service (test/push-address-check.js).
+    let checks = [], why = '';
     try {
-      r = JSON.parse(execFileSync(process.execPath, ['-e', script], { cwd: ROOT, encoding: 'utf8',
-        env: { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT || '', NODE_ENV: 'test' } }));
+      const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/push-address-check.js')],
+        { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+      checks = JSON.parse(out.trim().split('\n').pop());
     } catch (e) { why = String(e.stderr || e.message).slice(0, 400); }
-    ok('a notification with a bare page name goes out with its /', !!r && r.out[0] === 1 && r.calls[0].p === '/push/send' && r.calls[0].url === '/chess.html?room=ABCD', why || JSON.stringify(r));
-    ok('one for another site is not sent at all', !!r && r.out[1] === 0 && r.out[2] === 0 && r.calls.filter(c => c.p === '/push/send').length === 2, why || JSON.stringify(r));
-    ok('one with no address still goes out, as before', !!r && r.out[3] === 1 && r.calls[1].url === undefined, why || JSON.stringify(r));
-    ok('a trophy post gets the same care', !!r && r.out[4] === true && r.out[5] === false && r.calls.filter(c => c.p === '/discord/trophy').length === 1 &&
-      r.calls.find(c => c.p === '/discord/trophy').url === '/chess.html', why || JSON.stringify(r));
-    ok('each one refused leaves one line in the server log, without the person\'s account', !!r && r.lines.length === 3 &&
-      r.lines.every(l => /was not sent/.test(l) && !/u_secret_account|p1\b/.test(l)) && /elsewhere\.example/.test(r.lines[0]), why || JSON.stringify(r));
+    ok('the checks on what a notification sends ran', checks.length >= 15, why);
+    for (const [label, passed, details] of checks) ok(label, passed, details);
   }
 
   console.log('\n-- dice and board shape --');
