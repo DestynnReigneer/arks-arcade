@@ -19,7 +19,7 @@
 
 const crypto = require('node:crypto');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 
 const profiles = () => require('./profiles');
@@ -29,7 +29,12 @@ const GAMES = {
   sharks: { label: 'Space Sharks', page: 'sharks.html' },
   snake: { label: 'Snake', page: 'snake.html' },
   blocks: { label: 'Block Drop', page: 'blocks.html' },
-  bricks: { label: 'Brick Breaker', page: 'bricks.html' }
+  bricks: { label: 'Brick Breaker', page: 'bricks.html' },
+  dino: { label: 'Dino Dash', page: 'dino.html' },
+  towers: { label: 'Tower Defense', page: 'towers.html' },
+  bigswing: { label: 'Big Swing', page: 'bigswing.html' },
+  launcher: { label: 'ARKS Launcher', page: 'launcher.html' },
+  train: { label: 'ARKS Train Station', page: 'train.html' }
 };
 // A frozen game is about ten thousand characters; this is far more than any of them needs (counted in bytes).
 const MAX_STATE = 48000;

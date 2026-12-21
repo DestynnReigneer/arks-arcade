@@ -45,6 +45,17 @@
   var END = 24, A_UP = 5.5, GATE_COST = 0.3, NOISE = 0.045, TILT = 0.11, Z0 = 8;
   // the fan's gusts: smooth but uneven, so it never settles into an easy rhythm
   function windAt(t, max) { return max * (0.5 + 0.5 * Math.sin(0.9 * t + 2 * Math.sin(0.37 * t))); }
+  // Where a game that started at level `start` (counted from 0) is after `ups` Super Bonuses: its level, whether it
+  // has been around all twenty, the balls its last refill gave, and all the balls it has been handed so far.
+  function reached(start, ups) {
+    var idx = start, lapped = false, last = BALLS, handed = BALLS;
+    for (var i = 0; i < ups; i++) { idx++; if (idx >= LEVELS.length) { idx = 0; lapped = true; } last = lapped || idx >= SET2 ? REFILL2 : BALLS; handed += last; }
+    return { idx: idx, lapped: lapped, last: last, handed: handed };
+  }
+  // The most one ball can win at a gate that isn't the Super Bonus, and the most one ball can add to the jackpot
+  // (5 to 8, and now and then a boost of 25 to 75).
+  var GATE_MAX = Math.max.apply(null, LEVELS.map(function (l) { return Math.max.apply(null, l.gates.map(function (gt) { return gt[1] === 'J' ? 0 : gt[1]; })); }));
+  var GROW_MIN = 5, GROW_MAX = 8 + 75, SCORE_MAX = 50000;
   function gauss() { var u = 1 - Math.random(), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 
   var g = {
@@ -194,7 +205,7 @@
     reset: function () {
       if (this.played) this.retune(); this.played = true;
       var first = +(this.opt.start || 0) || 0; if (this.lvIndex !== first) this.buildLevel(first); this.level = first + 1; this.jackpot = JACK0; this.jackTex.redraw();
-      this.lapped = false; this.score = 0; this.left = BALLS; this.over = false; this.result = ''; this.s = 0; this.v = 0; this.st = 'ready'; this.pull = 0; this.holding = false; this.passed = -1;
+      this.lapped = false; this.ups = 0; this.score = 0; this.left = BALLS; this.over = false; this.result = ''; this.s = 0; this.v = 0; this.st = 'ready'; this.pull = 0; this.holding = false; this.passed = -1;
       this.sparks.clear(); this.pop.clear(); this.jackBulbs.mode = 'chase'; this.place();
     },
     audio: function (ev) {
@@ -327,12 +338,56 @@
         // After the last level it starts over at The Classic, still with half refills
         var to = this.lvIndex + 1; if (to >= LEVELS.length) { to = 0; this.lapped = true; }
         var refill = this.lapped || to >= SET2 ? REFILL2 : BALLS;
-        this.levelUp = false; this.level++; this.left = refill; this.buildLevel(to); this.jackpot = JACK0; this.jackTex.redraw();
+        this.levelUp = false; this.level++; this.ups++; this.left = refill; this.buildLevel(to); this.jackpot = JACK0; this.jackTex.redraw();
         var msg = this.lv.name + '. ' + this.lv.note + ' Balls refilled to ' + refill + '.';
         if (to === SET2 && !this.lapped) msg = 'The second set starts here, and a Super Bonus only refills half your balls from now on. ' + msg;
         CAB.call('LEVEL ' + this.level, 'good', msg, 4); S.fx.lap(); this.st = 'ready';
       } else if (this.left <= 0) { this.st = 'done'; this.over = true; this.result = 'Reached level ' + this.level + ' with ' + this.score + ' points.'; CAB.call('GAME OVER', 'good', this.score + ' points', 2.4); }
       else this.st = 'ready';
+    },
+    // ---- a paused game (cab-frame.js keeps it) ----
+    // The game between balls: how many Super Bonuses there have been (with the level it started at, that's the level
+    // it's on), the balls left, the score, the jackpot, and where the sliding jackpot was.
+    snap: function () { return { v: 1, ups: this.ups, left: this.left, score: this.score, jackpot: this.jackpot, zt: this.lv.zone ? this.zt % this.lv.zone[2] : 0 }; },
+    // A game kept while the ball is rolling is kept as if that ball won nothing (the maintainer, 2026-12-19): the
+    // ball is spent and the jackpot grows by the least a ball adds, so nobody launches a bad ball again. Once the
+    // ball has stopped, what's kept is what the next ball starts from (the next level after a Super Bonus). If it
+    // was the last ball, what's kept is a game that ends as soon as it's picked up. Before the first ball there's
+    // nothing to keep.
+    freeze: function () {
+      if (this.over) return null;
+      var d = this.snap();
+      if (this.st === 'roll') d.jackpot += GROW_MIN;
+      else if (this.levelUp) { d.ups++; d.left = reached(+(this.opt.start || 0) || 0, d.ups).last; d.jackpot = 200; d.zt = 0; }
+      return d.ups > 0 || d.left < BALLS ? d : null;
+    },
+    // No balls left: the kept game had already ended (the frame ends it at once instead of holding it).
+    ended: function (d) { return d.left === 0; },
+    // The line under a paused game, and in the Continue row.
+    pausedLine: function (d) {
+      var n = function (n) { return n.toLocaleString('en-US'); };
+      return 'Paused on level ' + n((+(this.opt.start || 0) || 0) + 1 + d.ups) + ' with ' + d.left + (d.left === 1 ? ' ball' : ' balls') + ' left and ' + n(d.score) + (d.score === 1 ? ' point' : ' points');
+    },
+    // Takes only what a real game could be: no more balls than the last refill gave, a jackpot that grew by what the
+    // balls since then could add, and a score no higher than the balls played so far could win (each Super Bonus
+    // pays the jackpot, which starts at 200 and only grows with the balls that missed it).
+    thaw: function (d) {
+      var int = function (n, lo, hi) { return Number.isInteger(n) && n >= lo && n <= hi; };
+      if (!d || typeof d !== 'object' || d.v !== 1 || !int(d.ups, 0, 400)) return false;
+      var start = +(this.opt.start || 0) || 0, r = reached(start, d.ups);
+      if (!int(d.left, 0, r.last) || (d.ups === 0 && d.left === BALLS)) return false;
+      var used = r.last - d.left, plain = r.handed - d.left - d.ups;
+      if (!int(d.jackpot, 200 + GROW_MIN * used, 200 + GROW_MAX * used)) return false;
+      if (!int(d.score, 200 * d.ups, Math.min(SCORE_MAX, 200 * d.ups + (GATE_MAX + GROW_MAX) * plain))) return false;
+      if (typeof d.zt !== 'number' || !(d.zt >= 0 && d.zt < 1000)) return false;
+      this.reset();
+      if (this.lvIndex !== r.idx) this.buildLevel(r.idx);
+      this.ups = d.ups; this.level = start + 1 + d.ups; this.lapped = r.lapped; this.left = d.left; this.score = d.score; this.jackpot = d.jackpot; this.jackTex.redraw();
+      this.zt = d.zt; this.moveZone();
+      // (its last ball had already stopped: the game ends as soon as it's picked up)
+      if (d.left === 0) { this.st = 'done'; this.wait = 0.4; }
+      this.place();
+      return true;
     },
     // What goes on the board when the run ends.
     final: function () {

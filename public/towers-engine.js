@@ -429,8 +429,8 @@
       label: 'Tesla', emoji: '⚡', color: '#c86bff', blurb: 'Lightning jumps from monster to monster, flying monsters included.',
       levels: [
         { cost: 120, range: 2.4, damage: 20, rate: 0.9, chain: 3 },
-        { cost: 120, range: 2.6, damage: 32, rate: 0.95, chain: 4 },
-        { cost: 200, range: 2.8, damage: 50, rate: 1, chain: 5 }
+        { cost: 120, range: 2.6, damage: 32, rate: 1, chain: 4 },
+        { cost: 200, range: 2.8, damage: 50, rate: 1.2, chain: 5 }
       ]
     },
     // One shot at the monster with the most health in reach.
@@ -1099,7 +1099,159 @@
     return s + Math.round((SCORE.win + DIFFICULTY[level].lives * SCORE.perLife) * p);
   }
 
+  // ---- a level stopped partway (public/paused.js keeps the copy) ----------------------------------
+  // freeze(g) is the level as plain data: the map and difficulty by name, the gold, lives, wave and clocks,
+  // every tower, every monster on the road and every shot in the air. What a step works out again by itself
+  // (where a monster stands from how far it has walked, what a tower has cost, which flag helps it) isn't
+  // kept, and neither are the puffs and floating numbers, which are only looks.
+  function freeze(g) {
+    return {
+      v: 1, map: g.map.id, level: g.level, gold: g.gold, lives: g.lives, wave: g.wave, phase: g.phase, countdown: g.countdown,
+      spawnQueue: g.spawnQueue.slice(), spawnTimer: g.spawnTimer, spawned: g.spawned,
+      score: g.score, kills: g.kills, leaked: g.leaked, time: g.time, nextId: g.nextId,
+      nextRoute: g.nextRoute, waveRoute: g.waveRoute, rush: g.rush, rushClock: g.rushClock,
+      towers: g.towers.map(t => [t.id, t.type, t.x, t.y, t.level, t.cooldown, t.kills, t.aim, t.heat || 0, t.lock == null ? 0 : t.lock]),
+      enemies: g.enemies.map(e => [e.id, e.type, e.hp, e.maxHp, e.d, e.road, e.face, e.slowFor, e.slow, e.grounded ? 1 : 0, e.over ? 1 : 0,
+        e.under ? 1 : 0, ...(e.poisonFor > 0 ? [e.poison, e.poisonFor, e.poisoner || 0] : [0, 0, 0])]),
+      shots: g.shots.map(q => (q.kind === 'arrow' || q.kind === 'dart'
+        ? [q.kind, q.from.x, q.from.y, q.x, q.y, q.target, q.tower, q.damage, q.poison || 0, q.lasts || 0]
+        : [q.kind, q.from.x, q.from.y, q.x, q.y, q.target, q.tower, q.damage, q.tx, q.ty, q.splash, q.near || 0]))
+    };
+  }
+
+  // The most a level can have given by the time its wave n is the one on the road: every monster of the waves
+  // so far, and the clear bonus of each wave before it (or of this one too, once it's cleared).
+  function scoreBy(map, level, wave, cleared) {
+    const p = DIFFICULTY[level].points;
+    let s = 0;
+    for (let n = 1; n <= wave; n++) {
+      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * 10 * p);
+      if (n < wave || cleared) s += Math.round(100 * n * p);
+    }
+    return s;
+  }
+  // The most gold a level can have handed out by then: what it starts with, every monster, every wave's clear
+  // and early-call bonus, and a Gold Mine on every square for every wave. Gold on hand plus what the standing
+  // towers cost can never be more.
+  function goldBy(map, level, wave) {
+    const def = MAPS[map];
+    const pays = Math.max(...Object.values(TOWERS).flatMap(t => t.levels.map(l => l.pays || 0)));
+    let s = Math.round(def.gold * DIFFICULTY[level].gold / 5) * 5;
+    for (let n = 1; n <= wave; n++) {
+      for (const type of waveList(n)) s += ENEMIES[type].reward;
+      s += 20 + n * 3 + 10 + n * 2 + COLS * ROWS * pays;
+    }
+    return s;
+  }
+  const BIGGEST = (() => {
+    const all = Object.values(TOWERS).flatMap(t => t.levels);
+    const top = k => Math.max(...all.map(l => l[k] || 0));
+    return { damage: top('damage'), splash: top('splash'), near: top('near'), poison: top('poison'), lasts: top('lasts'), wait: Math.max(...all.map(l => (l.rate ? 1 / l.rate : 0))) };
+  })();
+
+  // thaw(data) is the level again, or null for anything that isn't a level this version could have been in the
+  // middle of. It reads from storage, so every field is checked: names are looked up as the game's own, numbers
+  // have to be ones a real level could hold, the monsters still to come have to be the end of this wave's list,
+  // and the score can't be more than the waves so far could have given (carry: a Campaign's score from the
+  // levels before, which the page checks the same way).
+  function thaw(d, { carry = 0, rand = Math.random } = {}) {
+    try { return read(d, carry, rand); } catch { return null; }
+  }
+  function read(d, carry, rand) {
+    const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+    const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+    const bit = v => v === 0 || v === 1;
+    if (!d || typeof d !== 'object' || d.v !== 1) return null;
+    if (typeof d.map !== 'string' || !Object.hasOwn(MAPS, d.map) || typeof d.level !== 'string' || !Object.hasOwn(DIFFICULTY, d.level)) return null;
+    const g = create({ map: d.map, level: d.level, rand });
+    const two = g.map.routes.length > 1;
+    if (!int(d.wave, 0, g.waves) || (d.phase !== 'build' && d.phase !== 'wave') || (d.phase === 'wave' && d.wave < 1)) return null;
+    if (!(d.countdown === null || num(d.countdown, 0, d.wave === 0 ? FIRST_BREAK : BREAK)) || (d.phase === 'wave' && d.countdown !== null)) return null;
+    if (!int(d.lives, 1, g.startLives) || !int(d.leaked, 0, 100000) || !num(d.time, 0, 1e7) || !int(d.nextId, 1, 1e7)) return null;
+    if (!num(d.gold, 0, 1e7) || !num(d.spawnTimer, -1, 1) || !int(d.spawned, 0, 100000)) return null;
+    if (!bit(d.nextRoute) || !bit(d.waveRoute) || !(d.rush === null || bit(d.rush)) || !num(d.rushClock, -1, 20)) return null;
+    if (!two && (d.nextRoute || d.waveRoute || d.rush !== null)) return null;
+    // The monsters still to come are the end of this wave's list.
+    if (!Array.isArray(d.spawnQueue) || !Array.isArray(d.towers) || !Array.isArray(d.enemies) || !Array.isArray(d.shots)) return null;
+    const list = d.wave ? waveList(d.wave) : [];
+    if (d.spawnQueue.length > list.length || (d.phase === 'build' && d.spawnQueue.length)) return null;
+    const rest = list.slice(list.length - d.spawnQueue.length);
+    if (d.spawnQueue.some((type, i) => type !== rest[i])) return null;
+    // Between waves the road is empty (a last shot can still be in the air).
+    if (d.phase === 'build' && d.enemies.length) return null;
+    let came = 0;
+    for (let n = 1; n <= d.wave; n++) came += waveList(n).length;
+    if (d.enemies.length > came - d.spawnQueue.length || !int(d.kills, 0, came) || d.towers.length > COLS * ROWS || d.shots.length > 600) return null;
+    if (!num(carry, 0, 1e7) || !int(d.score, carry, carry + scoreBy(d.map, d.level, d.wave, d.phase === 'build'))) return null;
+
+    const ids = new Set(), at = new Set();
+    let spent = 0;
+    for (const row of d.towers) {
+      if (!Array.isArray(row) || row.length !== 10) return null;
+      const [id, type, x, y, level, cooldown, kills, aim, heat, lock] = row;
+      if (typeof type !== 'string' || !Object.hasOwn(TOWERS, type) || !int(id, 1, d.nextId - 1) || ids.has(id)) return null;
+      if (!int(x, 0, COLS - 1) || !int(y, 0, ROWS - 1) || !isSpot(g.map, x, y) || at.has(x + ',' + y)) return null;
+      if (!int(level, 0, TOWERS[type].levels.length - 1) || !num(cooldown, -1e7, BIGGEST.wait) || !int(kills, 0, came) || !num(aim, -4, 4)) return null;
+      if (!num(heat, 0, LASER_WARM) || !int(lock, 0, d.nextId - 1)) return null;
+      ids.add(id); at.add(x + ',' + y);
+      const cost = TOWERS[type].levels.slice(0, level + 1).reduce((n, l) => n + l.cost, 0);
+      spent += cost;
+      const t = { id, type, x, y, level, spent: cost, cooldown, kills, aim, high: isHigh(g, x, y), boost: 0 };
+      if (type === 'laser') { t.heat = heat; t.lock = lock || null; t.on = null; }
+      g.towers.push(t);
+    }
+    if (d.gold + spent > goldBy(d.map, d.level, d.wave)) return null;
+
+    const top = d.wave ? hpScale(g, d.wave) : 0;
+    for (const row of d.enemies) {
+      if (!Array.isArray(row) || row.length !== 15) return null;
+      const [id, type, hp, maxHp, dist, road, face, slowFor, slow, grounded, over, under, poison, poisonFor, poisoner] = row;
+      if (typeof type !== 'string' || !Object.hasOwn(ENEMIES, type) || !int(id, 1, d.nextId - 1) || ids.has(id)) return null;
+      if (!int(road, 0, g.map.routes.length - 1) || !num(dist, 0, g.map.routes[road].total)) return null;
+      if (!int(maxHp, 1, Math.round(ENEMIES[type].hp * top)) || !num(hp, 0, maxHp) || hp <= 0) return null;
+      if ((face !== 1 && face !== -1) || !num(slowFor, -0.2, 2) || !num(slow, 0, 0.9) || !bit(grounded) || !bit(over) || !bit(under)) return null;
+      if (!num(poison, 0, BIGGEST.poison) || !num(poisonFor, 0, BIGGEST.lasts) || !int(poisoner, 0, d.nextId - 1)) return null;
+      if (grounded && !ENEMIES[type].flying) return null;
+      ids.add(id);
+      const e = { id, type, hp, maxHp, d: dist, road, face, slowFor, slow, under: !!under, ...along(g.map.routes[road], dist) };
+      if (grounded) e.grounded = true;
+      if (over) e.over = true;
+      if (poisonFor > 0) { e.poison = poison; e.poisonFor = poisonFor; e.poisoner = poisoner; }
+      e.inside = inTunnel(g, e);
+      g.enemies.push(e);
+    }
+
+    const on = (x, y) => num(x, -2, COLS + 2) && num(y, -2, ROWS + 2);
+    for (const row of d.shots) {
+      if (!Array.isArray(row)) return null;
+      const [kind, fx, fy, x, y, target, tower, hit] = row;
+      if (!on(fx, fy) || !on(x, y) || !int(target, 1, d.nextId - 1) || !int(tower, 1, d.nextId - 1) || !num(hit, 0, BIGGEST.damage)) return null;
+      if ((kind === 'arrow' || kind === 'dart') && row.length === 10) {
+        const [poison, lasts] = row.slice(8);
+        if (!num(poison, 0, BIGGEST.poison) || !num(lasts, 0, BIGGEST.lasts) || (kind === 'arrow' && (poison || lasts))) return null;
+        const q = { kind, from: { x: fx, y: fy }, x, y, target, speed: kind === 'arrow' ? 9 : 8, damage: hit, tower };
+        if (kind === 'dart') { q.poison = poison; q.lasts = lasts; }
+        g.shots.push(q);
+      } else if ((kind === 'ball' || kind === 'rocket') && row.length === 12) {
+        const [tx, ty, splash, near] = row.slice(8);
+        if (!on(tx, ty) || !num(splash, 0, BIGGEST.splash) || !num(near, 0, BIGGEST.near) || (kind === 'ball' && near)) return null;
+        const q = { kind, from: { x: fx, y: fy }, x, y, tx, ty, target, speed: kind === 'ball' ? 5 : 7, damage: hit, splash, tower };
+        if (kind === 'rocket') q.near = near;
+        g.shots.push(q);
+      } else return null;
+    }
+
+    Object.assign(g, {
+      gold: d.gold, lives: d.lives, wave: d.wave, phase: d.phase, countdown: d.countdown, spawnQueue: d.spawnQueue.slice(),
+      spawnTimer: d.spawnTimer, spawned: d.spawned, score: d.score, kills: d.kills, leaked: d.leaked, time: d.time, nextId: d.nextId,
+      nextRoute: d.nextRoute, waveRoute: d.waveRoute, rush: d.rush, rushClock: two ? d.rushClock : 0
+    });
+    rally(g);
+    return g;
+  }
+
   return {
+    freeze, thaw, scoreBy,
     COLS, ROWS, WAVES, BREAK, FIRST_BREAK, HIGH_REACH, RUSH, DIFFICULTY, MAPS, CAMPAIGN, CAMPAIGNS, TOWERS, ENEMIES, SCORE, isSpot,
     create, parseMap, canBuild, build, upgrade, sell, startWave, canCall, earlyBonus, armFirstWave, step,
     stats, reach, reachAt, flies, LASER_WARM, GROUND_ONLY, upgradeCost, sellValue, towerAt, tileAt, isHigh, waveList, pointAt, maxScore

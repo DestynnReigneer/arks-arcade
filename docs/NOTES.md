@@ -1,6 +1,6 @@
 # Status and to-dos
 
-Last updated 2026-12-14. Update this file whenever a piece of work lands or
+Last updated 2026-12-21. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
@@ -61,6 +61,392 @@ the top bar's menu (the waffle). **The wording is new and waits for the maintain
   360x640, the ✕, Esc and a tap outside, no Points on Sudoku, Chess's screen changing under the chart both ways,
   Brick Breaker ending under the chart, Bucket Drop paused and counting down on Resume), and two TV tests in
   `tv-games.spec.js` (the remote's arrows scroll the chart, OK and Back close it; results wait under it).
+
+## Chess turn and chat notices were missing the leading / in their address (2026-12-20)
+
+A notification carries the address of the page it opens when it's tapped. The sign-in service only accepts a
+path that starts with `/` there, 300 characters at the most, and turns the whole notification down otherwise.
+Chess sent `chess.html?room=...` with no `/` in front, so its "your move" and chat notifications most likely
+reached nobody. Words with Family always sent `/crisscross.html?game=...`, which is why it worked.
+
+- **The addresses that were wrong now start with `/`:** Chess's turn and chat notifications
+  (`chess/rooms.js`), and the lobby chat notifications of Know-It-All (`trivia/rooms.js`) and of the card
+  games, Uh-Oh: Part Deux and Dare Devil (`arcade/party-tables.js`), which had the same mistake. The admins'
+  notifications and the trophy posts already had it right.
+- **A wrong address can't go out quietly anymore** (`arcade/site-path.js`, used by `tell()` and `trophy()` in
+  `arcade/push.js`). A bare page name gets its `/`. Anything that isn't a page on this arcade isn't sent at
+  all: another site as `//host` or `http:`, a backslash, a space, a `..` step or a dot written as `%2e`, a
+  `//` in the page's path, more than 300 characters, or something that isn't text. A notification with no
+  address, or an empty one, goes out without an address. It still never throws, and no game waits for it.
+- **The server's log says so, once.** A refused address gets one line with the address (plain characters
+  only, anything else shown as `?`) and never who it was for. When the sign-in service itself turns a
+  notification or a trophy post down (any answer from 400 to 499), the log gets one line with the answer's
+  number and which call it was. Each different line is written once, and at most 50 of each kind, so a game
+  stuck on one mistake can't fill the log.
+- **What the tests catch.** `tell()` now puts a bare page name right before it is sent, so the address that
+  arrives at the pretend sign-in service looks fine either way. While the tests run (`NODE_ENV=test`, never
+  otherwise) the arcade also sends the address as the game wrote it, `urlAsGiven`, and the pretend service
+  keeps both for every notification and trophy post (`fake.addresses`). `test/arksid.test.js` checks the
+  address as written for a Chess move, a Chess chat message, and a chat message in a Know-It-All, an Uh-Oh
+  and a Dare Devil lobby, and ends by checking every address the whole suite asked for, as written and as
+  sent, against the service's rule (`/^\/(?![/\\])[^\s]{0,299}$/`). Taking the `/` back off any of the four
+  places above fails its own check and that last one. A new game is only caught if the suite makes it send a
+  notification, so a game that gets notifications needs a line there. The unit tests
+  (`test/unit.test.js`, `test/push-address-check.js`) cover what `sitePath()` keeps, fixes and refuses, and
+  what `tell()` and `trophy()` send and log.
+- **Not checked here:** that a notification really arrives on a phone. That needs the real sign-in service,
+  so it wants a try after the next pull: make a Chess move while the other player has the game closed.
+
+## Feedback screenshots opened when the arcade sits in a dot-folder (2026-12-20)
+
+The admin page opens a feedback message's screenshot through `/api/comm/admin/feedback/:id/picture`. The
+route handed Express the picture's full path, and Express won't send a file when any folder on the way to it
+has a name that starts with a dot. So when the arcade's own folder sat inside one (a copy checked out under a
+`.something` folder, for example), every screenshot answered 404, and the test `the admin can open the
+screenshot` failed there and nowhere else.
+
+- **The fix** is `sendPicture()` in `arcade/feedback.js`, which the route in `arcade/comm.js` now calls.
+  Express is given the pictures' folder as the place to look and only the file's name to find in it, so its
+  dot rule looks at the name alone. The name can't lead out of that folder: it comes from the message's own
+  row, was made by the arcade as the message's number plus `.png` or `.jpg`, and `picturePath()` turns away
+  anything that isn't exactly that.
+- **The test** (`test/unit.test.js`, "a feedback screenshot opens wherever the arcade sits") serves a picture
+  through `sendPicture()` from a temporary folder with a `.hidden` part in its path, so it checks this
+  wherever the tests run. Sending the full path, as before, answers 404 there.
+
+## Three of the 3D cabinet games keep a paused game, and two ask before leaving (2026-12-19)
+
+Big Swing, ARKS Launcher and ARKS Train Station follow the same rule as the other games (the next section and
+the ones from 2026-12-07): Back, a reload, the page closing or the game's own Pause keeps the game, it waits
+behind Continue and New game, picking it up counts 3, 2, 1 in the ring at the top of the game, and New game
+asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving them (the last bullet).
+
+- **The frame does it once** (`public/cab-frame.js`, "a paused game"). A game that has `freeze()` and
+  `thaw(data)` is kept through `keeper`, `buttons` and `count` from `public/paused.js`. `freeze()` answers the
+  game as plain data, or null while there's nothing to keep; the frame adds the settings the game is being
+  played with (`opt`), so a game comes back on its own level and look. A kept game waits on the game's own
+  stage (phase `held`), not on the setup, with the bar's Start and Pause put away; New game goes to the setup,
+  or to Start where a game has no setup. Space, Enter and P continue it. No banner from the game shows over a
+  game that's waiting (`CAB.call` does nothing while held), and the Launcher's Power meter is put away there,
+  so the paused line has the width of the stage.
+- **The count is the ring for every cabinet game,** Bucket Drop and the Racer included: carrying on after any
+  pause counts in the small ring at the top of the game, so the field stays in view. A new game's first 3, 2,
+  1 is still the big one in the middle, with GO!.
+- **Back** from a game with something to keep pauses it, keeps it and shows it waiting; Back from there leaves
+  for the arcade. Before anything has happened (no ball played) there's nothing to keep, and Back is the setup
+  or Start as before.
+- **Between balls, and a ball on its way counts as missed (the maintainer, 2026-12-19).** The three games are
+  kept as the game stands between balls: the score, the level, the outs or the balls left, and the train's
+  place on the track. A ball that's still undecided when the game is kept (by Back, a reload or the page
+  closing) counts as missed in the kept game: a strike in Big Swing (an out if it was the third; a ball that
+  was hit and is still rolling is undecided too, and is a strike), a ball spent with nothing scored in the
+  Launcher (the jackpot grows by 5, the least a ball adds) and in the Train Station. A ball that has already
+  stopped counts as it landed: after a Super Bonus or All Aboard the kept game is the next level. The game's
+  own Pause and Resume, with the page staying open, freezes in the middle of the ball and carries on with it.
+- **A game that's over isn't held.** When the ball that counts as missed was the last one, or the third out,
+  the game has ended (`ended(data)` on each game). Back then goes straight to the usual end: the game is put
+  on the stage as kept, ends there, and the end window shows the score, which is saved the usual way. The
+  same happens when such a game is found after a reload or after the page was closed. Nothing stays kept.
+  The page claims the kept copy by its stamp first (`claim()` on the keeper, phase `ending` in the frame), the
+  way picking a game up does: the same ended game open in two tabs, or found on two devices by someone signed
+  in, ends and saves its score in one of them, and the other gets a fresh start.
+- **A kept game belongs to the person who was playing.** Restart while paused, and a kept game that can't be
+  read back, give up that person's copy (`drop()` on the keeper), whoever is picked on the device by then.
+- **What each `thaw` checks.** These games send their own score, so a kept game is only taken when a real game
+  could have got there. The leaderboards' limits (`arcade/scores.js`) are unchanged.
+  - Big Swing: at most two strikes, three outs only with no strikes (the game that has ended), and the runs
+    and the runners together no more than the pitches that weren't strikes or outs (every hit puts one batter
+    on base).
+  - The Launcher: the level is worked out from the level it started at and the Super Bonuses so far, never
+    read. No more balls than the last refill gave, a jackpot between 5 and 83 more for each ball since, and a
+    score between 200 for each Super Bonus and what the balls played so far could win.
+  - The Train Station: at most 15 balls, no more cars lit than balls dropped on this level, never every car
+    lit, and a score between what the lit cars and the cleared levels paid and 40 for every ball so far plus
+    250 for each level. Once a level has been cleared, one more car may be lit than balls dropped: a ball
+    dropped while All Aboard is still showing comes down on the next level, so a game where it lit a car
+    there (one car lit, 15 balls) is a real one and is taken.
+- **The paused lines** (the maintainer's, 2026-12-19; `pausedLine(data)` in each game): Big Swing "Paused with
+  4 runs and 2 outs", the Launcher "Paused on level 3 with 5 balls left and 1,400 points", the Train Station
+  "Paused on level 2 with 9 balls left and 320 points". Singulars are "1 run", "1 out", "1 ball left" and "1
+  point". The same line is under the game in the Continue row.
+- **Tests:** `test/cab-keep-check.js` (run by `test/unit.test.js`, outside a browser): a bot plays real games
+  of the three, every kept moment is taken back by a second copy of the game and is the same game there, and
+  the rare moments are set up directly (a level cleared, the last ball on its way, the third out, the ball
+  dropped during All Aboard). `test/browser/pause-cabinets.spec.js`, through `CabTest` (which gained `freeze`,
+  `load`, and `held` and `counting` in `state()`): for each game, nothing kept before the first ball, Back and
+  Continue with the ring, the paused line on the stage and in the kept record, no banner over the waiting
+  game, a ball on its way counted as missed, the game's own pause in the middle of a ball, the last ball
+  missed ending the game at once (by Back and after a reload), two people on one device, a reload, the three
+  answers, another guest's fresh start, what can't be a game, and a phone upright, sideways and small and
+  sideways (740 by 360). `test/continue.test.js` has the three in the Continue row.
+- **Known and left:** the game's random numbers aren't seeded, so the pitch or the gust that comes after a
+  pickup isn't the one that would have come. The balls sitting in the Train Station's cars aren't put back
+  (the cars stay lit). On a TV the New game question has two answers, as in the other games.
+- **Known and left:** in ARKS Racer, Keep playing and the game's own Resume start the car again from a
+  standstill (a car that isn't being driven is stopped, in `update` in `cab-racer.js`; it was so before this
+  work).
+- **Bucket Drop and the Racer can't be paused and kept (the maintainer, 2026-12-19),** like Tumbler Rumble. The
+  frame sets `asks` for a game without `freeze()` (the next section has how `asks` works). Once the game has
+  begun (`begun()`: the first ball dropped in Bucket Drop, the race's clock running in the Racer), Back pauses
+  it, so its clock stops, and asks the leave question. Keep playing counts in the ring and carries on, and
+  Leave goes back to Start or the setup with nothing kept. Before that, and on Start or the end window, Back
+  doesn't ask. On a TV Escape is still the frame's pause, and the remote's Back key asks. Tests: their rows in
+  `test/browser/leave-asks.spec.js`, two in `tv-games.spec.js`, and Bucket Drop's own pause in
+  `pause-cabinets.spec.js`.
+
+## Dino Dash and Tower Defense keep a paused game too, and Tumbler Rumble asks before leaving (2026-12-19)
+
+The same rule as Space Sharks, Snake, Block Drop and Brick Breaker (the sections from 2026-12-07 below): Back, a
+reload, the page closing or the game's own pause freezes the game and keeps it, it waits behind Continue and New
+game, picking it up counts 3, 2, 1 in the ring at the top of the game, and New game asks first. Both use
+`keeper`, `buttons` and `count` from `public/paused.js`, and both are in `GAMES` in `arcade/paused.js`,
+so each is in its owner's Continue row. Back no longer asks whether to leave in either of them.
+
+- **Dino Dash** (`public/dino.js`, `freeze` and `thaw`): the distance run, the dino's height and speed, every
+  cactus and bird with where it is, the gap to the next one, the ground, the clouds, day or night. What comes next
+  is as random as it always was. `thaw` works a cactus's size out from its kind, and takes no distance past
+  what the leaderboard can hold.
+- **Tower Defense** (`freeze` and `thaw` in `public/towers-engine.js`, and the page's own around them in
+  `public/towers.js`): the map and difficulty, gold, lives, the wave and its clock, every tower with its level,
+  cooldown and count, every monster with its health, how far it has walked, its slow and its poison, the monsters
+  still to come, every shot in the air, which side is rushing, the speed, and the Campaign it's part of (its
+  level, the score from the levels before and its row on the leaderboard). The puffs and floating numbers aren't
+  kept. A paused level waits on its own map, not on the setup, and New game goes to the setup. A level with
+  nothing built and no wave isn't kept: Back from it is the setup, as before. A tower built, upgraded or sold
+  while paused is kept too.
+- **What `thaw` checks in Tower Defense.** It takes a score only up to what
+  the waves so far can give (`scoreBy`: every monster of every wave up to this one, and each cleared wave's
+  bonus), gold only up to what the level has handed out, towers only where one can stand, monsters only with
+  the health their wave gives, and the monsters still to come only as the end of this wave's own list. A
+  Campaign's score from earlier levels can't be more than those levels can give (`maxScore`). `maxScore` and
+  the leaderboards' limits are unchanged, and a unit test holds `scoreBy` under `maxScore` on every map.
+- **Tests:** `test/browser/pause-rest.spec.js` (each game: Back, Continue and the count, the game's own pause, a
+  reload, the three answers, another guest's fresh start, what can't be a game; a phone upright and sideways),
+  `test/unit.test.js` ("tower defense: a level stopped partway": frozen at fourteen moments on five maps and
+  played on beside the one that never stopped) and `test/continue.test.js`. `DinoTest` and the new parts of
+  `TowersTest` only exist under `navigator.webdriver`.
+- **The paused lines** (the maintainer's, 2026-12-19, in the pattern of the first four): Dino Dash "Paused with
+  1,240 points", a Tower Defense Campaign "Paused on level 3 with 4,200 points" and Free Play "Paused on wave 4
+  of 30 with 1,200 points" (`pausedLine` in `dino.js` and `towers.js`). The same line is the one under the game
+  in the Continue row.
+- **Tumbler Rumble can't be paused and kept (the maintainer, 2026-12-19).** A run is played in one go. Its
+  page, engine and routes are the same as before this work, and a run the arcade hasn't heard the end of is
+  cleared after a day. Its own short pause (How to play, High scores, the page hidden) works as before.
+- **Back asks first in a game that can't be kept.** `ArcadeBack.setup` takes `asks: true` (`public/topbar.js`):
+  while such a game is busy, Back puts up the arcade's question card (the TV's own card on a TV), the game
+  waits behind it (`pause`), Keep playing carries on (`stay`; Tumbler Rumble's usual short countdown) and
+  Leave goes back to the game's start with nothing kept. Keep playing has the focus, and a second Back while
+  the card is up is the same as Keep playing. With no run going, Back leaves for the arcade without asking.
+  Closing the page can't ask. Every other game is unchanged: Back still never asks there (2026-11-15).
+  The question is the maintainer's (2026-12-19): "Leave this game? You'll lose your progress."
+  (`LEAVE_QUESTION` in `public/topbar.js`), with the card's own Keep playing and Leave.
+- **The question card takes every key while it's up** (`ask` in `public/topbar.js`, which Chess, Shuffle
+  Scuffle, Spin & Solve, Tower Defense and the card games use too): no key reaches the game under it. Enter
+  and Space press the button with the focus, the arrows and Tab move between the two, and Escape is the safe
+  answer. On a TV the arrows, OK and Back stay the TV card's, and every other key stops at the card. The TV's
+  highlight shows on the card's buttons even while the game under it has the arrows (`public/tv-play.css`).
+  Tests: `test/browser/leave-asks.spec.js` (a phone and a laptop) and one in `tv-games.spec.js`.
+- **Tower Defense dims the wave button and the towers while a level waits** behind Continue and New game
+  (`body[data-state="held"]` in `public/towers.html`), and they take no presses there.
+- **The 3D cabinet games** have a section of their own, above: three of the five keep a game now.
+- **Known and left:** In Tower Defense the next random pick (which road a
+  wave takes on a fork, which side rushes) isn't the one the level would have made without the pause, since the
+  game's random numbers were never seeded. On a TV the New game question has two answers, as in the other games.
+## The last three screens that didn't fit (2026-12-19)
+
+The two screens left over from the sideways layouts, and one table in How to play.
+
+- **Shuffle Scuffle's play screen on a phone turned sideways** (`scuffle.css`, and two wrappers in
+  `scuffle.html`, `.sc-main` and `.sc-side`). The page was 547px tall on screens 334 to 390px tall, with Enter
+  ending at 387. Now the round, the clock and the score, the word being spelled, the letters and the four keys
+  are on the left (58% of the width, 62% under 700 wide), and the game's name, how many words there are, the
+  words found, everyone's score in a room and the button that ends the round are beside them. Nothing scrolls
+  at 844x390, 740x360, 844x334, 667x375 or 560x360. The letters are 54px (42px for seven letters on a 560-wide
+  screen) and the keys 48px tall. The rule needs a touch screen at least 560px wide, like the sideways setups,
+  so an upright phone is unchanged.
+- **The two boxes that slide there** (`fitSlides` in `scuffle.js`). The words found and a room's scores each
+  slide inside a box of their own, and a box holding more than it shows has to look it:
+  - Its bottom edge is always 70% of the way down a row, never between two rows, and that edge fades. The page
+    sets each box's height for that every time the round is drawn and when the screen changes size. The first
+    version's boxes could end exactly between rows (140px was four rows of words, and the scores' 74px was two
+    rows), which looked like the whole list.
+  - The edge with more beyond it fades, top or bottom (`.more-t`, `.more-b`), and a box with nothing more has
+    no fade.
+  - In a room the words found keep two rows and the cut one when there's room for that beside one row of scores
+    and its cut one, and one row and the cut one when there isn't. The scores get the rest.
+  - Your own score comes first in the scores there (`order: -1` on `.me`), so it's in view without sliding. The
+    rest stay sorted highest first.
+  - The words found are sorted longest first, so a new short word lands below the others. The box slides to a
+    word once, when it's found (`seen` remembers the round's words), by whole rows, so the bottom edge still
+    cuts a row. Any other drawing puts both boxes back where a finger left them.
+  - Three bugs in that script, found by playing it in a room, fixed 2026-12-19:
+    - **After turning the device the boxes stayed the wrong height until the next tap.** The script fitted
+      them on the window's `resize`, which comes before `topbar.js` hears the visual viewport's `resize` and
+      sets `--app-h`. The column is built from `--app-h`, so the script measured the old screen (going from
+      740x360 to 844x334, the column was still 272px at the window's `resize` and 246px a moment later). Now a
+      `ResizeObserver` on the column, the count line and the round's button fits the boxes once they have
+      their new size, and the window's `resize` waits a frame. Fitting changes only the two boxes, never
+      those three, so it can't set itself off.
+    - **In a room the box didn't reach a new word.** The slide is a smooth one, and the room's own update
+      draws the round again a moment after every word. That drawing read the box part way there and put it
+      back there. A letter tapped during the slide did the same on one device. Now the script remembers where
+      a slide is going (`slide.to`, for 0.8 seconds or until a finger touches the box), and a drawing in the
+      middle of it finishes it.
+    - **A slid box moved back when the round was drawn again.** The script let both boxes go to their full
+      height to measure them, and a box let go loses its place: the words found went from the end to 15px
+      short of it, and the scores went back to the top. Now the room for the two boxes is worked out from
+      the column without letting them go, and each box is put back to the pixel after its height is set.
+    A new round starts both boxes at the top.
+  - The game's name sat 5px onto the count line at 560 wide, because the top bar is 64px tall up to 640 wide
+    and the layout counted 76px. `--bar-h` now says which, and the two parts get those 12px too.
+  - The longest message over the letters (a 16-letter name found the full word first) wraps, and sits clear
+    of the word being spelled at all five sizes, 560 wide included. The fullest-round test now puts it there
+    and checks that nothing on the left sits on the thing under it.
+- **Chess's "Your game's settings"** (after Create a game lobby) on a phone turned sideways (`chess.css`). The
+  page was 590px tall, with Create lobby at 409 to 460 and Back at 468 to 519. Now How Multiplayer works is on
+  the left, your name and Play as are beside it, and Back and Create lobby share the last row, ending at 316.
+  A message about the last try shows under How Multiplayer works. The bug-report button waits in the top bar's
+  menu there, as on the other setups.
+- **Know-It-All's Ways to play table** in How to play (`.tut-stack` in `tutorial.css`, on the table in
+  `trivia.js`). The names never wrap and took 237px. The card is never wider than 440px, so that left what each
+  way means 157px at the most, and 68px on a 360-wide phone, a word to a line (16 lines for the last row). Each
+  row is now a small block at every size, the name over what it means: 282px wide at 360, and 394px from a
+  sideways phone up to a laptop. No word changed.
+- **Tests** (`fit.spec.js`): Shuffle Scuffle's three sideways lines are out of `KNOWN`, and its play check now
+  looks at the clock, the word, every key, the words found and the round's button. New: Shuffle Scuffle's
+  fullest round at five sideways sizes (41 words, then nine players too, with the count line a line longer and
+  with seven letters: nothing scrolls, 40px letters and keys, each box's edge partway down a row, your own score
+  in view), the slide to a new word (once, with the top edge fading, and not on other drawings), Chess's game
+  settings at every size (also with a message, and with a profile), and the Ways to play table at six sizes.
+- **For new tests:** Shuffle Scuffle's setup asks the arcade about today's daily whenever it's drawn, and that
+  shares a limit of 120 in ten minutes with starting a game, so a test that opens the page many times gets
+  "That's a lot of taps in a short time." Open it once and put the cases through the same page.
+- **Known and left:** upright, Shuffle Scuffle's page still scrolls once many words are found (834px on a
+  412x640 phone with 26 words); the letters and keys stay on the screen. On a phone turned sideways the How to
+  play card still scrolls on the Ways to play page, though less (67 to 123px, from 154 to 210): the picture, the
+  title, the dots and the buttons take about 230px of a card that's 302 to 358px tall there, in every game.
+## Small repairs: the join card after a reload, tokens, a count of the games dealt (2026-12-19)
+
+Five small things, none of them with new wording.
+
+- **The join card no longer comes back over a game after a reload.** A device that joined through a link
+  (`page.html?join=CODE`, what a TV's QR code opens) keeps `?join=CODE` in its address. On a reload the page
+  read the link before it looked for the seat it had saved, so the lobby's card ("This game already
+  started...") sat over its own game until Not now, and in the lobby it offered to join a second time. The
+  start-up code of Uh-Oh: Part Deux, Dare Devil, Shuffle Scuffle and Know-It-All now reads the saved seat
+  first and skips the card when the link names the lobby the device is already in. A link to a different
+  lobby still opens its card. Chess already worked this way, Words with Family finds a seat by profile, and
+  Rambler keeps no seat across a reload (as before). Test: `test/browser/join-reload.spec.js`, all four games,
+  in the lobby and in the middle of a game.
+  - **When the saved seat turns out to be gone, the link gets its turn after all.** The lobby may have closed,
+    or the host may have removed the player, while the device was on another page. The page finds out when
+    the room answers 404 or 403 (`connect()` in each page), drops the seat, and then opens the link it
+    skipped at start-up (`reopenLink`, from `S.skippedLink`): a closed lobby gets "This game isn't
+    available." with the rest of that line, and an open one gets its join card, under the card that says who
+    removed them. The skipped link is forgotten as soon as the room answers the seat, so a game that ends
+    later in the same visit gets only the pop-up, as before, and a page with no link never does this. The
+    same spec covers both cases (Shuffle Scuffle has no Remove Player, so only the first there).
+- **A table's and a seat's token are compared in constant time** with `sameSecret` (the kit's compare, through
+  `arcade/security.js`): `arcade/party-tables.js` (both card games), and `authenticate` in Chess, Know-It-All,
+  Shuffle Scuffle and Rambler, and the device key of a Words with Family game on one device. What's accepted
+  didn't change, with one exception: only text counts as a token or a seat's id in the card games, Rambler
+  and Shuffle Scuffle now. Rambler and Shuffle Scuffle used to turn whatever was sent into text first, so a
+  token sent as a one-item list was taken as its text (no page sends one), and an object that can't be
+  turned into text got a server error (500) where a wrong token gets 403. The card games had the same 500
+  for a seat's id. `test/api.test.js` and `test/scuffle.test.js` send six kinds of non-text and expect 403
+  each time. `test/api.test.js` also checks a token one character off, a shortened one, one sent as a list and
+  someone else's are all refused where the real one works, that no reply from a room carries every hand, and
+  that a drawn card is only named to the player on turn.
+- **A table counts the games it has dealt** (`deal` on the table in `arcade/party-tables.js`, kept across a
+  restart and sent with every snapshot of both card games: 0 in a lobby, 1 for the first game, one more for
+  each game after). `applySnap` in `public/partdeux.js` puts the device in nobody's hands when the number
+  changes. Before, a device holding two players that missed the end of one game (its live updates were away)
+  and next heard from the room in the middle of the following game still showed the hand of whoever was
+  looking last. A table saved before this comes back with 1 if it has a game and 0 if it has none, and so does
+  one whose number isn't a number (`test/restart.test.js` writes all three while the arcade is stopped). Dare Devil gets the number too
+  and doesn't need it yet: its page keeps nothing from one game to the next. Tests: `test/api.test.js`
+  (dealing again raises it) and `test/browser/partdeux-deal.spec.js`, which takes a device's live updates
+  away, plays the game out, deals the next and brings them back.
+- **Two test clean-ups.** `rambler-profile.spec.js` closes the two browsers it opens, pass or fail. Dare
+  Devil's end window test looks for a button and taps it in one step in the page, like Uh-Oh's.
+- **For new tests that make lobbies:** each card game lets one visitor make or join 60 tables in ten minutes,
+  and every suite in `npm test` shares one server and so one count. Uh-Oh: Part Deux's is nearly used up by
+  the end of the run (six more made `test/removals.test.js` fail), so the new checks use the tables
+  `test/api.test.js` already makes.
+
+## Tower Defense: the keys on two lines, and a Tesla that gets faster with each upgrade (2026-12-19)
+
+The maintainer's answers to the last two tower lines.
+
+- **The keys under the map** are two lines now, in the maintainer's words: how to pick and place a tower on
+  the first, and cancel, upgrade, sell, the next wave, speed and pause on a line of their own. The word
+  "Keyboard:" is gone from the start.
+- **The Tesla's speed** is 0.9, 1 and 1.2 shots a second at levels 1, 2 and 3 (it was 0.9, 0.95 and 1). Level 2
+  used to be about 5% faster, too little to show once the card rounded it, so two levels read the same. Now
+  the cards read 1 shot/1.1 sec, 1 shot/sec and 1.2 shots/sec, and every "Next level:" line names the speed.
+## Three browser tests that failed now and then (2026-12-19)
+
+Each had a real cause, two of them in the games.
+
+- **Tower Defense: the towers moved down a frame after Play.** The line over the towers (`#buildHow`) is empty
+  until `renderBar()` first writes it, and that only happened on the next animation frame, which pushed the
+  towers down 34px beside the map (16px on a phone). A press that was already on its way landed on the line
+  and not on a tower, so a drag never started. `reset()` in `public/towers.js` now calls `renderBar()` itself.
+  That was the cause of both drag tests in `towers-build.spec.js` failing on a busy machine, and a new test
+  there presses Play and looks at the towers before the next frame.
+- **Uh-Oh: Part Deux on one device never heard about a drawn card that fits.** `snapshot()` in
+  `partdeux/engine.js` only named the drawn card to the player whose turn it is, and a one-device game asks as
+  nobody. So Draw stayed up (a second press got "You already drew. Play it or pass."), Keep it never showed,
+  and every matching card was lit though only the drawn one could be played. A one-device game is now told,
+  as it already gets every hand. Tests: `test/unit.test.js` and `test/browser/partdeux-draw.spec.js`.
+- **The end window's Uh-Oh test** (`playCards` in `end-window.spec.js`) looked for a button and tapped it in
+  two steps, so it could tap a button the page had just hidden; it now does both in one step in the page. It
+  also tapped a lit Gift that was the last card in a hand forever (a Gift needs another card to give away, so
+  the tap only says so); it now draws, as a person would.
+- **Known and left:** a Gift that is the last card in a hand is still lit when it matches the pile, and the
+  line over it still says to play a lit-up card, though it can't be played. Whether it should be lit is the
+  maintainer's call. (Dare Devil's end window test tapped in two steps too; it taps in one now, in the small
+  repairs section at the top.)
+  After a draw that fits, only the drawn card can be played, and a tap on any other card gives the line about
+  not matching the color or number even when that card does match. The line is wording, so it's the
+  maintainer's call too.
+- **From the play-test of those fixes:**
+  - On a short upright phone the map is as tall as the room left under it, and `reset()` fitted it before the
+    lines under it were written, so the first Play drew the towers 14 to 17px low for one frame (the last row
+    partly off the screen). `reset()` fits the map once more after writing them. The Play test runs at
+    412x640, 360x640, 320x568 and 412x860 with Chrome's row of tabs too.
+  - Uh-Oh: Part Deux draws no hand while the "Pass the device" card is up (`covered` in `renderGame()`). The
+    card is see-through, and the last player's hand stayed under it until I'm ready was pressed (in a room on a
+    shared device, the next player's hand was there early). A one-device game isn't kept by the page, so a
+    reload opens the setup.
+  - A drawn card that fits is last in the hand, and a big hand's row slides sideways: the row is slid until
+    that card is whole inside it (the page itself isn't scrolled). Tests for both are in
+    `partdeux-draw.spec.js`.
+- **Three more on the same screen (Uh-Oh: Part Deux's hand-over card):**
+  - The row slides to a drawn card once (`S.slidTo`). Anything new from the room draws the hand again, and
+    that used to slide the row back while its holder was looking through the other cards; now the row is put
+    back where it was left.
+  - Nothing stays open over the hand-over card. A card's sheet can be opened while a move is on its way, and
+    when that move ended the turn the sheet stayed on top. `renderGame()` now puts the sheet away and cancels
+    an open color or Gift picker through its own Cancel, and the sheet and the Gift picker are emptied when
+    they close (`closeSheet`, `closeGift`).
+  - A new game starts with the device in nobody's hands (`applySnap` clears `S.viewer`). In a room, a device
+    holding two players opened the next game on a hand with no hand-over card when the first turn went to
+    whoever pressed I'm ready last.
+  - Tests: `partdeux-draw.spec.js` (the sheet, and the row with a device each) and `tv-party.spec.js` (a
+    device holding two players in a TV's room, through a whole game and into the next).
+  - The same on the way back to the setup: Back with a card's sheet open left the sheet over the setup.
+    `leave()` and the room's removed and moved events now put the sheet and the pickers away too
+    (`closeOpen`), and a closed sheet keeps no card name or rule.
+  - The room test steers the game so the first seat wins: that player then pressed I'm ready last and also
+    gets the next game's first turn, which is the only case the fix is for.
+  - Known and left: a picker open when the hand-over card comes up was not reproduced in a browser (a tap
+    that opens one isn't taken while a move is on its way); the cancel is there in case. (A device that
+    missed the end of a game and came back in the middle of the next kept its last viewer; the table's count
+    of its games fixed that, in the small repairs section at the top.)
+- **The TV's yes-or-no card highlights No at once** (`confirmOnTv` in `public/tv.js`). It used to wait a frame,
+  and a press that had already moved to Yes was sent back to No. The Dare Devil TV test hit that every time
+  under the browser test library 1.65, which is updated in the same change (with express-rate-limit 8.7.6).
 
 ## A profile token only counts on the device that is signed in as that person (2026-12-09)
 
@@ -437,8 +823,9 @@ picking it up counts 3, 2, 1, and New game asks first. Back no longer asks wheth
   what isn't a game thaws to nothing), `continue.test.js`, and `test/browser/pause-games.spec.js` (the same
   two tests for each game). `SnakeTest`, `BlocksTest` and `BricksTest` only exist under `navigator.webdriver`.
 - **Known and left:** the paused lines ("Paused with 12 apples and 240 points", "Paused on level 3 with 4,200
-  points", "Paused with 1:12 left and 4,200 points") are new wording. Dino Dash, Tower Defense, Tumbler Rumble
-  and the 3D cabinet games don't keep a game yet.
+  points", "Paused with 1:12 left and 4,200 points") are new wording. Dino Dash and Tower Defense
+  keep a game since 2026-12-19, and so do three of the 3D cabinet games (the sections at the top). Tumbler
+  Rumble, Bucket Drop and the Racer can't be kept.
 
 ## How to play opens when it's asked for (2026-12-07)
 
@@ -600,8 +987,6 @@ The maintainer asked for about three times as many maps and for a "layered appro
 - Apply the maintainer's answers to the items above, one PR each.
 - Spin & Solve on multiple devices (nothing built yet).
 - Still not fitted to a sideways phone: Shuffle Scuffle's play screen and Chess's "Your game's settings" screen.
-- A test to steady: `end-window.spec.js`, "Uh-Oh: Part Deux: a game on one device ends in the window", failed
-  once in CI with a 409 from a tap that landed out of turn, and passed on a rerun and four times locally.
 
 ## Setup screens on a phone turned sideways (2026-12-03)
 

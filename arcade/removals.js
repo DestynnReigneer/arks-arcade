@@ -65,7 +65,7 @@
 
 const crypto = require('node:crypto');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 const adultJoin = require('./adult-join');
 

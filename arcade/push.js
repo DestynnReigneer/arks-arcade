@@ -9,8 +9,9 @@
 // page never offers them.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
+const { sitePath } = require('./site-path');
 
 const KEY_MS = 60 * 60 * 1000;    // ask for the public key again after an hour
 
@@ -33,24 +34,58 @@ function createPush({ arks }) {
     const p = db.db.prepare("SELECT arksid_user FROM arcade_profiles WHERE id = ? AND status = 'approved'").get(String(profileId || ''));
     return p && p.arksid_user ? p.arksid_user : null;
   };
+  // The address has to be a page on this arcade, as a path that starts with "/": the sign-in service turns the whole
+  // notification down otherwise. A bare "chess.html?room=..." gets its "/", and anything that isn't a page here
+  // (another site, a backslash, a space) isn't sent at all, with one line in the server's log saying which.
+  // The log gets each thing once (the first 50 different ones of a kind), so a game stuck on a wrong address can't fill it.
+  const wrongAddresses = new Set(), refusals = new Set();
+  const sayOnce = (said, key, line) => {
+    if (said.has(key) || said.size >= 50) return;
+    said.add(key);
+    try { console.warn(line); } catch { /* a log line never stops a game */ }
+  };
+  const pagePath = (what, url) => {
+    // No address at all is fine: the notification goes out without one.
+    if (url === undefined || url === null || url === '') return { ok: true, url: undefined };
+    const path = sitePath(url);
+    if (path) return { ok: true, url: path };
+    // What the log shows is the address itself when it's text (plain characters only), or just what kind of thing it was.
+    const shown = typeof url === 'string' ? JSON.stringify(url.slice(0, 120).replace(/[^\x20-\x7e]/g, '?')) : `a value of type ${typeof url}`;
+    sayOnce(wrongAddresses, `${what} ${shown}`, `${what} was not sent, because its address is not a page on this arcade: ${shown}`);
+    return { ok: false };
+  };
+  // The sign-in service turning one down (a 4xx answer) is said once per answer, so it's never silent.
+  const refused = (call, what, r) => {
+    const status = r && Number(r.status);
+    if (status >= 400 && status < 500) sayOnce(refusals, `${call} ${status}`, `The sign-in service turned ${what} down: ${call} answered ${status}. Nobody was told.`);
+    return r;
+  };
+  // Only while the tests run: the address as the game gave it goes along too, so the tests can tell a game that
+  // sends a wrong address from one that sends a right one, even though the address is put right above.
+  const asGiven = url => (process.env.NODE_ENV === 'test' && typeof url === 'string' ? { urlAsGiven: url } : {});
   function tell(profileId, { title, body, url, tag, kind, from, game }) {
     const to = accountOf(profileId);
     if (!to) return Promise.resolve(0);
-    const extra = {};
+    const page = pagePath('A notification', url);
+    if (!page.ok) return Promise.resolve(0);
+    const extra = asGiven(url);
+    url = page.url;
     if (['turn', 'started', 'chat'].includes(kind)) extra.kind = kind;
     const fromAccount = from ? accountOf(from) : null;
     if (fromAccount) extra.from = fromAccount;
     if (game) extra.game = String(game).slice(0, 40);
     return arks.client.appCall('POST', '/push/send', { to, title, body, url, tag, ...extra })
-      .then(r => (r.status === 200 ? Number(r.data.sent) || 0 : 0), () => 0);
+      .then(r => (refused('/push/send', 'a notification', r).status === 200 ? Number(r.data.sent) || 0 : 0)).catch(() => 0);
   }
   // A new #1 on an all-time board, for Discord's #trophies channel (v16). Never throws.
   function trophy({ game, profileId, name, score, board, url }) {
     const who = profileId ? accountOf(profileId) : null;
-    const body = { game: String(game).slice(0, 40), score: String(score), url };
+    const page = pagePath('A new #1 for the trophy channel', url);
+    if (!page.ok) return Promise.resolve(false);
+    const body = { game: String(game).slice(0, 40), score: String(score), url: page.url, ...asGiven(url) };
     if (board) body.board = String(board).slice(0, 40);
     if (who) body.who = who; else body.name = String(name || 'Someone').slice(0, 30);
-    return arks.client.appCall('POST', '/discord/trophy', body).then(r => r.status === 200 && !!r.data.posted, () => false);
+    return arks.client.appCall('POST', '/discord/trophy', body).then(r => refused('/discord/trophy', 'a new #1 for the trophy channel', r).status === 200 && !!r.data.posted).catch(() => false);
   }
 
   function routes() {

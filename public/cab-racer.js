@@ -491,6 +491,8 @@
       if (this.time <= 0 && !this.over) { this.time = 0; this.over = true; this.result = 'Time\'s up on lap ' + (this.lap + 1) + '.'; CAB.call('TIME UP', '', 'Lap ' + (this.lap + 1) + ' of 3', 2.4); S.fx.sad(); }
       this.place(dt);
     },
+    // The race has begun once its clock is running (the frame asks before Back gives up a race that has).
+    begun: function () { return this.total > 0 && !this.over; },
     // What goes on the board when the race ends: the finishing time in thousandths of a second (lower is better), on
     // the track's own board. A race that ran out of time doesn't go on the board.
     final: function () {

@@ -199,6 +199,16 @@ async function run({ base, root }) {
   ok('a second device joins the lobby', guest.playerId && guest.playerId !== host.playerId);
   ok('the lobby is on the home page\'s list', (await api('/api/lobby')).data.rooms.some(r => r.game === 'scuffle' && r.code === host.code));
   ok('only the host can start', (await api(`/rooms/${host.code}/start`, 'POST', guest)).status === 403);
+  // A token or a seat that isn't text is refused like any wrong one, not answered with a server error.
+  const odd = [{ toString: 1 }, { length: 3 }, [host.token], 7, true, null];
+  const oddTokens = [];
+  for (const token of odd) oddTokens.push((await api(`/rooms/${host.code}/start`, 'POST', { playerId: host.playerId, token })).status);
+  ok('a token that isn\'t text is refused, whatever it is', oddTokens.every(st => st === 403), oddTokens.join());
+  const oddSeats = [];
+  for (const playerId of odd) oddSeats.push((await api(`/rooms/${host.code}/start`, 'POST', { playerId, token: host.token })).status);
+  ok('…and so is a seat that isn\'t text', oddSeats.every(st => st === 403), oddSeats.join());
+  ok('…and the same in the address', (await api(`/rooms/${host.code}?playerId=${host.playerId}&token[toString]=1`)).status === 403 &&
+    (await api(`/rooms/${host.code}?playerId[toString]=1&token=${host.token}`)).status === 403);
   await api(`/rooms/${host.code}/start`, 'POST', host);
   const snapG = (await api(`/rooms/${host.code}?playerId=${guest.playerId}&token=${guest.token}`)).data;
   ok('both players get the same letters and clock', snapG.phase === 'playing' && /^[A-Z]{6}$/.test(snapG.round.letters));

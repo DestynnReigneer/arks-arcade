@@ -176,6 +176,8 @@
       this.balls = []; this.rimT = 0; this.score = 0; this.caught = 0; this.left = BALLS; this.time = SECONDS; this.started = false; this.over = false; this.rot = this.rot || 0; this.result = ''; this.streak = 0; this.btnT = 0;
       this.showPile(); this.screenTex.redraw();
     },
+    // The game has begun once the first ball has dropped (the frame asks before Back gives up a game that has).
+    begun: function () { return !!this.started && !this.over; },
     showPile: function () { var vis = Math.min(this.pile.length, this.left); this.pile.forEach(function (p, i) { p.visible = i < vis; }); },
     press: function () {
       if (this.over || this.left <= 0) return;

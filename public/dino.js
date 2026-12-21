@@ -154,7 +154,7 @@
 
   // ---- state ------------------------------------------------------------------------
   const S = {
-    mode: 'ready',       // ready | running | over
+    mode: 'ready',       // ready | held (the start, with a paused run waiting) | running | over
     y: 0, vy: 0, ducking: false, jumpHeld: false,
     dist: 0, speed: START_SPEED, obstacles: [], clouds: [], stars: [], nextGap: 300,
     groundShift: 0, time: 0, night: 0, flash: 0, lastMilestone: 0,
@@ -165,6 +165,10 @@
 
   function reset() {
     if (window.ArcadeStats) ArcadeStats.play();
+    paused.began();
+    stopCount();
+    held.show(false);
+    message(null);
     Object.assign(S, {
       mode: 'running', paused: false, y: 0, vy: 0, ducking: false, dist: 0, speed: START_SPEED,
       obstacles: [], nextGap: 380, groundShift: 0, time: 0, night: 0, flash: 0, lastMilestone: 0
@@ -177,25 +181,121 @@
   }
 
   // ---- pausing (2026-11-13) -----------------------------------------------------------
-  // The pause button (in the top bar's menu), P or Escape, leaving the tab, and the
-  // "Leave this game?" card all stop the run; a tap, Space or the button carry on.
+  // The pause button (in the top bar's menu), P, leaving the tab and Back all stop the
+  // run; a tap, Space or the button carry on, after a 3, 2, 1.
   function paintPause() {
     const b = $('pauseBtn');
     if (!b) return;
     b.textContent = S.paused ? '▶' : '⏸';
     b.title = S.paused ? 'Keep running' : 'Pause (P)';
   }
+  // Where the page is: ready | held | playing | counting (the 3, 2, 1 before a paused run moves again) | paused | over.
+  let counting = null;
+  const inner = () => (S.mode !== 'running' ? S.mode : S.paused ? 'paused' : counting ? 'counting' : 'playing');
+  function stopCount() { if (counting) counting.cancel(); counting = null; }
+  // Whenever the run stops partway (its own pause, Back, the page closing), it's frozen and kept (paused.js).
   function setPaused(on) {
-    if (S.mode !== 'running' || S.paused === on) return;
-    S.paused = on;
+    if (!on) { resume(); return; }
+    if (S.mode !== 'running' || S.paused) return;
+    stopCount();
+    S.paused = true;
     S.jumpHeld = false;
     S.ducking = false;
     paintPause();
+    paused.keep();
   }
+  // 3, 2, 1, and the dino runs again. Nothing moves during the count.
+  function resume() {
+    const from = inner();
+    if (from !== 'paused' && from !== 'held') return;
+    if (!paused.pickUp()) return;
+    Blip.unlock();
+    S.mode = 'running';
+    S.paused = false;
+    document.body.dataset.state = 'running';
+    held.show(false);
+    message(null);
+    paintPause();
+    counting = ArcadePaused.count(stageEl, () => { counting = null; last = performance.now(); });
+  }
+  // The start, with the paused run behind it: Continue, or New game.
+  function hold() {
+    stopCount();
+    S.mode = 'held';
+    S.paused = false;
+    document.body.dataset.state = 'held';
+    paintPause();
+    message('Dino Dash', `${pausedLine()}.`);
+    held.show(true);
+    if (!TvPlay.on) held.focus();
+  }
+  const stageEl = document.querySelector('.dino-stage');
+  function message(title, text) {
+    $('stageMsg').classList.toggle('hidden', !title);
+    if (!title) return;
+    $('stageMsg').querySelector('b').textContent = title;
+    const line = $('stageMsg').querySelector('span');
+    line.textContent = text || '';
+    line.hidden = !text;
+  }
+  // The line under the game's name while a paused run waits.
+  const pausedLine = () => { const n = score(); return `Paused with ${n.toLocaleString('en-US')} point${n === 1 ? '' : 's'}`; };
+
+  // The run as plain data, and back. What's read back comes from storage, so every number is checked, and an
+  // obstacle's size comes from its kind, never from what was kept.
+  const MAX_DIST = 9999999 * 12;
+  const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  const BIRD_YS = [GROUND - 30, GROUND - 52, GROUND - 76];
+  function freeze() {
+    return {
+      v: 1, y: S.y, vy: S.vy, dist: S.dist, nextGap: S.nextGap, groundShift: S.groundShift, time: S.time, night: S.night,
+      flash: S.flash, lastMilestone: S.lastMilestone,
+      obstacles: S.obstacles.map(o => (o.kind === 'bird' ? { kind: 'bird', x: o.x, y: o.y } : { kind: 'cactus', x: o.x, scale: o.scale })),
+      clouds: S.clouds.map(c => ({ x: c.x, y: c.y }))
+    };
+  }
+  function thaw(d) {
+    if (!d || typeof d !== 'object' || d.v !== 1) return null;
+    if (!num(d.y, -200, 0) || !num(d.vy, -800, 8000) || !num(d.dist, 0, MAX_DIST) || !num(d.nextGap, -100, 2000) ||
+      !num(d.groundShift, 0, 24) || !num(d.time, 0, 1e7) || !num(d.night, 0, 1) || !num(d.flash, 0, 1) ||
+      !Number.isInteger(d.lastMilestone) || d.lastMilestone < 0 || d.lastMilestone > Math.floor(d.dist / 1200)) return null;
+    if (!Array.isArray(d.obstacles) || d.obstacles.length > 24 || !Array.isArray(d.clouds) || d.clouds.length > 6) return null;
+    const obstacles = [];
+    for (const o of d.obstacles) {
+      if (!o || typeof o !== 'object' || !num(o.x, -80, 800)) return null;
+      if (o.kind === 'bird' && BIRD_YS.includes(o.y)) obstacles.push({ kind: 'bird', x: o.x, y: o.y, w: 36, h: 16 });
+      else if (o.kind === 'cactus' && (o.scale === 2 || o.scale === 3)) obstacles.push({ kind: 'cactus', scale: o.scale, x: o.x, y: GROUND - 18 * o.scale, w: 10 * o.scale, h: 18 * o.scale });
+      else return null;
+    }
+    const clouds = [];
+    for (const c of d.clouds) {
+      if (!c || typeof c !== 'object' || !num(c.x, -60, 800) || !num(c.y, 0, 120)) return null;
+      clouds.push({ x: c.x, y: c.y });
+    }
+    return {
+      y: d.y, vy: d.vy, dist: d.dist, speed: Math.min(MAX_SPEED, START_SPEED + d.dist * 0.012), nextGap: d.nextGap,
+      groundShift: d.groundShift, time: d.time, night: d.night, flash: d.flash, lastMilestone: d.lastMilestone, obstacles, clouds
+    };
+  }
+  const held = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
+  const paused = ArcadePaused.keeper('dino', {
+    at: () => { const at = inner(); return at === 'playing' || at === 'counting' ? 'live' : at; },
+    freeze, line: pausedLine,
+    load: data => {
+      const run = thaw(data);
+      if (!run) return false;
+      Object.assign(S, run, { ducking: false, jumpHeld: false, paused: false });
+      if (!S.stars.length) S.stars = Array.from({ length: 14 }, () => ({ x: Math.random() * W, y: 10 + Math.random() * 80 }));
+      return true;
+    },
+    hold, resume,
+    fresh: () => toReady()
+  });
 
   // ---- input ------------------------------------------------------------------------
   function jump() {
     Blip.unlock();
+    if (S.mode === 'held' || counting) return;
     if (S.paused) { setPaused(false); return; }
     if (S.mode !== 'running') {
       // A beat after crashing, so a panicked tap doesn't skip the score.
@@ -215,13 +315,19 @@
     if (S.vy < SHORT_HOP_V) S.vy = SHORT_HOP_V;
   }
   function duck(on) {
-    if (S.mode !== 'running') return;
+    if (S.mode !== 'running' || S.paused || counting) return;
     S.ducking = on;
   }
 
   const typing = () => document.activeElement && document.activeElement.tagName === 'INPUT';
   document.addEventListener('keydown', e => {
     if (typing() || help.isOpen) return;
+    // On the start with a paused run, the keys belong to its two buttons; with neither picked, Space, Enter
+    // and P continue.
+    if (S.mode === 'held' && !TvPlay.on) {
+      if (held.continues(e)) { e.preventDefault(); resume(); }
+      return;
+    }
     if (['p', 'P'].includes(e.key) && !e.repeat) { setPaused(!S.paused); return; }
     if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) { e.preventDefault(); if (!e.repeat) jump(); }
     if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); duck(true); }
@@ -445,12 +551,13 @@
     // Cap the step so a hiccup (or a background tab) can't teleport you into a cactus.
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (S.mode === 'running' && !S.paused && !help.isOpen) update(dt);
+    if (S.mode === 'running' && !S.paused && !counting && !help.isOpen) update(dt);
     draw();
     requestAnimationFrame(frame);
   }
   document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) setPaused(true); });
-  $('pauseBtn').addEventListener('click', () => setPaused(!S.paused));
+  window.addEventListener('pagehide', () => setPaused(true));
+  $('pauseBtn').addEventListener('click', () => (S.mode === 'held' ? resume() : setPaused(!S.paused)));
 
   // ---- scores -----------------------------------------------------------------------------
   function openScores(highlightId) {
@@ -491,30 +598,39 @@
   TvPlay.setup({
     stage: document.querySelector('.dino-stage'),
     steering: () => S.mode === 'running',
-    begin: () => jump(),
-    ready: () => S.mode === 'ready',
+    begin: () => (S.mode === 'held' ? resume() : jump()),
+    ready: () => S.mode === 'ready' || S.mode === 'held',
     enter: ' ',
     buttons: { 0: ' ', 2: ' ', 5: ' ', 7: ' ' },
     dirs: true,
     hint: 'Press OK or up on the remote to jump (hold it for a big jump), and down to duck. On a game controller, A, X, R1 or the right trigger jumps too, and the D-pad or left stick ducks.'
   });
 
-  // Back: a run (or its game-over panel) goes back to the start, asking
-  // first while the dino's still running, and from there to the arcade.
   // Back to the start, waiting for the first jump.
   function toReady() {
-    Object.assign(S, { mode: 'ready', y: 0, vy: 0, ducking: false, dist: 0, speed: START_SPEED, obstacles: [], nextGap: 380, groundShift: 0, time: 0, night: 0, flash: 0, lastMilestone: 0 });
+    stopCount();
+    Object.assign(S, { mode: 'ready', paused: false, y: 0, vy: 0, ducking: false, dist: 0, speed: START_SPEED, obstacles: [], nextGap: 380, groundShift: 0, time: 0, night: 0, flash: 0, lastMilestone: 0 });
+    held.show(false);
+    message(null);
+    paintPause();
     ArcadeEnd.clear();
     document.body.dataset.state = 'ready';
   }
+  // Back: a run that's going is paused and kept, and waits on the start. From the start, Back goes to the
+  // arcade. After a run has ended, Back goes to a fresh start.
   ArcadeBack.setup({
-    atMenu: () => S.mode === 'ready',
-    back: toReady,
-    busy: () => S.mode === 'running',
-    pause: () => setPaused(true)
+    atMenu: () => S.mode === 'ready' || S.mode === 'held',
+    back: () => {
+      setPaused(true);
+      if (inner() === 'paused') hold();
+      else toReady();
+    }
   });
+
+  if (navigator.webdriver) window.DinoTest = { game: () => S, state: inner, score, freeze, thaw };
 
   document.body.dataset.state = 'ready';
   S.clouds = [{ x: 420, y: 40 }, { x: 160, y: 66 }];
   requestAnimationFrame(frame);
+  paused.look();
 })();

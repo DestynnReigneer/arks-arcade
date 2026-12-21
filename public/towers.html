@@ -36,6 +36,9 @@
   html.tv .tower-say { font-size: 20px; padding: 10px 16px; left: 12px; right: 12px; top: 12px; }
   html.tv .tower-say.low { top: auto; bottom: 12px; }
   .wave-bar { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+  /* A paused level waiting behind Continue and New game: the wave button and the towers can't be used until
+     it's picked up, so they're dimmed and take no presses. */
+  body[data-state="held"] .wave-bar, body[data-state="held"] .build-bar { opacity: .4; pointer-events: none; }
   .wave-bar .primary { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.15; position: relative; overflow: hidden; }
   .wave-bar .primary small { font-size: 11.5px; font-weight: 600; opacity: 0.85; }
   .wave-bar .primary .timer { position: absolute; left: 0; bottom: 0; height: 4px; background: rgba(0,0,0,0.35); transition: width 0.2s linear; }
@@ -474,7 +477,7 @@
   <div class="build-row" id="buildRow"></div>
 </div>
 <div class="panel info" id="info"></div>
-<p class="hint center keys-hint">Keyboard: Use <b>1-9</b>, <b>0</b>, <b>Q</b> and <b>W</b> to pick a tower, or select the location and the tower you want to place. · <b>Esc</b> or right-click cancel · <b>U</b> upgrade · <b>S</b> sell · <b>Space</b> call the next wave now · <b>+</b>/<b>−</b> speed · <b>P</b> pause</p>
+<p class="hint center keys-hint">Use <b>1-9</b>, <b>0</b>, <b>Q</b> and <b>W</b> to pick a tower, or select the location and the tower you want to place.<br><b>Esc</b> or right-click to cancel · <b>U</b> to upgrade · <b>S</b> to sell · <b>Space</b> to call the next wave · <b>+</b>/<b>−</b> change speed · <b>P</b> to pause</p>
 </div>
 
 <script src="feedback.js"></script>
@@ -490,6 +493,7 @@
 <script src="blip.js"></script>
 <script src="arcade-kit.js"></script>
 <script src="game-shell.js"></script>
+<script src="paused.js"></script>
 <script src="towers-engine.js"></script>
 <script src="towers.js"></script>
 <script src="banner.js" defer></script>

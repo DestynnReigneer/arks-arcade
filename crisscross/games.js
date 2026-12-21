@@ -15,6 +15,7 @@
 // Every move goes through engine.js, so the server checks it and scores it.
 
 const crypto = require('node:crypto');
+const { sameSecret } = require('../arcade/security');
 const db = require('../db');
 const E = require('./engine');
 const bot = require('./bot');
@@ -148,7 +149,7 @@ function yourTurn(row, state, to, actor) {
 // local games by the device's key, and then it's whoever's turn it is.
 function seatFor(row, state, { profile, key }) {
   if (row.kind === 'local') {
-    if (!key || !row.key_hash || hash(key) !== row.key_hash) throw fail('This game belongs to another device.', 403);
+    if (!key || !row.key_hash || !sameSecret(hash(key), row.key_hash)) throw fail('This game belongs to another device.', 403);
     return { seat: null, local: true };
   }
   if (!profile) throw fail('Pick your profile to see your games.', 401);

@@ -9,7 +9,7 @@
 // put its tiles; the server checks the move and decides the points.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const adultPin = require('../arcade/adult-pin');
 const E = require('./engine');
 const games = require('./games');

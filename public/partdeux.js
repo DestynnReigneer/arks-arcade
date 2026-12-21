@@ -26,7 +26,8 @@
     adultOk: !TV && (() => { try { return sessionStorage.getItem('pd.adultOk') === 'yes'; } catch { return false; } })(),
     table: null,       // { kind: 'local', id, token } or { kind: 'room', code, playerId, token }
     snap: null, viewer: null, es: null, seenCallout: 0, overShown: false,
-    fxSeen: null, jokeSeen: null, lastWomp: 0, lastTop: null
+    fxSeen: null, jokeSeen: null, lastWomp: 0, lastTop: null,
+    slidTo: null       // the drawn card the hand's row was last slid to
   };
   const pinHeaders = () => (S.pin ? { 'X-Adult-Pin': S.pin } : {});
   const levelInfo = id => (S.config ? S.config.levels.find(l => l.id === id) : null) || { id: 'kids', label: 'Kids', adult: false };
@@ -181,19 +182,26 @@
     if (S.es) S.es.close();
     const { code, playerId, token } = S.table;
     S.es = new EventSource(`${API}/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
-    S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
+    S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The card saying who removed them and why comes from removal.js.
-    S.es.addEventListener('removed', () => { closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
+    S.es.addEventListener('removed', () => { closeOpen(); closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
-    S.es.addEventListener('moved', () => { closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
+    S.es.addEventListener('moved', () => { closeOpen(); closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); } else again(); }).catch(again);
+        .then(r => { if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
     };
+  }
+
+  // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
+  function reopenLink() {
+    const code = S.skippedLink;
+    S.skippedLink = '';
+    if (code) lobby().openFromLink(code);
   }
 
   function closeRoom() {
@@ -231,6 +239,14 @@
 
   function applySnap(snap) {
     const before = S.snap && S.snap.game ? `${S.snap.game.turn}|${S.snap.game.deckCount}|${S.snap.game.top && S.snap.game.top.id}` : null;
+    // A new game starts with the device in nobody's hands. Whoever pressed "I'm ready" last in the game before
+    // was still the one looking, so when a room's next game gave them the first turn, a device that holds two
+    // players showed their hand with no hand-over card.
+    const wasPlaying = S.snap && S.snap.game && S.snap.game.phase !== 'over';
+    // The table counts its games (deal). A page that missed the end of one game and next hears from the room in
+    // the middle of the following one was still playing as far as it knew; the count says it's a new game.
+    const newDeal = !!S.snap && snap.deal !== undefined && S.snap.deal !== undefined && snap.deal !== S.snap.deal;
+    if (snap.game && snap.game.phase !== 'over' && (!wasPlaying || newDeal)) S.viewer = null;
     S.snap = snap;
     document.documentElement.classList.toggle('adult-mode', levelInfo(snap.level).adult);
     document.body.classList.toggle('tv-screen', !!snap.isScreen);
@@ -359,7 +375,12 @@
     // One phone: hide the hand until the right person has it. A phone passed
     // around in a room does the same, on the turns of the players it holds.
     const passing = local || (shared() && S.snap.mine.includes(g.turn));
-    if (passing && g.phase !== 'over' && g.turn !== S.viewer) {
+    const covered = passing && g.phase !== 'over' && g.turn !== S.viewer;
+    if (covered) {
+      // Nothing stays open over the hand-over card: a card's sheet opened while a move was on its way, or a
+      // picker, would sit on top of it with the last player's cards in it. A picker is canceled the way its
+      // own Cancel does it, so the tap that's waiting on it ends.
+      closeOpen();
       $('passTitle').textContent = `Pass the device to ${nameOf(g.turn)}`;
       const forgot = g.vulnerable && g.vulnerable !== g.turn;
       $('passCatch').classList.toggle('hidden', !forgot);
@@ -374,7 +395,10 @@
       $('passCover').classList.add('hidden');
     }
 
-    const viewer = me();
+    // While the hand-over card is up, this screen is nobody's: no hand is drawn under the card, which is
+    // see-through. (It used to keep the last player's hand there, or in a room the next player's, until
+    // "I'm ready" was pressed.)
+    const viewer = covered ? null : me();
     const myTurn = g.phase !== 'over' && g.turn === viewer && (!shared() || S.viewer === g.turn);
 
     // Everyone else around the table
@@ -445,15 +469,30 @@
               : 'Nothing fits. Draw a card.';
 
     const hand = $('hand');
+    const slidAt = hand.scrollLeft;
     hand.innerHTML = '';
     hand.classList.toggle('myturn', myTurn);
+    let drawn = null;
     for (const c of cards) {
       const el = cardEl(c);
+      if (myTurn && g.drew === c.id) drawn = el;
       if (myTurn && playable.has(c.id)) el.classList.add('ok');
       el.onclick = () => tapCard(c, myTurn && playable.has(c.id));
       hand.appendChild(el);
     }
     fitHand(hand, cards.length);
+    // A drawn card that fits is the last one in the hand, and a big hand's row slides sideways: the row is
+    // slid (the page isn't) until that card is whole inside it.
+    // That's done once for each drawn card. On a later redraw (anything new from the room redraws the hand) the
+    // row goes back to where the player left it, so looking back through the other cards isn't undone.
+    if (!g.drew) S.slidTo = null;
+    if (drawn && S.slidTo === g.drew) hand.scrollLeft = slidAt;
+    else if (drawn) {
+      S.slidTo = g.drew;
+      const row = hand.getBoundingClientRect(), box = drawn.getBoundingClientRect();
+      if (box.right > row.right - 8) hand.scrollLeft += box.right - (row.right - 8);
+      else if (box.left < row.left + 8) hand.scrollLeft -= row.left + 8 - box.left;
+    }
 
     const handSize = cards.length;
     $('uhohBtn').classList.toggle('hidden', !(myTurn && handSize === 2 && g.calledUhOh !== viewer));
@@ -545,6 +584,22 @@
     });
   }
 
+  // Putting the Gift picker or a card's sheet away takes the cards out of it too.
+  function closeGift() { $('giftPick').classList.add('hidden'); $('giftCards').innerHTML = ''; }
+  function closeSheet() {
+    $('cardSheet').classList.add('hidden');
+    $('sheetCard').innerHTML = '';
+    for (const id of ['sheetName', 'sheetQuip', 'sheetRule']) $(id).textContent = '';
+  }
+  // A card's sheet and the pickers, put away from outside: when the hand-over card comes up, and on the way
+  // back to the setup (Back, or the host taking this player out), where one left open stayed over the setup.
+  // A picker goes the way its own Cancel does it, so the tap that's waiting on it ends.
+  function closeOpen() {
+    closeSheet();
+    if (!$('colorPick').classList.contains('hidden')) $('colorCancel').click();
+    if (!$('giftPick').classList.contains('hidden')) $('giftCancel').click();
+  }
+
   function pickGift(giftCard) {
     return new Promise(resolve => {
       const others = myHand().filter(c => c.id !== giftCard.id);
@@ -566,12 +621,12 @@
         b.textContent = `🎁 Give it to ${p.name}`;
         b.onclick = () => {
           if (!chosen) { toast('Pick a card first.'); return; }
-          $('giftPick').classList.add('hidden');
+          closeGift();
           resolve({ giftCardId: chosen, target: p.id });
         };
         targets.appendChild(b);
       }
-      $('giftCancel').onclick = () => { $('giftPick').classList.add('hidden'); resolve(null); };
+      $('giftCancel').onclick = () => { closeGift(); resolve(null); };
       $('giftPick').classList.remove('hidden');
     });
   }
@@ -626,6 +681,7 @@
 
   async function leave() {
     S.viewer = null;
+    closeOpen();
     if (S.table && S.table.kind === 'room') {
       // Stop listening first: the room ending as we leave isn't news to us.
       if (S.es) { S.es.close(); S.es = null; }
@@ -695,7 +751,7 @@
   $('drawPile').onclick = () => $('drawBtn').click();
   $('keepBtn').onclick = () => send({ action: 'pass' });
   $('uhohBtn').onclick = () => { Blip.tune([[880, 0.08], [660, 0.08], [880, 0.12]], { type: 'square', volume: 0.07 }); send({ action: 'uhoh' }); };
-  $('sheetClose').onclick = () => $('cardSheet').classList.add('hidden');
+  $('sheetClose').onclick = closeSheet;
   $('startBtn').onclick = async () => { if (window.ArcadeStats) ArcadeStats.play(); try { await api(`/rooms/${S.table.code}/start`, { method: 'POST', body: roomCreds() }); } catch (e) { $('lobbyMsg').textContent = e.message; } };
   $('lobbyDrinking').onchange = () => api(`/rooms/${S.table.code}/settings`, { method: 'POST', body: { ...roomCreds(), drinking: $('lobbyDrinking').checked } }).catch(e => toast(e.message));
   $('leaveBtn').onclick = leave;
@@ -733,11 +789,15 @@
     paintLevel(S.level);
     renderNames();
     setMode(S.mode);
-    const join = new URLSearchParams(location.search).get('join');
-    if (join && !TV) lobby().openFromLink(join.toUpperCase().slice(0, 4));
-    try {
-      const saved = JSON.parse(sessionStorage.getItem('pd.room') || 'null');
-      if (saved && saved.code) { S.table = saved; connect(); }
-    } catch { /* nothing saved */ }
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('pd.room') || 'null'); } catch { /* nothing saved */ }
+    if (!saved || !saved.code) saved = null;
+    // A device that joined through the link and reloads still has ?join=CODE in its address. It's
+    // already in that game, so it goes straight back to its seat with no join card over it.
+    const join = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+    if (join && !TV && !(saved && saved.code === join)) lobby().openFromLink(join);
+    // If that seat turns out to be gone (the lobby closed, or the host removed this player), the link is opened then.
+    else if (join && !TV) S.skippedLink = join;
+    if (saved) { S.table = saved; connect(); }
   })();
 })();

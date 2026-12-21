@@ -52,6 +52,10 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     // Notifications (v15): each person's phones (user id -> subscriptions), every
     // send asked for, and pushDown to act like the push service can't be reached.
     pushSubs: {}, pushes: [], pushDown: false, pushKey: null,
+    // The address of every notification and trophy post ever asked for: `url` as it arrived, and `given` as the game
+    // first wrote it (the arcade sends that along while the tests run, because it puts a bare page name right
+    // before sending). Tests empty `pushes` as they go; this one is kept.
+    addresses: [],
     // An adult approves the code on their phone: the TV signs in as `tv`
     // (or as another TV account, by its key in users).
     approvePair(userCode, as = 'tv') {
@@ -247,11 +251,17 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     if (req.method === 'POST' && u.pathname === '/api/app/push/send') {
       const b = await readBody(req);
       fake.pushes.push(b);
+      fake.addresses.push({ what: `a notification (${b.title})`, url: b.url, given: b.urlAsGiven });
       if (fake.pushDown) return json(res, 500, { error: 'down' });
       return json(res, 200, { sent: (fake.pushSubs[b.to] || []).length });
     }
     // v16: a new #1 for Discord's #trophies channel.
-    if (req.method === 'POST' && u.pathname === '/api/app/discord/trophy') { (fake.trophies = fake.trophies || []).push(await readBody(req)); return json(res, 200, { posted: true }); }
+    if (req.method === 'POST' && u.pathname === '/api/app/discord/trophy') {
+      const b = await readBody(req);
+      (fake.trophies = fake.trophies || []).push(b);
+      fake.addresses.push({ what: `a trophy post (${b.game})`, url: b.url, given: b.urlAsGiven });
+      return json(res, 200, { posted: true });
+    }
     if (req.method === 'POST' && u.pathname === '/api/clips') {
       const b = await readBody(req);
       const keys = b.to === 'everyone' ? Object.keys(users) : Object.keys(users).filter(k => users[k].id === b.to);

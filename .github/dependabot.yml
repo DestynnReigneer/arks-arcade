@@ -10,6 +10,12 @@ updates:
       # job instead of something you start ignoring.
       all-npm:
         patterns: ["*"]
+    ignore:
+      # A new major version of a package can change how it's used, so it
+      # doesn't arrive in the weekly group: moving to one is its own PR.
+      # Patch and minor updates still come through.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
