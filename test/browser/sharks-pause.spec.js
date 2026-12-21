@@ -414,3 +414,50 @@ test('there is no bomb button, and blast shots and the specials go off on the pa
   await page.waitForTimeout(500);
   expect(problems, problems.join('\n')).toEqual([]);
 });
+
+// Watches the blast shots' timer for a while, frame by frame: how often it was dimmed, its colors, and every word
+// the game drew meanwhile.
+const watchTimer = (page, ms) => page.evaluate(ms => new Promise(done => {
+  const seen = { dim: 0, lit: 0, gone: 0, ending: 0, colors: [], words: [] };
+  const P = CanvasRenderingContext2D.prototype, was = P.fillText;
+  P.fillText = function (t, ...rest) { if (!seen.words.includes(t)) seen.words.push(t); return was.call(this, t, ...rest); };
+  const until = performance.now() + ms;
+  const look = () => {
+    const t = SharksTest.blastTimer();
+    if (!t) seen.gone++;
+    else { if (t.dim) seen.dim++; else seen.lit++; if (t.ending) seen.ending++; if (!seen.colors.includes(t.color)) seen.colors.push(t.color); }
+    if (performance.now() < until) requestAnimationFrame(look); else { P.fillText = was; done(seen); }
+  };
+  requestAnimationFrame(look);
+}), ms);
+
+test("blast shots' timer has its name, blinks for the last 5 seconds and then goes away without a word", async ({ page }) => {
+  const problems = watchProblems(page);
+  await openAsGuest(page);
+  await start(page);
+  await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
+  await expect.poll(() => page.evaluate(() => SharksTest.game().phase), { timeout: 10000 }).not.toBe('intro');
+  const blast = secs => page.evaluate(s => { SharksTest.game().blast = s; }, secs);
+  await blast(9);
+  const early = await watchTimer(page, 600);
+  expect(early).toMatchObject({ dim: 0, gone: 0, ending: 0, colors: ['#ff4d2e'] });
+  expect(early.words).toContain('Blast shots');
+  await blast(4.9);
+  const late = await watchTimer(page, 1800);
+  expect(late.dim).toBeGreaterThan(0);
+  expect(late.lit).toBeGreaterThan(0);
+  // It holds still while the game is paused.
+  await page.keyboard.press('p');
+  expect((await watchTimer(page, 900)).dim).toBe(0);
+  // A device that asks for less motion gets one steady color change instead.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press('p');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
+  await blast(4.9);
+  expect(await watchTimer(page, 1200)).toMatchObject({ dim: 0, gone: 0, colors: ['#ffffff'] });
+  await blast(0.2);
+  const end = await watchTimer(page, 1500);
+  expect(end.gone).toBeGreaterThan(0);
+  expect(end.words.join(' ')).not.toMatch(/ran out|run out/);
+  expect(problems, problems.join('\n')).toEqual([]);
+});

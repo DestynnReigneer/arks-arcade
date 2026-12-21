@@ -779,7 +779,13 @@ async function run() {
   extra.g.score = SH.FIRST_EXTRA - 10;
   extra.g.pshots.push({ x: extra.e.x, y: extra.e.y });
   SH.step(extra.g, 0.001, {});
-  ok('20,000 points is an extra ship', extra.g.ships === 4 && extra.g.nextExtra === SH.FIRST_EXTRA + SH.NEXT_EXTRA);
+  ok('10,000 points is an extra ship, and the next one is 20,000 later', SH.FIRST_EXTRA === 10000 && SH.NEXT_EXTRA === 20000 && extra.g.ships === 4 && extra.g.nextExtra === 30000);
+  const nine = lone('reef');
+  Object.assign(nine.g, { score: 29990, nextExtra: 30000, ships: 9 });
+  nine.g.pshots.push({ x: nine.e.x, y: nine.e.y });
+  SH.step(nine.g, 0.001, {});
+  ok('nine ships is the most you can hold, and the next one still moves on', nine.g.ships === 9 && nine.g.nextExtra === 50000);
+  ok('the next extra ship for any score: 10,000, 30,000, 50,000 and on', [[0, 10000], [9999, 10000], [10000, 30000], [29999, 30000], [30000, 50000], [1234567, 1250000]].every(([s, at]) => SH.nextExtraAt(s) === at));
   // the tow beam
   const tow = lone('hammer', 2, true);
   Object.assign(tow.e, { x: tow.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
@@ -856,6 +862,8 @@ async function run() {
   })();
   ok('a game frozen while a ship is being carried off thaws with it still in the beam', !beamG.g.haul && beamG.g.captive == null ? true : !!frozenBeam && (!!frozenBeam.haul || frozenBeam.captive != null));
   const good = SH.freeze(SH.create({ seed: 1 }));
+  const apart = SH.thaw({ ...good, score: 25000, nextExtra: 60000 });
+  ok('a game kept from when extra ships came further apart is still taken, and gets its next one at 30,000', !!apart && apart.nextExtra === 30000);
   const spoiled = [null, 'x', {}, { ...good, v: 99 }, { ...good, score: -5 }, { ...good, score: 1.5 }, { ...good, ships: 400 }, { ...good, phase: 'nonsense' }, { ...good, phase: 'over' },
     { ...good, player: null }, { ...good, enemies: 'many' }, { ...good, enemies: [{ kind: 'whale' }] }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[1, 'a']] })) },
     { ...good, captive: 9999 }, { ...good, haul: { id: 9999, x: 1, t: 0, dur: 1 } }, { ...good, seed: 'abc' },
@@ -969,11 +977,11 @@ async function run() {
   ok('the sharks the burst took out pay as normal, but only the shot that hit adds to the combo', blastG.score === 4 * SH.KINDS.reef.slot && blastG.chain === 1 && blastG.kills === 4 && blastG.hits === 1);
   const blastEnd = {};
   for (let t = 0; t < 9.9; t += 0.05) { SH.step(blastG, 0.05, {}); for (const ev of blastG.events) blastEnd[ev.t] = 1; }
-  const stillOn = blastG.blast > 0 && !blastEnd.blastEnd;
+  const stillOn = blastG.blast > 0;
   for (let t = 0; t < 0.2; t += 0.05) { SH.step(blastG, 0.05, {}); for (const ev of blastG.events) blastEnd[ev.t] = 1; }
   const plainShot = at(blastG, 4, 7), plainSide = at(blastG, 4, 8);
   shotAt(blastG, plainShot);
-  ok('they last 10 seconds, then the shots are plain again', stillOn && blastG.blast === 0 && blastEnd.blastEnd && plainShot.state === 'dead' && plainSide.state === 'slot');
+  ok('they last 10 seconds, then the shots are plain again', stillOn && blastG.blast === 0 && !blastEnd.blastEnd && plainShot.state === 'dead' && plainSide.state === 'slot');
   const blastSwim = SH.create({ seed: 9, stage: 5 });
   blastSwim.blast = SH.BLAST_TIME;
   const swimSeen = sharkBot(blastSwim, 60, { until: 'tally' });

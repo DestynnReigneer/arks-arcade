@@ -274,7 +274,7 @@
         float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text, life: 1.4, color: CAPSULE_COLORS[ev.kind] });
         burst(ev.x, ev.y, CAPSULE_COLORS[ev.kind], 14);
       } else if (ev.t === 'down') {
-        const text = ev.lost === 'rapid' ? 'Rapid fire lost' : ev.spread ? 'Back to a 3-way spread' : 'Spread shot lost';
+        const text = ev.lost === 'rapid' ? 'Rapid fire lost' : ev.spread ? 'Back to three-way' : 'Spread shot lost';
         float({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 40, text, life: 1.4, color: '#ff8fb5' });
       } else if (ev.t === 'shieldPop') {
         Blip.tone([700, 200], 0.25, { type: 'triangle', volume: 0.06 });
@@ -285,8 +285,6 @@
         rings.push({ x: ev.x, y: ev.y, r: E.BLAST_R, life: 0.28, dur: 0.28, color: '255,77,46' });
         burst(ev.x, ev.y, CAPSULE_COLORS.blast, 8);
         if (now() - tinkAt > 0.05) { tinkAt = now(); Blip.noise(0.08, 0.06); }
-      } else if (ev.t === 'blastEnd') {
-        float({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 40, text: 'Blast shots ran out', life: 1.4, color: CAPSULE_COLORS.blast });
       } else if (ev.t === 'special') {
         const color = SPECIAL_COLORS[ev.kind];
         float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: ev.y - 16, text: SPECIAL_SAYS[ev.kind], life: 1.4, color });
@@ -711,6 +709,21 @@
     ctx.restore();
   }
 
+  // Blast shots' timer, or null while they're off. In its last 5 seconds it blinks, a bit over once a second, and
+  // then it's gone, with no words about it. On a device that asks for less motion it turns white and stays steady.
+  // (It doesn't blink while the time isn't counting: a paused game, and between stages.)
+  const BLINK_FROM = 5, BLINK_EACH = 0.8;
+  const CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function blastTimer() {
+    if (!(g.blast > 0)) return null;
+    const ending = g.blast <= BLINK_FROM, calm = !!CALM && CALM.matches;
+    return {
+      left: g.blast / E.BLAST_TIME, ending,
+      dim: ending && !calm && state === 'playing' && E.blastRunning(g) && g.blast % BLINK_EACH < BLINK_EACH / 2,
+      color: ending && calm ? '#ffffff' : CAPSULE_COLORS.blast
+    };
+  }
+
   function draw() {
     const { ctx } = view;
     const k = scale();
@@ -853,18 +866,24 @@
     for (let i = 0; i < Math.min(g.ships - (p.alive ? 1 : 0), 6); i++) {
       ctx.save(); ctx.translate(14 + i * 15, E.H - 12); ctx.scale(0.5, 0.5); ship(ctx, 0, 0, now, '#2de2e6', 0, false); ctx.restore();
     }
-    // bottom right: blast shots with a ring showing the time they have left, and the weapon's power-ups beside them
+    // bottom right: blast shots' timer (its name and a ring showing the time left), and the weapon's power-ups
+    // beside it
     let bx = E.W - 12;
-    if (g.blast > 0) {
-      const R = 9 * big * 0.8, left = g.blast / E.BLAST_TIME;
-      ctx.save(); ctx.translate(bx - 2, E.H - 12);
+    const timer = blastTimer();
+    if (timer) {
+      const R = 9 * big * 0.8;
+      ctx.save(); ctx.globalAlpha = timer.dim ? 0.2 : 1; ctx.translate(bx - 2, E.H - 12);
       ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = CAPSULE_COLORS.blast;
-      ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
-      ctx.scale(big * 0.55, big * 0.55); powerIcon(ctx, 'blast', CAPSULE_COLORS.blast);
+      ctx.strokeStyle = timer.color;
+      ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * timer.left); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.font = `700 ${11 * big}px system-ui, sans-serif`;
+      ctx.lineWidth = 3 * big; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(6,6,16,0.92)'; ctx.fillStyle = timer.color;
+      ctx.strokeText('Blast shots', -R - 5, 0.5); ctx.fillText('Blast shots', -R - 5, 0.5);
+      const wide = ctx.measureText('Blast shots').width;
+      ctx.scale(big * 0.55, big * 0.55); powerIcon(ctx, 'blast', timer.color);
       ctx.restore();
-      bx -= 24 * big * 0.8;
+      bx -= 2 + R + 5 + wide + 14 * big * 0.8;
     }
     for (const k of ['rapid', 'spread']) {
       if (k === 'rapid' ? !E.rapidOf(g) : !E.spreadOf(g)) continue;
@@ -1029,20 +1048,20 @@
           <tr><td style="color:${CAPSULE_COLORS.spread}">● Spread shot</td><td>Shoots three ways at once. Catch another for five.</td></tr>
           <tr><td style="color:${CAPSULE_COLORS.rapid}">● Rapid fire</td><td>Your shots come twice as fast.</td></tr>
           <tr><td style="color:${CAPSULE_COLORS.shield}">● Shield</td><td>A bubble that takes one hit for you.</td></tr>
-          <tr><td style="color:${CAPSULE_COLORS.blast}">● Blast shots</td><td>For ${E.BLAST_TIME} seconds your shots burst when they hit a shark, and hit the sharks right next to it too.</td></tr>
+          <tr><td style="color:${CAPSULE_COLORS.blast}">● Blast shots</td><td>For ${E.BLAST_TIME} seconds your shots explode on impact with a shark, causing damage to other sharks in the area.</td></tr>
         </table>
-        <div class="tut-tip">Get hit and you lose a ship and your newest spread shot or rapid fire. A shield pops first, so nothing else is lost.</div></div>`
+        <div class="tut-tip">Get hit and you lose the ship, along with the last power-up you caught. But if you have a shield, it pops and you keep your power-ups.</div></div>`
     },
     {
       emoji: '⚡', title: 'Specials',
-      html: `<div class="sh-snug"><p>Some stages have something special in the line. Shoot it and it goes off.</p>
+      html: `<div class="sh-snug"><p>Starting Stage 2, special items line up with the sharks. Shoot them to cause more damage or slow them down.</p>
         <table>
-          <tr><td style="color:${SPECIAL_COLORS.battery}">● Tesla Battery</td><td>Lightning jumps from shark to shark, up to 8 times.</td></tr>
-          <tr><td style="color:${SPECIAL_COLORS.comet}">● Frozen comet</td><td>The sharks around it freeze solid, and one shot breaks any frozen shark.</td></tr>
-          <tr><td style="color:${SPECIAL_COLORS.squid}">● Ink squid</td><td>Sharks in its ink can't shoot or dive for a few seconds.</td></tr>
-          <tr><td style="color:${SPECIAL_COLORS.puffer}">● Spiny puffer</td><td>Bursts and fires spikes in 8 directions.</td></tr>
+          <tr><td style="color:${SPECIAL_COLORS.battery}">● Tesla Battery</td><td>Sends lightning from shark to shark, up to 8 times.</td></tr>
+          <tr><td style="color:${SPECIAL_COLORS.comet}">● Frozen comet</td><td>Freezes the sharks around it for a few seconds, one shot breaks any frozen shark.</td></tr>
+          <tr><td style="color:${SPECIAL_COLORS.squid}">● Ink squid</td><td>Sharks in the ink can't shoot or dive for a few seconds.</td></tr>
+          <tr><td style="color:${SPECIAL_COLORS.puffer}">● Spiny puffer</td><td>It blows up and fires 8 spikes in all directions.</td></tr>
         </table>
-        <div class="tut-tip">Sharks taken out by lightning, spikes or a blast still pay their points, but only your own hits build the combo.</div></div>`
+        <div class="tut-tip">Points are earned by sharks taken out by the lightning, spikes or a blast shot, but only shots from your ship build your combo.</div></div>`
     },
     {
       emoji: '🔥', title: 'Combos',
@@ -1058,7 +1077,7 @@
       emoji: '🦷', title: E.BOSS_NAME,
       html: `<p>Every tenth stage, <b>${E.BOSS_NAME}</b> shows up. It's a giant shark with an iron jaw, and the bar at the top shows how much fight it has left.</p>
         <p>Your shots only hurt it in the mouth, while its jaws are open. Shoot off its fins to stop the fans of shots they fire.</p>
-        <div class="tut-tip">It comes back tougher at stages 20 and 30. The first small shark it calls in carries a battery, and the lightning can hit a fin.</div>`
+        <div class="tut-tip">It comes back tougher at stages 20 and 30. The first small shark it calls in carries a Tesla Battery, shoot it and the lightning can hit critical parts, like the fins.</div>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());
@@ -1078,7 +1097,7 @@
     enter: ' ',
     buttons: { 0: ' ', 2: ' ', 3: ' ', 4: ' ', 5: ' ', 7: ' ', 9: 'p' },
     dirs: true,
-    hint: 'Press OK on Play, then the arrows on the remote move your ship. It shoots by itself. On a game controller, the D-pad or left stick moves, and Start pauses.'
+    hint: 'Press OK to Play, the arrows on the remote move your ship while it shoots by itself. On a game controller, the D-pad or left stick moves your ship, and Start pauses.'
   });
 
   // Back: a game that's going is paused and kept, and waits on the start screen. From the start screen, Back
@@ -1093,7 +1112,7 @@
     }
   });
 
-  if (navigator.webdriver) window.SharksTest = { game: () => g, state: () => state, engine: E };
+  if (navigator.webdriver) window.SharksTest = { game: () => g, state: () => state, engine: E, blastTimer };
 
   newGame();
   requestAnimationFrame(frame);

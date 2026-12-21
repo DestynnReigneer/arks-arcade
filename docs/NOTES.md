@@ -10,8 +10,8 @@ order they were clicked, and keep the rest pinned here.
 ## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)
 
 The maintainer picked these on 2026-12-13. Everything is in `public/sharks-engine.js` (its top comment tells the
-whole game again) and drawn in `public/sharks.js`; all of it is our own design, drawn in code. **The wording is a
-draft waiting for the maintainer.**
+whole game again) and drawn in `public/sharks.js`; all of it is our own design, drawn in code. **The maintainer went over
+every line on 2026-12-21** and their words are in; the lines not listed below were approved as they were.
 
 - **The bomb is gone (the maintainer, 2026-12-14).** In a one-button shooter you hold the stick and fire the whole
   game, and big blasts come from shooting the right thing at the right time, so the bomb button, B, the TV's OK
@@ -24,6 +24,23 @@ draft waiting for the maintainer.**
   worked out before the top bar settled, 13px short. At 412x640 it's 467 tall (was 433), at 412x860 with the
   bottom 136 covered 551 (was 504, and it ends 16px above the tab row); at 390x844 it's as wide as the screen
   allows already, so it stays 531.
+- **From the wording review (the maintainer, 2026-12-21):**
+  - Nothing pops up when blast shots end. The timer at the bottom right has its name now ("Blast shots", beside the
+    ring), blinks for its last 5 seconds and goes away (`blastTimer` in `sharks.js`: dimmed half of every 0.8
+    seconds, only while the 10 seconds are counting, so not in a pause or between stages). On a device that asks for
+    less motion it turns white once and holds still. Blast shots are the only power-up with a clock, so no other one
+    had a line like that; "Spread shot lost", "Rapid fire lost" and "Shield popped!" are about being hit and stay.
+  - **The extra ship comes at 10,000 points, then every 20,000** (30,000, 50,000 and on; it was 20,000, then every
+    40,000). Nine ships is still the most, counting the one you fly; one that would be the tenth is skipped, and the next
+    still moves on. The server's limit on a Space Sharks score (9,999,999) didn't need to change. A paused game with
+    the old numbers in it is still taken and gets its next ship by the new ones (`nextExtraAt`).
+  - It's "Tesla Battery" wherever people read it. Losing five ways says "Back to three-way".
+  - **One line says a bit more than the game does:** "you lose the ship, along with the last power-up you caught".
+    What goes is the newest spread shot or rapid fire. Blast shots aren't taken by a hit, even when they were caught
+    last. That's how the game was, and it wasn't changed.
+  - A blast shot on Old Ironjaw's armor still bursts, and sharks taken out by lightning, spikes or a burst are paid
+    times the combo and never add to it (both confirmed).
+  - How to play's Specials page is longer now, so on a phone screen up to 700 tall its lines sit closer together.
 - **Capsules:** every 15 sharks taken out (`CAPSULE_EVERY`, counting splashed sharks, pups and swim-by sharks), a
   capsule drops from the 15th and floats down at 70 units a second. The ship catches it by touching it; missed, it
   falls off the bottom. What's in it is picked by the game's seeded generator with weights spread 3, rapid 3,
@@ -33,7 +50,7 @@ draft waiting for the maintainer.**
 - **Blast shots:** `g.blast` counts down 10 seconds (`BLAST_TIME`) while a stage is being fought. Every shot that
   hits a shark (or the boss) bursts there and hits every shark within 40 units (`BLAST_R`: the ones beside and
   above or below, not the corners). The shots are orange while it lasts, and a ring at the bottom right shows the
-  time left. In a swim-by the shots stay plain (my call), so every shark counted toward all 36 is one you shot.
+  time left, with its name beside it. In a swim-by the shots stay plain (my call), so every shark counted toward all 36 is one you shot.
   Losing a ship doesn't end them.
 - **Specials** (`specialsFor`, `placeSpecials`): the battery from stage 2 (2 and 3 have one), the puffer at 4, the
   comet at 6, battery and puffer at 7, the squid at 8, then one or two of the four a stage picked by the seeded
@@ -41,7 +58,7 @@ draft waiting for the maintainer.**
   battery (`boss.battery`). A battery or a comet goes on a reef, tiger, splitter or armored shark, never a
   hammerhead; the squid and the puffer take a reef or tiger shark's place, never shoot, and pay 50 in line and 100
   on the move (`CRITTER_POINTS`). A special goes off whenever its carrier is taken out, by anything.
-  - **Battery:** `g.zaps` holds each chain: it jumps every 0.07 seconds (`ZAP_GAP`) to the nearest shark on the
+  - **Tesla Battery:** `g.zaps` holds each chain: it jumps every 0.07 seconds (`ZAP_GAP`) to the nearest shark on the
     screen it hasn't hit, 8 jumps at most, at 100, 85, 70, 60, 50, 40, 30 and 20% (`ZAP_POWER`); 2 hits while 70% or
     more, 1 after. A chain can jump to one of Old Ironjaw's fins once (1 hit, never the mouth).
   - **Comet:** every shark within 70 units (`FREEZE_R`) freezes for 4 seconds (`e.frozen`): it doesn't move, dive,
@@ -113,7 +130,6 @@ draft waiting for the maintainer.**
   dots flying up in a fan, a long score shrinks to fit its box (`fitIn`), and How to play's Power-ups page is
   tighter so Back and Next fit 360x640 (`fit.spec.js` checks every page there). The Specials page is tightened the
   same way.
-- **Waiting on the maintainer:** the wording (the specials' labels, the Specials page and the blast shots line).
 - **Known and left:** the end window's line doesn't mention bosses beaten. The capsule picture is the only thing
   saying which power-up it is (no letter).
 
@@ -766,7 +782,7 @@ game: the sharks, the formations, the paths, the music and the look are made her
   sharks, and hammerheads that take two hits. A hammerhead's tow beam carries a ship off; shooting that hammerhead
   brings it back to fly beside the one you have (two ships, double the shots, and a hit costs one of them). Every
   fifth stage is a swim-by: 36 sharks, nothing can hurt the ship, and when it's over each one hit pays 100, or
-  7,500 for all 36. An extra ship at 20,000 and every 40,000 after (the maintainer, 2026-12-07), nine at most. A shark is worth double when
+  7,500 for all 36. An extra ship at 10,000 and every 20,000 after (the maintainer, 2026-12-21; it was 20,000 and 40,000), nine at most. A shark is worth double when
   it's shot on the move (40 and 80, 60 and 120, 150 and 300). The numbers are the game's own.
 - **No last stage:** `tune(stage)` sets the speeds, how often they dive and how much they shoot, and levels off at
   stage 30, so stage 300 is stage 30 with a bigger number.

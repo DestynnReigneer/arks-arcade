@@ -77,7 +77,7 @@
   const FEW = 4;                 // this many sharks left and they stop going back to the formation
   const BONUS_EVERY = 10, BONUS_AT = 5, BOSS_EVERY = 10;   // swim-bys on 5, 15, 25...; the boss on 10, 20, 30...
   const BONUS_SQUAD = 6, BONUS_COUNT = 36, BONUS_EACH = 100, PERFECT = 7500, MAX_SHIPS = 9;
-  const FIRST_EXTRA = 20000, NEXT_EXTRA = 40000;
+  const FIRST_EXTRA = 10000, NEXT_EXTRA = 20000;   // an extra ship at 10,000 points, then every 20,000 (30,000, 50,000...)
   // Power-ups.
   const CAPSULE_EVERY = 15, CAPSULE_FALL = 70, CAPSULE_R = 10, MAX_SPREAD = 2;
   const CAPSULE_WEIGHTS = { spread: 3, rapid: 3, shield: 2, blast: 2 };
@@ -349,6 +349,11 @@
   const fleet = g => (g.player.twin ? [g.player.x - TWIN, g.player.x + TWIN] : [g.player.x]);
   const escorts = g => g.enemies.filter(e => e.kind === 'pup' && e.state !== 'dead').length;
 
+  // Blast shots' 10 seconds only count down while a stage is being fought, not between stages.
+  const blastRunning = g => g.blast > 0 && (g.phase === 'attack' || g.phase === 'enter' || g.phase === 'bonus');
+  // The score the next extra ship comes at.
+  const nextExtraAt = score => (score < FIRST_EXTRA ? FIRST_EXTRA : FIRST_EXTRA + (Math.floor((score - FIRST_EXTRA) / NEXT_EXTRA) + 1) * NEXT_EXTRA);
+
   // ---- one step -----------------------------------------------------------------------------
   // input: { move: -1 | 0 | 1, x: where a finger wants the ship, fire: pressed just now, hold: held down }
   function step(g, dt, input = {}) {
@@ -383,10 +388,7 @@
       if (g.phaseT <= 0) { g.phase = 'over'; g.events.push({ t: 'over' }); return; }
     }
     // Blast shots run out while a stage is being fought.
-    if (g.blast > 0 && (g.phase === 'attack' || g.phase === 'enter' || g.phase === 'bonus')) {
-      g.blast = Math.max(0, g.blast - dt);
-      if (g.blast <= 0) g.events.push({ t: 'blastEnd' });
-    }
+    if (blastRunning(g)) g.blast = Math.max(0, g.blast - dt);
 
     // the ship
     if (p.alive) {
@@ -1035,8 +1037,10 @@
       const real = ['sway', 'spread', 'time', 'diveT', 'phaseT'];
       if (!whole.every(k => Number.isInteger(g[k]) && g[k] >= 0 && g[k] <= 1e9) || !real.every(k => num(g[k]))) return null;
       if (g.stage < 1 || g.stage > 1e6 || g.ships > MAX_SHIPS || !PHASES.includes(g.phase) || g.phase === 'over') return null;
-      // The next extra ship is always ahead of the score, by no more than the gap between two of them.
-      if (g.nextExtra <= g.score || g.nextExtra > g.score + NEXT_EXTRA + FIRST_EXTRA) return null;
+      // The next extra ship is always ahead of the score. (A game kept from when they came further apart, up to
+      // 60,000 ahead, is still taken, and gets its next one at today's score.)
+      if (g.nextExtra <= g.score || g.nextExtra > g.score + 60000) return null;
+      g.nextExtra = nextExtraAt(g.score);
       // Power-ups: no more than a game can hold.
       if (g.toCapsule < 1 || g.toCapsule > CAPSULE_EVERY || typeof g.shield !== 'boolean' || !num(g.blast, 0, BLAST_TIME)) return null;
       if (!Array.isArray(g.gains) || g.gains.length > MAX_SPREAD + 1 || !g.gains.every(k => k === 'spread' || k === 'rapid')) return null;
@@ -1097,6 +1101,6 @@
     BLAST_TIME, BLAST_R, SPECIALS, CARRIES, ZAP_POWER, ZAP_STRONG, ZAP_GAP, FREEZE_R, FREEZE_TIME, INK_R, INK_TIME, SPIKE_SPEED, CRITTER_POINTS,
     BOSS, BOSS_NAME, BOSS_POINTS, FIN_POINTS,
     create, step, tune, isBonus, isBoss, bossLevel, stageName, formationOf, rowsFor, specialsFor, slotOf, fleet, alive, hitRate, spline, loadStage,
-    comboOf, spreadOf, rapidOf, pickCapsule, freeze, thaw
+    comboOf, spreadOf, rapidOf, blastRunning, nextExtraAt, pickCapsule, freeze, thaw
   };
 });
