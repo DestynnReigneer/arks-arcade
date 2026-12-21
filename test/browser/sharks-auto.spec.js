@@ -88,23 +88,152 @@ test('Auto shoot is in the menu, shoots by itself, and a guest finds it on again
 });
 
 test('Auto shoot shoots exactly as fast as holding the button, never faster', async ({ page }) => {
+  test.setTimeout(60000);
   await openAsGuest(page);
-  // The page hands the game the same thing either way (above): 10 seconds of it, with a tap added on every step for
-  // comparison, since tapping by hand has always been allowed to be quicker.
-  const n = await page.evaluate(() => {
+  await start(page);
+  // What the page really hands the game, in play: first with the button held, then with the switch on and nothing held.
+  // (No power-ups while it's timed: rapid fire is meant to be faster.)
+  const handed = () => page.evaluate(() => new Promise(done => {
+    const E = SharksTest.engine, was = E.step, times = [];
+    let input, count = SharksTest.game().shots;
+    E.step = (g, dt, i) => { g.capsules = []; g.gains = []; input = { hold: !!i.hold, fire: !!i.fire }; const r = was(g, dt, i); if (g.shots > count) { count = g.shots; times.push(g.time); } return r; };
+    setTimeout(() => { E.step = was; done({ input, gaps: times.slice(1).map((t, i) => t - times[i]), gap: E.SHOT_GAP }); }, 2500);
+  }));
+  await page.keyboard.down(' ');
+  await page.waitForTimeout(300);
+  const held = await handed();
+  await page.keyboard.up(' ');
+  expect(await flip(page)).toBe('On');
+  await page.keyboard.press('p');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
+  const auto = await handed();
+  expect(auto.input).toEqual(held.input);
+  expect(auto.input).toEqual({ hold: true, fire: false });
+  expect(auto.gaps.length).toBeGreaterThan(3);
+  // (A shot is noticed at the end of its frame, so the whole stretch can read up to a frame short.)
+  expect(auto.gaps.reduce((a, b) => a + b, 0)).toBeGreaterThan(auto.gaps.length * auto.gap - 0.06);
+  // The same input for 10 seconds with nothing in the way: the same number of shots either way.
+  const n = await page.evaluate(inputs => {
     const E = SharksTest.engine;
-    const play = input => {
+    return inputs.map(input => {
       const g = E.create({ seed: 4 });
       while (g.phase === 'intro') E.step(g, 0.05, {});
       g.player.inv = 9999;
       const from = g.nextVol;
       for (let i = 0; i < 200; i++) { g.enemies.forEach(e => { e.x = -300; }); E.step(g, 0.05, input); }
       return g.nextVol - from;
+    }).concat(Math.ceil(10 / E.SHOT_GAP) + 1);
+  }, [held.input, auto.input]);
+  expect(n[0]).toBeGreaterThan(5);
+  expect(n[1]).toBe(n[0]);
+  expect(n[1]).toBeLessThanOrEqual(n[2]);
+});
+
+test('the switch keeps the keyboard on it, says whether it is on, and Off is gray', async ({ page }) => {
+  await openAsGuest(page);
+  await page.locator('.ah-waffle').click();
+  const note = autoItem(page).locator('small');
+  const look = () => autoItem(page).evaluate(b => ({ border: getComputedStyle(b).borderColor, note: getComputedStyle(b.querySelector('small')).color }));
+  await autoItem(page).focus();
+  await expect(autoItem(page)).toHaveAttribute('aria-pressed', 'false');
+  await page.mouse.move(0, 0);
+  const off = await look();
+  await page.keyboard.press('Enter');
+  await expect(note).toHaveText('On');
+  await expect(autoItem(page)).toBeFocused();
+  await expect(autoItem(page)).toHaveAttribute('aria-pressed', 'true');
+  const on = await look();
+  expect(on.border).not.toBe(off.border);
+  expect(on.note).not.toBe(off.note);
+  await page.keyboard.press('Enter');
+  await expect(note).toHaveText('Off');
+  await expect(autoItem(page)).toBeFocused();
+  // The same for Sound, which every game has.
+  const sound = page.locator('.ah-menu button', { hasText: 'Sound' });
+  const reads = () => sound.locator('small').textContent();
+  await sound.focus();
+  for (let i = 0; i < 2; i++) {
+    const was = await reads();
+    await page.keyboard.press('Enter');
+    await expect.poll(reads).not.toBe(was);
+    await expect(sound).toBeFocused();
+  }
+});
+
+test('the menu opened over a game says Keep going, and that carries the game on', async ({ page }) => {
+  await openAsGuest(page);
+  await start(page);
+  await page.locator('.ah-waffle').click();
+  const go = page.locator('.ah-menu button', { hasText: 'Keep going' });
+  await expect(go).toBeVisible();
+  expect(await inner(page)).toBe('paused');
+  await expect(page.locator('.ah-menu button', { hasText: /Pause$/ })).toHaveCount(0);
+  await go.click();
+  await expect.poll(() => inner(page)).toBe('counting');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
+});
+
+test('a device whose storage fails once does not leave the switch stuck', async ({ page }) => {
+  await openAsGuest(page);
+  await page.evaluate(() => {
+    const was = Storage.prototype.setItem;
+    let failed = false;
+    Storage.prototype.setItem = function (k, v) {
+      if (!failed && k.startsWith('setting.sharks-auto-shoot')) { failed = true; throw new Error('full'); }
+      return was.call(this, k, v);
     };
-    return { held: play({ hold: true }), most: Math.ceil(10 / E.SHOT_GAP) + 1 };
   });
-  expect(n.held).toBeGreaterThan(5);
-  expect(n.held).toBeLessThanOrEqual(n.most);
+  expect(await flip(page)).toBe('On');
+  expect(await page.evaluate(() => ArcadeSettings.get('sharks-auto-shoot'))).toBe(true);
+  expect(await flip(page)).toBe('Off');
+  expect(await page.evaluate(() => ArcadeSettings.get('sharks-auto-shoot'))).toBe(false);
+  await page.reload();
+  await expect(page.locator('#autoBtn')).toHaveAttribute('data-note', 'Off');
+});
+
+test('on one device, each person finds their own choice after someone else signs out', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'laptop', 'One project runs it, since the pretend sign-in is shared.');
+  test.setTimeout(90000);
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}` });
+  const page = await context.newPage();
+  await quietFonts(page);
+  const signIn = async as => {
+    // (The browser says who it is itself, so no other test's sign-in can take its turn.)
+    await context.addCookies([{ name: 'fake_as', value: as, url: `http://127.0.0.1:${PORT + 1}` }]);
+    await page.goto('/auth/signin?return=/sharks.html');
+    await page.waitForURL(u => new URL(u).pathname === '/sharks.html');
+    await expect.poll(() => page.evaluate(() => ArcadeProfile.name().toLowerCase())).toBe(as);
+  };
+  const signOut = async () => {
+    await page.evaluate(() => { ArcadeProfile.open(); });
+    await page.locator('.apf [data-out]').click();
+    await page.waitForURL(u => new URL(u).pathname === '/');
+    await page.goto('/sharks.html');
+    await expect.poll(() => page.evaluate(() => ArcadeProfile.token() || '')).toBe('');
+  };
+  const note = () => page.locator('#autoBtn').getAttribute('data-note');
+  const told = () => page.waitForResponse(r => r.url().includes('/api/my-settings/') && r.request().method() === 'PUT');
+  await signIn('kim');
+  if (await note() === 'On') { const p = told(); await flip(page); await p; }
+  const saved = told();
+  expect(await flip(page)).toBe('On');
+  await saved;
+  await signOut();
+  expect(await note()).toBe('Off');
+  const asked = page.waitForResponse(r => r.url().includes('/api/my-settings/'));
+  await signIn('alex');
+  await asked;
+  await page.waitForTimeout(500);
+  expect(await note()).toBe('Off');
+  await signOut();
+  expect(await note()).toBe('Off');
+  await signIn('kim');
+  await expect.poll(note).toBe('On');
+  // Back to off, for the other tests that sign Kim in.
+  const last = told();
+  expect(await flip(page)).toBe('Off');
+  await last;
+  await context.close();
 });
 
 test('someone signed in finds Auto shoot on again on their other device, and nobody else does', async ({ browser }, info) => {

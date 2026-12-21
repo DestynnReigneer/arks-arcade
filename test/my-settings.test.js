@@ -43,6 +43,20 @@ async function run({ base }) {
   }
   ok('…and nothing was changed by trying', await read('Ana') === false);
 
+  // A choice sent late says how long ago it was made, and never takes a newer one's place.
+  await api(AUTO, 'PUT', { value: false }, as.Ana.h);
+  const late = await api(AUTO, 'PUT', { value: true, ago: 60000 }, as.Ana.h);
+  ok('a choice made before the one that is saved is left out, and the answer says what is saved', late.status === 200 && late.data.value === false && await read('Ana') === false);
+  const { data: cy } = await api('/api/profiles/test/signin', 'POST', { name: 'MS Cy', avatar: 'shiba:1' });
+  as.Cy = { id: cy.id, h: { 'X-Profile-Token': cy.token } };
+  ok('a late choice is saved when nothing newer is', (await api(AUTO, 'PUT', { value: true, ago: 3600000 }, as.Cy.h)).data.value === true && await read('Cy') === true);
+  ok('…and a choice made after it still counts', (await api(AUTO, 'PUT', { value: false, ago: 1000 }, as.Cy.h)).data.value === false);
+  let odd = true;
+  for (const ago of [-60000, '5', null, { a: 1 }]) if ((await api(AUTO, 'PUT', { value: true, ago }, as.Ana.h)).status !== 400) odd = false;
+  ok('a choice can\'t come from the future', odd && await read('Ana') === false);
+  await api(AUTO, 'PUT', { value: true, at: Date.now() + 1e12, updated_at: Date.now() + 1e12 }, as.Ana.h);
+  ok('…and a time the device names is not read, so the next choice counts', (await api(AUTO, 'PUT', { value: false }, as.Ana.h)).data.value === false);
+
   let refused = true;
   for (const body of [{}, { value: 'on' }, { value: 1 }, { value: null }, { value: { a: 1 } }, []]) if ((await api(AUTO, 'PUT', body, as.Ana.h)).status !== 400) refused = false;
   ok('only on or off can be saved', refused && await read('Ana') === false);

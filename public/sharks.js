@@ -201,7 +201,8 @@
   // ---- loop -------------------------------------------------------------------------------
   // The top bar's menu or the High scores window is open over the game.
   const showing = el => !!el && el.getClientRects().length > 0;
-  const covered = () => showing(document.querySelector('.ah-menu')) || showing(document.querySelector('.overlay[role="dialog"]:not(.hidden)'));
+  // (A menu on its way out, still fading, doesn't count: its Keep going button carries the game on.)
+  const covered = () => showing(document.querySelector('.ah-menu.open')) || showing(document.querySelector('.overlay[role="dialog"]:not(.hidden)'));
 
   // A phone turned sideways shows this tall game as a narrow strip, so it waits for the phone to be upright.
   // (At least 560 wide, so an upright phone in split screen, or with its keyboard up, isn't taken for a sideways one.)

@@ -23,13 +23,21 @@ person's account remembers.
   its own), so there's a small one now: `profile_settings` in the arcade's own database (`arcade/my-settings.js`,
   `GET` and `PUT /api/my-settings/:name`), on or off for each name in `NAMES`. Whose setting it is comes only from the
   person's profile token, which counts only on the device it was handed to, so nobody can read or change someone
-  else's. Another game's switch is one more name in that list.
+  else's. Another game's switch is one more name in that list. The newest choice stays: one sent late says how long ago
+  it was made (`ago`, measured on the device, so a wrong clock there doesn't matter), and an older one is left out.
 - **On the page** `public/my-settings.js` (`ArcadeSettings.get`, `load`, `set`) remembers the last answer on the device,
   so the game starts right away with it, then asks the arcade. A choice the arcade couldn't be told is sent the next
-  time. A guest's choice stays on the device, for every guest there.
+  time, unless the person chose again on another device after it. A guest's choice stays on the device, for every guest
+  there.
+- **In every game's menu** (`topbar.js`): pressing an item that keeps the menu open leaves the keyboard on it, Off is
+  gray, and an on/off switch has a lit border while it's on and tells a screen reader so (`aria-pressed`). A paused
+  game's ▶ item reads "Keep going" (it said "Pause" everywhere but Sudoku, Clueless Crosswords and Dino Dash). In
+  Space Sharks, which pauses itself when the menu opens, pressing it did nothing, since the menu closing counted as
+  still open and paused the game again.
 - **Tests:** `test/my-settings.test.js` (kept per person, refused without a token, only on or off),
   `token-device.test.js` (two more ways in), `sharks-auto.spec.js` (the menu, a guest's reload, two devices of one
-  person and someone else's, no shots while it's paused, counting or covered) and `tv-games.spec.js` (not on a TV).
+  person and someone else's, two people taking turns on one device, storage that fails once, the keyboard and Keep
+  going in the menu, no shots while it's paused, counting or covered) and `tv-games.spec.js` (not on a TV).
 - **Waiting on the maintainer:** the words "Auto shoot", "On" and "Off". How to play doesn't mention it.
 
 ## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)

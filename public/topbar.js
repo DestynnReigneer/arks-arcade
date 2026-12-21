@@ -192,7 +192,7 @@
     // Sound and music are one item: each press moves to the next setting.
     if (mute) {
       const on = !isMuted(mute), tune = music && musicOn(music);
-      list.push({ icon: on ? ICON.sound : ICON.quiet, label: 'Sound',
+      list.push({ key: 'sound', icon: on ? ICON.sound : ICON.quiet, label: 'Sound',
         note: !on ? 'Off' : music ? (tune ? 'Music on' : 'Sound only') : 'On', stay: true,
         run: () => {
           if (!isMuted(mute) && music && musicOn(music)) music.click();
@@ -202,7 +202,7 @@
     }
     if (document.fullscreenEnabled) {
       const fs = !!document.fullscreenElement;
-      list.push({ icon: fs ? ICON.unfull : ICON.full, label: fs ? 'Leave full screen' : 'Full screen',
+      list.push({ key: 'full', icon: fs ? ICON.unfull : ICON.full, label: fs ? 'Leave full screen' : 'Full screen',
         run: () => (fs ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) });
     }
     const gameHelp = document.getElementById('helpBtn');
@@ -214,11 +214,14 @@
       // part of the page is showing (data-when="#game").
       if (b.dataset.menu === 'phone' && !window.matchMedia('(max-width: 899px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse)').matches) continue;
       if (b.dataset.when) { const part = document.querySelector(b.dataset.when); if (!part || part.classList.contains('hidden') || part.hidden) continue; }
-      const label = (b.getAttribute('aria-label') || b.title || '').replace(/\s*\(.*?\)\s*$/, '').trim() || b.textContent.trim();
+      let label = (b.getAttribute('aria-label') || b.title || '').replace(/\s*\(.*?\)\s*$/, '').trim() || b.textContent.trim();
+      // The pause button turns into ▶ in a paused game. Some games name it then (Sudoku's Keep going, Dino Dash's Keep
+      // running); in the others it still said Pause.
+      if (b.id === 'pauseBtn' && b.textContent.trim() === '▶' && label === 'Pause') label = 'Keep going';
       // data-note shows a setting's state under its name, and data-stay keeps the menu
       // open after pressing it, so an on/off setting can be flipped and seen.
-      list.push({ icon: esc(b.textContent.trim()), label: esc(label), note: b.dataset.note ? esc(b.dataset.note) : '',
-        stay: 'stay' in b.dataset, run: () => b.click() });
+      list.push({ key: b.id, icon: esc(b.textContent.trim()), label: esc(label), note: b.dataset.note ? esc(b.dataset.note) : '',
+        toggle: /^(On|Off)$/.test(b.dataset.note || ''), stay: 'stay' in b.dataset, run: () => b.click() });
     }
     // When a game hides the bug-report button to make room, it's here instead.
     const tip = document.querySelector('.fb-corner .fb-tip');
@@ -230,9 +233,13 @@
   }
 
   let menu = null, back = null;
+  // A game that pauses itself when the menu opens (Space Sharks) changes its pause button a moment later, and the
+  // menu follows it.
+  const pauseWatch = new MutationObserver(() => { if (menu) fill(); });
   function closeMenu() {
     if (!menu) return;
     const m = menu, bk = back; menu = back = null;
+    pauseWatch.disconnect();
     m.classList.remove('open'); bk.classList.remove('open');
     waffle.setAttribute('aria-expanded', 'false');
     setTimeout(() => { m.remove(); bk.remove(); }, 250);
@@ -240,14 +247,22 @@
   function fill() {
     const title = (document.querySelector('body > header.top h1, header h1') || {}).textContent || document.title;
     const list = items();
+    // The items are made again each time, so the one the keyboard is on gets it back.
+    const at = menu.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     menu.innerHTML = '<div class="grab"></div><h3>' + esc(title.replace(/\s+/g, ' ').trim()) + '</h3><div class="grid">' +
-      list.map((it, i) => `<button type="button" data-i="${i}"${it.first ? ' class="ah-first"' : ''}><span class="ic">${it.icon}</span><span>${it.label}${it.note ? `<small>${it.note}</small>` : ''}</span></button>`).join('') +
+      list.map((it, i) => `<button type="button" data-i="${i}" data-key="${it.key || it.label}"${it.first ? ' class="ah-first"' : ''}${it.toggle ? ` aria-pressed="${it.note === 'On'}"` : ''}><span class="ic">${it.icon}</span><span>${it.label}` +
+        // (A switch says whether it's on through aria-pressed, so a screen reader doesn't hear it twice.)
+        `${it.note ? `<small${it.note === 'Off' ? ' class="off"' : ''}${it.toggle ? ' aria-hidden="true"' : ''}>${it.note}</small>` : ''}</span></button>`).join('') +
       '</div>';
     menu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       const it = list[+b.dataset.i];
       it.run();
-      if (it.stay) setTimeout(fill, 60); else closeMenu();
+      if (it.stay) setTimeout(() => { if (menu) fill(); }, 60); else closeMenu();
     }));
+    if (at != null) {
+      const same = [...menu.querySelectorAll('button')].find(b => b.dataset.key === at) || menu.querySelector('button');
+      if (same) same.focus({ preventScroll: true });
+    }
   }
   function openMenu() {
     back = document.createElement('div'); back.className = 'ah-menu-back';
@@ -258,6 +273,8 @@
     menu.style.top = Math.round(r.bottom + 10) + 'px';
     menu.style.left = Math.round(Math.max(10, Math.min(window.innerWidth - menu.offsetWidth - 10, r.right - menu.offsetWidth + 8))) + 'px';
     back.addEventListener('click', closeMenu);
+    const pauseBtn = gameButtons().find(b => b.id === 'pauseBtn');
+    if (pauseBtn) pauseWatch.observe(pauseBtn, { childList: true, characterData: true, subtree: true });
     waffle.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => { if (menu) { menu.classList.add('open'); back.classList.add('open'); } });
     const first = menu.querySelector('button'); if (first) first.focus({ preventScroll: true });

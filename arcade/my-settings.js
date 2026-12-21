@@ -32,11 +32,15 @@ function get(profileId, name) {
   return row ? !!row.value : null;
 }
 
-function set(profileId, name, value) {
+// Saves a choice made at `at` and answers what's saved after: the newest choice stays, so one that arrives late from a
+// device that was offline doesn't take the place of a newer one.
+function set(profileId, name, value, at = Date.now()) {
   db.db.prepare(`
     INSERT INTO profile_settings (profile_id, name, value, updated_at) VALUES (?, ?, ?, ?)
     ON CONFLICT (profile_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-  `).run(String(profileId), name, value ? 1 : 0, Date.now());
+    WHERE excluded.updated_at >= profile_settings.updated_at
+  `).run(String(profileId), name, value ? 1 : 0, at);
+  return get(profileId, name);
 }
 
 const router = express.Router();
@@ -59,10 +63,13 @@ router.get('/:name', (req, res) => {
 });
 
 router.put('/:name', (req, res) => {
-  const { value } = req.body || {};
+  // ago: how many milliseconds ago the choice was made, when it's sent late. (Never a time from the device's clock,
+  // which could be wrong, and a choice can't come from the future.)
+  const { value, ago = 0 } = req.body || {};
   if (typeof value !== 'boolean') return res.status(400).json({ error: 'That setting is either on or off.' });
-  set(req.profile.id, req.params.name, value);
-  res.json({ value });
+  if (typeof ago !== 'number' || !Number.isFinite(ago) || ago < 0) return res.status(400).json({ error: 'That setting is either on or off.' });
+  const now = Date.now();
+  res.json({ value: set(req.profile.id, req.params.name, value, Math.max(0, Math.round(now - ago))) });
 });
 
 module.exports = { router, NAMES, get, set };

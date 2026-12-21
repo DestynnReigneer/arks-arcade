@@ -22,7 +22,10 @@ window.ArcadeSettings = (() => {
     try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; }
   };
   const write = (k, rec) => {
-    try { if (rec) localStorage.setItem(k, JSON.stringify(rec)); else localStorage.removeItem(k); } catch { spare.set(k, rec); }
+    try {
+      if (rec) localStorage.setItem(k, JSON.stringify(rec)); else localStorage.removeItem(k);
+      spare.delete(k);   // (storage works again: what it holds is the choice from here on)
+    } catch { spare.set(k, rec); }
   };
   // How many times each one was changed on this page, so an answer that was on its way can tell it's an old one.
   const changes = new Map();
@@ -33,12 +36,18 @@ window.ArcadeSettings = (() => {
   let line = Promise.resolve();
   const inLine = fn => { const p = line.then(fn, fn); line = p.catch(() => {}); return p; };
 
-  // sent: the arcade has this choice. One it never got (the connection dropped) is sent again at the next load.
-  function send(name, k, value, t) {
+  // sent: the arcade has this choice. One it never got (the connection dropped) is sent again at the next load, with
+  // how long ago it was made (`ago`, in milliseconds by this device's own clock, so it doesn't matter if that clock is
+  // wrong): if another device chose after that, the newer choice stays, and the arcade's answer says what it is.
+  function send(name, k, value, t, ago) {
     const at = count(k);
     return inLine(() => fetch(url(name), {
-      method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Profile-Token': t }, body: JSON.stringify({ value })
-    }).then(r => { if (r.ok && count(k) === at) write(k, { value, sent: true }); })).catch(() => { /* sent again later */ });
+      method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Profile-Token': t }, body: JSON.stringify(ago === undefined ? { value } : { value, ago })
+    }).then(async r => {
+      if (!r.ok) return;
+      const now = (await r.json()).value;
+      if (count(k) === at) write(k, { value: now === true, sent: true });
+    })).catch(() => { /* sent again later */ });
   }
 
   function get(name) {
@@ -49,7 +58,7 @@ window.ArcadeSettings = (() => {
   function set(name, value) {
     const owner = who(), k = keyFor(name, owner);
     changes.set(k, count(k) + 1);
-    write(k, { value: !!value, sent: false });
+    write(k, { value: !!value, sent: false, at: Date.now() });
     if (owner !== 'guest') send(name, k, !!value, token());
   }
 
@@ -58,7 +67,7 @@ window.ArcadeSettings = (() => {
     if (owner === 'guest') return get(name);
     const k = keyFor(name, owner), t = token(), before = read(k), at = count(k);
     if (before && before.sent === false) {
-      await send(name, k, before.value === true, t);
+      await send(name, k, before.value === true, t, Number.isFinite(before.at) ? Math.max(0, Date.now() - before.at) : 0);
       return get(name);
     }
     try {
