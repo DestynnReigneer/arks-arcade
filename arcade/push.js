@@ -11,6 +11,7 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
+const { sitePath } = require('./site-path');
 
 const KEY_MS = 60 * 60 * 1000;    // ask for the public key again after an hour
 
@@ -33,9 +34,22 @@ function createPush({ arks }) {
     const p = db.db.prepare("SELECT arksid_user FROM arcade_profiles WHERE id = ? AND status = 'approved'").get(String(profileId || ''));
     return p && p.arksid_user ? p.arksid_user : null;
   };
+  // The address has to be a page on this arcade, as a path that starts with "/": the sign-in service turns the whole
+  // notification down otherwise. A bare "chess.html?room=..." gets its "/", and anything that isn't a page here
+  // (another site, a backslash, a space) isn't sent at all, with one line in the server's log saying which.
+  const pagePath = (what, url) => {
+    if (url === undefined || url === null || url === '') return { ok: true, url };
+    const path = sitePath(url);
+    if (path) return { ok: true, url: path };
+    console.warn(`${what} was not sent, because its address is not a page on this arcade: ${JSON.stringify(String(url).slice(0, 120))}`);
+    return { ok: false };
+  };
   function tell(profileId, { title, body, url, tag, kind, from, game }) {
     const to = accountOf(profileId);
     if (!to) return Promise.resolve(0);
+    const page = pagePath('A notification', url);
+    if (!page.ok) return Promise.resolve(0);
+    url = page.url;
     const extra = {};
     if (['turn', 'started', 'chat'].includes(kind)) extra.kind = kind;
     const fromAccount = from ? accountOf(from) : null;
@@ -47,7 +61,9 @@ function createPush({ arks }) {
   // A new #1 on an all-time board, for Discord's #trophies channel (v16). Never throws.
   function trophy({ game, profileId, name, score, board, url }) {
     const who = profileId ? accountOf(profileId) : null;
-    const body = { game: String(game).slice(0, 40), score: String(score), url };
+    const page = pagePath('A new #1 for the trophy channel', url);
+    if (!page.ok) return Promise.resolve(false);
+    const body = { game: String(game).slice(0, 40), score: String(score), url: page.url };
     if (board) body.board = String(board).slice(0, 40);
     if (who) body.who = who; else body.name = String(name || 'Someone').slice(0, 30);
     return arks.client.appCall('POST', '/discord/trophy', body).then(r => r.status === 200 && !!r.data.posted, () => false);

@@ -1,11 +1,36 @@
 # Status and to-dos
 
-Last updated 2026-12-19. Update this file whenever a piece of work lands or
+Last updated 2026-12-20. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Chess turn and chat notices carried a full path (2026-12-20)
+
+A notification carries the address of the page it opens when it's tapped. The sign-in service only accepts a
+path that starts with `/` there, and turns the whole notification down otherwise. Chess sent
+`chess.html?room=...` with no `/` in front, so its "your move" and chat notifications most likely reached
+nobody. Words with Family always sent `/crisscross.html?game=...`, which is why it worked.
+
+- **The addresses that were wrong now start with `/`:** Chess's turn and chat notifications
+  (`chess/rooms.js`), and the lobby chat notifications of Know-It-All (`trivia/rooms.js`) and of the card
+  games, Uh-Oh: Part Deux and Dare Devil (`arcade/party-tables.js`), which had the same mistake. The admins'
+  notifications and the trophy posts already had it right.
+- **A wrong address can't go out quietly anymore** (`arcade/site-path.js`, used by `tell()` and `trophy()` in
+  `arcade/push.js`). A bare page name gets its `/`. Anything that isn't a page on this arcade (another site
+  as `//host` or `http:`, a backslash, a space, a `..` step) isn't sent at all, and the server's log gets one
+  line saying which address it was, without saying who it was for. A notification with no address goes out as
+  before. It still never throws, and no game waits for it.
+- **Tests:** a Chess move and a Chess chat message with the other player away each ask for a notification
+  that opens `/chess.html?room=...`, and a chat message in a Know-It-All and an Uh-Oh lobby opens
+  `/<game>.html?join=...` (`test/arksid.test.js`). The pretend sign-in service now keeps the address of every
+  notification and trophy post it's asked for (`fake.addresses`), and the suite ends by checking that every
+  one of them is a path starting with `/`, so a new game with the same mistake fails there. The unit tests
+  cover what `sitePath()` keeps, fixes and refuses, and what `tell()` and `trophy()` do with each.
+- **Not checked here:** that a notification really arrives on a phone. That needs the real sign-in service,
+  so it wants a try after the next pull: make a Chess move while the other player has the game closed.
 
 ## Three of the 3D cabinet games keep a paused game, and two ask before leaving (2026-12-19)
 
