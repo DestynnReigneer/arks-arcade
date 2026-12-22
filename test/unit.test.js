@@ -791,6 +791,11 @@ async function run() {
   Object.assign(tow.e, { x: tow.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
   pass(tow.g, SH.BEAM_WARM - 0.1);
   const warm = tow.g.player.alive;
+  const towSafe = lone('hammer', 2, true);
+  towSafe.g.gains = ['rapid'];
+  Object.assign(towSafe.e, { x: towSafe.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
+  pass(towSafe.g, SH.BEAM_WARM + 0.2);
+  ok('a power-up takes a tow beam too, and the ship stays free', towSafe.g.player.alive && towSafe.g.ships === 3 && !towSafe.g.haul && towSafe.g.gains.length === 0 && towSafe.e.state !== 'haul');
   pass(tow.g, 0.3);
   ok('a beam warms up first, then takes a ship that stays under it', warm && !tow.g.player.alive && tow.g.ships === 2 && tow.e.state === 'haul');
   for (let i = 0; i < 60 && tow.g.captive == null; i++) SH.step(tow.g, 0.1, {});
@@ -946,22 +951,85 @@ async function run() {
   shielded.bullets.push({ x: shielded.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
   SH.step(shielded, 0.001, {});
   ok('a shield takes one hit instead of the ship, then pops, and nothing else is lost', !shielded.shield && shielded.player.alive && shielded.ships === 3 && shielded.gains.length === 2 && shielded.chain === 14 && shielded.player.inv > 0);
+  // Power-ups take a hit instead of the ship, newest first, one step at a time.
+  const shoot = (g, at = g.player.x) => { g.player.inv = 0; g.bullets.push({ x: at, y: SH.SHIP_Y, vx: 0, vy: 1 }); SH.step(g, 0.001, {}); return g.events.find(e => e.t === 'down'); };
   const knocked = parked(1);
-  Object.assign(knocked, { gains: ['spread', 'rapid', 'spread'], chain: 25 });
-  knocked.bullets.push({ x: knocked.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
-  SH.step(knocked, 0.001, {});
-  const afterHit = knocked.gains.join();
-  for (let i = 0; i < 60 && !knocked.player.alive; i++) SH.step(knocked, 0.1, {});
-  knocked.player.inv = 0;
-  knocked.bullets.push({ x: knocked.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
-  SH.step(knocked, 0.001, {});
-  ok('a hit costs a ship and the newest power-up, and starts the combo over', afterHit === 'spread,rapid' && knocked.gains.join() === 'spread' && knocked.ships === 1 && knocked.chain === 0);
+  Object.assign(knocked, { gains: ['spread', 'rapid', 'spread', 'blast'], blast: 7, chain: 25 });
+  const seen = [];
+  for (let i = 0; i < 4; i++) { const d = shoot(knocked); seen.push(`${d && d.lost}:${knocked.gains.join('+')}`); }
+  ok('each hit takes only the newest power-up, one step, and never the ship',
+    seen.join(' ') === 'blast:spread+rapid+spread spread:spread+rapid rapid:spread spread:' && knocked.ships === 3 && knocked.player.alive && knocked.blast === 0, seen.join(' '));
+  ok('and the combo is kept, as with a shield', knocked.chain === 25);
+  shoot(knocked);
+  ok('with none left, the hit takes the ship and starts the combo over', !knocked.player.alive && knocked.ships === 2 && knocked.chain === 0);
+  // Every mix of power-ups, in every order: one hit takes the last one caught.
+  const hitMixes = [];
+  const grow = (list) => {
+    if (list.length) hitMixes.push(list);
+    if (list.filter(k => k === 'spread').length < 2) grow([...list, 'spread']);
+    for (const k of ['rapid', 'blast']) if (!list.includes(k)) grow([...list, k]);
+  };
+  grow([]);
+  let hitMixOk = hitMixes.length > 20;
+  for (const list of hitMixes) {
+    for (const shield of [false, true]) {
+      const g = parked(1);
+      Object.assign(g, { gains: list.slice(), blast: list.includes('blast') ? 5 : 0, shield, chain: 12 });
+      const d = shoot(g);
+      const want = shield ? list.join() : list.slice(0, -1).join();
+      if (g.gains.join() !== want || !g.player.alive || g.ships !== 3 || g.chain !== 12) hitMixOk = false;
+      if (shield ? (d || g.shield) : (!d || d.lost !== list[list.length - 1])) hitMixOk = false;
+      if ((g.blast > 0) !== g.gains.includes('blast')) hitMixOk = false;
+    }
+  }
+  ok(`every mix of power-ups (${hitMixes.length}), with and without a shield: the shield pops first and keeps them all, or the newest one goes`, hitMixOk);
+  // The safe time: the ship can't be hit for exactly that long after.
+  const safeFor = safe => {
+    const g = SH.create({ seed: 5, stage: 1, safe });
+    pass(g, 0.2);
+    g.phase = 'attack'; g.attackAt = g.time; g.bullets = []; g.pshots = []; g.diveT = 9999;
+    for (const x of g.enemies) { x.state = 'slot'; x.carry = null; }
+    g.gains = ['spread', 'rapid'];
+    shoot(g);
+    let t = 0;
+    while (t < 6 && g.gains.length === 1) { g.bullets.push({ x: g.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 }); SH.step(g, 0.05, {}); t += 0.05; }
+    return { t, safe: g.safe };
+  };
+  const safes = [1, 2, 3].map(safeFor), plain = safeFor(undefined), odd = safeFor(7);
+  ok('the ship is safe for 1, 2 or 3 seconds after a power-up takes a hit, 3 unless the game was started with another',
+    safes.every((r, i) => r.safe === i + 1 && Math.abs(r.t - (i + 1)) < 0.1) && plain.safe === 3 && odd.safe === 3, JSON.stringify(safes));
   const twinHit = parked(1);
   Object.assign(twinHit.player, { twin: true });
   twinHit.gains = ['rapid'];
-  twinHit.bullets.push({ x: SH.fleet(twinHit)[0], y: SH.SHIP_Y, vx: 0, vy: 1 });
-  SH.step(twinHit, 0.001, {});
-  ok('losing one of two ships drops a level too', !twinHit.player.twin && twinHit.player.alive && twinHit.gains.length === 0);
+  shoot(twinHit, SH.fleet(twinHit)[0]);
+  ok('two ships with a power-up: the power-up goes, and both ships stay', twinHit.player.twin && twinHit.player.alive && twinHit.gains.length === 0);
+  shoot(twinHit, SH.fleet(twinHit)[0]);
+  ok('then a hit takes one of the two', !twinHit.player.twin && twinHit.player.alive);
+  // A shark diving into a ship with a power-up: the shark is taken out, and the power-up goes.
+  const rammed = parked(1);
+  rammed.gains = ['spread'];
+  rammed.diveT = 0;
+  let ramEvents = [];
+  for (let i = 0; i < 1200 && !ramEvents.some(e => e.t === 'down'); i++) {
+    const diver = SH.alive(rammed).find(e => e.state === 'dive');
+    rammed.bullets = [];
+    SH.step(rammed, 1 / 60, diver ? { x: diver.x } : {});
+    ramEvents = rammed.events;
+  }
+  const rammer = ramEvents.find(e => e.t === 'kill');
+  ok('a shark that rams a ship with a power-up is taken out, and only the power-up is lost', !!rammer && rammed.player.alive && rammed.ships === 3 && rammed.gains.length === 0 && rammed.player.inv > 2.9);
+  // Blast shots running out leave the order.
+  const runOut = parked(1);
+  Object.assign(runOut, { gains: ['blast', 'rapid'], blast: 0.2 });
+  runOut.player.inv = 999;
+  pass(runOut, 0.5);
+  ok('blast shots that run out leave the order of power-ups', runOut.blast === 0 && runOut.gains.join() === 'rapid');
+  const again = parked(1);
+  Object.assign(again, { gains: ['blast', 'rapid'], blast: 4 });
+  again.capsules.push({ x: again.player.x, y: SH.SHIP_Y, kind: 'blast' });
+  again.player.inv = 999;
+  SH.step(again, 0.001, {});
+  ok('blast shots caught again are the newest', again.gains.join() === 'rapid,blast' && again.blast === SH.BLAST_TIME);
   // blast shots
   const at = (g, row, col) => SH.alive(g).find(e => e.row === row && e.col === col);
   const blastG = parked(1);
@@ -988,7 +1056,7 @@ async function run() {
   ok("in a swim-by the shots stay plain, so every shark counted toward all 36 was shot", swimSeen.tally === 1 && !swimSeen.blast && blastSwim.bonusHits > 0);
   ok('and their 10 seconds wait for the next stage', blastSwim.blast === SH.BLAST_TIME && !SH.blastRunning(blastSwim));
   const midSwim = SH.create({ seed: 9, stage: 5 });
-  midSwim.blast = 6.5;
+  midSwim.blast = 6.5; midSwim.gains = ['blast'];
   sharkBot(midSwim, 6);
   const swimBack = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(midSwim))));
   ok('a game paused in a swim-by loads with the same time left on them', midSwim.phase === 'bonus' && !!swimBack && swimBack.bonus && swimBack.blast === 6.5);
@@ -1073,17 +1141,23 @@ async function run() {
   const full = SH.create({ seed: 12, stage: 10 });
   full.player.inv = 9999;
   sharkBot(full, 14);
-  Object.assign(full, { gains: ['rapid', 'spread'], shield: true, blast: 6, chain: 17 });
+  Object.assign(full, { gains: ['rapid', 'blast', 'spread'], shield: true, blast: 6, chain: 17, safe: 1 });
   full.capsules.push({ x: 100, y: 200, kind: 'blast' });
   const back = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(full))));
-  const keptAll = !!back && back.gains.join() === 'rapid,spread' && back.shield && back.blast === 6 && back.chain === 17 && back.capsules.length === full.capsules.length &&
+  const keptAll = !!back && back.gains.join() === 'rapid,blast,spread' && back.safe === 1 && back.shield && back.blast === 6 && back.chain === 17 && back.capsules.length === full.capsules.length &&
     !!back.boss && back.boss.hp === full.boss.hp && back.boss.mode === full.boss.mode && back.toCapsule === full.toCapsule;
   back.player.inv = full.player.inv;
   sharkBot(full, 20); sharkBot(back, 20);
   ok('a frozen game keeps its power-ups, combo, capsules and boss, and plays on the same way', keptAll && sameGame(full, back) && full.chain === back.chain && JSON.stringify(full.boss) === JSON.stringify(back.boss) && full.blast === back.blast);
   const gb = SH.freeze(full);
   const gbb = SH.freeze(bossAt(10));
-  const badNew = [{ ...gb, v: 1 }, { ...gb, v: 4 }, { ...gb, blast: 99 }, { ...gb, blast: -1 }, { ...gb, blast: 'on' }, { ...gb, gains: ['laser'] }, { ...gb, gains: ['spread', 'spread', 'spread'] }, { ...gb, shield: 'yes' },
+  const v3 = SH.thaw({ ...gb, v: 3, gains: ['spread', 'rapid'], blast: 6, safe: undefined });
+  const v3plain = SH.thaw({ ...gb, v: 3, gains: ['rapid'], blast: 0, safe: undefined });
+  ok('a game paused before power-ups took hits still loads: its blast shots count as the newest, with the usual safe time',
+    !!v3 && v3.gains.join() === 'spread,rapid,blast' && v3.safe === 3 && !!v3plain && v3plain.gains.join() === 'rapid' && v3plain.safe === 3);
+  const fixedUp = SH.thaw({ ...gb, gains: ['blast', 'rapid'], blast: 0 });
+  ok('blast shots without time left are left out of the order when a game loads', !!fixedUp && fixedUp.gains.join() === 'rapid');
+  const badNew = [{ ...gb, v: 1 }, { ...gb, v: 5 }, { ...gb, safe: 4 }, { ...gb, safe: '3' }, { ...gb, gains: ['blast', 'blast', 'rapid'], blast: 6 }, { ...gb, gains: ['blast', 'spread', 'spread', 'rapid', 'spread'], blast: 6 }, { ...gb, blast: 99 }, { ...gb, blast: -1 }, { ...gb, blast: 'on' }, { ...gb, gains: ['laser'] }, { ...gb, gains: ['spread', 'spread', 'spread'] }, { ...gb, shield: 'yes' },
     { ...gb, capsules: [{ x: 1, y: 1, kind: 'gold' }] }, { ...gb, toCapsule: 0 }, { ...gb, chain: -1 },
     { ...gb, stage: 11, boss: { ...SH.create({ seed: 1, stage: 10 }).boss } }, { ...gb, boss: { ...(gb.boss || {}), hp: 1e9 } }, { ...gb, boss: { ...(gb.boss || {}), mode: 'dance' } },
     { ...gb, pshots: [{ x: 1, y: 1, vx: 0, vy: 1, vol: 1e12 }] },
@@ -1293,7 +1367,7 @@ async function run() {
   busy.spikes.push({ x: 100, y: 300, vx: SH.SPIKE_SPEED, vy: 0 });
   const fb = JSON.parse(JSON.stringify(SH.freeze(busy)));
   const busyBack = SH.thaw(fb);
-  ok('a frozen game keeps frozen timers, what sharks carry, lightning in progress, ink clouds and spikes in flight', !!busyBack && fb.v === 3 && busyBack.zaps[0].n === 2 && busyBack.inks[0].t === 3 && busyBack.spikes.length === 1 &&
+  ok('a frozen game keeps frozen timers, what sharks carry, lightning in progress, ink clouds and spikes in flight', !!busyBack && fb.v === 4 && busyBack.zaps[0].n === 2 && busyBack.inks[0].t === 3 && busyBack.spikes.length === 1 &&
     busyBack.enemies.find(e => e.id === b1.id).frozen === 2.5 && busyBack.enemies.find(e => e.id === b2.id).carry === 'comet');
   const zp = fb.zaps[0];
   const withEnemy = patch => ({ ...fb, enemies: fb.enemies.map((e, j) => (j === 0 ? { ...e, ...patch } : e)) });
@@ -1320,7 +1394,7 @@ async function run() {
     fromOld.enemies.every(e => e.carry === null && e.frozen === 0) && fromOld.score === old.score && fromOld.chain === 4 && fromOld.gains.join() === 'spread';
   fromOld && (fromOld.player.inv = 9999);
   const oldSeen = fromOld ? sharkBot(fromOld, 20) : {};
-  ok('a version 2 game (with bombs) loads into version 3 without its bombs and plays on', oldOk && oldSeen.shot > 0 && SH.freeze(fromOld).v === 3);
+  ok('a version 2 game (with bombs) loads into the current version without its bombs and plays on', oldOk && oldSeen.shot > 0 && SH.freeze(fromOld).v === 4);
   const v2Boss = { ...gbb, v: 2, bombs: 3, bombWait: false, boss: (({ battery, ...rest }) => rest)(gbb.boss), enemies: [] };
   delete v2Boss.blast; delete v2Boss.zaps; delete v2Boss.inks; delete v2Boss.spikes;
   const oldBoss = SH.thaw(v2Boss);

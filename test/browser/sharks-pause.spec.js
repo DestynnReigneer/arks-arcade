@@ -153,7 +153,7 @@ test('a game that ends leaves nothing paused, and a kept game that can\'t be rea
   await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   await page.evaluate(() => {
     const g = SharksTest.game(), E = SharksTest.engine;
-    g.ships = 1; g.player.twin = false; g.player.inv = 0;
+    g.ships = 1; g.player.twin = false; g.player.inv = 0; g.gains = []; g.blast = 0; g.shield = false;
     g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 });
   });
   await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
@@ -188,7 +188,7 @@ test('someone signed in keeps the paused game with their profile, and it is hand
   await page.keyboard.press('p');
   await expect.poll(() => calls.filter(c => c === 'PUT test.token').length).toBe(1);
   expect(stored.detail).toMatch(/^Paused on stage 1 with [\d,]+ points?$/);
-  expect(stored.state.v).toBe(3);
+  expect(stored.state.v).toBe(4);
   expect(stored.stamp).toMatch(/^[a-f0-9]{24}$/);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('paused.sharks.pp1')).sent)).toBe(true);
   // It's kept under that person on the device, so a guest there isn't handed it.
@@ -398,7 +398,7 @@ test('there is no bomb button, and blast shots and the specials go off on the pa
   await page.keyboard.press('p');
   expect(await inner(page)).toBe('paused');
   const kept1 = await page.evaluate(() => JSON.parse(localStorage.getItem(`paused.sharks.${ArcadePaused.owner()}`)).state);
-  expect(kept1.v).toBe(3);
+  expect(kept1.v).toBe(4);
   expect(kept1.blast).toBeGreaterThan(0);
   expect(kept1.inks.length).toBe(1);
   await page.reload();

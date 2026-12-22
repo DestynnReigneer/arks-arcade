@@ -274,7 +274,13 @@
         float({ x: Math.max(60, Math.min(E.W - 60, ev.x)), y: E.SHIP_Y - 34, text, life: 1.4, color: CAPSULE_COLORS[ev.kind] });
         burst(ev.x, ev.y, CAPSULE_COLORS[ev.kind], 14);
       } else if (ev.t === 'down') {
-        const text = ev.lost === 'rapid' ? 'Rapid fire lost' : ev.spread ? 'Back to three-way' : 'Spread shot lost';
+        // A power-up took the hit: it sounds like powering down, and breaks apart in its own color around the ship.
+        const text = ev.lost === 'rapid' ? 'Rapid fire lost' : ev.lost === 'blast' ? 'Blast shots lost' : ev.spread ? 'Back to three-way' : 'Spread shot lost';
+        Blip.tune([[880, 0.07], [659, 0.07], [494, 0.07], [330, 0.2]], { type: 'square', volume: 0.06 });
+        shake = Math.max(shake, 6);
+        rings.push({ x: g.player.x, y: E.SHIP_Y, r: 30, life: 0.45, dur: 0.45, color: '255,143,181' });
+        burst(g.player.x, E.SHIP_Y, CAPSULE_COLORS[ev.lost], 22);
+        burst(g.player.x, E.SHIP_Y, '#ffffff', 10);
         float({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 40, text, life: 1.4, color: '#ff8fb5' });
       } else if (ev.t === 'shieldPop') {
         Blip.tone([700, 200], 0.25, { type: 'triangle', volume: 0.06 });
@@ -1069,7 +1075,7 @@
           <tr><td style="color:${CAPSULE_COLORS.shield}">● Shield</td><td>A bubble that takes one hit for you.</td></tr>
           <tr><td style="color:${CAPSULE_COLORS.blast}">● Blast shots</td><td>For ${E.BLAST_TIME} seconds your shots explode on impact with a shark, causing damage to other sharks in the area.</td></tr>
         </table>
-        <div class="tut-tip">Get hit and you lose the ship, along with the last power-up you caught. But if you have a shield, it pops and you keep your power-ups.</div></div>`
+        <div class="tut-tip">Get hit and you lose the newest power-up you caught, not your ship. No power-ups left? Then the hit takes your ship. A shield pops first, and you keep your power-ups.</div></div>`
     },
     {
       emoji: '⚡', title: 'Specials',

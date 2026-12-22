@@ -35,9 +35,8 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
     still moves on. The server's limit on a Space Sharks score (9,999,999) didn't need to change. A paused game with
     the old numbers in it is still taken and gets its next ship by the new ones (`nextExtraAt`).
   - It's "Tesla Battery" wherever people read it. Losing five ways says "Back to three-way".
-  - **One line says a bit more than the game does:** "you lose the ship, along with the last power-up you caught".
-    What goes is the newest spread shot or rapid fire. Blast shots aren't taken by a hit, even when they were caught
-    last. That's how the game was, and it wasn't changed.
+  - The line "you lose the ship, along with the last power-up you caught" said a bit more than the game did. The
+    maintainer answered with the new rule for a hit (below).
   - A blast shot on Old Ironjaw's armor still bursts, and sharks taken out by lightning, spikes or a burst are paid
     times the combo and never add to it (both confirmed).
   - How to play's Specials page is longer now, so on a phone screen up to 700 tall its lines sit closer together.
@@ -91,9 +90,28 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
   the air (4, not 2), since the game's limit on shots in the air would otherwise hide the faster gap. One level.
 - **Shield:** a bubble that takes one hit, a bullet, a shark ramming or a tow beam, then pops with a second of
   safety.
-- **Getting hit, in order:** a shield pops first and nothing else is lost (the combo is kept). Otherwise the ship
-  goes as before (one of two, or your only one), the newest power-up goes (`gains` is the order they came in, so
-  five ways drops to three, or rapid fire goes), and the combo starts over. A tow beam counts the same way.
+- **Getting hit, in order (the maintainer's rule, 2026-12-22: power-ups are the ship's shield):**
+  1. A shield pops, and nothing else is lost (the combo is kept).
+  2. With any power-up, the ship isn't lost. Only the newest one caught goes, one step (`gains` is the order they
+     came in, blast shots included while they last): five ways back to three, three back to the single shot, rapid
+     fire off, or blast shots over. A power-down sound, a ring and a burst in its color, and the words "Spread shot
+     lost", "Back to three-way", "Rapid fire lost" or "Blast shots lost". The ship is then safe and blinking for
+     `g.safe` seconds (3 for now, `SAFE_TIME`).
+  3. With none, the ship goes as before (one of two, or your only one) and the combo starts over.
+  - **My calls on the open points:** a shark that rams a protected ship is still taken out and paid for, as it is with
+    a shield. A tow beam is a hit like any other: a power-up takes it and the ship stays free (as the shield already
+    did), so a ship is only carried off with nothing to protect it. The combo is kept when a power-up takes the hit,
+    the same as a shield, since the power-up was the shield. Losing a ship used to drop a level too; now a ship is
+    only lost with none left, so that's gone on its own.
+  - A paused game from before this (version 3) still loads: blast shots it has count as the newest power-up, since
+    they only last 10 seconds, and it gets the 3 seconds.
+  - **The bot, 100 games each** (`scratchpad` script: follows the nearest shark, steps away from a shot coming at it,
+    shoots all the time): before, games ran 4.9 minutes on average (median 4.3), reached stage 17.1 on average (best
+    81) and beat Old Ironjaw 115 times in all; after, 6.0 minutes (median 6.1), stage 20.1 (best 93) and 147 times.
+    With a 1-second safe time it's about the same as 3. The score limit (9,999,999) is far off: the best bot game
+    scored about a million.
+  - How to play's line is the maintainer's: "Get hit and you lose the newest power-up you caught, not your ship. No
+    power-ups left? Then the hit takes your ship. A shield pops first, and you keep your power-ups."
 - **The combo:** each shot that hits a shark, or the boss's fins or open mouth, adds one to `chain` (a shot stopped
   by the boss's armored body neither adds nor breaks it, the maintainer's call; nor do shots that fly past while the
   boss swims in); ×2 at 10 in a

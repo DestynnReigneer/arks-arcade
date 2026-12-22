@@ -47,13 +47,18 @@
 // Sharks taken out by a burst, the lightning or a spike pay their points like
 // any other, but only your own shots build the combo.
 //
-// Getting hit, in this order: a shield pops first and nothing else is lost
-// (the combo is kept too). Otherwise the ship is lost as before (one of two
-// ships, or your only one), the weapon drops one level (the power-up gained
-// most recently goes: five ways to three, or rapid fire off), and the combo
-// starts over. Blast shots run out on their own clock. Being caught in a tow
-// beam counts as a hit the same way, except a shield pops instead and the ship
-// stays free.
+// Getting hit (a shot, a shark ramming the ship, or a tow beam), in this order:
+// 1. A shield pops, and nothing else is lost (the combo is kept too).
+// 2. With any power-up (a spread shot, rapid fire or blast shots), the ship
+//    isn't lost: the newest one caught goes, one step (five ways back to three,
+//    three back to the single shot, rapid fire off, or blast shots over), the
+//    combo is kept, and the ship is safe for a moment (SAFE_TIME, 3
+//    seconds unless the game was started with another), blinking. A tow beam
+//    doesn't take the ship then either.
+// 3. With none, the ship is lost (one of two ships, or your only one) and the
+//    combo starts over; in a tow beam the ship is carried off.
+// The order power-ups were caught in is kept in `gains`, oldest first, blast
+// shots included while they last.
 //
 // The combo: every shot that hits a shark, or the boss's fins or open mouth,
 // adds one to the chain (a shot stopped by the boss's armored body neither
@@ -82,7 +87,8 @@
   // Power-ups.
   const CAPSULE_EVERY = 15, CAPSULE_FALL = 70, CAPSULE_R = 10, MAX_SPREAD = 2;
   const CAPSULE_WEIGHTS = { spread: 3, rapid: 3, shield: 2, blast: 2 };
-  const BLAST_TIME = 10, BLAST_R = 40;      // blast shots: how long they last, and how far a burst reaches from what it hit
+  const BLAST_TIME = 10, BLAST_R = 40;
+  const SAFE_TIME = 3, SAFE_TIMES = [1, 2, 3];   // seconds the ship is safe after a hit takes a power-up      // blast shots: how long they last, and how far a burst reaches from what it hit
   // Specials.
   const CARRIES = ['battery', 'comet'];      // what a shark can carry
   const SPECIALS = ['battery', 'puffer', 'comet', 'squid'];
@@ -267,6 +273,7 @@
       stage: 0, score: 0, ships: 3, nextExtra: FIRST_EXTRA,
       shots: 0, hits: 0, kills: 0, perfects: 0, bosses: 0,
       player: { x: W / 2, alive: true, twin: false, inv: 0, dead: 0, cool: 0 },
+      safe: SAFE_TIMES.includes(opts.safe) ? opts.safe : SAFE_TIME,
       enemies: [], pshots: [], bullets: [],
       captive: null, haul: null, rescue: null,
       sway: 0, spread: 1, time: 0, diveT: 0, phase: 'intro', phaseT: 0,
@@ -389,7 +396,10 @@
       if (g.phaseT <= 0) { g.phase = 'over'; g.events.push({ t: 'over' }); return; }
     }
     // Blast shots run out while a stage is being fought.
-    if (blastRunning(g)) g.blast = Math.max(0, g.blast - dt);
+    if (blastRunning(g)) {
+      g.blast = Math.max(0, g.blast - dt);
+      if (g.blast === 0) g.gains = g.gains.filter(k => k !== 'blast');
+    }
 
     // the ship
     if (p.alive) {
@@ -543,12 +553,13 @@
         const e = living.find(x => x.state === 'beam' && !x.frozen && x.t > BEAM_WARM && x.t < BEAM_WARM + BEAM_OPEN);
         if (e && Math.abs(p.x - e.x) < BEAM_HALF) {
           if (g.shield) popShield(g);
+          else if (g.gains.length) shrug(g);
           else {
             p.alive = false; g.ships--;
             e.state = 'haul';
             g.haul = { id: e.id, x: p.x, t: 0, dur: 1.3 };
             g.bullets = [];
-            breakChain(g); dropLevel(g);
+            breakChain(g);
             g.events.push({ t: 'captured' });
           }
         }
@@ -775,14 +786,22 @@
     if (k === 'spread' && spreadOf(g) < MAX_SPREAD) g.gains.push('spread');
     else if (k === 'rapid' && !rapidOf(g)) g.gains.push('rapid');
     else if (k === 'shield') g.shield = true;
-    else if (k === 'blast') g.blast = BLAST_TIME;
+    else if (k === 'blast') { g.blast = BLAST_TIME; g.gains = [...g.gains.filter(x => x !== 'blast'), 'blast']; }
     g.events.push({ t: 'power', kind: k, x: c.x, y: c.y, spread: spreadOf(g) });
   }
 
   // The weapon drops one level: the power-up gained most recently goes.
   function dropLevel(g) {
     const lost = g.gains.pop();
-    if (lost) g.events.push({ t: 'down', lost, spread: spreadOf(g) });
+    if (lost === 'blast') g.blast = 0;
+    if (lost) g.events.push({ t: 'down', lost, spread: spreadOf(g), x: g.player.x, y: SHIP_Y });
+  }
+
+  // A hit that a power-up takes instead of the ship: the newest one goes, and the ship is safe for the game's safe
+  // time. The combo is kept, as it is when a shield pops: the power-up was the ship's shield.
+  function shrug(g) {
+    dropLevel(g);
+    g.player.inv = Math.max(g.player.inv, g.safe);
   }
 
   function popShield(g) {
@@ -965,13 +984,13 @@
     g.bullets = [];
   }
 
-  // The ship (or one of the two) is hit. A shield takes it first; otherwise a ship goes, the weapon drops a level
-  // and the combo starts over. Blast shots keep running on their own clock.
+  // The ship (or one of the two) is hit. A shield takes it first, then the newest power-up; with neither, a ship
+  // goes and the combo starts over.
   function lose(g, which) {
     if (g.shield) { popShield(g); return; }
+    if (g.gains.length) { shrug(g); return; }
     const p = g.player, xs = fleet(g);
     breakChain(g);
-    dropLevel(g);
     g.events.push({ t: 'died', x: xs[which], y: SHIP_Y, twin: p.twin });
     if (p.twin) {
       p.twin = false; p.x = xs[1 - which]; p.inv = 1;
@@ -990,8 +1009,11 @@
   // speeds are worked out again from the stage number. thaw answers null for anything that isn't a game this
   // version froze, since what it reads has been sitting in storage. (Version 2 added the power-ups, the combo,
   // the boss and the new sharks, and moved the swim-bys; a version 1 game isn't taken. Version 3 took out the shark
-  // bomb and added blast shots and the specials; a version 2 game is still taken, with its bombs left behind.)
-  const FROZEN = 3;
+  // bomb and added blast shots and the specials; a version 2 game is still taken, with its bombs left behind.
+  // Version 4 made power-ups take a hit, kept blast shots in the order power-ups were caught in, and kept the safe
+  // time the game was started with; a version 3 game is still taken: blast shots it has count as the newest, and it
+  // gets the usual safe time.)
+  const FROZEN = 4;
   const STATES = ['wait', 'path', 'home', 'slot', 'dive', 'tow', 'beam', 'haul', 'dead'];
   const PHASES = ['intro', 'enter', 'attack', 'cleared', 'bonus', 'tally', 'ending', 'over'];
   const CAPSULES = Object.keys(CAPSULE_WEIGHTS);
@@ -1031,9 +1053,11 @@
   function thaw(data) {
     try {
       const d = JSON.parse(JSON.stringify(data));
-      if (!d || (d.v !== FROZEN && d.v !== 2) || !num(d.seed, 0, 0xFFFFFFFF)) return null;
+      if (!d || ![2, 3, FROZEN].includes(d.v) || !num(d.seed, 0, 0xFFFFFFFF)) return null;
       const { v, seed, ...g } = d;
       if (v === 2) fromV2(g);
+      if (v < 4) g.safe = SAFE_TIME;
+      if (!SAFE_TIMES.includes(g.safe)) return null;
       const whole = ['stage', 'score', 'ships', 'nextExtra', 'shots', 'hits', 'kills', 'perfects', 'bosses', 'bonusHits', 'lastBonus', 'nextId', 'toCapsule', 'chain', 'nextVol'];
       const real = ['sway', 'spread', 'time', 'diveT', 'phaseT'];
       if (!whole.every(k => Number.isInteger(g[k]) && g[k] >= 0 && g[k] <= 1e9) || !real.every(k => num(g[k]))) return null;
@@ -1044,8 +1068,13 @@
       g.nextExtra = nextExtraAt(g.score);
       // Power-ups: no more than a game can hold.
       if (g.toCapsule < 1 || g.toCapsule > CAPSULE_EVERY || typeof g.shield !== 'boolean' || !num(g.blast, 0, BLAST_TIME)) return null;
-      if (!Array.isArray(g.gains) || g.gains.length > MAX_SPREAD + 1 || !g.gains.every(k => k === 'spread' || k === 'rapid')) return null;
+      if (!Array.isArray(g.gains) || g.gains.length > MAX_SPREAD + 2 || !g.gains.every(k => k === 'spread' || k === 'rapid' || k === 'blast')) return null;
       if (g.gains.filter(k => k === 'spread').length > MAX_SPREAD || g.gains.filter(k => k === 'rapid').length > 1) return null;
+      // Blast shots are in the order while they last, and only then. (A game from before they were, version 3, has
+      // them added as the newest.)
+      if (g.gains.filter(k => k === 'blast').length > 1) return null;
+      if (g.blast > 0 && !g.gains.includes('blast')) g.gains = [...g.gains, 'blast'];
+      if (!(g.blast > 0)) g.gains = g.gains.filter(k => k !== 'blast');
       // (At most two spread capsules falling, and one of each of the others.)
       if (!Array.isArray(g.capsules) || g.capsules.length > MAX_SPREAD + 3 || !g.capsules.every(c => c && CAPSULES.includes(c.kind) && onField(c.x) && onField(c.y))) return null;
       g.capsules = g.capsules.map(c => ({ x: c.x, y: c.y, kind: c.kind }));
@@ -1098,7 +1127,7 @@
   return {
     W, H, SHIP_Y, SHIP_R, SHIP_SPEED, DRAG_SPEED, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_AT, BOSS_EVERY,
     BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA, BEAM_Y, BEAM_WARM, BEAM_OPEN, BEAM_HALF,
-    SHOT_GAP, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
+    SHOT_GAP, SAFE_TIME, SAFE_TIMES, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
     BLAST_TIME, BLAST_R, SPECIALS, CARRIES, ZAP_POWER, ZAP_STRONG, ZAP_GAP, FREEZE_R, FREEZE_TIME, INK_R, INK_TIME, SPIKE_SPEED, CRITTER_POINTS,
     BOSS, BOSS_NAME, BOSS_POINTS, FIN_POINTS,
     create, step, tune, isBonus, isBoss, bossLevel, stageName, formationOf, rowsFor, specialsFor, slotOf, fleet, alive, hitRate, spline, loadStage,
