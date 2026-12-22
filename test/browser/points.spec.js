@@ -624,7 +624,9 @@ for (const [name, g] of Object.entries(VEILED)) {
     await page.locator('.pc-x').click();
     await expect(chart(page)).toHaveCount(0);
     expect(await state()).toEqual(all(false));
-    await expect(page.locator('.ah-waffle')).toBeFocused();
+    // Closed with a tap or a click: the focus doesn't go back to the menu button (the game's next Enter would open
+    // the menu). The keyboard's way is checked below, in Wordless.
+    await expect(page.locator('.ah-waffle')).not.toBeFocused();
 
     // How to play: the same, and the focus goes back where it was.
     await page.evaluate(() => document.getElementById('helpBtn').click());
@@ -636,3 +638,76 @@ for (const [name, g] of Object.entries(VEILED)) {
     expect(problems, problems.join('\n')).toEqual([]);
   });
 }
+
+// ---- the focus after closing: back for the keyboard and a remote, not after a tap or a click ---------------------
+
+async function wordlessGame(page) {
+  const problems = await intoGame(page, '/wordless.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  const pick = page.locator('#difficultyChoices button').first();
+  if (await pick.isVisible().catch(() => false)) await pick.click();
+  await expect(page.locator('[id^="tile-0-"]').first()).toBeVisible();
+  return problems;
+}
+// Types a guess the length of the word and sends it with Enter; it's checked when its last tile turns over.
+async function guessWithEnter(page) {
+  const tiles = await page.locator('[id^="tile-0-"]').count();
+  const last = page.locator(`#tile-0-${tiles - 1}`);
+  await expect(async () => {
+    await page.keyboard.type('z'.repeat(tiles));
+    await expect(last).toHaveClass(/\bfilled\b/, { timeout: 500 });
+  }).toPass({ timeout: 10000 });
+  await page.keyboard.press('Enter');
+  await expect(last).toHaveClass(/\b(absent|present|correct)\b/, { timeout: 10000 });
+}
+
+test('Wordless: after ? is clicked and closed, Enter sends the guess and How to play stays closed', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'the ? button is in the menu on a phone');
+  const problems = await wordlessGame(page);
+  await page.locator('#helpBtn').click();
+  await expect(page.locator('.tut-overlay:not([hidden])')).toBeVisible();
+  await page.locator('.tut-overlay:not([hidden]) .tut-x').click();
+  await expect(page.locator('.tut-overlay:not([hidden])')).toHaveCount(0);
+  await expect(page.locator('#helpBtn')).not.toBeFocused();
+  await guessWithEnter(page);
+  await expect(page.locator('.tut-overlay:not([hidden])')).toHaveCount(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Wordless: after the chart is tapped open and closed, Enter sends the guess and the menu stays shut', async ({ page }) => {
+  const problems = await wordlessGame(page);
+  await openChart(page);
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  await expect(page.locator('.ah-waffle')).not.toBeFocused();
+  await guessWithEnter(page);
+  await expect(page.locator('.ah-menu button', { hasText: 'Points' })).toBeHidden();
+  await expect(chart(page)).toHaveCount(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Wordless with the keyboard: How to play and the chart give the focus back where it was', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'a keyboard');
+  const problems = await wordlessGame(page);
+  // How to play from ? reached with the keyboard: Esc closes it, and ? has the focus again.
+  await page.keyboard.press('Shift');
+  await page.locator('#helpBtn').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tut-overlay:not([hidden])')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tut-overlay:not([hidden])')).toHaveCount(0);
+  await expect(page.locator('#helpBtn')).toBeFocused();
+  // The chart from the menu with the keyboard: Esc closes it, and the menu button has the focus.
+  await page.locator('.ah-waffle').focus();
+  await page.keyboard.press('Enter');
+  const item = page.locator('.ah-menu button', { hasText: 'Points' });
+  await expect(item).toBeVisible();
+  await item.focus();
+  await page.keyboard.press('Enter');
+  await expect(chart(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(chart(page)).toHaveCount(0);
+  await expect(page.locator('.ah-waffle')).toBeFocused();
+  expect(problems, problems.join('\n')).toEqual([]);
+});

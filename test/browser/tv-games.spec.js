@@ -651,6 +651,11 @@ async function openChartTv(page) {
   await expect(page.locator('.pc-x')).toBeFocused();
 }
 
+// After the chart closes, the remote's highlight is on a button or link the page shows, never lost on the page itself.
+const highlightOnPage = page => page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && a !== document.body && a.matches('button, a, [tabindex]') && !a.closest('.pc-layer') && a.getClientRects().length > 0;
+  });
 test('the Points chart with the remote: arrows scroll it, OK and Back close it', async ({ page }) => {
   // A 720p TV, so Tower Defense's chart runs past the screen and scrolls.
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -668,10 +673,13 @@ test('the Points chart with the remote: arrows scroll it, OK and Back close it',
   await page.keyboard.press('Enter');
   await expect(page.locator('.pc-layer')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => !!(history.state && history.state.arcadePoints))).toBe(false);
+  // The remote's highlight lands on something on the page it can press (the TV puts it on the game's own button).
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
 
   await openChartTv(page);
   await page.goBack();
   await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
   expect(new URL(page.url()).pathname).toBe('/towers.html');
   expect(await page.evaluate(() => history.length)).toBeLessThanOrEqual(steps + 1);
   expect(await page.evaluate(() => !!(history.state && history.state.arcadePoints))).toBe(false);

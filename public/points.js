@@ -440,6 +440,7 @@
       if (o.entry && !fromBack && ownStep(history.state)) history.back();
       tellGame(false);
       if (o.back && o.back.isConnected) o.back.focus({ preventScroll: true });
+      else if (o.root.contains(document.activeElement)) document.activeElement.blur();
     }
 
     function show() {
@@ -457,7 +458,12 @@
 
       let entry = false;
       try { history.pushState({ [MARK]: 1 }, ''); entry = true; } catch { /* Back just leaves */ }
-      const o = { root, body, entry, back: document.querySelector('.ah-waffle') };
+      // The focus goes back to the menu button on closing only for someone using the keyboard or a remote (the menu's
+      // Points had the focus ring, and always on a TV): after a tap or a click it doesn't, so the game's next Enter
+      // doesn't open the menu.
+      const from = document.activeElement;
+      const keys = document.documentElement.classList.contains('tv') || (!!from && from !== document.body && from.matches(':focus-visible'));
+      const o = { root, body, entry, back: keys ? document.querySelector('.ah-waffle') : null };
       // Back took our step off: close, and leave the history alone.
       o.pop = () => { if (open === o) { o.entry = false; close(true); } };
       // The keys belong to the chart while it's open: none of them reach the game. Esc and a remote's Back close

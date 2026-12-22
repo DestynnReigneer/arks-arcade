@@ -91,8 +91,11 @@ const Tutorial = (() => {
     function open(at = 0) {
       if (!root) build();
       if (root.dataset.open !== '1') {
-        // (Where the focus was, to give it back on closing: a game's hidden part can't keep it meanwhile.)
-        back = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+        // Where the focus was, to give it back on closing, but only to someone using the keyboard or a remote (the
+        // focus ring was showing): after a tap or a click, the ? button keeping the focus would make the game's next
+        // Enter or Space open How to play again.
+        const at = document.activeElement;
+        back = at && at !== document.body && (document.documentElement.classList.contains('tv') || at.matches(':focus-visible')) ? at : null;
         root.dataset.open = '1'; opened++;
       }
       root.hidden = false;
@@ -110,7 +113,7 @@ const Tutorial = (() => {
       const was = back; back = null;
       if (was && was.isConnected && !was.closest('[inert]') && (!document.activeElement || document.activeElement === document.body || root.contains(document.activeElement))) {
         was.focus({ preventScroll: true });
-      }
+      } else if (root.contains(document.activeElement)) document.activeElement.blur();
     }
 
     return { open, close, get isOpen() { return (!!root && !root.hidden) || covers > 0; } };

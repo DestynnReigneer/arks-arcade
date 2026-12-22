@@ -80,8 +80,11 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
     `.tut-veiled` class and `inert`, so it isn't drawn, read out or focusable): Know-It-All's question and answers,
     Wordless's guesses and keyboard, Rambler's and Marathon's letters, word being made and words found, and Shuffle
     Scuffle's letters, word being made and words found. It's back the moment the clock runs again. `Tutorial.watch`
-    tells a game when How to play or the chart opens or closes, and How to play now gives the focus back to where it
-    was when it closes. A lobby's view stays as it is.
+    tells a game when How to play or the chart opens or closes. A lobby's view stays as it is.
+- **The focus after closing How to play or the chart** goes back (to the ? button, or the menu button for the chart)
+  only for someone using the keyboard or a remote, told by `:focus-visible` on what had the focus when it opened.
+  After a tap or a click the focus is let go, so the game's next Enter or Space (sending a Wordless guess, starting
+  Snake) doesn't open How to play or the menu again.
   - **A lobby's clock is everyone's,** so in a Rambler, Shuffle Scuffle or Know-It-All lobby it keeps going for the
     others while one person reads the chart. Words with Family and Chess have no clock.
 - **The column being played lights up** (2026-12-22): a page can say which column of its chart it's playing with
