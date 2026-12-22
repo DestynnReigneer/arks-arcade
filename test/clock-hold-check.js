@@ -32,6 +32,24 @@ const refused = fn => { try { fn(); return false; } catch (e) { return e.status 
   ok('scuffle hold: once the time left has run out, words are refused', refused(() => solo.word(g.gameId, 'zzzz', ends + solo.GRACE_MS + 1)));
 }
 
+// ---- a Shuffle Scuffle daily picked up again (the page was reloaded with the chart open) ----
+{
+  const db = require('../db');
+  const profiles = require('../arcade/profiles');
+  db.db.prepare("INSERT OR IGNORE INTO arcade_profiles (id, name, avatar, status) VALUES ('c10cc0ffee000001', 'Wren', 'emoji:🦉', 'approved')").run();
+  const r = db.db.prepare("SELECT * FROM arcade_profiles WHERE id = 'c10cc0ffee000001'").get();
+  // A signed-in token the way the test suite makes one (TEST_SIGNIN in arcade/profiles.js).
+  const profileToken = profiles.tokenFor(r, 'feedc0de0000000000000000');
+  const t0 = Date.now();
+  const g = solo.start({ mode: 'daily', dictionary: 'kids', profileToken }, t0);
+  solo.next(g.gameId, t0);
+  solo.hold(g.gameId, true, t0 + 1000);
+  const again = solo.start({ mode: 'daily', dictionary: 'kids', profileToken }, t0 + 5000);
+  ok('scuffle hold: picking the daily up again is the same game', again.gameId === g.gameId, again.gameId);
+  ok('scuffle hold: and it ends the wait, so the round\'s clock runs again', again.round && again.round.held === false && again.phase === 'playing', JSON.stringify(again.round && { held: again.round.held }));
+  ok('scuffle hold: with the time it had left when the wait began', again.round.endsAt - (t0 + 5000) === again.seconds * 1000 - 1000, again.round.endsAt - (t0 + 5000));
+}
+
 // ---- Rambler Marathon ----
 {
   const run = marathon.create({ profile: 'kids', difficulty: 'normal' });

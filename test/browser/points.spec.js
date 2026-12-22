@@ -495,48 +495,8 @@ test('Shuffle Scuffle on your own: a lost release still lets the round end', asy
   expect(problems.filter(p => !/\/hold|ERR_FAILED/.test(p)), problems.join('\n')).toEqual([]);
 });
 
-// A reload with the chart open leaves the server's clock waiting. Going back into the daily ends the wait.
-test('Shuffle Scuffle daily: a reload with the chart open, then back in, and the round\'s clock runs again', async ({ browser }, info) => {
-  test.skip(info.project.name !== 'laptop', 'one signed-in person is enough');
-  test.setTimeout(60000);
-  const FAKE = `http://localhost:${Number(process.env.BROWSER_TEST_PORT || 3101) + 1}`;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const page = await ctx.newPage();
-  await quietFonts(page);
-  const problems = watchProblems(page);
-  const signed = await fetch(FAKE + '/test/next-once', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ as: 'milo' }) }).then(r => r.json());
-  expect(signed.ok).toBe(true);
-  await page.goto('/auth/signin?return=/scuffle.html');
-  await page.waitForURL(u => new URL(u).pathname === '/scuffle.html');
-  await page.waitForLoadState('networkidle');
-  const close = page.locator('.tut-x');
-  if (await close.isVisible().catch(() => false)) await close.click();
-  await page.locator('#modeSeg [data-mode="daily"]').click();
-  const started = page.waitForResponse(r => /\/api\/scuffle\/solo$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
-  await page.locator('#goBtn').click();
-  const id = (await (await started).json()).gameId;
-  await expect(page.locator('#play')).toBeVisible();
-  const view = async () => (await (await page.request.get(`/api/scuffle/solo/${id}`)).json());
-  await openChart(page);
-  await expect.poll(async () => (await view()).round.held).toBe(true);
-
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  expect((await view()).round.held).toBe(true);   // nobody told the server
-  if (await close.isVisible().catch(() => false)) await close.click();
-  await page.locator('#modeSeg [data-mode="daily"]').click();
-  await page.locator('#goBtn').click();
-  await expect(page.locator('#play')).toBeVisible();
-  const back = await view();
-  expect(back.round.held).toBe(false);
-  expect(back.phase).toBe('playing');
-  // The clock on the page moves again.
-  const clock = () => page.locator('#clock').textContent();
-  const was = await clock();
-  await expect.poll(clock, { timeout: 4000 }).not.toBe(was);
-  expect(problems, problems.join('\n')).toEqual([]);
-  await ctx.close();
-});
+// (A Scuffle daily reloaded with the chart open, then picked up again, is checked on the server, in
+// test/clock-hold-check.js: signing in here would share the pretend ARKS ID's one-time sign-in with other tests.)
 
 // A Marathon run whose release is lost: the run still ends when this page's clock runs out.
 test('Rambler Marathon: a lost release still lets the run end', async ({ page }) => {
