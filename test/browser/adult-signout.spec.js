@@ -9,18 +9,18 @@ const { test, expect } = require('@playwright/test');
 const { quietFonts } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
-const FAKE = `http://localhost:${PORT + 1}`;   // the pretend ARKS ID (serve.js)
-const fake = (p, body) => fetch(FAKE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+// This browser says who it is when it signs in, so a test running at the same moment can't take its turn.
+const alexHere = { name: 'fake_as', value: 'alex', url: `http://127.0.0.1:${PORT + 1}` };
 
 test('signing out locks the adult levels for whoever uses the device next', async ({ browser }) => {
   test.skip(test.info().project.name !== 'laptop', 'once is enough');
   test.setTimeout(60000);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addCookies([alexHere]);
   const page = await ctx.newPage();
   await quietFonts(page);
 
   // Alex, an adult, signs in and opens Spin & Solve's Filthy level.
-  expect((await fake('/test/next-once', { as: 'alex' })).ok).toBe(true);
   await page.goto('/auth/signin?return=/spinsolve.html');
   await page.waitForURL(u => new URL(u).pathname === '/spinsolve.html');
   await page.waitForLoadState('networkidle');
@@ -64,12 +64,12 @@ test('a tab that still holds an ended unlock locks itself on its next load, and 
   test.skip(test.info().project.name !== 'laptop', 'once is enough');
   test.setTimeout(60000);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addCookies([alexHere]);
   const first = await ctx.newPage();
   await quietFonts(first);
   const closeHelp = async page => { const x = page.locator('.tut-x'); if (await x.isVisible().catch(() => false)) await x.click(); };
 
   // Alex unlocks Filthy in one tab.
-  expect((await fake('/test/next-once', { as: 'alex' })).ok).toBe(true);
   await first.goto('/auth/signin?return=/spinsolve.html');
   await first.waitForURL(u => new URL(u).pathname === '/spinsolve.html');
   await first.waitForLoadState('networkidle');
@@ -86,10 +86,12 @@ test('a tab that still holds an ended unlock locks itself on its next load, and 
   await second.waitForLoadState('networkidle');
   await second.evaluate(() => { ArcadeProfile.open(); });
   const secondOut = second.waitForResponse(r => new URL(r.url()).pathname === '/auth/signout');
+  // Signing out loads this same page again. Waiting for that starts before the click, because afterward the page
+  // that's leaving still counts as loaded, and the next goto would run into the reload.
+  const reloaded = second.waitForEvent('load');
   await second.locator('.apf [data-out]').click();
   await secondOut;
-  await second.waitForLoadState('load');
-  expect((await fake('/test/next-once', { as: 'alex' })).ok).toBe(true);
+  await reloaded;
   await second.goto('/auth/signin?return=/');
   await second.waitForURL(u => new URL(u).pathname === '/');
   await second.close();
