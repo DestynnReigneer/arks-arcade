@@ -87,14 +87,16 @@
   // Power-ups.
   const CAPSULE_EVERY = 15, CAPSULE_FALL = 70, CAPSULE_R = 10, MAX_SPREAD = 2;
   const CAPSULE_WEIGHTS = { spread: 3, rapid: 3, shield: 2, blast: 2 };
-  const BLAST_TIME = 10, BLAST_R = 40;
+  const BLAST_TIME = 10, BLAST_R = 40;      // blast shots: how long they last, and how far a burst reaches from what it hit
   const SAFE_TIME = 3, SAFE_TIMES = [1, 2, 3];   // seconds the ship is safe after a hit takes a power-up
+  const NEW_SHIP_SAFE = 2.5;                     // and after a new ship comes out
+  const MOST_SAFE = Math.max(NEW_SHIP_SAFE, ...SAFE_TIMES);   // the longest the ship is ever safe for
   // Game speed, picked on the start screen: the whole game runs this much faster (the ship, the sharks, the shots
   // and how often they're fired), while what's said in seconds stays real seconds: the safe time, blast shots, a
   // frozen shark and an ink cloud. Neither changes points or the leaderboard.
   const SPEEDS = { normal: 1, fast: 1.25, fastest: 1.5 };
   const SPEED_OF = Object.values(SPEEDS);
-  const realOf = (g, dt) => dt / (g.speed || 1);      // blast shots: how long they last, and how far a burst reaches from what it hit
+  const realOf = (g, dt) => dt / (g.speed || 1);
   // Specials.
   const CARRIES = ['battery', 'comet'];      // what a shark can carry
   const SPECIALS = ['battery', 'puffer', 'comet', 'squid'];
@@ -433,7 +435,7 @@
     } else if (g.phase !== 'ending' && !g.haul) {
       p.dead = Math.max(-1, p.dead - dt);
       if (p.dead <= 0 && g.ships > 0 && !g.enemies.some(e => e.state === 'dive' && e.y > 300)) {
-        p.alive = true; p.twin = false; p.x = W / 2; p.inv = 0; p.cool = 0; keepSafe(p, 2.5);
+        p.alive = true; p.twin = false; p.x = W / 2; p.inv = 0; p.cool = 0; keepSafe(p, NEW_SHIP_SAFE);
         g.diveT = Math.max(g.diveT, 1.4);      // nobody dives at a ship that only just came out
         g.events.push({ t: 'ready' });
       }
@@ -1108,7 +1110,9 @@
       const p = g.player;
       if (!p || !onField(p.x) || !['inv', 'dead', 'cool'].every(k => num(p[k], -1, 1e4))) return null;
       // (A game saved before the safe time was shown has no invFor: what's left is taken as all of it.)
-      p.invFor = num(p.invFor, 0, 1e4) ? Math.max(p.invFor, p.inv) : Math.max(0, p.inv);
+      // The ship is never safe for longer than a game can make it, whatever was saved.
+      p.inv = Math.min(p.inv, MOST_SAFE);
+      p.invFor = num(p.invFor, 0, 1e4) ? Math.min(MOST_SAFE, Math.max(p.invFor, p.inv)) : Math.max(0, p.inv);
       if (g.attackAt !== undefined && !num(g.attackAt)) return null;
       p.x = clamp(p.x, SHIP_R, W - SHIP_R); p.alive = !!p.alive; p.twin = !!p.twin;
       if (!Array.isArray(g.enemies) || g.enemies.length > 80 || !Array.isArray(g.pshots) || g.pshots.length > 60 || !Array.isArray(g.bullets) || g.bullets.length > 200) return null;
@@ -1146,7 +1150,7 @@
   return {
     W, H, SHIP_Y, SHIP_R, SHIP_SPEED, DRAG_SPEED, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_AT, BOSS_EVERY,
     BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA, BEAM_Y, BEAM_WARM, BEAM_OPEN, BEAM_HALF,
-    SHOT_GAP, SAFE_TIME, SAFE_TIMES, SPEEDS, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
+    SHOT_GAP, SAFE_TIME, SAFE_TIMES, MOST_SAFE, SPEEDS, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
     BLAST_TIME, BLAST_R, SPECIALS, CARRIES, ZAP_POWER, ZAP_STRONG, ZAP_GAP, FREEZE_R, FREEZE_TIME, INK_R, INK_TIME, SPIKE_SPEED, CRITTER_POINTS,
     BOSS, BOSS_NAME, BOSS_POINTS, FIN_POINTS,
     create, step, tune, isBonus, isBoss, bossLevel, stageName, formationOf, rowsFor, specialsFor, slotOf, fleet, alive, hitRate, spline, loadStage,
