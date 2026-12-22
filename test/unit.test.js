@@ -1161,6 +1161,10 @@ async function run() {
   const noInvFor = SH.freeze(full);
   noInvFor.player = { ...noInvFor.player, inv: 1.5 };
   delete noInvFor.player.invFor;
+  const longSafe = SH.freeze(full);
+  longSafe.player = { ...longSafe.player, inv: 9999, invFor: 9999 };
+  const capped = SH.thaw(longSafe);
+  ok('a saved ship is never safe for longer than a game can make it', SH.MOST_SAFE === 3 && capped.player.inv === 3 && capped.player.invFor === 3);
   ok('a game saved before the safe time was shown loads with what is left taken as all of it', SH.thaw(noInvFor).player.invFor === 1.5 && SH.thaw({ ...gb, player: { ...gb.player, inv: 2, invFor: 3 } }).player.invFor === 3);
   ok('a game paused before power-ups took hits still loads: its blast shots count as the newest, with the usual safe time',
     !!v3 && v3.gains.join() === 'spread,rapid,blast' && v3.safe === 3 && !!v3plain && v3plain.gains.join() === 'rapid' && v3plain.safe === 3);

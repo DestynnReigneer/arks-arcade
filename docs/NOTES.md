@@ -109,8 +109,8 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
     only lost with none left, so that's gone on its own.
   - A paused game from before this (version 3) still loads: blast shots it has count as the newest power-up, since
     they only last 10 seconds, and it gets the 3 seconds.
-  - **The bot, 100 games each** (`scratchpad` script: follows the nearest shark, steps away from a shot coming at it,
-    shoots all the time): before, games ran 4.9 minutes on average (median 4.3), reached stage 17.1 on average (best
+  - **A simple bot, 100 games each** (it follows the nearest shark, steps away from a shot coming at it and shoots
+    all the time): before, games ran 4.9 minutes on average (median 4.3), reached stage 17.1 on average (best
     81) and beat Old Ironjaw 115 times in all; after, 6.0 minutes (median 6.1), stage 20.1 (best 93) and 147 times.
     With a 1-second safe time it's about the same as 3. The score limit (9,999,999) is far off: the best bot game
     scored about a million.
