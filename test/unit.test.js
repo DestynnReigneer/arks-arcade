@@ -950,7 +950,12 @@ async function run() {
   Object.assign(shielded, { shield: true, gains: ['spread', 'rapid'], chain: 14 });
   shielded.bullets.push({ x: shielded.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
   SH.step(shielded, 0.001, {});
-  ok('a shield takes one hit instead of the ship, then pops, and nothing else is lost', !shielded.shield && shielded.player.alive && shielded.ships === 3 && shielded.gains.length === 2 && shielded.chain === 14 && shielded.player.inv > 0);
+  ok('a shield takes one hit instead of the ship, then pops, and nothing else is lost', !shielded.shield && shielded.player.alive && shielded.ships === 3 && shielded.gains.length === 2 && shielded.chain === 14 && shielded.player.inv > 2.99 && shielded.player.invFor === 3);
+  const shieldSafe = SH.create({ seed: 5, safe: 2 });
+  shieldSafe.shield = true;
+  shieldSafe.bullets.push({ x: shieldSafe.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
+  SH.step(shieldSafe, 0.001, {});
+  ok('…and keeps the ship safe for the game\'s safe time, like any other hit', !shieldSafe.shield && shieldSafe.player.inv > 1.99 && shieldSafe.player.inv <= 2 && shieldSafe.player.invFor === 2);
   // Power-ups take a hit instead of the ship, newest first, one step at a time.
   const shoot = (g, at = g.player.x) => { g.player.inv = 0; g.bullets.push({ x: at, y: SH.SHIP_Y, vx: 0, vy: 1 }); SH.step(g, 0.001, {}); return g.events.find(e => e.t === 'down'); };
   const knocked = parked(1);
@@ -1216,6 +1221,10 @@ async function run() {
   const gbb = SH.freeze(bossAt(10));
   const v3 = SH.thaw({ ...gb, v: 3, gains: ['spread', 'rapid'], blast: 6, safe: undefined });
   const v3plain = SH.thaw({ ...gb, v: 3, gains: ['rapid'], blast: 0, safe: undefined });
+  const noInvFor = SH.freeze(full);
+  noInvFor.player = { ...noInvFor.player, inv: 1.5 };
+  delete noInvFor.player.invFor;
+  ok('a game saved before the safe time was shown loads with what is left taken as all of it', SH.thaw(noInvFor).player.invFor === 1.5 && SH.thaw({ ...gb, player: { ...gb.player, inv: 2, invFor: 3 } }).player.invFor === 3);
   ok('a game paused before power-ups took hits still loads: its blast shots count as the newest, with the usual safe time',
     !!v3 && v3.gains.join() === 'spread,rapid,blast' && v3.safe === 3 && !!v3plain && v3plain.gains.join() === 'rapid' && v3plain.safe === 3);
   const fixedUp = SH.thaw({ ...gb, gains: ['blast', 'rapid'], blast: 0 });

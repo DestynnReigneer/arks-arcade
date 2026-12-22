@@ -147,6 +147,10 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
      lost", "Back to three-way", "Rapid fire lost" or "Blast shots lost". The ship is then safe and blinking for
      `g.safe` seconds (picked on the start screen, 3 to begin with).
   3. With none, the ship goes as before (one of two, or your only one) and the combo starts over.
+  - **While the ship is safe** (after any hit, and when a new ship comes out) it flickers between full and 35% faded
+    instead of disappearing, and a white ring around it runs down with the time left (`safeLook` in `sharks.js`,
+    `p.invFor` in the engine is how long that safe time began with). On a device that asks for less motion it stays
+    faded and still, with the ring. A popped shield gives the same safe time as any other hit (it was 1 second).
   - **My calls on the open points:** a shark that rams a protected ship is still taken out and paid for, as it is with
     a shield. A tow beam is a hit like any other: a power-up takes it and the ship stays free (as the shield already
     did), so a ship is only carried off with nothing to protect it. The combo is kept when a power-up takes the hit,

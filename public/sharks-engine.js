@@ -278,7 +278,7 @@
       rng: mulberry(opts.seed == null ? (Date.now() ^ (Math.random() * 0x7fffffff)) : opts.seed),
       stage: 0, score: 0, ships: 3, nextExtra: FIRST_EXTRA,
       shots: 0, hits: 0, kills: 0, perfects: 0, bosses: 0,
-      player: { x: W / 2, alive: true, twin: false, inv: 0, dead: 0, cool: 0 },
+      player: { x: W / 2, alive: true, twin: false, inv: 0, invFor: 0, dead: 0, cool: 0 },
       safe: SAFE_TIMES.includes(opts.safe) ? opts.safe : SAFE_TIME,
       speed: SPEED_OF.includes(opts.speed) ? opts.speed : 1,
       enemies: [], pshots: [], bullets: [],
@@ -433,7 +433,7 @@
     } else if (g.phase !== 'ending' && !g.haul) {
       p.dead = Math.max(-1, p.dead - dt);
       if (p.dead <= 0 && g.ships > 0 && !g.enemies.some(e => e.state === 'dive' && e.y > 300)) {
-        p.alive = true; p.twin = false; p.x = W / 2; p.inv = 2.5; p.cool = 0;
+        p.alive = true; p.twin = false; p.x = W / 2; p.inv = 0; p.cool = 0; keepSafe(p, 2.5);
         g.diveT = Math.max(g.diveT, 1.4);      // nobody dives at a ship that only just came out
         g.events.push({ t: 'ready' });
       }
@@ -461,7 +461,7 @@
       const k = clamp(r.t / r.dur, 0, 1), goal = p.alive ? p.x + TWIN : W / 2;
       r.x += (goal - r.x) * Math.min(1, dt * 5);
       r.y += (SHIP_Y - r.y) * Math.min(1, dt * (2 + 6 * k));
-      if (p.alive) p.inv = Math.max(p.inv, 0.6);
+      if (p.alive) keepSafe(p, 0.6);
       if (r.t >= r.dur) {
         g.rescue = null;
         if (p.alive && !p.twin) { p.twin = true; p.x = clamp(p.x, 16 + TWIN, W - 16 - TWIN); g.events.push({ t: 'twin' }); }
@@ -810,12 +810,19 @@
   // time. The combo is kept, as it is when a shield pops: the power-up was the ship's shield.
   function shrug(g) {
     dropLevel(g);
-    g.player.inv = Math.max(g.player.inv, g.safe);
+    keepSafe(g.player, g.safe);
   }
 
+  // The ship is safe for at least `secs` from now. invFor is how long the safe time it's in began with, so the page
+  // can show how much is left.
+  function keepSafe(p, secs) {
+    if (secs > p.inv) { p.inv = secs; p.invFor = secs; }
+  }
+
+  // A shield that takes a hit gives the same safe time as a power-up taking one.
   function popShield(g) {
     g.shield = false;
-    g.player.inv = Math.max(g.player.inv, 1);
+    keepSafe(g.player, g.safe);
     g.events.push({ t: 'shieldPop', x: g.player.x, y: SHIP_Y });
   }
 
@@ -1002,7 +1009,7 @@
     breakChain(g);
     g.events.push({ t: 'died', x: xs[which], y: SHIP_Y, twin: p.twin });
     if (p.twin) {
-      p.twin = false; p.x = xs[1 - which]; p.inv = 1;
+      p.twin = false; p.x = xs[1 - which]; keepSafe(p, 1);
       return;
     }
     p.alive = false; g.ships--;
@@ -1100,6 +1107,8 @@
       g.spikes = g.spikes.map(k => ({ x: k.x, y: k.y, vx: k.vx, vy: k.vy }));
       const p = g.player;
       if (!p || !onField(p.x) || !['inv', 'dead', 'cool'].every(k => num(p[k], -1, 1e4))) return null;
+      // (A game saved before the safe time was shown has no invFor: what's left is taken as all of it.)
+      p.invFor = num(p.invFor, 0, 1e4) ? Math.max(p.invFor, p.inv) : Math.max(0, p.inv);
       if (g.attackAt !== undefined && !num(g.attackAt)) return null;
       p.x = clamp(p.x, SHIP_R, W - SHIP_R); p.alive = !!p.alive; p.twin = !!p.twin;
       if (!Array.isArray(g.enemies) || g.enemies.length > 80 || !Array.isArray(g.pshots) || g.pshots.length > 60 || !Array.isArray(g.bullets) || g.bullets.length > 200) return null;

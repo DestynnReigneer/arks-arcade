@@ -739,6 +739,13 @@
   // plain and the time waits, so the timer does too, out of sight until the next stage.)
   const BLINK_FROM = 5, BLINK_EACH = 0.8;
   const CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  // The ship while it's safe: how much of its safe time is left (0 to 1), and how see-through it's drawn.
+  function safeLook(p, now) {
+    if (!(p.inv > 0) || !p.alive || state === 'over') return null;
+    const left = Math.max(0, Math.min(1, p.inv / Math.max(p.invFor || 0, p.inv)));
+    const calm = !!CALM && CALM.matches, still = calm || state !== 'playing';
+    return { left, alpha: still || Math.floor(now * 8) % 2 ? 0.35 : 1 };
+  }
   function blastTimer() {
     if (!(g.blast > 0) || g.bonus) return null;
     const ending = g.blast <= BLINK_FROM, calm = !!CALM && CALM.matches;
@@ -867,7 +874,22 @@
 
     // the ship, or both
     const p = g.player;
-    if (p.alive && (p.inv <= 0 || state !== 'playing' || Math.floor(now * 12) % 2)) for (const x of E.fleet(g)) ship(ctx, x, E.SHIP_Y, now);
+    if (p.alive) {
+      // While nothing can hit it, the ship flickers between full and faded (steady and faded on a device that asks
+      // for less motion), and a ring around it runs down with the time left, so you can see when it ends.
+      const safe = safeLook(p, now);
+      for (const x of E.fleet(g)) {
+        ctx.globalAlpha = safe ? safe.alpha : 1;
+        ship(ctx, x, E.SHIP_Y, now);
+        ctx.globalAlpha = 1;
+        if (safe) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(x, E.SHIP_Y - 1, 21, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.arc(x, E.SHIP_Y - 1, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * safe.left); ctx.stroke();
+        }
+      }
+    }
     // the shield: a bubble around the ship (or both)
     if (p.alive && g.shield) {
       const pulse = 0.5 + Math.sin(now * 6) * 0.5;
@@ -1195,7 +1217,7 @@
     }
   });
 
-  if (navigator.webdriver) window.SharksTest = { chosen, game: () => g, state: () => state, engine: E, blastTimer, floats: () => floats };
+  if (navigator.webdriver) window.SharksTest = { chosen, game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats };
 
   newGame();
   requestAnimationFrame(frame);
