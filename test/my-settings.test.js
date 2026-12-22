@@ -2,7 +2,7 @@
 
 // A person's own settings (arcade/my-settings.js): kept with their profile, and nobody else's to read or change.
 
-async function run({ base }) {
+async function run({ base, root }) {
   let pass = 0, fail = 0;
   const ok = (label, cond, extra = '') => {
     if (cond) { pass++; console.log('  PASS  ' + label); }
@@ -63,6 +63,31 @@ async function run({ base }) {
   let unknown = true;
   for (const name of ['nothing', '__proto__', 'constructor']) if ((await api(`/api/my-settings/${name}`, 'PUT', { value: true }, as.Ana.h)).status !== 404) unknown = false;
   ok('and only for a setting that exists', unknown);
+
+  // Space Sharks' safe time and game speed: one of their own choices, kept per person like Auto shoot.
+  const SAFE = '/api/my-settings/sharks-safe-time', SPEED = '/api/my-settings/sharks-speed';
+  const readIt = async (p, who) => (await api(p, 'GET', undefined, as[who].h)).data.value;
+  ok('nobody has a safe time or a speed saved to begin with', await readIt(SAFE, 'Ana') === null && await readIt(SPEED, 'Ana') === null);
+  let kept = true;
+  for (const v of [1, 2, 3]) if ((await api(SAFE, 'PUT', { value: v }, as.Ana.h)).data.value !== v || await readIt(SAFE, 'Ana') !== v) kept = false;
+  for (const v of ['fastest', 'fast', 'normal', 'fast']) if ((await api(SPEED, 'PUT', { value: v }, as.Ana.h)).data.value !== v || await readIt(SPEED, 'Ana') !== v) kept = false;
+  ok('a safe time of 1, 2 or 3 seconds and a speed of normal, fast or fastest are kept', kept && await readIt(SAFE, 'Ana') === 3 && await readIt(SPEED, 'Ana') === 'fast');
+  await api(SAFE, 'PUT', { value: 1 }, as.Ben.h);
+  await api(SPEED, 'PUT', { value: 'fastest' }, as.Ben.h);
+  ok('…each person their own', await readIt(SAFE, 'Ana') === 3 && await readIt(SPEED, 'Ana') === 'fast' && await readIt(SAFE, 'Ben') === 1 && await readIt(SPEED, 'Ben') === 'fastest' && await readIt(SPEED, 'Cy') === null);
+  let badChoice = true;
+  for (const value of [0, 4, 2.5, '2', true, null, -1, 1e9]) if ((await api(SAFE, 'PUT', { value }, as.Ana.h)).status !== 400) badChoice = false;
+  for (const value of ['slow', 'Fast', 1.25, 2, true, '', '__proto__', ['fast']]) if ((await api(SPEED, 'PUT', { value }, as.Ana.h)).status !== 400) badChoice = false;
+  const badAnswer = await api(SPEED, 'PUT', { value: 'ludicrous' }, as.Ana.h);
+  ok('anything else is refused, and the saved choice stays', badChoice && await readIt(SAFE, 'Ana') === 3 && await readIt(SPEED, 'Ana') === 'fast' && /choices/.test(badAnswer.data.error));
+  ok('…and the wrong kind of choice for one setting is refused there too', (await api(AUTO, 'PUT', { value: 'fast' }, as.Ana.h)).status === 400 && (await api(SPEED, 'PUT', { value: true }, as.Ana.h)).status === 400);
+  // A row kept from when every setting was on or off (1 or 0) still reads as on or off.
+  // (Written straight into the test arcade's database, the one the server it started uses.)
+  const { DatabaseSync } = require('node:sqlite');
+  const file = new DatabaseSync(require('node:path').join(root, 'data', 'test.db'));
+  file.prepare('INSERT OR REPLACE INTO profile_settings (profile_id, name, value, updated_at) VALUES (?, ?, ?, ?)').run(String(as.Cy.id), 'sharks-auto-shoot', 1, Date.now());
+  file.close();
+  ok('an older on-or-off row still reads as on', await read('Cy') === true);
 
   return { pass, fail };
 }

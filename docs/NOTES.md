@@ -37,8 +37,24 @@ person's account remembers.
 - **Tests:** `test/my-settings.test.js` (kept per person, refused without a token, only on or off),
   `token-device.test.js` (two more ways in), `sharks-auto.spec.js` (the menu, a guest's reload, two devices of one
   person and someone else's, two people taking turns on one device, storage that fails once, the keyboard and Keep
-  going in the menu, no shots while it's paused, counting or covered) and `tv-games.spec.js` (not on a TV).
-- **Waiting on the maintainer:** the words "Auto shoot", "On" and "Off". How to play doesn't mention it.
+  going in the menu, no shots while it's paused, counting or covered), and `sharks-options.spec.js` (the two settings:
+  kept, never changing a game going or paused, the keyboard, two people on one device) and `tv-games.spec.js` (not on a TV).
+- **The start screen's two settings (the maintainer's ask, 2026-12-22):** "Safe time after a hit" (Easy, 3 seconds;
+  Normal, 2 seconds; Hard, 1 second; Easy to begin with, the maintainer's "Go with 3") and "Game speed" (Normal,
+  Fast, Fastest). They're above the game like Snake's and Block Drop's (`#options`, `.seg`), shown on the start
+  screen and with a paused game waiting, and out of the way during a game. Kept like Auto shoot, as
+  `sharks-safe-time` (1, 2 or 3) and `sharks-speed` ("normal", "fast", "fastest"); the arcade refuses anything else
+  (`CHOICES` in `arcade/my-settings.js`, which keeps a choice as JSON now; a row kept as 1 or 0 still reads as on
+  or off). A change counts from the next game: the one on the start screen takes it, and one being played or paused
+  keeps what it started with (`g.safe` and `g.speed` are saved with it).
+  - **Speed** (`SPEEDS` in the engine): the game moves on `dt` times the speed, in the same short steps, so the
+    ship, the sharks, the shots and the shooting rate all speed up evenly and nothing passes through anything. The
+    seconds people read stay real (`realOf`): the safe time, blast shots, a frozen shark, an ink cloud, and the safe
+    moment after a new ship comes out. The points don't change, by the maintainer's choice.
+  - **On a TV** they're picked with the arrows and OK above Play. The TV doesn't know who's playing until "Who
+    played?" at the end, so its choices are kept for the TV, the way a guest's are kept for a device.
+- **Waiting on the maintainer:** the words "Auto shoot", "On" and "Off". How to play doesn't mention it (the
+  maintainer's answer: the menu is enough), and doesn't mention the two settings either.
 
 ## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)
 
@@ -129,7 +145,7 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
      came in, blast shots included while they last): five ways back to three, three back to the single shot, rapid
      fire off, or blast shots over. A power-down sound, a ring and a burst in its color, and the words "Spread shot
      lost", "Back to three-way", "Rapid fire lost" or "Blast shots lost". The ship is then safe and blinking for
-     `g.safe` seconds (3 for now, `SAFE_TIME`).
+     `g.safe` seconds (picked on the start screen, 3 to begin with).
   3. With none, the ship goes as before (one of two, or your only one) and the combo starts over.
   - **My calls on the open points:** a shark that rams a protected ship is still taken out and paid for, as it is with
     a shield. A tow beam is a hit like any other: a power-up takes it and the ship stays free (as the shield already

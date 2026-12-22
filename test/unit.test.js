@@ -1030,6 +1030,69 @@ async function run() {
   again.player.inv = 999;
   SH.step(again, 0.001, {});
   ok('blast shots caught again are the newest', again.gains.join() === 'rapid,blast' && again.blast === SH.BLAST_TIME);
+  // Game speed: everything moves that much faster, and what's given in seconds stays real seconds.
+  const atSpeed = speed => {
+    const g = parked(4);
+    g.speed = speed;
+    const [fz] = SH.alive(g);
+    fz.frozen = 3;
+    Object.assign(g, { gains: ['blast'], blast: 6 });
+    g.inks.push({ x: 300, y: 60, t: 4 });
+    g.player.inv = 2;
+    const t0 = g.time, x0 = g.player.x;
+    for (let i = 0; i < 20; i++) SH.step(g, 0.05, { move: i < 6 ? -1 : 0 });   // one real second (steering for 0.3)
+    return { game: g.time - t0, moved: x0 - g.player.x, blast: g.blast, inv: g.player.inv, frozen: fz.frozen, ink: g.inks[0] && g.inks[0].t };
+  };
+  const sp = [1, 1.25, 1.5].map(atSpeed);
+  ok('at each speed a real second moves the game on 1, 1.25 or 1.5 seconds, and the ship that much farther',
+    sp.every((r, i) => Math.abs(r.game - [1, 1.25, 1.5][i]) < 1e-6) && Math.abs(sp[2].moved / sp[0].moved - 1.5) < 0.02 && Math.abs(sp[1].moved / sp[0].moved - 1.25) < 0.02, JSON.stringify(sp.map(r => [r.game, r.moved])));
+  ok('…while blast shots, the safe time, a frozen shark and an ink cloud count real seconds at every speed',
+    sp.every(r => Math.abs(r.blast - 5) < 1e-6 && Math.abs(r.inv - 1) < 1e-6 && Math.abs(r.frozen - 2) < 1e-6 && Math.abs(r.ink - 3) < 1e-6), JSON.stringify(sp));
+  // The whole game the same, only faster: a fast game stepped a real 1/60 of a second at a time plays exactly like a
+  // normal one stepped 1.25/60 or 1.5/60 (the shots, how often they're fired, the sharks, the score).
+  const evenly = speed => {
+    const quick = SH.create({ seed: 21, speed }), slow = SH.create({ seed: 21 });
+    for (const g of [quick, slow]) g.player.inv = 9999;
+    for (let i = 0; i < 60 * 40; i++) {
+      for (const [g, dt] of [[quick, 1 / 60], [slow, speed / 60]]) {
+        const live = SH.alive(g).filter(e => e.state !== 'wait');
+        const tx = live.length ? live.reduce((a, b) => (Math.abs(a.x - g.player.x) < Math.abs(b.x - g.player.x) ? a : b)).x : SH.W / 2;
+        SH.step(g, dt, { move: Math.abs(tx - g.player.x) < 3 ? 0 : Math.sign(tx - g.player.x), hold: true });
+      }
+    }
+    return sameGame(quick, slow) && quick.shots === slow.shots && quick.shots > 50 && Math.abs(quick.time - slow.time) < 1e-6;
+  };
+  ok('and everything speeds up evenly, the shooting included: a fast game is a normal one played faster', evenly(1.25) && evenly(1.5));
+  // Nothing passes through anything at any speed: a shot fired at a shark at any distance hits it, a shot at the
+  // ship hits it, and a shark diving through the ship's row rams it.
+  let solid = true;
+  for (const speed of [1, 1.25, 1.5]) {
+    for (let d = 20; d <= 400; d += 7) {
+      const g = parked(1);
+      g.speed = speed;
+      const e = SH.alive(g)[0], hp = e.hp;
+      g.enemies = [e];
+      g.pshots.push({ x: e.x, y: e.y + d, vx: 0, vy: 540, vol: g.nextVol++ });
+      for (let i = 0; i < 60 && e.hp === hp; i++) SH.step(g, 1 / 30, {});
+      if (e.hp === hp) solid = false;
+      const s = parked(1);
+      s.speed = speed;
+      s.bullets.push({ x: s.player.x, y: SH.SHIP_Y - d, vx: 0, vy: 420 });
+      for (let i = 0; i < 90 && s.ships === 3; i++) SH.step(s, 1 / 30, {});
+      if (s.ships !== 2) solid = false;
+    }
+  }
+  ok('nothing passes through anything at any speed: shots always reach the shark or the ship in their way', solid);
+  const plainSpeed = SH.create({ seed: 9 }), normal = SH.create({ seed: 9, speed: 1 }), oddSpeed = SH.create({ seed: 9, speed: 3 });
+  sharkBot(plainSpeed, 30); sharkBot(normal, 30);
+  ok('normal is the speed a game always had, and anything else starts at normal', plainSpeed.speed === 1 && sameGame(plainSpeed, normal) && oddSpeed.speed === 1);
+  const fastG = SH.create({ seed: 9, speed: 1.5, safe: 1 });
+  sharkBot(fastG, 8);
+  const fastBack = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(fastG))));
+  ok('a paused game keeps the speed and safe time it was started with', !!fastBack && fastBack.speed === 1.5 && fastBack.safe === 1 && !SH.thaw({ ...SH.freeze(fastG), speed: 2 }) && !SH.thaw({ ...SH.freeze(fastG), speed: 'fast' }));
+  const noSpeed = SH.freeze(fastG);
+  delete noSpeed.speed;
+  ok('…and one paused before there were speeds plays at normal', SH.thaw(noSpeed).speed === 1);
   // blast shots
   const at = (g, row, col) => SH.alive(g).find(e => e.row === row && e.col === col);
   const blastG = parked(1);

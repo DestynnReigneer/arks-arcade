@@ -13,23 +13,35 @@ const db = require('../db');
 
 const profiles = () => require('./profiles');
 
-// Every setting there is. Each one is on or off.
-const NAMES = ['sharks-auto-shoot'];
+// Every setting there is, with the choices it has. (Space Sharks: Auto shoot, the safe time after a hit in seconds,
+// and the game speed.)
+const CHOICES = {
+  'sharks-auto-shoot': [true, false],
+  'sharks-safe-time': [1, 2, 3],
+  'sharks-speed': ['normal', 'fast', 'fastest']
+};
+const NAMES = Object.keys(CHOICES);
+const allowed = (name, value) => Object.hasOwn(CHOICES, name) && CHOICES[name].includes(value);
 
 db.db.exec(`
   CREATE TABLE IF NOT EXISTS profile_settings (
     profile_id TEXT NOT NULL,
     name TEXT NOT NULL,
-    value INTEGER NOT NULL,
+    value TEXT NOT NULL,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (profile_id, name)
   );
 `);
 
-// true, false, or null for someone who never chose.
+// The choice, or null for someone who never chose. (Kept as JSON. A row from when every setting was on or off holds
+// 1 or 0.)
 function get(profileId, name) {
   const row = db.db.prepare('SELECT value FROM profile_settings WHERE profile_id = ? AND name = ?').get(String(profileId), name);
-  return row ? !!row.value : null;
+  if (!row) return null;
+  let value;
+  try { value = JSON.parse(String(row.value)); } catch { return null; }
+  if (typeof value === 'number' && CHOICES[name][0] === true) value = value === 1;
+  return allowed(name, value) ? value : null;
 }
 
 // Saves a choice made at `at` and answers what's saved after: the newest choice stays, so one that arrives late from a
@@ -39,7 +51,7 @@ function set(profileId, name, value, at = Date.now()) {
     INSERT INTO profile_settings (profile_id, name, value, updated_at) VALUES (?, ?, ?, ?)
     ON CONFLICT (profile_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     WHERE excluded.updated_at >= profile_settings.updated_at
-  `).run(String(profileId), name, value ? 1 : 0, at);
+  `).run(String(profileId), name, JSON.stringify(value), at);
   return get(profileId, name);
 }
 
@@ -50,7 +62,7 @@ const limit = rateLimit({
 });
 
 router.use('/:name', limit, (req, res, next) => {
-  if (!NAMES.includes(req.params.name)) return res.status(404).json({ error: 'Unknown setting.' });
+  if (!Object.hasOwn(CHOICES, req.params.name)) return res.status(404).json({ error: 'Unknown setting.' });
   const profile = profiles().verify(req.get('X-Profile-Token'));
   if (!profile) return res.status(401).json({ error: 'Pick your profile first.' });
   req.profile = profile;
@@ -66,10 +78,11 @@ router.put('/:name', (req, res) => {
   // ago: how many milliseconds ago the choice was made, when it's sent late. (Never a time from the device's clock,
   // which could be wrong, and a choice can't come from the future.)
   const { value, ago = 0 } = req.body || {};
-  if (typeof value !== 'boolean') return res.status(400).json({ error: 'That setting is either on or off.' });
-  if (typeof ago !== 'number' || !Number.isFinite(ago) || ago < 0) return res.status(400).json({ error: 'That setting is either on or off.' });
+  const why = CHOICES[req.params.name][0] === true ? 'That setting is either on or off.' : 'That isn\'t one of the choices for that setting.';
+  if (!allowed(req.params.name, value)) return res.status(400).json({ error: why });
+  if (typeof ago !== 'number' || !Number.isFinite(ago) || ago < 0) return res.status(400).json({ error: why });
   const now = Date.now();
   res.json({ value: set(req.profile.id, req.params.name, value, Math.max(0, Math.round(now - ago))) });
 });
 
-module.exports = { router, NAMES, get, set };
+module.exports = { router, NAMES, CHOICES, get, set };

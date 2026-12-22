@@ -74,7 +74,7 @@
   const scale = () => view.size.w / E.W;
 
   function newGame() {
-    g = E.create();
+    g = E.create(chosen());
     state = 'ready';
     counted = false;
     particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = [];
@@ -1011,6 +1011,8 @@
     if (turned()) return;
     // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
     // Enter and P continue.
+    // A setting on the start screen with the keyboard on it: Space and Enter press it, and don't start the game.
+    if ((e.key === ' ' || e.key === 'Enter') && document.activeElement && document.activeElement.closest && document.activeElement.closest('#options')) return;
     if (state === 'held' && !TvPlay.on) {
       // (P continues unless New game has the focus, since the focus starts on Continue.)
       const at = document.activeElement, onButton = at && at.tagName === 'BUTTON';
@@ -1052,6 +1054,48 @@
   function lookForAuto() { showAuto(); if (!TvPlay.on) ArcadeSettings.load(AUTO).then(showAuto); }
   $('autoBtn').addEventListener('click', () => { ArcadeSettings.set(AUTO, !auto); showAuto(); });
   lookForAuto();
+
+  // The start screen's two settings: the safe time after a power-up takes a hit, and the game speed. Each person's
+  // own, kept like Auto shoot, and the same the next time they open the game. Neither changes the points or the
+  // leaderboard. A change counts from the next game: one being played, or paused, keeps what it was started with.
+  const SAFE = 'sharks-safe-time', SPEED = 'sharks-speed';
+  // (Each button: its name, and under it how long, if it says.)
+  const SAFE_CHOICES = [[3, 'Easy', '3 seconds'], [2, 'Normal', '2 seconds'], [1, 'Hard', '1 second']];
+  const SPEED_CHOICES = [['normal', 'Normal'], ['fast', 'Fast'], ['fastest', 'Fastest']];
+  function chosen() {
+    const safe = ArcadeSettings.value(SAFE, E.SAFE_TIME), speed = ArcadeSettings.value(SPEED, 'normal');
+    return { safe: E.SAFE_TIMES.includes(safe) ? safe : E.SAFE_TIME, speed: E.SPEEDS[Object.hasOwn(E.SPEEDS, speed) ? speed : 'normal'] };
+  }
+  function showOptions() {
+    const now = chosen(), speedKey = Object.keys(E.SPEEDS).find(k => E.SPEEDS[k] === now.speed);
+    const paint = (box, list, current, name) => {
+      if (!box.children.length) {
+        for (const [id, label, more] of list) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          if (more) {
+            const small = document.createElement('small');
+            small.textContent = more;
+            b.append(small);
+            b.setAttribute('aria-label', `${label}, ${more}`);
+          }
+          b.addEventListener('click', () => { ArcadeSettings.set(name, id); showOptions(); });
+          box.appendChild(b);
+        }
+      }
+      [...box.children].forEach((b, i) => b.setAttribute('aria-pressed', String(list[i][0] === current)));
+    };
+    paint($('safeSeg'), SAFE_CHOICES, now.safe, SAFE);
+    paint($('speedSeg'), SPEED_CHOICES, speedKey, SPEED);
+    // The game on the start screen hasn't begun, so it takes the change now.
+    if (g && state === 'ready') Object.assign(g, now);
+  }
+  function lookForOptions() {
+    showOptions();
+    Promise.all([ArcadeSettings.load(SAFE), ArcadeSettings.load(SPEED)]).then(showOptions);
+  }
+  lookForOptions();
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('sharks');
@@ -1151,7 +1195,7 @@
     }
   });
 
-  if (navigator.webdriver) window.SharksTest = { game: () => g, state: () => state, engine: E, blastTimer, floats: () => floats };
+  if (navigator.webdriver) window.SharksTest = { chosen, game: () => g, state: () => state, engine: E, blastTimer, floats: () => floats };
 
   newGame();
   requestAnimationFrame(frame);
@@ -1160,6 +1204,7 @@
   // screen shows whatever the new person has paused.
   ArcadeProfile.onChange(() => {
     lookForAuto();
+    lookForOptions();
     if (state === 'held' && ArcadePaused.owner() !== mine) newGame();
     if (state === 'ready') lookForPaused();
   });

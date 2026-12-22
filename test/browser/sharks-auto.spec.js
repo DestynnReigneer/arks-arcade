@@ -258,10 +258,10 @@ test('someone signed in finds Auto shoot on again on their other device, and nob
   await expect.poll(() => note(two.page)).toBe('On');
   const other = await device('alex');
   let asked = 0;
-  other.page.on('request', r => { if (r.url().includes('/api/my-settings/')) asked++; });
+  other.page.on('request', r => { if (r.url().includes('/api/my-settings/sharks-auto-shoot')) asked++; });
   await other.page.reload();
   await other.page.waitForTimeout(2500);
-  // (Asked when the page opens and once more when the sign-in answers, and then it's left alone.)
+  // (Auto shoot is asked for when the page opens and once more when the sign-in answers, and then it's left alone.)
   expect(asked).toBeGreaterThan(0);
   expect(asked).toBeLessThanOrEqual(2);
   expect(await note(other.page)).toBe('Off');

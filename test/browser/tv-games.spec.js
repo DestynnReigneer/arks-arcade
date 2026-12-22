@@ -477,9 +477,22 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/sharks.html');
   await expectTvLayout(page);
   await expect(page.locator('.tv-go')).toBeFocused();
-  // OK on Play starts it, the arrows move the ship, and it shoots by itself.
-  await page.keyboard.press('Enter');
+  // The safe time and the game speed are picked with the arrows and OK, and kept for the next time.
+  await press(page, '#safeSeg button:nth-child(3)');
+  await press(page, '#speedSeg button:nth-child(2)');
+  await expect(page.locator('#safeSeg button:nth-child(3)')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#speedSeg button:nth-child(2)')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => SharksTest.state())).toBe('ready');
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#speedSeg button:nth-child(2)')).toHaveAttribute('aria-pressed', 'true');
+  // OK on Play starts it, with what was picked, the arrows move the ship, and it shoots by itself.
+  await press(page, '.tv-go');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+  expect(await page.evaluate(() => ({ safe: SharksTest.game().safe, speed: SharksTest.game().speed }))).toEqual({ safe: 1, speed: 1.25 });
+  await expect(page.locator('#options')).toBeHidden();
+  // (Back to the usual, for whoever uses this TV next in the tests.)
+  await page.evaluate(() => { ArcadeSettings.set('sharks-safe-time', 3); ArcadeSettings.set('sharks-speed', 'normal'); });
   const before = await page.evaluate(() => SharksTest.game().player.x);
   await page.keyboard.down('ArrowLeft');
   await page.waitForTimeout(400);
