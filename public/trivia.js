@@ -658,14 +658,17 @@
   const thinking = Blip.thinker();
   // A question on this device (on your own, or passing it around) waits while How to play or the Points chart is
   // open, and carries on from where it was (waits). A lobby's clock is everyone's, so it keeps going for the others.
-  let clockEnds = 0, clockAt = 0;
+  let clockEnds = 0, clockAt = 0, clockWaits = false;
+  // While it waits, the question and its answers are hidden: the wait isn't thinking time.
+  const veil = () => Tutorial.veil([$('qText'), $('qPic'), $('answers')], clockWaits && Tutorial.open);
   const timerLeft = () => Math.max(0, clockEnds - Date.now());
   function runTimer(endsAt, total, onEnd, { waits = false } = {}) {
     stopTimer();
     const fill = $('qTimerFill');
     let lastSec = null;
     thinking.reset();
-    clockEnds = endsAt; clockAt = Date.now();
+    clockEnds = endsAt; clockAt = Date.now(); clockWaits = waits;
+    veil();
     const tick = () => {
       const now = Date.now();
       if (waits && help.isOpen) { clockEnds += now - clockAt; clockAt = now; raf = requestAnimationFrame(tick); return; }
@@ -679,12 +682,13 @@
       if (Blip.tuneOn) thinking.step(left);
       else if (sec !== lastSec && sec <= 5 && sec > 0) Blip.tone(sec <= 2 ? 1320 : 990, 0.04, { type: 'square', volume: 0.04 });
       lastSec = sec;
-      if (left <= 0) { raf = null; onEnd(); return; }
+      if (left <= 0) { raf = null; clockWaits = false; veil(); onEnd(); return; }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
   }
-  function stopTimer() { if (raf) cancelAnimationFrame(raf); raf = null; }
+  function stopTimer() { if (raf) cancelAnimationFrame(raf); raf = null; clockWaits = false; veil(); }
+  Tutorial.watch(() => veil());
 
   function sound(correct) {
     if (correct) Blip.tune([[660, 0.08], [880, 0.08], [1320, 0.16]], { type: 'triangle' });

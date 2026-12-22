@@ -76,6 +76,12 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
     clock already waited for How to play, so it waits for the chart too. On the server, a word ends the wait (and a
     Marathon hint, and picking a Scuffle daily up again), so a page whose release never arrived isn't stuck: when
     its own clock runs out, Scuffle ends the round (`/stop`) and Marathon finishes the run.
+    While such a clock waits, what's being solved is hidden altogether (`Tutorial.veil` in `tutorial.js`, a
+    `.tut-veiled` class and `inert`, so it isn't drawn, read out or focusable): Know-It-All's question and answers,
+    Wordless's guesses and keyboard, Rambler's and Marathon's letters, word being made and words found, and Shuffle
+    Scuffle's letters, word being made and words found. It's back the moment the clock runs again. `Tutorial.watch`
+    tells a game when How to play or the chart opens or closes, and How to play now gives the focus back to where it
+    was when it closes. A lobby's view stays as it is.
   - **A lobby's clock is everyone's,** so in a Rambler, Shuffle Scuffle or Know-It-All lobby it keeps going for the
     others while one person reads the chart. Words with Family and Chess have no clock.
 - **The column being played lights up** (2026-12-22): a page can say which column of its chart it's playing with

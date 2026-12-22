@@ -377,9 +377,18 @@ function pushRoomWords() {
 // around, and a Marathon run) waits while either is open and carries on from where it was; a lobby's clock is
 // everyone's, so it keeps going for the others.
 const covered = () => !!(window.ramblerTutorial && window.ramblerTutorial.isOpen);
+// While such a clock waits, the letters, the word being made and the words found are hidden: the wait isn't
+// thinking time. A lobby's view stays as it is.
+function veilClock() {
+  const open = typeof Tutorial !== 'undefined' && Tutorial.open;
+  Tutorial.veil([$('board'), $('traceBar'), $('typeRow'), $('foundChips')], open && !!S.ticker && !!S.clockWaits);
+  Tutorial.veil([$('maraBoard'), $('maraTrace'), $('maraInput'), $('maraChips')], open && !!M.id && !M.over && !!M.ticker);
+}
+if (typeof Tutorial !== 'undefined' && Tutorial.watch) Tutorial.watch(() => veilClock());
 
 function startClock(endsAt, onDone, { waits = false } = {}) {
   S.endsAt = endsAt;
+  S.clockWaits = waits;
   clearInterval(S.ticker);
   const total = Math.max(1, endsAt - (Date.now() + S.clockSkew));
   let at = Date.now();
@@ -401,16 +410,20 @@ function startClock(endsAt, onDone, { waits = false } = {}) {
     if (left <= 0) {
       clearInterval(S.ticker);
       S.ticker = null;
+      veilClock();
       if (onDone) onDone();
     }
   };
   tick();
   S.ticker = setInterval(tick, 250);
+  veilClock();
 }
 
 function stopClock() {
   clearInterval(S.ticker);
   S.ticker = null;
+  S.clockWaits = false;
+  veilClock();
 }
 
 // ------------------------------------------------------------ single device
@@ -1167,6 +1180,7 @@ async function marathonHint() {
 async function endMarathon() {
   clearInterval(M.ticker);
   M.ticker = null;
+  veilClock();
   Sound.stopRiser();
   Sound.stopHeartbeat();
   M.risingFrom = 0;

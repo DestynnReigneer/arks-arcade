@@ -900,7 +900,11 @@
       S.skew = st.serverNow - Date.now();
     }).catch(() => { /* the next word ends the server's wait, and so does the round running out here (soloTimeUp) */ });
   }
+  // While it waits, the letters, the word being made and the words found are hidden: the wait isn't thinking time.
+  const veil = () => Tutorial.veil([$('guess'), $('tiles'), $('found')], Tutorial.open && !S.room && !!S.solo && playing());
+  Tutorial.watch(() => veil());
   function tick() {
+    veil();
     if (!playing()) { holding = false; return; }
     const hold = !S.room && help.isOpen;
     if (hold !== holding) { holding = hold; heldTick = Date.now(); holdSolo(hold); }

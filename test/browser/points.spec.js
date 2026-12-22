@@ -32,6 +32,9 @@ async function openChart(page) {
 const chart = page => page.locator('.pc-layer');
 
 test('Snake: the chart pauses the game, and Back closes only the chart', async ({ page }) => {
+  // Wrap-around, so the snake heading straight up can't run into a wall while the test watches it (the countdown
+  // after the chart adds a few seconds).
+  await page.addInitScript(() => { try { localStorage.setItem('snake.mode', 'wrap'); } catch { /* none */ } });
   const problems = await intoGame(page, '/snake.html');
   // Start a run, pressed again if the guest card was still closing.
   await expect(async () => {
@@ -554,3 +557,82 @@ test('Rambler Marathon: a lost release still lets the run end', async ({ page })
   await expect(page.locator('#maraResultsScreen')).toBeVisible({ timeout: 15000 });
   expect(problems.filter(p => !/\/hold|ERR_FAILED/.test(p)), problems.join('\n')).toEqual([]);
 });
+
+// ---- while a clock waits, what's being solved is hidden --------------------------------------------------------
+
+const VEILED = {
+  wordless: {
+    path: '/wordless.html', hidden: ['#board', '#keyboard'],
+    start: async page => {
+      const pick = page.locator('#difficultyChoices button').first();
+      if (await pick.isVisible().catch(() => false)) await pick.click();
+      await expect(page.locator('[id^="tile-0-"]').first()).toBeVisible();
+    }
+  },
+  trivia: {
+    path: '/trivia.html', hidden: ['#qText', '#answers'],
+    start: async page => {
+      const next = page.locator('.steps-next');
+      if (await next.isVisible().catch(() => false)) await next.click();
+      await page.locator('#goBtn').click();
+      await expect(page.locator('#answers button:not([disabled])').first()).toBeVisible({ timeout: 15000 });
+    }
+  },
+  rambler: {
+    path: '/rambler.html', hidden: ['#board', '#traceBar', '#typeRow', '#foundChips'],
+    start: async page => {
+      await page.locator('#modeList .mode[data-mode="solo"]').click();
+      await page.locator('#startBtn').click();
+      await expect(page.locator('#board')).toBeVisible();
+    }
+  },
+  marathon: {
+    path: '/rambler.html', hidden: ['#maraBoard', '#maraTrace', '#maraInput', '#maraChips'],
+    start: async page => {
+      await page.locator('#modeList .mode[data-mode="marathon"]').click();
+      await page.locator('#startBtn').click();
+      await expect(page.locator('#maraBoard')).toBeVisible();
+    }
+  },
+  scuffle: {
+    path: '/scuffle.html', hidden: ['#guess', '#tiles', '#found'],
+    start: async page => {
+      await page.getByRole('button', { name: /Free play/ }).click();
+      await page.locator('#goBtn').click();
+      await expect(page.locator('#tiles .sc-tile').first()).toBeVisible();
+    }
+  }
+};
+for (const [name, g] of Object.entries(VEILED)) {
+  test(`${name}: what's being solved is hidden while its clock waits, under the chart and How to play`, async ({ page }) => {
+    test.setTimeout(60000);
+    const problems = await intoGame(page, g.path);
+    const close = page.locator('.tut-x');
+    if (await close.isVisible().catch(() => false)) await close.click();
+    await g.start(page);
+    const state = () => page.evaluate(sels => sels.map(s => {
+      const el = document.querySelector(s);
+      return { s, hidden: getComputedStyle(el).visibility === 'hidden', inert: el.inert };
+    }), g.hidden);
+    const all = on => g.hidden.map(s => ({ s, hidden: on, inert: on }));
+    expect(await state()).toEqual(all(false));
+
+    await openChart(page);
+    expect(await state()).toEqual(all(true));
+    // A screen reader doesn't get it either (inert takes it out of the page's accessibility tree).
+    for (const s of g.hidden) await expect(page.locator(s)).toBeHidden();
+    await page.locator('.pc-x').click();
+    await expect(chart(page)).toHaveCount(0);
+    expect(await state()).toEqual(all(false));
+    await expect(page.locator('.ah-waffle')).toBeFocused();
+
+    // How to play: the same, and the focus goes back where it was.
+    await page.evaluate(() => document.getElementById('helpBtn').click());
+    await expect(page.locator('.tut-overlay:not([hidden])')).toBeVisible();
+    expect(await state()).toEqual(all(true));
+    await page.locator('.tut-overlay:not([hidden]) .tut-x').click();
+    expect(await state()).toEqual(all(false));
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.closest('[inert], .tut-overlay') === null)).toBe(true);
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+}

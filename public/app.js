@@ -585,6 +585,10 @@
     if (!gameOver && startTime && window.wordlessTutorial && window.wordlessTutorial.isOpen) startTime += coveredAt ? now - coveredAt : 0;
     coveredAt = now;
   }, 200);
+  // While it waits, the guesses (and the keyboard's colors) are hidden: the wait isn't thinking time.
+  if (typeof Tutorial !== 'undefined' && Tutorial.watch) {
+    Tutorial.watch(open => Tutorial.veil([document.getElementById('board'), document.getElementById('keyboard')], open && !gameOver && !!startTime));
+  }
   // For the browser tests: how long the speed bonus has counted so far.
   if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0) };
 
