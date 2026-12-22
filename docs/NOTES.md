@@ -1,6 +1,6 @@
 # Status and to-dos
 
-Last updated 2026-12-21. Update this file whenever a piece of work lands or
+Last updated 2026-12-22. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
@@ -20,8 +20,10 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
   by 24 (it was 12) and a round pays about the coins it did. The MEGA WORD banner goes by the word (8 letters or more), not its points. The
   50 and 100 point milestones are unchanged, so they're easier to reach.
 - **Bucket Drop's jackpot grows by 250 every game** (it was 10). An amount already stored carries on from where it is.
-  There's no cap on it, and the board takes scores up to 1,000,000, so a jackpot nobody has won for about 4,000 games
-  would be too big to save. The screen draws an amount of six digits a little narrower.
+  It stops growing at 999,250 (`max` in `arcade/cab-jackpot.js`, the owner's call on 2026-12-22), so the winner's
+  750 + 999,250 is exactly the board's 1,000,000 and a win can always be saved. That takes about 4,000 games without a
+  winner, and nothing on the screen says it: the number just stays put. An amount already stored above it reads as
+  999,250. The screen draws an amount of six digits a little narrower.
 - **ARKS Launcher:** a ball that misses the Super Bonus adds 25 to 40 (it was 5 to 8), and a surprise boost adds 75 to
   100 (it was 25 to 75). A paused game kept before this still comes back (`GROW_KEPT`). The board's limit of 50,000 is unchanged.
 - **Scores already on the boards weren't touched.** Old Rambler and Launcher scores are from the smaller numbers.
@@ -59,8 +61,34 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
   window counts `.pc-layer` as a dialog, so the chart's ✕, a tap outside it, Enter and Esc stay the chart's (on a
   TV too) while results wait in the menu.
 - **The game waits** the way it does for How to play: `Tutorial.cover(on)` (new, in `tutorial.js`) makes every
-  game's `help.isOpen` true while the chart is up, and the 3D cabinet games pause on the `arcade:points` event
-  (`cab-frame.js`), the way their ? button pauses them; Resume carries on.
+  game's `help.isOpen` true while the chart is up, and the `arcade:points` event says when it opens and closes.
+  Exactly what waits (corrected 2026-12-22, after the play-test found clocks running under the chart):
+  - **Snake, Block Drop, Brick Breaker and Tower Defense** stop moving. A game that was moving when the chart opened
+    counts 3, 2, 1 after it closes (`ArcadePaused.count`, the same countdown as carrying on from Pause), so the
+    snake no longer sets off the moment the chart closes and costs a life. A game that wasn't moving (the start
+    screen, Paused, a ball waiting on the paddle) just stays as it was.
+  - **The 3D cabinet games** pause on the event (`cab-frame.js`) and stay on Paused after it closes; Resume counts down.
+  - **Clocks that belong to this device wait** and carry on from where they were, for the chart and How to play alike:
+    Wordless's speed bonus (`app.js`), Rambler on your own, passing one device around, and a Marathon run (its
+    server's clock waits too: `POST /api/rambler/marathon/:id/hold`, and the wait isn't counted as time survived),
+    Shuffle Scuffle on your own (`POST /api/scuffle/solo/:id/hold`, which adds the wait to the round's end), and
+    Know-It-All on this device (the time used for the speed bonus is what the clock showed). Spin & Solve's turn
+    clock already waited for How to play, so it waits for the chart too.
+  - **A lobby's clock is everyone's,** so in a Rambler, Shuffle Scuffle or Know-It-All lobby it keeps going for the
+    others while one person reads the chart. Words with Family and Chess have no clock.
+- **The column being played lights up** (2026-12-22): a page can say which column of its chart it's playing with
+  `window.arcadePointsColumn`, and the chart lights that column and dims the others. Tower Defense says the map's
+  difficulty while a map is being played, Snake the speed of the game on the board, and Chess the level of a game
+  against the computer. Nothing lights up on a setup screen.
+- **Also from the 2026-12-22 play-test:** the TV's bar of remote buttons (`#tvBar`) waits while the chart is open
+  (it covered Words with Family's last line); the "more below" fade is worked out again when the card changes size
+  (a `ResizeObserver` on `.pc-body`, for a phone turned with the chart open); a cabinet game's numbers are a size
+  smaller at 380px wide and under, so a six-digit jackpot stays on one line; and Words with Family's "All seven
+  tiles in one turn" has its own heading, Bonus, since it isn't a square.
+- **Bucket Drop no longer loses a real win when the page's jackpot is out of date** (2026-12-22, found by the
+  guardian). `/api/cab-jackpot/bucketdrop/played` answers a win with `won`, the amount the server recorded, and the
+  game ends (and saves 750 + `won`) only once that answer is in, instead of adding the number the page was showing,
+  which the board refused if someone else had finished a game since. Each game also asks for the jackpot as it starts.
 - **The numbers come from the games:** the engines' own constants (new names for numbers that were inline:
   `SnakeEngine.APPLE_POINTS`, `STAR_POINTS`, `STAR_EVERY`; Block Drop's `LINE_POINTS`, `TSPIN_POINTS`, `B2B`,
   `COMBO_POINTS`, `PERFECT_POINTS` and the drop points; `BricksEngine.POINTS`; `TowersEngine.SCORE`;

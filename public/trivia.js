@@ -329,10 +329,10 @@
     renderQuestion(q, g.qi, g.questions.length, g.players.length > 1 ? `${owner.name.toUpperCase()}'S QUESTION` : null);
     renderStrip(g.players, owner.id);
     const total = g.settings.seconds * 1000;
-    const started = Date.now();
     g.answered = false;
-    enableAnswers(choice => answerLocal(choice, Date.now() - started, total));
-    runTimer(started + total, total, () => answerLocal(null, total, total));
+    // The time used is what the clock shows, so a wait while How to play or the Points chart was open isn't counted.
+    enableAnswers(choice => answerLocal(choice, total - timerLeft(), total));
+    runTimer(Date.now() + total, total, () => answerLocal(null, total, total), { waits: true });
   }
 
   async function answerLocal(choice, used, total) {
@@ -656,13 +656,21 @@
 
   let raf = null;
   const thinking = Blip.thinker();
-  function runTimer(endsAt, total, onEnd) {
+  // A question on this device (on your own, or passing it around) waits while How to play or the Points chart is
+  // open, and carries on from where it was (waits). A lobby's clock is everyone's, so it keeps going for the others.
+  let clockEnds = 0, clockAt = 0;
+  const timerLeft = () => Math.max(0, clockEnds - Date.now());
+  function runTimer(endsAt, total, onEnd, { waits = false } = {}) {
     stopTimer();
     const fill = $('qTimerFill');
     let lastSec = null;
     thinking.reset();
+    clockEnds = endsAt; clockAt = Date.now();
     const tick = () => {
-      const left = Math.max(0, endsAt - Date.now());
+      const now = Date.now();
+      if (waits && help.isOpen) { clockEnds += now - clockAt; clockAt = now; raf = requestAnimationFrame(tick); return; }
+      clockAt = now;
+      const left = Math.max(0, clockEnds - now);
       fill.style.transform = `scaleX(${left / total})`;
       $('qTimerFill').parentElement.classList.toggle('low', left < 5000);
       const sec = Math.ceil(left / 1000);

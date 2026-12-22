@@ -58,11 +58,22 @@ test('Snake: the chart pauses the game, and Back closes only the chart', async (
   await page.keyboard.press(queued.includes('left') ? 'ArrowRight' : 'ArrowLeft');
   expect(await queue()).toBe(queued);
 
-  // Back closes the chart, and the game is still being played (not sent back to its start screen).
+  // The column of the speed being played lights up, and the other speeds dim.
+  const speedName = await page.evaluate(() => SnakeEngine.SPEEDS[window.SnakeTest.game().speed].label);
+  await expect(chart(page).locator('thead th.pc-on')).toHaveText(speedName);
+  await expect(chart(page).locator('thead th.pc-on')).toHaveCount(1);
+
+  // Back closes the chart, and the game is still there (not sent back to its start screen). It counts 3, 2, 1
+  // before the snake moves again, the same as carrying on from Pause, so nobody loses a life to a surprise.
   await page.goBack();
   await expect(chart(page)).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe('/snake.html');
-  expect(await page.evaluate(() => window.SnakeTest.state())).toBe('playing');
+  expect(await page.evaluate(() => window.SnakeTest.state())).toBe('counting');
+  await expect(page.locator('#stage .paused-count')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await head()).toBe(before);
+  await expect.poll(() => page.evaluate(() => window.SnakeTest.state()), { timeout: 6000 }).toBe('playing');
+  await expect(page.locator('#stage .paused-count')).toHaveCount(0);
   await expect.poll(head).not.toBe(before);
 
   // Back from the game works as it always has: the game is kept on its start screen.
@@ -292,5 +303,167 @@ test('a reload with the chart open: the first Back still leaves for the arcade',
   await expect.poll(() => page.evaluate(() => !!(history.state && history.state.arcadePoints))).toBe(false);
   await page.goBack();
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// ---- 2026-12-22: what waits while the chart is open ------------------------------------------------------------
+
+test('Tower Defense: the difficulty being played lights up, and closing counts 3, 2, 1', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => { try { localStorage.setItem('towers.mode', 'free'); localStorage.setItem('towers.map', 'snail'); localStorage.setItem('towers.level', 'hard'); } catch { /* none */ } });
+  const problems = await intoGame(page, '/towers.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.waitForFunction(() => window.TowersTest);
+
+  // On the setup screen nothing is being played, so no column stands out.
+  await openChart(page);
+  await expect(chart(page).locator('.pc-on')).toHaveCount(0);
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+
+  // A map on Hard, begun with a tower.
+  await page.locator('#playBtn').click();
+  await expect.poll(() => page.evaluate(() => window.TowersTest.state().screen)).toBe('play');
+  await page.evaluate(() => { const sq = window.TowersTest.free(); window.TowersTest.setGold(9999); window.TowersTest.build('archer', sq.x, sq.y); });
+  await openChart(page);
+  await expect(chart(page).locator('thead th.pc-on')).toHaveText('Hard');
+  await expect(chart(page).locator('tr.pc-group td.pc-on')).toHaveText('Hard');
+  const win = chart(page).locator('tr', { hasText: 'Win the map' });
+  await expect(win.locator('td.pc-on')).toHaveCount(1);
+  const dim = await win.locator('td.pc-v').evaluateAll(l => l.map(td => Number(getComputedStyle(td).opacity)));
+  expect(dim.filter(o => o < 0.5)).toHaveLength(2);
+  expect(dim.filter(o => o === 1)).toHaveLength(1);
+  // The Hard column is the last one, right where its name is.
+  expect(await win.locator('td.pc-v').last().evaluate(td => td.classList.contains('pc-on'))).toBe(true);
+
+  // Closed: the level counts down before the monsters move again.
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  expect(await page.evaluate(() => window.TowersTest.state().counting)).toBe(true);
+  await expect(page.locator('#stage .paused-count')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => { const s = window.TowersTest.state(); return !s.counting && !s.paused; }), { timeout: 6000 }).toBe(true);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Chess: the level of a game against the computer lights up', async ({ page }) => {
+  const problems = await intoGame(page, '/chess.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.locator('#levelSeg [data-level="medium"]').click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#game')).toBeVisible();
+  await openChart(page);
+  await expect(chart(page).locator('thead th.pc-on')).toHaveText('Medium');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The clock on the page, read while the chart is open: it mustn't move.
+async function clockStands(page, read, wait = 2500) {
+  await openChart(page);
+  const before = await read();
+  await page.waitForTimeout(wait);
+  expect(await read()).toBe(before);
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  return before;
+}
+
+test('Rambler on your own: the clock waits while the chart is open', async ({ page }) => {
+  test.setTimeout(60000);
+  const problems = await intoGame(page, '/rambler.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.locator('#modeList .mode[data-mode="solo"]').click();
+  await page.locator('#startBtn').click();
+  await expect(page.locator('#clock')).toBeVisible();
+  await page.waitForTimeout(1200);
+  const clock = () => page.locator('#clock').textContent();
+  const secs = t => { const [m, s] = t.split(':').map(Number); return m * 60 + s; };
+  const held = await clockStands(page, clock);
+  // It carries on from where it was, not from where it would have been.
+  await expect.poll(async () => secs(await clock()), { timeout: 4000 }).toBeLessThan(secs(held));
+  expect(secs(await clock())).toBeGreaterThanOrEqual(secs(held) - 2);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Shuffle Scuffle on your own: the round\'s clock waits, on the page and on the server', async ({ page }) => {
+  test.setTimeout(60000);
+  const problems = await intoGame(page, '/scuffle.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.getByRole('button', { name: /Free play/ }).click();
+  const started = page.waitForResponse(r => /\/api\/scuffle\/solo$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
+  await page.locator('#goBtn').click();
+  const id = (await (await started).json()).gameId;
+  await expect(page.locator('#play')).toBeVisible();
+  await page.waitForTimeout(1200);
+  const ends = async () => (await (await page.request.get(`/api/scuffle/solo/${id}`)).json()).round.endsAt;
+  const was = await ends();
+  const clock = () => page.locator('#clock').textContent();
+  const secs = t => { const [m, s] = t.split(':').map(Number); return m * 60 + s; };
+  const held = await clockStands(page, clock);
+  // The server added the time the chart was open to the round.
+  await expect.poll(ends).toBeGreaterThanOrEqual(was + 2000);
+  expect(secs(await clock())).toBeGreaterThanOrEqual(secs(held) - 2);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Know-It-All on your own: the question\'s clock waits while the chart is open', async ({ page }) => {
+  test.setTimeout(60000);
+  const problems = await intoGame(page, '/trivia.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  const next = page.locator('.steps-next');
+  if (await next.isVisible().catch(() => false)) await next.click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#answers button:not([disabled])').first()).toBeVisible({ timeout: 15000 });
+  await page.waitForTimeout(800);
+  const fill = () => page.locator('#qTimerFill').evaluate(el => el.style.transform);
+  const held = await clockStands(page, fill);
+  const scale = t => Number(/scaleX\(([\d.]+)\)/.exec(t)[1]);
+  await expect.poll(async () => scale(await fill()), { timeout: 4000 }).toBeLessThan(scale(held));
+  expect(scale(await fill())).toBeGreaterThan(scale(held) - 0.2);
+  // The question didn't run out of time under the chart.
+  await expect(page.locator('#qStatus')).not.toContainText('Out of time');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Wordless: the speed bonus\'s clock waits while the chart is open', async ({ page }) => {
+  const problems = await intoGame(page, '/wordless.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  const pick = page.locator('#difficultyChoices button').first();
+  if (await pick.isVisible().catch(() => false)) await pick.click();
+  await expect(page.locator('[id^="tile-0-"]').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.WordlessTest.elapsed())).toBeGreaterThan(0);
+  await openChart(page);
+  const before = await page.evaluate(() => window.WordlessTest.elapsed());
+  await page.waitForTimeout(2500);
+  // (It's checked five times a second, so it can creep by a fraction of a second.)
+  expect(await page.evaluate(() => window.WordlessTest.elapsed())).toBeLessThan(before + 600);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('turning the phone with the chart open works out the "more below" fade again', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const problems = await intoGame(page, '/crisscross.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await openChart(page);
+  const body = page.locator('.pc-body');
+  await expect(body).toHaveClass(/pc-more-bottom/);
+  // Upright: a card tall enough to show everything has nothing below.
+  await page.setViewportSize({ width: 390, height: 1400 });
+  await expect(body).not.toHaveClass(/pc-more-bottom/);
+  // Sideways again: the fade comes back.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(body).toHaveClass(/pc-more-bottom/);
+  // And the ResizeObserver alone does it, without a resize event: the card is squeezed by hand.
+  await page.setViewportSize({ width: 390, height: 1400 });
+  await expect(body).not.toHaveClass(/pc-more-bottom/);
+  await page.evaluate(() => { document.querySelector('.pc-card').style.maxHeight = '260px'; });
+  await expect(body).toHaveClass(/pc-more-bottom/);
   expect(problems, problems.join('\n')).toEqual([]);
 });

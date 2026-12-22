@@ -64,12 +64,19 @@ html.pc-lock, html.pc-lock body { overflow: hidden !important; }
 .pc-table tr.pc-full td:first-child, .pc-table tr.pc-note td:first-child { width: auto; }
 .pc-table tr.pc-note td { padding-top: 0; border-top: 0; color: var(--pc-muted); }
 .pc-table.pc-wide { font-size: 14px; }
+/* The column the game is playing right now (window.arcadePointsColumn in points.js) stands out; the others dim. */
+.pc-table.pc-picked .pc-v:not(.pc-on) { opacity: 0.4; }
+.pc-table.pc-picked .pc-on { background: color-mix(in srgb, var(--pc-teal) 12%, transparent); }
+.pc-table.pc-picked thead th.pc-on { background: color-mix(in srgb, var(--pc-teal) 12%, var(--pc-bg-2)); }
+.pc-table.pc-picked th.pc-on, .pc-table.pc-picked .pc-group td.pc-on { color: var(--pc-teal); }
 .pc-table.pc-wide .pc-v { padding-left: 12px; padding-right: 0; }
 .pc-tip { margin: 10px 0 2px; font-size: 14px; line-height: 1.45; color: var(--pc-muted); }
 .pc-msg { margin: 6px 0; font-size: 15px; line-height: 1.45; color: var(--pc-muted); }
 
 /* The bug-report button (feedback.js) sits over everything; it waits while the chart is open. */
 html.pc-lock .fb-bug, html.pc-lock .fb-tip { display: none !important; }
+/* So does the TV's bar of remote buttons along the bottom (tv.js), which would cover the chart's last line. */
+html.pc-lock #tvBar { display: none !important; }
 
 /* A short screen (a phone turned sideways): a wider card and tighter rows, so more of the table shows at once. */
 @media (orientation: landscape) and (max-height: 600px) {

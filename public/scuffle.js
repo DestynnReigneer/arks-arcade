@@ -883,8 +883,22 @@
 
   // ---- the clock ---------------------------------------------------------------------------
   let lastSec = null;
+  // How to play or the Points chart over a game on your own: the round's clock waits (the server's too, so the
+  // time they were open is added back) and carries on from where it was. A lobby's clock keeps going for the others.
+  let holding = false, heldTick = 0;
+  function holdSolo(on) {
+    const id = S.solo.gameId;
+    soloApi('/hold', { on }).then(st => {
+      if (on || !S.solo || S.solo.gameId !== id || !st.round || st.index !== S.solo.index) return;
+      S.solo.round.endsAt = st.round.endsAt;
+      S.skew = st.serverNow - Date.now();
+    }).catch(() => { /* the next word brings the server's clock back */ });
+  }
   function tick() {
-    if (!playing()) return;
+    if (!playing()) { holding = false; return; }
+    const hold = !S.room && help.isOpen;
+    if (hold !== holding) { holding = hold; heldTick = Date.now(); holdSolo(hold); }
+    if (holding) { const t = Date.now(); S.solo.round.endsAt += t - heldTick; heldTick = t; return; }
     const endsAt = S.room ? S.snap.endsAt : S.solo.round.endsAt;
     const left = Math.max(0, endsAt - now());
     const sec = Math.ceil(left / 1000);

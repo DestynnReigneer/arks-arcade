@@ -9,8 +9,15 @@
 // ArcadeBack never mistakes it for its own and never takes the game a screen back for it.
 //
 // While it's open the game waits the way it does for How to play: Tutorial.cover() makes every game's
-// help.isOpen true, so a game that stops while How to play is up stops for this too, and the 3D cabinet games
-// hear 'arcade:points' and pause (cab-frame.js).
+// help.isOpen true, and the 'arcade:points' event says when it opens and closes. Exactly what waits (2026-12-22):
+//   - Snake, Block Drop, Brick Breaker and Tower Defense stop moving, and a game that was moving counts 3, 2, 1 after
+//     the chart closes (ArcadePaused.count), the same as carrying on from Pause.
+//   - The 3D cabinet games pause (cab-frame.js), and close it to the same Paused screen their Pause button gives.
+//   - Clocks that are this device's own wait and carry on from where they were: Wordless's speed bonus, Rambler on
+//     your own, passing one device around, and a Marathon run (the server's clock waits too), Shuffle Scuffle on your
+//     own (the server's too), Know-It-All on this device, and Spin & Solve's turn clock.
+//   - A lobby's clock is everyone's, so in a lobby (Rambler, Shuffle Scuffle, Know-It-All) it keeps going for the others.
+//   - Words with Family and Chess have no clock to stop.
 //
 // Every number comes from the game itself wherever it can: the engines' own constants (SnakeEngine.APPLE_POINTS,
 // TowersEngine.SCORE...), the game object of a cabinet game, or the game's /config on the server. The few that
@@ -20,7 +27,8 @@
 //   { title, head?: ['', 'Easy', 'Hard'], rows: [[label, value...] | { group: 'A heading row', cols?: true }], tip? }
 // (a row with only a label takes the whole width, { note: '...' } is a line under the row before it, and cols says the
 // column names again beside a heading that's far from the top; labelWidth is the first column's share, 55 unless set)
-// or a promise of one. `env` holds what the page has: the engines, the cabinet game (`cab`), Wordless's scoring,
+// or a promise of one. A page whose chart has columns can say which one it's playing right now with
+// window.arcadePointsColumn = () => 'Hard' (a name from head, or null): that column lights up and the others dim. `env` holds what the page has: the engines, the cabinet game (`cab`), Wordless's scoring,
 // Rambler's pointsFor, and fetchJson for a /config.
 
 (function (root, factory) {
@@ -73,7 +81,7 @@
             (i === 0 && pf('AAA', 5) === 0 ? ' (4 on the 5×5 grid)' : ''),
           pts(r.p)
         ]),
-        tip: `A theme pack's words score ${TYPED.ramblerTheme === 2 ? 'double' : `${TYPED.ramblerTheme} times as much`}. In a lobby, if two of you find the same word, neither of you gets points for it.`
+        tip: `A theme pack's words score ${TYPED.ramblerTheme === 2 ? 'double' : `${TYPED.ramblerTheme} times as much`}. Playing with others? If two of you find the same word, neither of you gets points for it.`
       };
     },
 
@@ -99,6 +107,7 @@
           ['3L', 'letter × 3'],
           ['2W and ★', 'word × 2'],
           ['3W', 'word × 3'],
+          { group: 'Bonus' },
           ['🎉 All seven tiles in one turn', plus(c.allTilesBonus)]
         ],
         tip: 'L is letter and W is word, so 2L doubles that letter and 3W triples the whole word. The ★ is the starting square and doubles the first word.'
@@ -367,6 +376,11 @@
       body.classList.toggle('pc-more-bottom', more);
     }
 
+    // The column the game is playing right now (Tower Defense's difficulty, Snake's speed, Chess's level), if it says.
+    const playingColumn = () => {
+      try { return typeof window.arcadePointsColumn === 'function' ? window.arcadePointsColumn() || null : null; } catch { return null; }
+    };
+
     function render(body, chart) {
       body.replaceChildren();
       if (!chart) {
@@ -380,9 +394,13 @@
       table.className = 'pc-table' + (chart.head && chart.head.length > 2 ? ' pc-wide' : '');
       if (chart.labelWidth) table.style.setProperty('--pc-label', chart.labelWidth + '%');
       const cols = chart.head ? chart.head.length : 2;
+      // The one being played lights up and the other columns dim; a name that isn't one of the columns changes nothing.
+      const on = chart.head && chart.head.length > 2 ? chart.head.indexOf(playingColumn()) : -1;
+      if (on > 0) table.classList.add('pc-picked');
+      const mark = (cell, i) => { if (on > 0 && i === on) cell.classList.add('pc-on'); };
       if (chart.head) {
         const tr = table.createTHead().insertRow();
-        chart.head.forEach((h, i) => { const th = document.createElement('th'); th.textContent = h; if (i) th.className = 'pc-v'; tr.appendChild(th); });
+        chart.head.forEach((h, i) => { const th = document.createElement('th'); th.textContent = h; if (i) th.className = 'pc-v'; mark(th, i); tr.appendChild(th); });
       }
       const tb = table.createTBody();
       for (const r of chart.rows) {
@@ -391,12 +409,12 @@
           tr.className = 'pc-group';
           if (r.note) tr.className = 'pc-note';
           const td = tr.insertCell(); td.textContent = r.note || r.group;
-          if (r.cols && chart.head) chart.head.slice(1).forEach(h => { const c = tr.insertCell(); c.className = 'pc-v'; c.textContent = h; });
+          if (r.cols && chart.head) chart.head.slice(1).forEach((h, i) => { const c = tr.insertCell(); c.className = 'pc-v'; c.textContent = h; mark(c, i + 1); });
           else td.colSpan = cols;
           continue;
         }
         if (r.length === 1) { tr.className = 'pc-full'; const td = tr.insertCell(); td.colSpan = cols; td.textContent = r[0]; continue; }
-        r.forEach((cell, i) => { const td = tr.insertCell(); td.textContent = cell; if (i) td.className = 'pc-v'; });
+        r.forEach((cell, i) => { const td = tr.insertCell(); td.textContent = cell; if (i) td.className = 'pc-v'; mark(td, i); });
       }
       body.appendChild(table);
       body.classList.toggle('pc-has-head', !!chart.head);
@@ -414,6 +432,7 @@
       window.removeEventListener('keydown', o.key, true);
       window.removeEventListener('popstate', o.pop);
       window.removeEventListener('resize', o.resize);
+      if (o.watch) o.watch.disconnect();
       o.root.classList.remove('pc-in');
       document.documentElement.classList.remove('pc-lock');
       setTimeout(() => o.root.remove(), 180);
@@ -466,6 +485,9 @@
       window.addEventListener('keydown', o.key, true);
       window.addEventListener('popstate', o.pop);
       window.addEventListener('resize', o.resize);
+      // Turning a phone changes the card's height without always firing resize at the right moment: the fade is
+      // worked out again whenever the scrolling part itself changes size.
+      if (typeof ResizeObserver === 'function') { o.watch = new ResizeObserver(() => { if (open === o) fade(body); }); o.watch.observe(body); }
       document.documentElement.classList.add('pc-lock');
       document.body.appendChild(root);
       tellGame(true);

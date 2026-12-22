@@ -678,6 +678,37 @@ test('the Points chart with the remote: arrows scroll it, OK and Back close it',
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// The TV's bar of remote buttons along the bottom would cover the chart's last line (Words with Family's runs to
+// the bottom of the screen), so it waits while the chart is open, and comes back when it closes.
+test('the Points chart fits the TV: the remote bar waits, and nothing covers the last line', async ({ page }) => {
+  // Words with Family isn't played on the TV itself (no tv-play), so it opens without openTv's check for that.
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await page.goto('/crisscross.html');
+  await page.waitForLoadState('networkidle');
+  const bar = page.locator('#tvBar');
+  await expect(bar).toContainText('Playroom TV', { timeout: 10000 });
+  if (await page.locator('.tut-overlay:not([hidden])').isVisible().catch(() => false)) await press(page, '.tut-x');
+  const hadBar = await bar.isVisible();
+  expect(hadBar).toBe(true);
+  await openChartTv(page);
+  await expect(page.locator('.pc-title')).toHaveText('Words with Family points');
+  await expect(bar).toBeHidden();
+  await page.keyboard.press('End');
+  await page.waitForTimeout(300);
+  // The tip, the chart's last line, is what the page shows at its middle: nothing lies over it.
+  const onTop = await page.locator('.pc-tip').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+    return { inside: r.bottom <= innerHeight + 1, mine: !!hit && (hit === el || el.contains(hit)) };
+  });
+  expect(onTop).toEqual({ inside: true, mine: true });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  if (hadBar) await expect(bar).toBeVisible();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Brick Breaker on the TV: results wait under the Points chart, and OK closes the chart, not the results', async ({ page }) => {
   const problems = await openTv(page, '/bricks.html');
   const card = page.locator('.ew-layer');

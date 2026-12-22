@@ -165,7 +165,7 @@ function need(id) {
 // there's no timer to keep for each one.
 function settle(g, now = Date.now()) {
   const r = g.current;
-  if (r && !r.ended && now > r.endsAt + GRACE_MS) endRound(g);
+  if (r && !r.ended && (r.heldAt || now) > r.endsAt + GRACE_MS) endRound(g);
 }
 
 function endRound(g) {
@@ -188,7 +188,7 @@ function view(g, now = Date.now()) {
     serverNow: now,
     round: r ? {
       letters: def.letters, length: def.letters.length, wordCount: def.words.length,
-      endsAt: r.endsAt, score: r.score,
+      endsAt: r.endsAt, score: r.score, held: !!r.heldAt,
       found: [...r.found].map(([word, points]) => ({ word, points })),
       gotFull: [...r.found.keys()].some(w => w.length === def.letters.length)
     } : null,
@@ -291,6 +291,19 @@ function word(id, raw, now = Date.now()) {
   return { ...verdict, state: view(g, now) };
 }
 
+// The round's clock waits while the page has How to play or the Points chart over the game, and carries on from
+// where it was when they close: the time they were open is added to the round's end.
+function hold(id, on, now = Date.now()) {
+  const g = need(id);
+  settle(g, now);
+  const r = g.current;
+  if (r && !r.ended) {
+    if (on && !r.heldAt) r.heldAt = now;
+    else if (!on && r.heldAt) { r.endsAt += Math.max(0, now - r.heldAt); r.heldAt = 0; keep(g); }
+  }
+  return view(g, now);
+}
+
 function stop(id, now = Date.now()) {
   const g = need(id);
   settle(g, now);
@@ -373,4 +386,4 @@ function board({ scope = 'day', day, limit = 20, dictionary: list }) {
 const cameBack = restore();
 if (cameBack) console.log(`Shuffle Scuffle picked ${cameBack} solo game${cameBack === 1 ? '' : 's'} back up.`);
 
-module.exports = { start, next, word, stop, save, board, dailyStatus, view: id => view(need(id)), GRACE_MS, _games: games };
+module.exports = { start, next, word, hold, stop, save, board, dailyStatus, view: id => view(need(id)), GRACE_MS, _games: games };

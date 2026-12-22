@@ -939,6 +939,8 @@
   $('scoresBtn').addEventListener('click', () => openScores(S.level));
   $('scoresClose').addEventListener('click', () => $('scoresView').classList.add('hidden'));
   $('helpBtn').addEventListener('click', () => help.open());
+  // The Points chart lights up the level of a game against the computer while it's on the board (points.js).
+  window.arcadePointsColumn = () => (S.mode === 'ai' && S.state && !S.ended && !$('game').classList.contains('hidden') ? LEVEL_NAME[S.level] || null : null);
   Blip.muteButton($('muteBtn'));
 
   // Back: from a game (or its results, or the two-phone lobby) to the setup

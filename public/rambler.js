@@ -373,12 +373,21 @@ function pushRoomWords() {
 
 // ------------------------------------------------------------------- clock
 
-function startClock(endsAt, onDone) {
+// How to play or the Points chart is over the game. A clock this device keeps (on your own, or passing one device
+// around, and a Marathon run) waits while either is open and carries on from where it was; a lobby's clock is
+// everyone's, so it keeps going for the others.
+const covered = () => !!(window.ramblerTutorial && window.ramblerTutorial.isOpen);
+
+function startClock(endsAt, onDone, { waits = false } = {}) {
   S.endsAt = endsAt;
   clearInterval(S.ticker);
   const total = Math.max(1, endsAt - (Date.now() + S.clockSkew));
+  let at = Date.now();
 
   const tick = () => {
+    const now = Date.now();
+    if (waits && covered()) { S.endsAt += now - at; at = now; return; }
+    at = now;
     const left = S.endsAt - (Date.now() + S.clockSkew);
     $('clock').textContent = mmss(left);
     const frac = Math.max(0, Math.min(1, left / total));
@@ -441,7 +450,7 @@ function beginTurn() {
   $('doneBtn').textContent = "I'm done";
 
   screen('play');
-  startClock(Date.now() + S.duration * 1000, endTurn);
+  startClock(Date.now() + S.duration * 1000, endTurn, { waits: true });
 }
 
 function endTurn() {
@@ -957,6 +966,7 @@ async function startMarathon() {
     method: 'POST',
     body: { profile: S.profile, difficulty: S.difficulty, adultPin: S.adultPin }
   });
+  M.holding = false; M.at = 0;
   applyMarathon(data, { first: true });
   screen('marathon');
   viceOn(true);
@@ -1032,8 +1042,23 @@ function renderMaraFound() {
   chips($('maraChips'), [...M.found].reverse().map(f => ({ word: f.word, points: f.points, themed: f.themed })));
 }
 
+// The run's clock is the server's: it's told when How to play or the Points chart opens and closes, and waits too.
+function holdMarathon(on) {
+  const id = M.id;
+  api(`/marathon/${id}/hold`, { method: 'POST', body: { on } }).then(d => {
+    if (on || M.id !== id || !d || !Number.isFinite(d.endsAt)) return;
+    M.endsAt = d.endsAt;
+    S.clockSkew = d.serverNow - Date.now();
+  }).catch(() => { /* the next word brings the server's clock back */ });
+}
+
 function marathonTick() {
   if (!M.id) return;
+  const now = Date.now();
+  const hold = covered() && !M.over;
+  if (hold !== !!M.holding) { M.holding = hold; holdMarathon(hold); }
+  if (hold) { M.endsAt += M.at ? now - M.at : 0; M.at = now; return; }
+  M.at = now;
   const left = M.endsAt - (Date.now() + S.clockSkew);
   $('maraClock').textContent = mmss(left);
 

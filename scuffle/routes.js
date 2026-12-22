@@ -53,6 +53,7 @@ router.post('/solo', startLimit, (req, res, next) => {
 router.get('/solo/:id', wrap(req => solo.view(req.params.id)));
 router.post('/solo/:id/next', wordLimit, wrap(req => solo.next(req.params.id)));
 router.post('/solo/:id/word', wordLimit, wrap(req => solo.word(req.params.id, body(req).word)));
+router.post('/solo/:id/hold', wordLimit, wrap(req => solo.hold(req.params.id, !!body(req).on)));
 router.post('/solo/:id/stop', wordLimit, wrap(req => solo.stop(req.params.id)));
 router.post('/solo/:id/save', saveLimit, (req, res, next) => {
   try { res.status(201).json(solo.save(req.params.id, body(req))); } catch (e) { next(e); }

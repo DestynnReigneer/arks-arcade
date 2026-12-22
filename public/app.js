@@ -577,6 +577,17 @@
     handleKey(e.key);
   });
 
+  // The speed bonus's clock waits while How to play or the Points chart is open: the time they're up is added to
+  // the start, so it carries on from where it was when they close.
+  let coveredAt = 0;
+  setInterval(() => {
+    const now = Date.now();
+    if (!gameOver && startTime && window.wordlessTutorial && window.wordlessTutorial.isOpen) startTime += coveredAt ? now - coveredAt : 0;
+    coveredAt = now;
+  }, 200);
+  // For the browser tests: how long the speed bonus has counted so far.
+  if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0) };
+
   newGameBtn.addEventListener('click', newGame);
   hintBtn.addEventListener('click', useHint);
   difficultyBtn.addEventListener('click', openDifficulty);
