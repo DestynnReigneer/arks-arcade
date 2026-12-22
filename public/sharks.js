@@ -76,6 +76,7 @@
   function newGame() {
     g = E.create(chosen());
     state = 'ready';
+    showOptions();
     counted = false;
     particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = [];
     fireQueued = false; touching = false; finger = null;
@@ -215,6 +216,7 @@
     if (side && live()) { pause(true); turnPaused = true; }
     else if (!side && turnPaused && state === 'paused' && !covered() && !help.isOpen) pause(false);
     if (live() && covered()) pause(true);
+    if (pointerX != null && aimX != null) pointerX = worldAt(aimX);
     Blip.musicPlaying(state === 'playing');
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -1000,9 +1002,16 @@
 
   // ---- controls -------------------------------------------------------------------------------
   const stage = $('stage');
+  // Where the finger or mouse is across the page, kept so the ship's target can be worked out again when the game
+  // moves or changes size under it (the start screen's settings step away on the first touch, and the game grows).
+  let aimX = null;
   function toWorld(e) {
+    aimX = e.clientX;
+    return worldAt(aimX);
+  }
+  function worldAt(clientX) {
     const r = $('canvas').getBoundingClientRect();
-    return ((e.clientX - r.left) / r.width) * E.W;
+    return ((clientX - r.left) / r.width) * E.W;
   }
   // A mouse steers over the game just by moving, and shoots while its button is held.
   stage.addEventListener('pointerdown', e => {
@@ -1102,7 +1111,13 @@
             b.append(small);
             b.setAttribute('aria-label', `${label}, ${more}`);
           }
-          b.addEventListener('click', () => { ArcadeSettings.set(name, id); showOptions(); });
+          b.addEventListener('click', e => {
+            ArcadeSettings.set(name, id);
+            showOptions();
+            // Picked with a mouse or a finger: the keyboard goes back to the game, so Space starts it as the screen
+            // says. (Picked with the keyboard or a remote, the highlight stays where it is.)
+            if (e.detail > 0) b.blur();
+          });
           box.appendChild(b);
         }
       }
@@ -1217,7 +1232,7 @@
     }
   });
 
-  if (navigator.webdriver) window.SharksTest = { chosen, game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats };
+  if (navigator.webdriver) window.SharksTest = { chosen, newGame, game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats };
 
   newGame();
   requestAnimationFrame(frame);

@@ -28,7 +28,8 @@ test('the safe time and the speed are on the start screen, start at Easy and Nor
   await expect(page.getByRole('group', { name: 'Game speed' })).toBeVisible();
   expect(await pressed(page)).toEqual(['Easy, 3 seconds', 'Normal']);
   expect(await settings(page)).toEqual({ safe: 3, speed: 1 });
-  // Picking one doesn't start the game, and the game about to start takes it.
+  // Picking one doesn't start the game, and the game about to start takes it. (The keyboard is on the game again
+  // after a click, so Space would start it.)
   await pick(page, 'Hard, 1 second');
   await pick(page, 'Fastest');
   expect(await inner(page)).toBe('ready');
@@ -49,10 +50,10 @@ test('the safe time and the speed are on the start screen, start at Easy and Nor
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect.poll(() => inner(page)).toBe('held');
-  await expect(page.locator('#options')).toBeVisible();
-  expect(await pressed(page)).toEqual(['Normal, 2 seconds', 'Fastest']);
-  await pick(page, 'Normal');
-  await pick(page, 'Easy, 3 seconds');
+  // While it waits the settings are out of sight, since they wouldn't apply to it. Changed somewhere else
+  // meanwhile, the game still keeps its own.
+  await expect(page.locator('#options')).toBeHidden();
+  await page.evaluate(() => { ArcadeSettings.set('sharks-speed', 'normal'); ArcadeSettings.set('sharks-safe-time', 3); });
   await page.locator('#continueBtn').click();
   await expect.poll(() => inner(page)).toBe('counting');
   expect(await settings(page)).toEqual({ safe: 2, speed: 1.5 });
@@ -62,9 +63,48 @@ test('the safe time and the speed are on the start screen, start at Easy and Nor
   await page.evaluate(() => { const g = SharksTest.game(), E = SharksTest.engine; g.player.twin = false; g.player.inv = 0; g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 }); });
   await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
   expect(SharksTestChosen(await page.evaluate(() => SharksTest.chosen()))).toEqual({ safe: 3, speed: 1 });
+  // Back on a fresh start screen, the settings are there again.
+  await page.evaluate(() => SharksTest.newGame());
+  await expect(page.locator('#options')).toBeVisible();
+  expect(await pressed(page)).toEqual(['Easy, 3 seconds', 'Normal']);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 const SharksTestChosen = c => ({ safe: c.safe, speed: c.speed });
+
+test('a setting picked with the mouse or a finger leaves Space to start the game, as the screen says', async ({ page }) => {
+  await openAsGuest(page);
+  await pick(page, 'Fast');
+  expect(await page.evaluate(() => document.activeElement === document.body || !document.activeElement.closest('#options'))).toBe(true);
+  await page.keyboard.press(' ');
+  await expect.poll(() => inner(page)).toBe('playing');
+  expect(await settings(page)).toEqual({ safe: 3, speed: 1.25 });
+  await page.evaluate(() => ArcadeSettings.set('sharks-speed', 'normal'));
+});
+
+// On a small upright phone the settings step away on the first touch and the game grows under the finger: the ship
+// still goes to where the finger is.
+for (const [width, height] of [[360, 640], [412, 640]]) {
+  test(`the ship goes under the finger that starts the game, though the game grows (${width}x${height})`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'A finger, at the sizes set here.');
+    await page.setViewportSize({ width, height });
+    await openAsGuest(page);
+    const before = await page.locator('#canvas').boundingBox();
+    const x = before.x + before.width * 0.2, y = before.y + before.height * 0.75;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await expect.poll(() => inner(page)).toBe('playing');
+    const after = await page.locator('#canvas').boundingBox();
+    expect(after.height).toBeGreaterThan(before.height);
+    await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
+    await page.waitForTimeout(1500);
+    const off = await page.evaluate(([fx]) => {
+      const r = document.getElementById('canvas').getBoundingClientRect(), E = SharksTest.engine;
+      return Math.abs(r.left + SharksTest.game().player.x / E.W * r.width - fx);
+    }, [x]);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(off).toBeLessThan(4);
+  });
+}
 
 test('each person finds their own settings on one device, after someone else signs out', async ({ browser }, info) => {
   test.skip(info.project.name !== 'laptop', 'One project runs it, since the pretend sign-in is shared.');

@@ -1527,6 +1527,28 @@ test("Words with Family's more-below arrow is above Chrome's tab row", async ({ 
   await ctx.close();
 });
 
+// Space Sharks' start screen: its two settings and the start prompt are all on the screen on small phones, and
+// above Chrome's tab row.
+for (const [label, viewport, covered] of [['320x568', { width: 320, height: 568 }, 0], ['360x640', { width: 360, height: 640 }, 0], ['412x640', { width: 412, height: 640 }, 0], ["412x860 with Chrome's tab row", { width: 412, height: 860 }, 136]]) {
+  test(`Space Sharks' start screen fits ${label}: the settings and the start prompt`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
+    const { ctx, page } = await openAt(browser, '/sharks.html', viewport, covered);
+    await expect(page.locator('#options')).toBeVisible();
+    const bottom = viewport.height - covered;
+    const things = [...await page.locator('#options button').all(), page.locator('#stageMsg b'), page.locator('#stageMsg span')];
+    expect(things.length).toBe(8);
+    for (const t of things) {
+      const box = await t.boundingBox();
+      const name = (await t.textContent()).trim();
+      expect(box.y, `${name} is on the screen`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${name} is on the screen`).toBeLessThanOrEqual(bottom);
+      expect(box.x, `${name} is on the screen`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${name} is on the screen`).toBeLessThanOrEqual(viewport.width);
+    }
+    await ctx.close();
+  });
+}
+
 test("Space Sharks' How to play: every page's Back and Next are on a 360x640 screen without scrolling", async ({ browser }, info) => {
   test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
   const viewport = { width: 360, height: 640 };

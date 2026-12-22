@@ -34,9 +34,10 @@
   html.tv .held-btns button { min-height: 76px; padding: 16px 36px; font-size: 28px; }
   @media (max-width: 340px) { .hud b { font-size: 12.5px; } }
   /* The two settings on the start screen (the safe time after a hit, and the game speed), above the game like
-     Snake's and Block Drop's, and out of the way once a game is going. Side by side when there's room. */
+     Snake's and Block Drop's, and out of the way once a game is going, and while a paused game waits (they'd look
+     like they apply to it; New game shows them again). Side by side when there's room. */
   .sh-options { display: grid; gap: 4px 12px; margin-bottom: 8px; }
-  body:not([data-state="ready"]):not([data-state="held"]) .sh-options { display: none; }
+  body:not([data-state="ready"]) .sh-options { display: none; }
   .sh-opt-name { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted, #b9a6d6); margin: 0 0 4px 2px; }
   .sh-options .seg { margin-bottom: 4px; flex-wrap: nowrap; }
   .sh-options .seg button { min-width: 0; padding: 6px 4px; min-height: 40px; line-height: 1.2; }

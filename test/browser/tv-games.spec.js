@@ -483,11 +483,16 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#safeSeg button:nth-child(3)')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#speedSeg button:nth-child(2)')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => SharksTest.state())).toBe('ready');
+  // Up to the settings and back down to Play leaves the page where it was: everything is on the screen already, and
+  // scrolling would put the top bar over the title and the scores for the whole game.
+  await arrowTo(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect(page.locator('#speedSeg button:nth-child(2)')).toHaveAttribute('aria-pressed', 'true');
   // OK on Play starts it, with what was picked, the arrows move the ship, and it shoots by itself.
   await press(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   expect(await page.evaluate(() => ({ safe: SharksTest.game().safe, speed: SharksTest.game().speed }))).toEqual({ safe: 1, speed: 1.25 });
   await expect(page.locator('#options')).toBeHidden();
@@ -510,6 +515,14 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#stageMsg')).toContainText('Paused');
   await page.keyboard.press('Enter');
   await expect(page.locator('#stageMsg')).toBeHidden();
+  // Back keeps the game waiting on the start screen (without the settings, which wouldn't apply to it), and
+  // walking up and down there still leaves the page unscrolled.
+  await page.goBack();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'held');
+  await expect(page.locator('#options')).toBeHidden();
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown']) await page.keyboard.press(key);
+  await arrowTo(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 

@@ -22,6 +22,17 @@
 // PIN would) and confirm(text) (a yes-or-no card the remote can answer,
 // because the TV app can't show the browser's own confirm box).
 
+// Brings what the highlight is on into view, centered, only when it isn't already all on the screen (below the
+// top bar, which stays at the top as the page scrolls). Scrolling anyway moved the page under the top bar for
+// nothing, and the bar then covered what was above.
+function tvRevealAt(e) {
+  if (!e || !e.getBoundingClientRect) return;
+  const r = e.getBoundingClientRect(), bar = document.querySelector('.ah');
+  const top = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+  if (r.top >= top - 1 && r.bottom <= window.innerHeight + 1 && r.left >= -1 && r.right <= window.innerWidth + 1) return;
+  e.scrollIntoView({ block: 'center', inline: 'nearest' });
+}
+
 const ArcadeTV = (() => {
   const Core = window.TvCore;
   let remembered = null;
@@ -77,7 +88,7 @@ const ArcadeTV = (() => {
   function focusOn(e) {
     if (!e) return;
     e.focus({ preventScroll: true });
-    e.scrollIntoView({ block: 'center', inline: 'nearest' });
+    tvRevealAt(e);
   }
   const textual = e => e && (e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && /^(text|search|email|url|tel|password|number)$/.test(e.type || 'text')));
 
@@ -169,7 +180,7 @@ const ArcadeTV = (() => {
       const back = atPlace(lastAt);
       const s = back && root.contains(back) && usable(back) ? back : startOf(root);
       if (s) s.focus({ preventScroll: true });
-      if (s) s.scrollIntoView({ block: 'center', inline: 'nearest' });
+      if (s) tvRevealAt(s);
     }
   }
   setInterval(settle, 250);
