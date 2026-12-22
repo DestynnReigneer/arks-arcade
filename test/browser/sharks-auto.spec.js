@@ -281,5 +281,21 @@ test('someone signed in finds Auto shoot on again on their other device, and nob
   expect((await again).status()).toBe(200);
   await two.page.reload();
   await expect.poll(() => note(two.page)).toBe('On');
+  // A waiting choice the arcade refuses (one that isn't among the setting's choices) is dropped, and the device takes
+  // what the arcade has in its place after one load, instead of keeping it and sending it again forever.
+  await one.page.evaluate(() => ArcadeSettings.set('sharks-safe-time', 2));
+  await expect.poll(() => one.page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('setting.sharks-safe-time.p:')))).sent)).toBe(true);
+  await one.page.evaluate(() => {
+    const k = Object.keys(localStorage).find(k => k.startsWith('setting.sharks-safe-time.p:'));
+    localStorage.setItem(k, JSON.stringify({ value: 7, sent: false, at: Date.now() }));
+  });
+  const refused = one.page.waitForResponse(r => r.url().includes('/api/my-settings/sharks-safe-time') && r.request().method() === 'PUT');
+  await one.page.reload();
+  expect((await refused).status()).toBe(400);
+  await expect.poll(() => one.page.evaluate(() => ArcadeSettings.value('sharks-safe-time', 3))).toBe(2);
+  expect(await one.page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('setting.sharks-safe-time.p:')))))).toEqual({ value: 2, sent: true });
+  const reset = one.page.waitForResponse(r => r.url().includes('/api/my-settings/sharks-safe-time') && r.request().method() === 'PUT');
+  await one.page.evaluate(() => ArcadeSettings.set('sharks-safe-time', 3));
+  await reset;
   for (const d of [one, two, other]) await d.context.close();
 });

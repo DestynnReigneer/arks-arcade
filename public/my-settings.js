@@ -39,13 +39,20 @@ window.ArcadeSettings = (() => {
   const inLine = fn => { const p = line.then(fn, fn); line = p.catch(() => {}); return p; };
 
   // sent: the arcade has this choice. One it never got (the connection dropped) is sent again at the next load, with
-  // how long ago it was made (`ago`, in milliseconds by this device's own clock, so it doesn't matter if that clock is
-  // wrong): if another device chose after that, the newer choice stays, and the arcade's answer says what it is.
+  // how long ago it was made (`ago`, in milliseconds by this device's own clock, so a clock that's set wrong doesn't
+  // matter as long as it stays just as wrong): if another device chose after that, the newer choice stays, and the
+  // arcade's answer says what it is. One the arcade refuses (400 or 404: not one of the choices, or a setting it doesn't
+  // have) is dropped, so it isn't sent again forever, and the answer is 'refused'. Anything else (signed out, too many
+  // requests, the arcade down) keeps it for next time.
   function send(name, k, value, t, ago) {
     const at = count(k);
     return inLine(() => fetch(url(name), {
       method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Profile-Token': t }, body: JSON.stringify(ago === undefined ? { value } : { value, ago })
     }).then(async r => {
+      if (r.status === 400 || r.status === 404) {
+        if (count(k) === at) write(k, null);
+        return 'refused';
+      }
       if (!r.ok) return;
       const now = (await r.json()).value;
       if (count(k) === at) write(k, now === null || now === undefined ? null : { value: now, sent: true });
@@ -70,8 +77,9 @@ window.ArcadeSettings = (() => {
     if (owner === 'guest') return get(name);
     const k = keyFor(name, owner), t = token(), before = read(k), at = count(k);
     if (before && before.sent === false) {
-      await send(name, k, before.value, t, Number.isFinite(before.at) ? Math.max(0, Date.now() - before.at) : 0);
-      return get(name);
+      const sent = await send(name, k, before.value, t, Number.isFinite(before.at) ? Math.max(0, Date.now() - before.at) : 0);
+      // (Refused: what the arcade has is asked for below, as if nothing had been waiting.)
+      if (sent !== 'refused') return get(name);
     }
     try {
       const r = await inLine(() => fetch(url(name), { headers: { 'X-Profile-Token': t }, cache: 'no-store' }));

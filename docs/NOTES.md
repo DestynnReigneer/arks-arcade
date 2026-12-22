@@ -21,20 +21,23 @@ person's account remembers.
   Shooting yourself still works while it's on.
 - **Where it's kept:** the arcade had no place for a person's settings (the home page's order of games is a table of
   its own), so there's a small one now: `profile_settings` in the arcade's own database (`arcade/my-settings.js`,
-  `GET` and `PUT /api/my-settings/:name`), on or off for each name in `NAMES`. Whose setting it is comes only from the
+  `GET` and `PUT /api/my-settings/:name`), one of the choices `CHOICES` lists for each setting (on or off for Auto
+  shoot, 1, 2 or 3 seconds of safe time, and normal, fast or fastest). Whose setting it is comes only from the
   person's profile token, which counts only on the device it was handed to, so nobody can read or change someone
-  else's. Another game's switch is one more name in that list. The newest choice stays: one sent late says how long ago
-  it was made (`ago`, measured on the device, so a wrong clock there doesn't matter), and an older one is left out.
+  else's. Another game's setting is one more line in that list. The newest choice stays: one sent late says how long ago
+  it was made (`ago`, measured on the device, so a clock there that's set wrong doesn't matter as long as it stays just
+  as wrong), and an older one is left out.
 - **On the page** `public/my-settings.js` (`ArcadeSettings.get`, `load`, `set`) remembers the last answer on the device,
   so the game starts right away with it, then asks the arcade. A choice the arcade couldn't be told is sent the next
-  time, unless the person chose again on another device after it. A guest's choice stays on the device, for every guest
+  time, unless the person chose again on another device after it. One the arcade refuses (400 or 404, say a choice
+  it no longer has) is dropped, and the device takes what the arcade has on that same load. A guest's choice stays on the device, for every guest
   there.
 - **In every game's menu** (`topbar.js`): pressing an item that keeps the menu open leaves the keyboard on it, Off is
   gray, and an on/off switch has a lit border while it's on and tells a screen reader so (`aria-pressed`). A paused
   game's ▶ item reads "Keep going" (it said "Pause" everywhere but Sudoku, Clueless Crosswords and Dino Dash). In
   Space Sharks, which pauses itself when the menu opens, pressing it did nothing, since the menu closing counted as
   still open and paused the game again.
-- **Tests:** `test/my-settings.test.js` (kept per person, refused without a token, only on or off),
+- **Tests:** `test/my-settings.test.js` (kept per person, refused without a token, only the setting's own choices),
   `token-device.test.js` (two more ways in), `sharks-auto.spec.js` (the menu, a guest's reload, two devices of one
   person and someone else's, two people taking turns on one device, storage that fails once, the keyboard and Keep
   going in the menu, no shots while it's paused, counting or covered), and `sharks-options.spec.js` (the two settings:
@@ -42,7 +45,8 @@ person's account remembers.
 - **The start screen's two settings (the maintainer's ask, 2026-12-22):** "Safe time after a hit" (Easy, 3 seconds;
   Normal, 2 seconds; Hard, 1 second; Easy to begin with, the maintainer's "Go with 3") and "Game speed" (Normal,
   Fast, Fastest). They're above the game like Snake's and Block Drop's (`#options`, `.seg`), shown on the start
-  screen and with a paused game waiting, and out of the way during a game. Kept like Auto shoot, as
+  screen only: out of the way during a game, and while a paused game waits (they'd look like they apply to it; New
+  game shows them again). Kept like Auto shoot, as
   `sharks-safe-time` (1, 2 or 3) and `sharks-speed` ("normal", "fast", "fastest"); the arcade refuses anything else
   (`CHOICES` in `arcade/my-settings.js`, which keeps a choice as JSON now; a row kept as 1 or 0 still reads as on
   or off). A change counts from the next game: the one on the start screen takes it, and one being played or paused
@@ -53,6 +57,16 @@ person's account remembers.
     moment after a new ship comes out. The points don't change, by the maintainer's choice.
   - **On a TV** they're picked with the arrows and OK above Play. The TV doesn't know who's playing until "Who
     played?" at the end, so its choices are kept for the TV, the way a guest's are kept for a device.
+  - **Picked with a mouse or a finger,** the button lets go of the keyboard, so Space starts the game as the screen
+    says; picked with the keyboard or a remote, the highlight stays on it. On a small upright phone the settings step
+    away on the first touch and the game grows under the finger, so the ship's target is worked out again from where
+    the finger is on every frame (`aimX` in `sharks.js`), not only when it moves.
+- **The TV highlight no longer scrolls for nothing** (`tvReveal` in `tv-play.js`, `tvRevealAt` in `tv.js`, shared by
+  every TV page): what it lands on is centered only when it isn't already all on the screen below the top bar.
+  Centering it anyway moved Space Sharks' page 166px, and the top bar then covered the title, buttons and scores for
+  the whole game. Tests: `fit.spec.js` (the settings and start prompt at 320x568, 360x640, 412x640 and with the tab
+  row), `sharks-options.spec.js` (Space after a click, the finger at 360x640 and 412x640, hidden while a game waits)
+  and `tv-games.spec.js` (Up to the settings and Down to Play leaves the page unscrolled, and again after Back).
 - **Waiting on the maintainer:** the words "Auto shoot", "On" and "Off". How to play doesn't mention it (the
   maintainer's answer: the menu is enough), and doesn't mention the two settings either.
 
