@@ -73,7 +73,9 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
     server's clock waits too: `POST /api/rambler/marathon/:id/hold`, and the wait isn't counted as time survived),
     Shuffle Scuffle on your own (`POST /api/scuffle/solo/:id/hold`, which adds the wait to the round's end), and
     Know-It-All on this device (the time used for the speed bonus is what the clock showed). Spin & Solve's turn
-    clock already waited for How to play, so it waits for the chart too.
+    clock already waited for How to play, so it waits for the chart too. On the server, a word ends the wait (and a
+    Marathon hint, and picking a Scuffle daily up again), so a page whose release never arrived isn't stuck: when
+    its own clock runs out, Scuffle ends the round (`/stop`) and Marathon finishes the run.
   - **A lobby's clock is everyone's,** so in a Rambler, Shuffle Scuffle or Know-It-All lobby it keeps going for the
     others while one person reads the chart. Words with Family and Chess have no clock.
 - **The column being played lights up** (2026-12-22): a page can say which column of its chart it's playing with
@@ -85,10 +87,10 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
   (a `ResizeObserver` on `.pc-body`, for a phone turned with the chart open); a cabinet game's numbers are a size
   smaller at 380px wide and under, so a six-digit jackpot stays on one line; and Words with Family's "All seven
   tiles in one turn" has its own heading, Bonus, since it isn't a square.
-- **Bucket Drop no longer loses a real win when the page's jackpot is out of date** (2026-12-22, found by the
-  guardian). `/api/cab-jackpot/bucketdrop/played` answers a win with `won`, the amount the server recorded, and the
+- **Bucket Drop no longer loses a real win when the page's jackpot is out of date** (2026-12-22). `/api/cab-jackpot/bucketdrop/played` answers a win with `won`, the amount the server recorded, and the
   game ends (and saves 750 + `won`) only once that answer is in, instead of adding the number the page was showing,
-  which the board refused if someone else had finished a game since. Each game also asks for the jackpot as it starts.
+  which the board refused if someone else had finished a game since. It waits at most 10 seconds for that answer, then
+  saves the amount it was showing. Each game also asks for the jackpot as it starts.
 - **The numbers come from the games:** the engines' own constants (new names for numbers that were inline:
   `SnakeEngine.APPLE_POINTS`, `STAR_POINTS`, `STAR_EVERY`; Block Drop's `LINE_POINTS`, `TSPIN_POINTS`, `B2B`,
   `COMBO_POINTS`, `PERFECT_POINTS` and the drop points; `BricksEngine.POINTS`; `TowersEngine.SCORE`;

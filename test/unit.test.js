@@ -1659,6 +1659,12 @@ async function run() {
     }
     TD.use(null);
   }
+  // A clock that waits for the chart: a word ends the wait (scuffle/solo.js, rambler/marathon.js), in its own process.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/clock-hold-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-hold.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
+  }
   // Where Bucket Drop's jackpot stops growing (arcade/cab-jackpot.js), in its own process and database too.
   {
     const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/jackpot-cap-check.js')],

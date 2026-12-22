@@ -322,7 +322,13 @@
       endCheck = null;
       try {
         const st = await api(`/api/scuffle/solo/${S.solo.gameId}`);
-        if (st.phase === 'playing') { soloTimeUp(); return; }
+        if (st.phase === 'playing') {
+          // The server's clock is still waiting (the page's release never got there), but this page's clock, which
+          // waited for exactly as long as the chart was open, has run out: the round ends here.
+          if (st.round && st.round.held && !help.isOpen) applySolo(await soloApi('/stop'));
+          else soloTimeUp();
+          return;
+        }
         applySolo(st);
       } catch (e) { toast(e.message); }
     }, 1700);
@@ -892,7 +898,7 @@
       if (on || !S.solo || S.solo.gameId !== id || !st.round || st.index !== S.solo.index) return;
       S.solo.round.endsAt = st.round.endsAt;
       S.skew = st.serverNow - Date.now();
-    }).catch(() => { /* the next word brings the server's clock back */ });
+    }).catch(() => { /* the next word ends the server's wait, and so does the round running out here (soloTimeUp) */ });
   }
   function tick() {
     if (!playing()) { holding = false; return; }

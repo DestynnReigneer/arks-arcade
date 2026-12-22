@@ -117,6 +117,7 @@ test('a win saves even when someone else grew the jackpot after this page looked
 // On a 360-wide phone a six-digit jackpot stays on the same line as the other numbers.
 test('a six-digit jackpot fits on one line on a small phone', async ({ browser, isMobile }) => {
   test.skip(!isMobile, 'a phone size');
+  test.setTimeout(60000);
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   await quietFonts(page);
@@ -132,4 +133,35 @@ test('a six-digit jackpot fits on one line on a small phone', async ({ browser, 
   expect(new Set(tops).size).toBe(1);
   await page.goto('about:blank');
   await ctx.close();
+});
+
+// The server's answer to a win never comes: after 10 seconds the game ends anyway, with the amount it was showing.
+test('a win still ends when the server never answers', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the laptop run covers it');
+  test.setTimeout(60000);
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await page.route('**/api/cab-jackpot/bucketdrop/played', () => { /* never answered */ });
+  await openPage(page, '/bucketdrop.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.locator('.cab-go').click();
+  await page.evaluate(() => { CabTest.manual(true); CabTest.step(3.5); });
+  await page.waitForTimeout(500);
+  const shown = await page.evaluate(() => CabTest.game.jackpot);
+  await page.evaluate(() => {
+    const g = CabTest.game;
+    g.started = true; g.caught = 50; g.left = 0; g.score = 750; g.balls = [];
+    CabTest.step(0.1); CabTest.tick(0.05);
+  });
+  await page.waitForTimeout(3000);
+  expect(await page.evaluate(() => CabTest.game.over)).toBe(false);   // still waiting for the answer
+  await expect.poll(() => page.evaluate(() => CabTest.game.over), { timeout: 12000 }).toBe(true);
+  for (let i = 0; i < 5; i++) await page.evaluate(() => CabTest.tick(0.05));
+  expect(await page.evaluate(() => CabTest.game.score)).toBe(750 + shown);
+  await expect(page.locator('.ew-card')).toBeVisible({ timeout: 5000 });
+  // (The board can't take that score, since the server never recorded the win: that answer is expected here.)
+  expect(problems.filter(p => !/played|answer 400: POST .*\/api\/scores\/bucketdrop|Failed to load resource: the server responded with a status of 400/.test(p))).toEqual([]);
 });

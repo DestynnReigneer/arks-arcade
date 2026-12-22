@@ -467,3 +467,90 @@ test('turning the phone with the chart open works out the "more below" fade agai
   await expect(body).toHaveClass(/pc-more-bottom/);
   expect(problems, problems.join('\n')).toEqual([]);
 });
+
+// ---- a wait the server never hears the end of -------------------------------------------------------------------
+
+// The page's release of the server's wait is lost: the page's own clock, which waited exactly as long as the chart
+// was open, still runs out, and the round ends.
+test('Shuffle Scuffle on your own: a lost release still lets the round end', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.clock.install();
+  const problems = await intoGame(page, '/scuffle.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.getByRole('button', { name: /Free play/ }).click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#play')).toBeVisible();
+  await page.route('**/api/scuffle/solo/*/hold', route => (/"on":false/.test(route.request().postData() || '') ? route.abort() : route.continue()));
+  await openChart(page);
+  await page.waitForTimeout(800);
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  // Past the end of the round on this page's clock.
+  await page.clock.fastForward(95000);
+  await expect(page.locator('#reveal')).toBeVisible({ timeout: 15000 });
+  expect(problems.filter(p => !/\/hold|ERR_FAILED/.test(p)), problems.join('\n')).toEqual([]);
+});
+
+// A reload with the chart open leaves the server's clock waiting. Going back into the daily ends the wait.
+test('Shuffle Scuffle daily: a reload with the chart open, then back in, and the round\'s clock runs again', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'laptop', 'one signed-in person is enough');
+  test.setTimeout(60000);
+  const FAKE = `http://localhost:${Number(process.env.BROWSER_TEST_PORT || 3101) + 1}`;
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  const signed = await fetch(FAKE + '/test/next-once', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ as: 'milo' }) }).then(r => r.json());
+  expect(signed.ok).toBe(true);
+  await page.goto('/auth/signin?return=/scuffle.html');
+  await page.waitForURL(u => new URL(u).pathname === '/scuffle.html');
+  await page.waitForLoadState('networkidle');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.locator('#modeSeg [data-mode="daily"]').click();
+  const started = page.waitForResponse(r => /\/api\/scuffle\/solo$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
+  await page.locator('#goBtn').click();
+  const id = (await (await started).json()).gameId;
+  await expect(page.locator('#play')).toBeVisible();
+  const view = async () => (await (await page.request.get(`/api/scuffle/solo/${id}`)).json());
+  await openChart(page);
+  await expect.poll(async () => (await view()).round.held).toBe(true);
+
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect((await view()).round.held).toBe(true);   // nobody told the server
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.locator('#modeSeg [data-mode="daily"]').click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#play')).toBeVisible();
+  const back = await view();
+  expect(back.round.held).toBe(false);
+  expect(back.phase).toBe('playing');
+  // The clock on the page moves again.
+  const clock = () => page.locator('#clock').textContent();
+  const was = await clock();
+  await expect.poll(clock, { timeout: 4000 }).not.toBe(was);
+  expect(problems, problems.join('\n')).toEqual([]);
+  await ctx.close();
+});
+
+// A Marathon run whose release is lost: the run still ends when this page's clock runs out.
+test('Rambler Marathon: a lost release still lets the run end', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.clock.install();
+  const problems = await intoGame(page, '/rambler.html');
+  const close = page.locator('.tut-x');
+  if (await close.isVisible().catch(() => false)) await close.click();
+  await page.locator('#modeList .mode[data-mode="marathon"]').click();
+  await page.locator('#startBtn').click();
+  await expect(page.locator('#marathonScreen')).toBeVisible();
+  await page.route('**/api/rambler/marathon/*/hold', route => (/"on":false/.test(route.request().postData() || '') ? route.abort() : route.continue()));
+  await openChart(page);
+  await page.waitForTimeout(800);
+  await page.locator('.pc-x').click();
+  await expect(chart(page)).toHaveCount(0);
+  await page.clock.fastForward(10 * 60 * 1000);
+  await expect(page.locator('#maraResultsScreen')).toBeVisible({ timeout: 15000 });
+  expect(problems.filter(p => !/\/hold|ERR_FAILED/.test(p)), problems.join('\n')).toEqual([]);
+});

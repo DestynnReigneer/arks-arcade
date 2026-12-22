@@ -332,10 +332,13 @@
       }).catch(function () { /* keep showing what we have */ });
     },
     // Tell the arcade a game ended: a win starts the jackpot over, any other game adds to it. After a win, `then` gets
-    // the amount the server says was won (or, if the server can't be reached, the amount this page was showing).
+    // the amount the server says was won (or, if the server can't be reached or takes over 10 seconds, the amount this
+    // page was showing).
     reportGame: function (won, then) {
       var self = this, shown = this.jackpot, done = false;
       var finish = function (prize) { if (!done && then) { done = true; then(prize); } };
+      // An answer that never comes doesn't hold the game up: after 10 seconds it ends with the amount it was showing.
+      if (then) setTimeout(function () { finish(shown); }, 10000);
       fetch('/api/cab-jackpot/bucketdrop/played', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ won: won }) })
         .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
           if (d && Number.isFinite(d.amount)) { self.jackpot = d.amount; self.screenTex.redraw(); }

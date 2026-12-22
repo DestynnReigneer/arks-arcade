@@ -1049,7 +1049,7 @@ function holdMarathon(on) {
     if (on || M.id !== id || !d || !Number.isFinite(d.endsAt)) return;
     M.endsAt = d.endsAt;
     S.clockSkew = d.serverNow - Date.now();
-  }).catch(() => { /* the next word brings the server's clock back */ });
+  }).catch(() => { /* the next word or hint ends the server's wait, and the run running out here ends the run (endMarathon) */ });
 }
 
 function marathonTick() {

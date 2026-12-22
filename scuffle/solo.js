@@ -212,7 +212,8 @@ function start({ mode, dictionary, rounds, seconds, profileToken }, now = Date.n
     const had = db.db.prepare('SELECT game_id FROM scuffle_daily_plays WHERE day = ? AND dictionary = ? AND profile_id = ?').get(day, dict, profile.id);
     if (had) {
       const g = games.get(had.game_id);
-      if (g) { g.touched = now; return view(g, now); }
+      // Picked up again: a clock left waiting (the page closed with the chart open) carries on.
+      if (g) { g.touched = now; return hold(g.id, false, now); }
       throw fail(`You've already played today's ${LIST_NAME[dict]} daily. Come back tomorrow for a new one; free play is open any time.`, 409);
     }
   }
@@ -273,6 +274,8 @@ function summary(g, i) {
 }
 
 function word(id, raw, now = Date.now()) {
+  // A word ends the wait: the clock carries on from where it was, even if the page's own release never arrived.
+  hold(id, false, now);
   const g = need(id);
   settle(g, now);
   const r = g.current;
@@ -292,7 +295,8 @@ function word(id, raw, now = Date.now()) {
 }
 
 // The round's clock waits while the page has How to play or the Points chart over the game, and carries on from
-// where it was when they close: the time they were open is added to the round's end.
+// where it was when they close: the time they were open is added to the round's end. A word, or picking the daily
+// up again, ends the wait too.
 function hold(id, on, now = Date.now()) {
   const g = need(id);
   settle(g, now);

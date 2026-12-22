@@ -138,6 +138,7 @@ function settle(session) {
 
 // The run's clock waits while the page has How to play or the Points chart over the game, and carries on from where
 // it was when they close: the time they were open is added to the run's end, and isn't counted as time survived.
+// A word or a hint ends the wait too.
 function hold(sessionId, on, now = Date.now()) {
   const session = settle(get(sessionId));
   if (!session.over) {
@@ -155,6 +156,7 @@ function spec(session) {
 }
 
 function submit(sessionId, raw) {
+  hold(sessionId, false);   // a word ends the wait
   const session = settle(get(sessionId));
   if (session.over) throw fail('Time is up.', 409);
 
@@ -223,6 +225,7 @@ function maybeGrow(session) {
 // Spend a hint: hand over the highest-scoring word still on the board that the
 // player hasn't found. Costs coins, which the route layer deducts.
 function hint(sessionId) {
+  hold(sessionId, false);   // a hint ends the wait, like a word
   const session = settle(get(sessionId));
   if (session.over) throw fail('Time is up.', 409);
 
@@ -305,7 +308,7 @@ const cameBack = restore();
 if (cameBack) console.log(`Rambler picked ${cameBack} Marathon run${cameBack === 1 ? '' : 's'} back up.`);
 
 module.exports = {
-  TIME_BONUS, START,
+  TIME_BONUS, START, GRACE_MS,
   create, get, submit: kept(submit), hint: kept(hint), hold: kept(hold), finish: kept(finish), view, settle, sweep,
   get count() { return sessions.size; }
 };
