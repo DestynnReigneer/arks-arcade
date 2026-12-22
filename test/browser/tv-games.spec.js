@@ -660,6 +660,15 @@ test('Back on the remote goes one screen back in Snake', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('Chess\'s Start button ends above the TV\'s bar along the bottom once the highlight reaches it', async ({ page }) => {
+  const problems = await openTv(page, '/chess.html');
+  await arrowTo(page, '#goBtn');
+  await page.waitForTimeout(400);
+  const ends = await page.evaluate(() => ({ bottom: document.getElementById('goBtn').getBoundingClientRect().bottom, bar: document.getElementById('tvBar').getBoundingClientRect().top }));
+  expect(ends.bottom).toBeLessThanOrEqual(ends.bar);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('a Back or Escape key on the TV goes back to Chess\'s setup', async ({ page }) => {
   const problems = await openTv(page, '/chess.html');
   await press(page, '#goBtn');

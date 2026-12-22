@@ -37,17 +37,6 @@
 //     hint: 'What the remote and the controller do, in a sentence or two.',
 //   });
 
-// Brings what the highlight is on into view, centered, only when it isn't already all on the screen (below the
-// top bar, which stays at the top as the page scrolls). Scrolling anyway moved the page under the top bar for
-// nothing, and the bar then covered what was above.
-function tvReveal(e) {
-  if (!e || !e.getBoundingClientRect) return;
-  const r = e.getBoundingClientRect(), bar = document.querySelector('.ah');
-  const top = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
-  if (r.top >= top - 1 && r.bottom <= window.innerHeight + 1 && r.left >= -1 && r.right <= window.innerWidth + 1) return;
-  e.scrollIntoView({ block: 'center', inline: 'nearest' });
-}
-
 const TvPlay = (() => {
   const root = document.documentElement;
   const inApp = /(^|\s)ARKS-TV\/[0-9A-Za-z.+_-]+/.test(navigator.userAgent);
@@ -168,7 +157,7 @@ const TvPlay = (() => {
     const now = document.activeElement;
     if (!s && !dialog && want && (!now || now === document.body || !shown(now))) {
       want.focus({ preventScroll: true });
-      tvReveal(want);
+      tvRevealAt(want);   // (tv.js, which every page with this file loads first)
     }
   }
 

@@ -62,9 +62,13 @@ person's account remembers.
     away on the first touch and the game grows under the finger, so the ship's target is worked out again from where
     the finger is on every frame (`aimX` in `sharks.js`), not only when it moves.
 - **The TV highlight no longer scrolls for nothing** (`tvReveal` in `tv-play.js`, `tvRevealAt` in `tv.js`, shared by
-  every TV page): what it lands on is centered only when it isn't already all on the screen below the top bar.
-  Centering it anyway moved Space Sharks' page 166px, and the top bar then covered the title, buttons and scores for
-  the whole game. Tests: `fit.spec.js` (the settings and start prompt at 320x568, 360x640, 412x640 and with the tab
+  every TV page; `tvSeen` in `tv.js` decides): what it lands on is centered only when some of it can't be seen,
+  meaning its middle or the middle of an edge is off the screen or has something on top of it (the top bar, the TV's
+  name tag along the bottom, or the edge of a list that scrolls on its own). Anything sideways behind the bar along
+  the bottom (`#tvBar`, 30px up) has to end above its top. `tv-play.js` calls the same `tvRevealAt`. Centering it anyway moved Space Sharks'
+  page 166px, and the top bar then covered the title, buttons and scores for the whole game. Allowing only for the
+  top bar left Dare Devil's last button under the name tag, so `tv-party.spec.js` walks every TV page down to its
+  last control and checks nothing covers it, and Dare Devil's and Chess's last buttons end above `#tvBar`. Tests: `fit.spec.js` (the settings and start prompt at 320x568, 360x640, 412x640 and with the tab
   row), `sharks-options.spec.js` (Space after a click, the finger at 360x640 and 412x640, hidden while a game waits)
   and `tv-games.spec.js` (Up to the settings and Down to Play leaves the page unscrolled, and again after Back).
 - **Waiting on the maintainer:** the words "Auto shoot", "On" and "Off". How to play doesn't mention it (the
@@ -165,6 +169,7 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
     instead of disappearing, and a white ring around it runs down with the time left (`safeLook` in `sharks.js`,
     `p.invFor` in the engine is how long that safe time began with). On a device that asks for less motion it stays
     faded and still, with the ring. A popped shield gives the same safe time as any other hit (it was 1 second).
+    On #250 the flicker is 3 times a second (it was 4), and two ships get one wide ring around both, like the shield.
   - **My calls on the open points:** a shark that rams a protected ship is still taken out and paid for, as it is with
     a shield. A tow beam is a hit like any other: a power-up takes it and the ship stays free (as the shield already
     did), so a ship is only carried off with nothing to protect it. The combo is kept when a power-up takes the hit,

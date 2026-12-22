@@ -746,7 +746,7 @@
     if (!(p.inv > 0) || !p.alive || state === 'over') return null;
     const left = Math.max(0, Math.min(1, p.inv / Math.max(p.invFor || 0, p.inv)));
     const calm = !!CALM && CALM.matches, still = calm || state !== 'playing';
-    return { left, alpha: still || Math.floor(now * 8) % 2 ? 0.35 : 1 };
+    return { left, alpha: still || Math.floor(now * 6) % 2 ? 0.35 : 1 };
   }
   function blastTimer() {
     if (!(g.blast > 0) || g.bonus) return null;
@@ -878,18 +878,20 @@
     const p = g.player;
     if (p.alive) {
       // While nothing can hit it, the ship flickers between full and faded (steady and faded on a device that asks
-      // for less motion), and a ring around it runs down with the time left, so you can see when it ends.
+      // for less motion), and a ring around it runs down with the time left, so you can see when it ends. With two
+      // ships, one wide ring goes around both, the way the shield does.
       const safe = safeLook(p, now);
       for (const x of E.fleet(g)) {
         ctx.globalAlpha = safe ? safe.alpha : 1;
         ship(ctx, x, E.SHIP_Y, now);
         ctx.globalAlpha = 1;
-        if (safe) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(x, E.SHIP_Y - 1, 21, 0, Math.PI * 2); ctx.stroke();
-          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
-          ctx.beginPath(); ctx.arc(x, E.SHIP_Y - 1, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * safe.left); ctx.stroke();
-        }
+      }
+      if (safe) {
+        const rx = 21 + (p.twin ? E.TWIN : 0), top = -Math.PI / 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, rx, 21, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, rx, 21, 0, top, top + Math.PI * 2 * safe.left); ctx.stroke();
       }
     }
     // the shield: a bubble around the ship (or both)
