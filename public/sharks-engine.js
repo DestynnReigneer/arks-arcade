@@ -53,7 +53,7 @@
 //    isn't lost: the newest one caught goes, one step (five ways back to three,
 //    three back to the single shot, rapid fire off, or blast shots over), the
 //    combo is kept, and the ship is safe for a moment (SAFE_TIME, 3
-//    seconds unless the game was started with another), blinking. A tow beam
+//    seconds unless another is picked in the menu), blinking. A tow beam
 //    doesn't take the ship then either.
 // 3. With none, the ship is lost (one of two ships, or your only one) and the
 //    combo starts over; in a tow beam the ship is carried off.
@@ -91,7 +91,7 @@
   const SAFE_TIME = 3, SAFE_TIMES = [1, 2, 3];   // seconds the ship is safe after a hit takes a power-up
   const NEW_SHIP_SAFE = 2.5;                     // and after a new ship comes out
   const MOST_SAFE = Math.max(NEW_SHIP_SAFE, ...SAFE_TIMES);   // the longest the ship is ever safe for
-  // Game speed, picked on the start screen: the whole game runs this much faster (the ship, the sharks, the shots
+  // Game speed, picked in the menu: the whole game runs this much faster (the ship, the sharks, the shots
   // and how often they're fired), while what's said in seconds stays real seconds: the safe time, blast shots, a
   // frozen shark and an ink cloud. Neither changes points or the leaderboard.
   const SPEEDS = { normal: 1, fast: 1.25, fastest: 1.5 };
@@ -1029,7 +1029,7 @@
   // the boss and the new sharks, and moved the swim-bys; a version 1 game isn't taken. Version 3 took out the shark
   // bomb and added blast shots and the specials; a version 2 game is still taken, with its bombs left behind.
   // Version 4 made power-ups take a hit, kept blast shots in the order power-ups were caught in, and kept the safe
-  // time the game was started with; a version 3 game is still taken: blast shots it has count as the newest, and it
+  // time the game was using; a version 3 game is still taken: blast shots it has count as the newest, and it
   // gets the usual safe time.)
   const FROZEN = 4;
   const STATES = ['wait', 'path', 'home', 'slot', 'dive', 'tow', 'beam', 'haul', 'dead'];
