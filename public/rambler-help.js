@@ -20,11 +20,11 @@ window.ramblerTutorial = Tutorial.create('rambler', [
     emoji: '🧮',
     title: 'Scoring',
     html: `<table>
-        <tr><td>3–4 letters</td><td>1 point</td></tr>
-        <tr><td>5 letters</td><td>2 points</td></tr>
-        <tr><td>6 letters</td><td>3 points</td></tr>
-        <tr><td>7 letters</td><td>5 points</td></tr>
-        <tr><td>8+ letters</td><td>11 points 🤯</td></tr>
+        <tr><td>3–4 letters</td><td>2 points</td></tr>
+        <tr><td>5 letters</td><td>4 points</td></tr>
+        <tr><td>6 letters</td><td>6 points</td></tr>
+        <tr><td>7 letters</td><td>10 points</td></tr>
+        <tr><td>8+ letters</td><td>20 points 🤯</td></tr>
       </table>
       <p>When a <b>theme pack</b> is running, its words score <b>double</b>.</p>`
   },

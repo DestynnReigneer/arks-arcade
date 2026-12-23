@@ -641,3 +641,139 @@ test('a Back or Escape key on the TV goes back to Chess\'s setup', async ({ page
   expect(new URL(page.url()).pathname).toBe('/chess.html');
   expect(problems, problems.join('\n')).toEqual([]);
 });
+
+// The Points chart (points.js) with the remote: the menu's Points opens it, the arrows scroll it, and OK (on its ✕)
+// or Back closes it, taking its history step with it.
+async function openChartTv(page) {
+  await press(page, '.ah-waffle');
+  const item = page.locator('.ah-menu button', { hasText: 'Points' });
+  await expect(item).toBeVisible();
+  await item.evaluate(b => { b.id = 'pointsItem'; });
+  await press(page, '#pointsItem');
+  await expect(page.locator('.pc-layer')).toBeVisible();
+  await expect(page.locator('.pc-x')).toBeFocused();
+}
+
+// After the chart closes, the remote's highlight is on a button or link the page shows, never lost on the page itself.
+const highlightOnPage = page => page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && a !== document.body && a.matches('button, a, [tabindex]') && !a.closest('.pc-layer') && a.getClientRects().length > 0;
+  });
+test('the Points chart with the remote: arrows scroll it, OK and Back close it', async ({ page }) => {
+  // A 720p TV, so Tower Defense's chart runs past the screen and scrolls.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const problems = await openTv(page, '/towers.html');
+  const steps = await page.evaluate(() => history.length);
+  await openChartTv(page);
+  const body = page.locator('.pc-body');
+  const sizes = await body.evaluate(b => ({ s: b.scrollHeight, c: b.clientHeight }));
+  expect(sizes.s).toBeGreaterThan(sizes.c);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => body.evaluate(b => b.scrollTop)).toBeGreaterThan(0);
+  // The highlight stays on ✕ while the arrows scroll.
+  await expect(page.locator('.pc-x')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!(history.state && history.state.arcadePoints))).toBe(false);
+  // The remote's highlight lands on something on the page it can press (the TV puts it on the game's own button).
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
+
+  await openChartTv(page);
+  await page.goBack();
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
+  expect(new URL(page.url()).pathname).toBe('/towers.html');
+  expect(await page.evaluate(() => history.length)).toBeLessThanOrEqual(steps + 1);
+  expect(await page.evaluate(() => !!(history.state && history.state.arcadePoints))).toBe(false);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The TV's bar of remote buttons along the bottom would cover the chart's last line (Words with Family's runs to
+// the bottom of the screen), so it waits while the chart is open, and comes back when it closes.
+test('the Points chart fits the TV: the remote bar waits, and nothing covers the last line', async ({ page }) => {
+  // Words with Family isn't played on the TV itself (no tv-play), so it opens without openTv's check for that.
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await page.goto('/crisscross.html');
+  await page.waitForLoadState('networkidle');
+  const bar = page.locator('#tvBar');
+  await expect(bar).toContainText('Playroom TV', { timeout: 10000 });
+  if (await page.locator('.tut-overlay:not([hidden])').isVisible().catch(() => false)) await press(page, '.tut-x');
+  const hadBar = await bar.isVisible();
+  expect(hadBar).toBe(true);
+  await openChartTv(page);
+  await expect(page.locator('.pc-title')).toHaveText('Words with Family points');
+  await expect(bar).toBeHidden();
+  await page.keyboard.press('End');
+  await page.waitForTimeout(300);
+  // The tip, the chart's last line, is what the page shows at its middle: nothing lies over it.
+  const onTop = await page.locator('.pc-tip').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+    return { inside: r.bottom <= innerHeight + 1, mine: !!hit && (hit === el || el.contains(hit)) };
+  });
+  expect(onTop).toEqual({ inside: true, mine: true });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  if (hadBar) await expect(bar).toBeVisible();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Space Sharks on the TV: its Points chart fits, and a game under it counts 3, 2, 1 after OK', async ({ page }) => {
+  const problems = await openTv(page, '/sharks.html');
+  await openChartTv(page);
+  await expect(page.locator('.pc-title')).toHaveText('Space Sharks points');
+  await expect(page.locator('#tvBar')).toBeHidden();
+  await page.keyboard.press('End');
+  await page.waitForTimeout(300);
+  const onTop = await page.locator('.pc-tip').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+    return { inside: r.bottom <= innerHeight + 1, mine: !!hit && (hit === el || el.contains(hit)) };
+  });
+  expect(onTop).toEqual({ inside: true, mine: true });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
+
+  // Play, then the chart comes up over the game (the way the menu's item opens it): nothing moves, and OK closes it
+  // to the 3, 2, 1.
+  await press(page, '.tv-go');
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+  await page.evaluate(() => { SharksTest.game().player.inv = 9999; window.ArcadePoints.open(); });
+  await expect(page.locator('.pc-x')).toBeFocused();
+  const shots = () => page.evaluate(() => SharksTest.game().shots);
+  const before = await shots();
+  await page.waitForTimeout(700);
+  expect(await shots()).toBe(before);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  expect(await page.evaluate(() => SharksTest.state())).toBe('counting');
+  await expect.poll(() => page.evaluate(() => SharksTest.state()), { timeout: 6000 }).toBe('playing');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Brick Breaker on the TV: results wait under the Points chart, and OK closes the chart, not the results', async ({ page }) => {
+  const problems = await openTv(page, '/bricks.html');
+  const card = page.locator('.ew-layer');
+  await openChartTv(page);
+  await page.evaluate(() => window.ShellTest.over({ score: 0 }));
+  await page.waitForTimeout(400);
+  await expect(card).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect(card).toBeVisible();
+  // Put the results away: they wait, and the line along the bottom says OK brings them back.
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  // While results wait, OK anywhere brings them back on a TV (the line along the bottom says so), so the chart is
+  // opened here the way the menu's item opens it. With it open, OK closes the chart and leaves the results waiting.
+  await page.evaluate(() => window.ArcadePoints.open());
+  await expect(page.locator('.pc-x')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(card).toBeHidden();
+  expect(problems, problems.join('\n')).toEqual([]);
+});

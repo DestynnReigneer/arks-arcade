@@ -57,6 +57,10 @@
 
   const LINE_POINTS = [0, 100, 300, 500, 800];
   const TSPIN_POINTS = [400, 800, 1200, 1600];
+  // The rest of the scoring, in one place (the Points chart reads these too): a 4-row clear or T-spin right after
+  // another is worth half again, each clear in a row adds COMBO_POINTS per step of the combo, an empty well adds
+  // PERFECT_POINTS (all three times the level), and dropping a piece pays per row.
+  const B2B = 1.5, COMBO_POINTS = 50, PERFECT_POINTS = 2000, HARD_DROP_POINTS = 2, SOFT_DROP_POINTS = 1;
 
   function emptyBoard() { return Array.from({ length: ROWS }, () => new Array(COLS).fill(null)); }
 
@@ -160,7 +164,7 @@
     const dist = to - g.piece.y;
     if (dist > 0) g.lastMoveRotate = false;
     g.piece = { ...g.piece, y: to };
-    g.score += dist * 2;
+    g.score += dist * HARD_DROP_POINTS;
     g.events.push('harddrop');
     lock(g);
     return dist;
@@ -173,7 +177,7 @@
     if (!fits(g, down)) return false;
     g.piece = down;
     g.lastMoveRotate = false;
-    g.score += 1;
+    g.score += SOFT_DROP_POINTS;
     if (down.y > g.lowest) { g.lowest = down.y; g.lockResets = 0; }
     g.lockTimer = 0;
     g.gravity = 0;
@@ -232,13 +236,13 @@
     else points = LINE_POINTS[n] * level;
     if (n) {
       const special = n === 4 || tspin;
-      if (special && g.b2b) { points = Math.round(points * 1.5); g.events.push('b2b'); }
+      if (special && g.b2b) { points = Math.round(points * B2B); g.events.push('b2b'); }
       g.b2b = special;
       g.combo++;
-      if (g.combo > 0) points += 50 * g.combo * level;
+      if (g.combo > 0) points += COMBO_POINTS * g.combo * level;
       if (n === 4) { g.tetrises++; g.events.push('four'); }
       g.events.push('clear:' + n);
-      if (g.board.every(row => row.every(c => !c))) { points += 2000 * level; g.events.push('perfect'); }
+      if (g.board.every(row => row.every(c => !c))) { points += PERFECT_POINTS * level; g.events.push('perfect'); }
     } else g.combo = -1;
     g.score += points;
     g.lastPoints = points;
@@ -264,7 +268,7 @@
       if (fits(g, down)) {
         g.piece = down;
         g.lastMoveRotate = false;
-        if (soft) g.score += 1;
+        if (soft) g.score += SOFT_DROP_POINTS;
         if (down.y > g.lowest) { g.lowest = down.y; g.lockResets = 0; }
         g.lockTimer = 0;
       } else { g.gravity = 0; break; }
@@ -324,6 +328,7 @@
 
   return {
     COLS, ROWS, HIDDEN, MODES, COLORS, TYPES, ROTATIONS, SHAPES, RUSH_SECONDS, LOCK_DELAY, freeze, thaw,
+    LINE_POINTS, TSPIN_POINTS, B2B, COMBO_POINTS, PERFECT_POINTS, HARD_DROP_POINTS, SOFT_DROP_POINTS,
     create, move, rotate, hardDrop, softStep, hold, SOFT_SECONDS, update, ghostY, cellsOf, fits, fallSeconds, spawn
   };
 });

@@ -61,14 +61,20 @@ async function run({ base, root }) {
   const start = (await jp('')).amount;
   ok('the jackpot starts at 1,000 or more', start >= 1000, String(start));
   const grown = (await jp('/played', { won: false })).amount;
-  ok('every game adds 10 to the jackpot', grown === start + 10, `${start} -> ${grown}`);
+  ok('every game adds 250 to the jackpot', grown === start + 250, `${start} -> ${grown}`);
   const fake = await post('bucketdrop', { initials: 'CAB', score: 750 + grown, board: 'big-fast' });
   ok('a jackpot score nobody won is refused', fake.status === 400, String(fake.status));
-  const after = (await jp('/played', { won: true })).amount;
+  const plain = await jp('/played', { won: false });
+  ok('a game that isn\'t a win says nothing was won', plain.won === undefined && plain.amount === grown + 250, JSON.stringify(plain));
+  const win = await jp('/played', { won: true });
+  const after = win.amount;
   ok('winning starts the jackpot over at 1,000', after === 1000, String(after));
-  const real = await post('bucketdrop', { initials: 'WIN', score: 750 + grown, board: 'big-fast', detail: 'Jackpot!' });
+  ok('a win says how much was won: the jackpot as it was on the server', win.won === grown + 250, JSON.stringify(win));
+  const stale = await post('bucketdrop', { initials: 'WIN', score: 750 + grown, board: 'big-fast', detail: 'Jackpot!' });
+  ok('a jackpot from an out-of-date page is refused', stale.status === 400, String(stale.status));
+  const real = await post('bucketdrop', { initials: 'WIN', score: 750 + win.won, board: 'big-fast', detail: 'Jackpot!' });
   ok('the winner can save 750 plus the jackpot they won', real.status === 201, String(real.status));
-  const again = await post('bucketdrop', { initials: 'WIN', score: 750 + grown, board: 'big-fast' });
+  const again = await post('bucketdrop', { initials: 'WIN', score: 750 + win.won, board: 'big-fast' });
   ok('the same win can only be saved once', again.status === 400, String(again.status));
   // Bucket Drop is played one way now, so it has one board. A page still asking for one of
   // the old Cups and Speed boards gets that one board, and so does a made-up name.

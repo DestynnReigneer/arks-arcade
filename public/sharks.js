@@ -27,6 +27,7 @@
   let state = 'ready';
   let count = 0;           // seconds of the 3, 2, 1 still to go
   let turnPaused = false;  // paused because the phone was turned sideways
+  let coverPaused = false; // paused because the top bar's menu opened over it
   const COUNT_EACH = 0.8;
   const live = () => state === 'playing' || state === 'counting';
   let pointerX = null;     // where a finger or mouse wants the ship (world units)
@@ -130,7 +131,7 @@
     if (state === 'held' && ArcadePaused.owner() !== mine) { newGame(); lookForPaused(); return; }
     Blip.unlock();
     counted = true;
-    turnPaused = false;
+    turnPaused = false; coverPaused = false;
     state = 'counting';
     count = COUNT_EACH * 3;
     document.body.dataset.state = 'playing';
@@ -197,6 +198,18 @@
     $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
   }
 
+  // The Points chart (points.js), opened from the top bar's menu: the game waits under it (help.isOpen is true while
+  // it's open), and a game that was going counts 3, 2, 1 when it closes, the way it does after Pause. Opening the
+  // menu already paused it, so that pause is the one the chart closes back out of.
+  let pointsWait = false;
+  window.addEventListener('arcade:points', e => {
+    if (e.detail && e.detail.open) { pointsWait = live() || (state === 'paused' && coverPaused); return; }
+    if (!pointsWait) return;
+    pointsWait = false;
+    if (state === 'paused') resume();
+    else if (live()) { state = 'counting'; count = COUNT_EACH * 3; last = performance.now(); }
+  });
+
   // ---- loop -------------------------------------------------------------------------------
   // The top bar's menu or the High scores window is open over the game.
   const showing = el => !!el && el.getClientRects().length > 0;
@@ -212,7 +225,7 @@
     document.body.classList.toggle('sharks-turned', side);
     if (side && live()) { pause(true); turnPaused = true; }
     else if (!side && turnPaused && state === 'paused' && !covered() && !help.isOpen) pause(false);
-    if (live() && covered()) pause(true);
+    if (live() && covered()) { pause(true); coverPaused = true; }
     Blip.musicPlaying(state === 'playing');
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;

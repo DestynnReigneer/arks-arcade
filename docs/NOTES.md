@@ -1,11 +1,131 @@
 # Status and to-dos
 
-Last updated 2026-12-21. Update this file whenever a piece of work lands or
+Last updated 2026-12-22. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## A Points chart in every game's menu (2026-12-14)
+
+The maintainer asked for a short chart of how scoring works in each game, like a casino's payout chart, opened from
+the top bar's menu (the waffle). The maintainer went through every line on 2026-12-21 and rewrote many of them.
+
+**What changed with that review (2026-12-21):**
+
+- **Rambler's words are worth about twice as much:** 2 points for 3 or 4 letters, then 4, 6, 10, and 20 for 8 or more
+  (`wordPoints` in `rambler/scoring.js`, `pointsFor` in `public/rambler.js`, and the table in How to play; the tests
+  hold all three together). A round's coins come from its score, so `coinsFor` in `rambler/progress.js` now divides
+  by 24 (it was 12) and a round pays about the coins it did. The MEGA WORD banner goes by the word (8 letters or more), not its points. The
+  50 and 100 point milestones are unchanged, so they're easier to reach.
+- **Bucket Drop's jackpot grows by 250 every game** (it was 10). An amount already stored carries on from where it is.
+  It stops growing at 999,250 (`max` in `arcade/cab-jackpot.js`, the owner's call on 2026-12-22), so the winner's
+  750 + 999,250 is exactly the board's 1,000,000 and a win can always be saved. That takes about 4,000 games without a
+  winner, and nothing on the screen says it: the number just stays put. An amount already stored above it reads as
+  999,250. The screen draws an amount of six digits a little narrower.
+- **ARKS Launcher:** a ball that misses the Super Bonus adds 25 to 40 (it was 5 to 8), and a surprise boost adds 75 to
+  100 (it was 25 to 75). A paused game kept before this still comes back (`GROW_KEPT`). The board's limit of 50,000 is unchanged.
+- **Scores already on the boards weren't touched.** Old Rambler and Launcher scores are from the smaller numbers.
+- **In a chart,** a row can be one line across (Brick Breaker's gold bricks), a `note` can sit under a row (Tower
+  Defense's worked example), a heading can say the column names again (`cols`), and a chart can set how wide its labels
+  are (`labelWidth`).
+- **Three lines say the game's rule where the first wording didn't:** solving pays at least $1,000 even with less than
+  that in the round, the others lose only that round's money, and 4 rows count for back-to-back as well as T-spins.
+
+- **`public/points.js` and `points.css`:** one popup for every game. `topbar.js` loads the script and puts
+  **💯 Points** in the menu on a page that has a chart (`ArcadePoints.has()`). The chart is a title, a table and at
+  most one tip line. It scrolls inside itself (a fade at an edge with more to see, no scroll bar), and the page
+  behind doesn't scroll.
+- **Closing:** its ✕, Esc, a tap outside it, and Back (the device's, the browser's and the TV remote's). Opening
+  it adds one step to the browser's history, like the big QR code and the hold menu, and Back uses that step up.
+  The step doesn't carry ArcadeBack's mark, so ArcadeBack never takes the game a screen back for it. Closing it
+  any other way takes the step back off, and only when the step on top is exactly its own. The keys belong to the
+  chart while it's open (the arrows scroll it).
+- **ArcadeBack waits for a popup's step** (`topbar.js`, from the guardian's review): while the step on top is the
+  chart's, the big QR code's or the hold menu's (`arcadePoints`, `qrBig`, `lpMenu`), `sync()` neither adds nor
+  takes away its own entry, and its entry never copies their marks. The 400 ms check catches up once the popup has
+  closed. Before this, a screen that left Chess's setup under the open chart put ArcadeBack's entry on top of the
+  chart's, and ✕ then took ArcadeBack's away, so the next Back threw the player out of the game. The big QR code
+  (`arcade-qr.js`) now only takes its own step back too. The hold menu (`longpress.js`, a kit file) still takes a
+  step back without looking; that's for the kit.
+- **From the play-test:** a tap in the first 400 ms after the chart opens, or the second click of a double click,
+  closes nothing (a double tap on Points used to open and close it at once; a key or the remote's OK always
+  works). The column names of a three-column chart stay at the top while it scrolls (sticky `thead`). The label
+  column takes 55% of a two-column table and 42% of a wider one, so short labels don't break next to long values.
+  The bug-report button waits while the chart is open (`html.pc-lock`). The fade at an edge with more to see is
+  44px, and a sideways phone gets tighter rows. A reload with a popup open leaves the browser on the popup's step:
+  `topbar.js` steps back off it as the page loads, and ArcadeBack takes its own entry up again once it's on top.
+  `fit.spec.js` checks every chart at 360x640, 412x640, 740x360 and 844x390.
+- **A game that ends under the chart** keeps its results until the chart closes (`end-window.js`), and the end
+  window counts `.pc-layer` as a dialog, so the chart's ✕, a tap outside it, Enter and Esc stay the chart's (on a
+  TV too) while results wait in the menu.
+- **The game waits** the way it does for How to play: `Tutorial.cover(on)` (new, in `tutorial.js`) makes every
+  game's `help.isOpen` true while the chart is up, and the `arcade:points` event says when it opens and closes.
+  Exactly what waits (corrected 2026-12-22, after the play-test found clocks running under the chart):
+  - **Snake, Block Drop, Brick Breaker and Tower Defense** stop moving. A game that was moving when the chart opened
+    counts 3, 2, 1 after it closes (`ArcadePaused.count`, the same countdown as carrying on from Pause), so the
+    snake no longer sets off the moment the chart closes and costs a life. A game that wasn't moving (the start
+    screen, Paused, a ball waiting on the paddle) just stays as it was.
+  - **Space Sharks** (2026-12-22) stops the same way and counts 3, 2, 1 with its own countdown after the chart closes.
+    Opening the top bar's menu already pauses it, so closing the chart carries on from that pause with the countdown
+    instead of leaving it on Paused. A game the player paused themselves stays paused.
+  - **The 3D cabinet games** pause on the event (`cab-frame.js`) and stay on Paused after it closes; Resume counts down.
+  - **Clocks that belong to this device wait** and carry on from where they were, for the chart and How to play alike:
+    Wordless's speed bonus (`app.js`), Rambler on your own, passing one device around, and a Marathon run (its
+    server's clock waits too: `POST /api/rambler/marathon/:id/hold`, and the wait isn't counted as time survived),
+    Shuffle Scuffle on your own (`POST /api/scuffle/solo/:id/hold`, which adds the wait to the round's end), and
+    Know-It-All on this device (the time used for the speed bonus is what the clock showed). Spin & Solve's turn
+    clock already waited for How to play, so it waits for the chart too. On the server, a word ends the wait (and a
+    Marathon hint, and picking a Scuffle daily up again), so a page whose release never arrived isn't stuck: when
+    its own clock runs out, Scuffle ends the round (`/stop`) and Marathon finishes the run.
+    While such a clock waits, what's being solved is hidden altogether (`Tutorial.veil` in `tutorial.js`, a
+    `.tut-veiled` class and `inert`, so it isn't drawn, read out or focusable): Know-It-All's question and answers,
+    Wordless's guesses and keyboard, Rambler's and Marathon's letters, word being made and words found, and Shuffle
+    Scuffle's letters, word being made and words found. It's back the moment the clock runs again. `Tutorial.watch`
+    tells a game when How to play or the chart opens or closes. A lobby's view stays as it is.
+  - **A lobby's clock is everyone's,** so in a Rambler, Shuffle Scuffle or Know-It-All lobby it keeps going for the
+    others while one person reads the chart. Words with Family and Chess have no clock.
+- **The focus after closing How to play or the chart** goes back (to the ? button, or the menu button for the chart)
+  only for someone using the keyboard or a remote, told by `:focus-visible` on what had the focus when it opened.
+  After a tap or a click the focus is let go, so the game's next Enter or Space (sending a Wordless guess, starting
+  Snake) doesn't open How to play or the menu again.
+- **The column being played lights up** (2026-12-22): a page can say which column of its chart it's playing with
+  `window.arcadePointsColumn`, and the chart lights that column and dims the others. Tower Defense says the map's
+  difficulty while a map is being played, Snake the speed of the game on the board, and Chess the level of a game
+  against the computer. Nothing lights up on a setup screen.
+- **Also from the 2026-12-22 play-test:** the TV's bar of remote buttons (`#tvBar`) waits while the chart is open
+  (it covered Words with Family's last line); the "more below" fade is worked out again when the card changes size
+  (a `ResizeObserver` on `.pc-body`, for a phone turned with the chart open); a cabinet game's numbers are a size
+  smaller at 380px wide and under, so a six-digit jackpot stays on one line; and Words with Family's "All seven
+  tiles in one turn" has its own heading, Bonus, since it isn't a square.
+- **Bucket Drop no longer loses a real win when the page's jackpot is out of date** (2026-12-22). `/api/cab-jackpot/bucketdrop/played` answers a win with `won`, the amount the server recorded, and the
+  game ends (and saves 750 + `won`) only once that answer is in, instead of adding the number the page was showing,
+  which the board refused if someone else had finished a game since. It waits at most 10 seconds for that answer, then
+  saves the amount it was showing. Each game also asks for the jackpot as it starts.
+- **The numbers come from the games:** the engines' own constants (new names for numbers that were inline:
+  `SnakeEngine.APPLE_POINTS`, `STAR_POINTS`, `STAR_EVERY`; Block Drop's `LINE_POINTS`, `TSPIN_POINTS`, `B2B`,
+  `COMBO_POINTS`, `PERFECT_POINTS` and the drop points; `BricksEngine.POINTS`; `TowersEngine.SCORE`;
+  `ChessEngine.WIN_POINTS` and `winPoints()`, which `chess.js` now calls), a cabinet game's object (`scoring` on
+  Bucket Drop, the Launcher and Big Swing, `allAboard` and `sizes` on the Train Station), `window.WordlessScoring`
+  and Rambler's `pointsFor`, `TriviaRules`, and each game's `/config` (Words with Family, Shuffle Scuffle, Dare
+  Devil's `chickenCost` and `chickenSips`, and Spin & Solve's new `scoring`). Two numbers can't be read by the page and are typed in
+  `TYPED` (Rambler's theme double and Bucket Drop's jackpot step); `test/points.test.js` checks them.
+- **Charts:** Wordless, Rambler, Words with Family, Shuffle Scuffle, Spin & Solve, Know-It-All, Snake, Block Drop,
+  Brick Breaker, Tower Defense, Chess, Dare Devil, Bucket Drop, the Train Station, the Launcher, Big Swing and Space
+  Sharks: 17 games.
+  **No chart:** the Racer, Sudoku and Clueless Crosswords (scored by time), Uh-Oh: Part Deux (no score), Tumbler
+  Rumble and Dino Dash (the score is a count of locks or how far you ran, with nothing else to chart).
+- **Space Sharks' chart** (2026-12-22, after #236 merged) is the one the maintainer reviewed, with every number read
+  from `public/sharks-engine.js` (`KINDS`, `FIN_POINTS`, `BOSS_POINTS`, `bossLevel`, `BONUS_EACH`, `BONUS_COUNT`,
+  `PERFECT`, `COMBO_STEP`, `COMBO_MAX`, `FIRST_EXTRA`, `NEXT_EXTRA`). Old Ironjaw's rows have one value for both
+  columns, so a row shorter than the columns now has its last value take the rest of the width.
+- **Tests:** `test/points.test.js` (every chart built from the real games, page against server where both keep a
+  copy, a Snake apple and a Brick Breaker brick played for real, the live `/config` answers, and the wording rules)
+  and `test/browser/points.spec.js` (Snake paused and Back closing only the chart, Words with Family scrolling at
+  360x640, the ✕, Esc and a tap outside, no Points on Sudoku, Chess's screen changing under the chart both ways,
+  Brick Breaker ending under the chart, Bucket Drop paused and counting down on Resume), and two TV tests in
+  `tv-games.spec.js` (the remote's arrows scroll the chart, OK and Back close it; results wait under it).
 
 ## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)
 
@@ -243,7 +363,7 @@ asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving t
   place on the track. A ball that's still undecided when the game is kept (by Back, a reload or the page
   closing) counts as missed in the kept game: a strike in Big Swing (an out if it was the third; a ball that
   was hit and is still rolling is undecided too, and is a strike), a ball spent with nothing scored in the
-  Launcher (the jackpot grows by 5, the least a ball adds) and in the Train Station. A ball that has already
+  Launcher (the jackpot grows by 25, the least a ball adds) and in the Train Station. A ball that has already
   stopped counts as it landed: after a Super Bonus or All Aboard the kept game is the next level. The game's
   own Pause and Resume, with the page staying open, freezes in the middle of the ball and carries on with it.
 - **A game that's over isn't held.** When the ball that counts as missed was the last one, or the third out,
@@ -261,7 +381,7 @@ asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving t
     and the runners together no more than the pitches that weren't strikes or outs (every hit puts one batter
     on base).
   - The Launcher: the level is worked out from the level it started at and the Super Bonuses so far, never
-    read. No more balls than the last refill gave, a jackpot between 5 and 83 more for each ball since, and a
+    read. No more balls than the last refill gave, a jackpot between 5 and 140 more for each ball since (a miss adds at least 25 now, and 5 is for games kept before), and a
     score between 200 for each Super Bonus and what the balls played so far could win.
   - The Train Station: at most 15 balls, no more cars lit than balls dropped on this level, never every car
     lit, and a score between what the lit cars and the cleared levels paid and 40 for every ball so far plus
@@ -2323,7 +2443,7 @@ emoji 🪣). Built from the approved mockup, including the maintainer's LED jack
 
 - **The jackpot is the arcade's, not the device's.** In the mockup each device kept its own; here
   `arcade/cab-jackpot.js` keeps it in the settings table (`cab_jackpot_bucketdrop`): it starts at 1,000, each finished
-  game adds 10 (`POST /api/cab-jackpot/bucketdrop/played`), and a win (`{ won: true }`) records the amount and starts
+  game adds 250 (10 until 2026-12-21; `POST /api/cab-jackpot/bucketdrop/played`), and a win (`{ won: true }`) records the amount and starts
   it over. The page reads it on load and after every game.
 - **Checking a score:** a perfect game without the jackpot is exactly 750 (50 catches, and catching all 50 means the
   streak never broke, so all ten 25-point bonuses). The board takes up to 750; above that, only 750 plus a jackpot won

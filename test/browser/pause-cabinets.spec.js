@@ -85,14 +85,14 @@ const GAMES = [
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); g.press(); CabTest.step(0.4); g.release(); CabTest.step(0.15); CabTest.tick(0); return g.st; }),
     flying: 'roll',
     // (a ball that wins nothing still adds the least a ball adds to the jackpot)
-    missed: f => Object.assign({}, f, { left: f.left - 1, jackpot: f.jackpot + 5 }),
+    missed: f => Object.assign({}, f, { left: f.left - 1, jackpot: f.jackpot + 25 }),
     line: f => `Paused on level ${f.level} with ${f.left} ${f.left === 1 ? 'ball' : 'balls'} left and ${f.score.toLocaleString('en-US')} ${f.score === 1 ? 'point' : 'points'}`,
     lines: page => page.evaluate(() => { const g = CabTest.game, was = g.opt; g.opt = { start: '0' }; const out = [g.pausedLine({ ups: 2, left: 5, score: 1400 }), g.pausedLine({ ups: 0, left: 1, score: 1 })]; g.opt = was; return out; }),
     approved: ['Paused on level 3 with 5 balls left and 1,400 points', 'Paused on level 1 with 1 ball left and 1 point'],
     now: page => page.evaluate(() => CabTest.game.st),
     settle: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); for (let k = 0; k < 3000 && g.st !== 'ready' && !g.over; k++) CabTest.step(1 / 30); CabTest.tick(0); }),
     // (the balls that are skipped here each add to the jackpot, as balls that won nothing would have)
-    last: page => page.evaluate(() => { const g = CabTest.game; g.jackpot += 8 * (g.left - 1); g.left = 1; return { score: g.score, line: `Paused on level ${g.level} with 0 balls left and ${g.score.toLocaleString('en-US')} ${g.score === 1 ? 'point' : 'points'}` }; }),
+    last: page => page.evaluate(() => { const g = CabTest.game; g.jackpot += 40 * (g.left - 1); g.left = 1; return { score: g.score, line: `Paused on level ${g.level} with 0 balls left and ${g.score.toLocaleString('en-US')} ${g.score === 1 ? 'point' : 'points'}` }; }),
     bad: f => [
       change(f, g => { g.score = 49999; }),              // more than the balls played so far could win
       change(f, g => { g.score = 199; }),                // less than one Super Bonus pays

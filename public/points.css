@@ -1,0 +1,102 @@
+/* The Points chart (public/points.js): how scoring works in a game, as a short table, opened from Points in the
+   top bar's menu. It keeps its own colors (the top bar's and the end window's), so it looks the same in every game.
+   The card is never taller than what can really be seen (--app-h, topbar.js), and only the table scrolls inside
+   it, with a fade at an edge that has more to see and no scroll bar. */
+.pc-layer {
+  --pc-bg: #22103f; --pc-bg-2: #2c1350; --pc-text: #f5eaff; --pc-muted: #c9a8dd; --pc-pink: #ff2ec4; --pc-teal: #00ffc2;
+  --pc-gold: #ffd23f; --pc-line: rgba(245, 234, 255, 0.14);
+  position: fixed; left: 0; top: 0; right: 0; z-index: 100; height: var(--app-h, 100dvh);
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(5, 4, 10, 0.7); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--pc-text);
+  opacity: 0; transition: opacity 0.18s ease; overscroll-behavior: contain; touch-action: none;
+}
+.pc-layer.pc-in { opacity: 1; }
+html.pc-lock, html.pc-lock body { overflow: hidden !important; }
+.pc-card {
+  display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-width: 440px; max-height: 100%;
+  padding: 14px 16px 12px; border-radius: 18px; touch-action: auto;
+  background: linear-gradient(160deg, var(--pc-bg-2), var(--pc-bg)); border: 2px solid color-mix(in srgb, var(--pc-pink) 70%, transparent);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 30px rgba(255, 46, 196, 0.25);
+  transform: translateY(10px) scale(0.97); transition: transform 0.22s cubic-bezier(.2, .8, .2, 1);
+}
+.pc-in .pc-card { transform: none; }
+.pc-top { display: flex; align-items: center; gap: 10px; flex: none; margin-bottom: 8px; }
+.pc-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 800; line-height: 1.25; color: var(--pc-gold); overflow-wrap: anywhere; }
+.pc-x {
+  flex: none; width: 40px; height: 40px; padding: 0; border-radius: 10px; cursor: pointer; font: inherit; font-size: 15px; line-height: 1;
+  border: 1px solid var(--pc-line); background: rgba(0, 0, 0, 0.22); color: var(--pc-text);
+}
+.pc-x:focus-visible, html.tv .pc-x:focus { outline: 3px solid var(--pc-gold); outline-offset: 2px; }
+.pc-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; outline: none;
+  -webkit-overflow-scrolling: touch; touch-action: pan-y;
+}
+.pc-body::-webkit-scrollbar { display: none; }
+/* More to see below (or above) fades out over 44px, which is easy to see. A table with column names keeps them
+   sticky at the top, so the top doesn't fade there. */
+.pc-body.pc-more-bottom { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent); }
+.pc-body.pc-more-top:not(.pc-has-head) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 32px); mask-image: linear-gradient(180deg, transparent, #000 32px); }
+.pc-body.pc-more-top.pc-more-bottom:not(.pc-has-head) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 32px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(180deg, transparent, #000 32px, #000 calc(100% - 44px), transparent); }
+.pc-body.pc-more-bottom { padding-bottom: 4px; }
+
+.pc-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; line-height: 1.3; }
+.pc-table th { padding: 4px 6px 6px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pc-muted); text-align: left; }
+/* The column names stay at the top while the table scrolls under them. */
+.pc-table thead th { position: sticky; top: 0; z-index: 1; background: var(--pc-bg-2); box-shadow: 0 1px 0 var(--pc-line); }
+.pc-table td { padding: 8px 6px; border-top: 1px solid var(--pc-line); vertical-align: middle; overflow-wrap: break-word; }
+.pc-table tbody tr:first-child td { border-top: 0; }
+.pc-table td:first-child, .pc-table th:first-child { padding-left: 0; }
+/* The label column gets a real share of the width, so a short label never breaks next to a long value. A chart
+   with long labels or long values sets its own share (labelWidth in points.js). */
+.pc-table:not(.pc-wide) td:first-child { width: var(--pc-label, 55%); }
+.pc-table.pc-wide td:first-child, .pc-table.pc-wide th:first-child { width: 42%; }
+.pc-table .pc-v { text-align: right; font-weight: 800; color: var(--pc-teal); font-variant-numeric: tabular-nums; }
+.pc-table.pc-wide td.pc-v, .pc-table th.pc-v { white-space: nowrap; }
+/* A value that's a few words (Spin & Solve, Big Swing) wraps; nothing is ever cut off. */
+.pc-table:not(.pc-wide) td.pc-v { white-space: normal; }
+.pc-table .pc-group td { padding-top: 14px; border-top: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pc-pink); }
+.pc-table tbody tr:first-child.pc-group td { padding-top: 4px; }
+/* The column names said again beside a heading, a row that's one line across the whole width, and a line that
+   belongs to the row above it. */
+.pc-table .pc-group td.pc-v { color: var(--pc-teal); }
+.pc-table tr.pc-full td:first-child, .pc-table tr.pc-note td:first-child { width: auto; }
+.pc-table tr.pc-note td { padding-top: 0; border-top: 0; color: var(--pc-muted); }
+.pc-table.pc-wide { font-size: 14px; }
+/* The column the game is playing right now (window.arcadePointsColumn in points.js) stands out; the others dim. */
+.pc-table.pc-picked .pc-v:not(.pc-on) { opacity: 0.4; }
+.pc-table.pc-picked .pc-on { background: color-mix(in srgb, var(--pc-teal) 12%, transparent); }
+.pc-table.pc-picked thead th.pc-on { background: color-mix(in srgb, var(--pc-teal) 12%, var(--pc-bg-2)); }
+.pc-table.pc-picked th.pc-on, .pc-table.pc-picked .pc-group td.pc-on { color: var(--pc-teal); }
+.pc-table.pc-wide .pc-v { padding-left: 12px; padding-right: 0; }
+.pc-tip { margin: 10px 0 2px; font-size: 14px; line-height: 1.45; color: var(--pc-muted); }
+.pc-msg { margin: 6px 0; font-size: 15px; line-height: 1.45; color: var(--pc-muted); }
+
+/* The bug-report button (feedback.js) sits over everything; it waits while the chart is open. */
+html.pc-lock .fb-bug, html.pc-lock .fb-tip { display: none !important; }
+/* So does the TV's bar of remote buttons along the bottom (tv.js), which would cover the chart's last line. */
+html.pc-lock #tvBar { display: none !important; }
+
+/* A short screen (a phone turned sideways): a wider card and tighter rows, so more of the table shows at once. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .pc-layer { padding-top: 6px; padding-bottom: 6px; }
+  .pc-card { max-width: 600px; padding: 8px 14px 6px; border-radius: 14px; }
+  .pc-top { margin-bottom: 2px; }
+  .pc-title { font-size: 16px; }
+  .pc-table { font-size: 14px; line-height: 1.25; }
+  .pc-table td { padding: 4px 6px; }
+  .pc-table th { padding: 2px 6px 4px; }
+  .pc-table .pc-group td { padding-top: 8px; }
+  .pc-tip { margin: 6px 0 0; font-size: 13px; line-height: 1.35; }
+}
+@media (max-width: 380px) {
+  .pc-card { padding: 12px 12px 10px; }
+  .pc-table { font-size: 14px; }
+  .pc-table.pc-wide { font-size: 13px; }
+}
+/* The TV: tv.css draws the whole page half as big again (zoom 1.5 on body), so the chart is already big enough to
+   read from across the room. The layer measures the screen in those bigger pixels, so it still fits it. */
+html.tv .pc-layer { right: auto; width: calc(100vw / 1.5); height: calc(var(--app-h, 100dvh) / 1.5); }
+html.tv .pc-card { max-width: 620px; }
+@media (prefers-reduced-motion: reduce) { .pc-layer, .pc-card { transition: none; } }

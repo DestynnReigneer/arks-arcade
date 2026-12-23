@@ -39,6 +39,9 @@
     life: { label: 'Extra life', emoji: '♥', color: '#ff4f7a', weight: 1 }
   };
   const EFFECT_SECONDS = { wide: 15, slow: 10, fire: 8 };
+  // The points (the Points chart reads these too): a hit that doesn't break a brick, each hit a broken brick took,
+  // a power-up caught, and clearing a level (plus each life left).
+  const POINTS = { crack: 5, perHit: 10, power: 25, clear: 500, perLife: 100 };
 
   function fail(message) { return Object.assign(new Error(message), { status: 400 }); }
 
@@ -117,8 +120,8 @@
     brick.hits--;
     g.hitsThisLevel++;
     g.events.push(brick.hits > 0 ? 'crack' : 'break');
-    if (brick.hits > 0) { g.score += 5; return; }
-    g.score += 10 * brick.max;
+    if (brick.hits > 0) { g.score += POINTS.crack; return; }
+    g.score += POINTS.perHit * brick.max;
     g.bricks.splice(g.bricks.indexOf(brick), 1);
     g.lastBroken = { x: brick.x + brick.w / 2, y: brick.y + brick.h / 2, row: brick.row, max: brick.max, power: brick.power };
     if (brick.power || g.rand() < 0.07) {
@@ -129,7 +132,7 @@
 
   function applyPower(g, type) {
     g.events.push('power:' + type);
-    g.score += 25;
+    g.score += POINTS.power;
     if (type === 'life') { g.lives = Math.min(6, g.lives + 1); return; }
     if (type === 'multi') {
       const extra = [];
@@ -231,7 +234,7 @@
     g.drops = g.drops.filter(d => !d.caught && !d.gone);
 
     if (!breakable(g)) {
-      const bonus = 500 + g.lives * 100;
+      const bonus = POINTS.clear + g.lives * POINTS.perLife;
       g.score += bonus;
       g.cleared++;
       g.phase = 'cleared';
@@ -313,5 +316,5 @@
     } catch { return null; }
   }
 
-  return { W, H, SIDE, CEILING, COLS, LEVELS, POWERS, BALL_R, freeze, thaw, create, step, launch, nextLevel, levelName, breakable, bricksFor, applyPower, baseSpeed };
+  return { W, H, SIDE, CEILING, COLS, LEVELS, POWERS, POINTS, BALL_R, freeze, thaw, create, step, launch, nextLevel, levelName, breakable, bricksFor, applyPower, baseSpeed };
 });

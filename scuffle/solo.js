@@ -165,7 +165,7 @@ function need(id) {
 // there's no timer to keep for each one.
 function settle(g, now = Date.now()) {
   const r = g.current;
-  if (r && !r.ended && now > r.endsAt + GRACE_MS) endRound(g);
+  if (r && !r.ended && (r.heldAt || now) > r.endsAt + GRACE_MS) endRound(g);
 }
 
 function endRound(g) {
@@ -188,7 +188,7 @@ function view(g, now = Date.now()) {
     serverNow: now,
     round: r ? {
       letters: def.letters, length: def.letters.length, wordCount: def.words.length,
-      endsAt: r.endsAt, score: r.score,
+      endsAt: r.endsAt, score: r.score, held: !!r.heldAt,
       found: [...r.found].map(([word, points]) => ({ word, points })),
       gotFull: [...r.found.keys()].some(w => w.length === def.letters.length)
     } : null,
@@ -212,7 +212,8 @@ function start({ mode, dictionary, rounds, seconds, profileToken }, now = Date.n
     const had = db.db.prepare('SELECT game_id FROM scuffle_daily_plays WHERE day = ? AND dictionary = ? AND profile_id = ?').get(day, dict, profile.id);
     if (had) {
       const g = games.get(had.game_id);
-      if (g) { g.touched = now; return view(g, now); }
+      // Picked up again: a clock left waiting (the page closed with the chart open) carries on.
+      if (g) { g.touched = now; return hold(g.id, false, now); }
       throw fail(`You've already played today's ${LIST_NAME[dict]} daily. Come back tomorrow for a new one; free play is open any time.`, 409);
     }
   }
@@ -273,6 +274,8 @@ function summary(g, i) {
 }
 
 function word(id, raw, now = Date.now()) {
+  // A word ends the wait: the clock carries on from where it was, even if the page's own release never arrived.
+  hold(id, false, now);
   const g = need(id);
   settle(g, now);
   const r = g.current;
@@ -289,6 +292,20 @@ function word(id, raw, now = Date.now()) {
     if (r.found.size === def.words.length) endRound(g);
   }
   return { ...verdict, state: view(g, now) };
+}
+
+// The round's clock waits while the page has How to play or the Points chart over the game, and carries on from
+// where it was when they close: the time they were open is added to the round's end. A word, or picking the daily
+// up again, ends the wait too.
+function hold(id, on, now = Date.now()) {
+  const g = need(id);
+  settle(g, now);
+  const r = g.current;
+  if (r && !r.ended) {
+    if (on && !r.heldAt) r.heldAt = now;
+    else if (!on && r.heldAt) { r.endsAt += Math.max(0, now - r.heldAt); r.heldAt = 0; keep(g); }
+  }
+  return view(g, now);
 }
 
 function stop(id, now = Date.now()) {
@@ -373,4 +390,4 @@ function board({ scope = 'day', day, limit = 20, dictionary: list }) {
 const cameBack = restore();
 if (cameBack) console.log(`Shuffle Scuffle picked ${cameBack} solo game${cameBack === 1 ? '' : 's'} back up.`);
 
-module.exports = { start, next, word, stop, save, board, dailyStatus, view: id => view(need(id)), GRACE_MS, _games: games };
+module.exports = { start, next, word, hold, stop, save, board, dailyStatus, view: id => view(need(id)), GRACE_MS, _games: games };

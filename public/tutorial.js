@@ -10,9 +10,30 @@
 //   help.open(2);             // jump to a step
 
 const Tutorial = (() => {
+  // Something else laid over the game that should stop it the way How to play does (the Points chart, points.js):
+  // while it's up, every game's help.isOpen is true, so whatever a game does for How to play it does for this too.
+  let covers = 0, opened = 0;
+  const watchers = [];
+  const anyOpen = () => covers > 0 || opened > 0;
+  const tell = () => { const on = anyOpen(); watchers.forEach(fn => { try { fn(on); } catch { /* one game's trouble stays its own */ } }); };
+  const cover = on => { covers = Math.max(0, covers + (on ? 1 : -1)); tell(); };
+  // Told whenever How to play or the Points chart opens or closes: watch(open => ...).
+  const watch = fn => { watchers.push(fn); };
+  // While a game's clock waits for How to play or the chart, what's being solved (the letters, the question, the
+  // guesses) is hidden altogether, so the wait isn't thinking time: not drawn, not read out by a screen reader, and
+  // nothing in it can take the focus (inert). It's back the moment the clock runs again.
+  const veil = (els, on) => {
+    for (const el of els) {
+      if (!el || el.classList.contains('tut-veiled') === on) continue;
+      el.classList.toggle('tut-veiled', on);
+      el.inert = on;
+    }
+  };
+
   function create(id, steps, { onClose } = {}) {
     let root = null;
     let index = 0;
+    let back = null;
 
     function build() {
       root = document.createElement('div');
@@ -69,7 +90,16 @@ const Tutorial = (() => {
 
     function open(at = 0) {
       if (!root) build();
+      if (root.dataset.open !== '1') {
+        // Where the focus was, to give it back on closing, but only to someone using the keyboard or a remote (the
+        // focus ring was showing): after a tap or a click, the ? button keeping the focus would make the game's next
+        // Enter or Space open How to play again.
+        const at = document.activeElement;
+        back = at && at !== document.body && (document.documentElement.classList.contains('tv') || at.matches(':focus-visible')) ? at : null;
+        root.dataset.open = '1'; opened++;
+      }
       root.hidden = false;
+      tell();
       show(at);
       root.querySelector('.tut-next').focus({ preventScroll: true });
       root.querySelector('.tut-card').scrollTop = 0;
@@ -78,11 +108,16 @@ const Tutorial = (() => {
     function close() {
       if (!root) return;
       root.hidden = true;
+      if (root.dataset.open === '1') { root.dataset.open = ''; opened = Math.max(0, opened - 1); tell(); }
       if (onClose) onClose();
+      const was = back; back = null;
+      if (was && was.isConnected && !was.closest('[inert]') && (!document.activeElement || document.activeElement === document.body || root.contains(document.activeElement))) {
+        was.focus({ preventScroll: true });
+      } else if (root.contains(document.activeElement)) document.activeElement.blur();
     }
 
-    return { open, close, get isOpen() { return !!root && !root.hidden; } };
+    return { open, close, get isOpen() { return (!!root && !root.hidden) || covers > 0; } };
   }
 
-  return { create };
+  return { create, cover, watch, veil, get open() { return anyOpen(); } };
 })();

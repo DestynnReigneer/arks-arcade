@@ -449,6 +449,21 @@
       $('pauseBtn').textContent = '⏸';
     });
   }
+  // The Points chart (points.js) stops the game while it's open, the way How to play does. A level that was moving
+  // when it opened counts 3, 2, 1 after it closes, the same as carrying on from Pause, so nobody is caught out.
+  let pointsWait = false;
+  window.addEventListener('arcade:points', e => {
+    const moving = screen === 'play' && state !== 'over' && !held && (!paused || counting) && begun();
+    if (e.detail && e.detail.open) {
+      if (moving) { stopCount(); paused = false; pointsWait = true; }
+      return;
+    }
+    if (!pointsWait) return;
+    pointsWait = false;
+    if (screen !== 'play' || state === 'over' || held || paused) return;
+    paused = true;
+    counting = ArcadePaused.count($('stage'), () => { counting = null; paused = false; last = performance.now(); });
+  });
   // The paused level waiting: the map as it was left, behind Continue and New game.
   function hold() {
     killDrag();
@@ -2171,6 +2186,8 @@
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());
+  // The Points chart lights up the difficulty of the map being played (points.js).
+  window.arcadePointsColumn = () => (screen === 'play' && g && E.DIFFICULTY[g.level] ? E.DIFFICULTY[g.level].label : null);
 
   // ---- on the TV ----------------------------------------------------------------------------
   // The map on the right, big, and everything else on the left. The map

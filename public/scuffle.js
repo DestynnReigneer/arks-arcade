@@ -322,7 +322,13 @@
       endCheck = null;
       try {
         const st = await api(`/api/scuffle/solo/${S.solo.gameId}`);
-        if (st.phase === 'playing') { soloTimeUp(); return; }
+        if (st.phase === 'playing') {
+          // The server's clock is still waiting (the page's release never got there), but this page's clock, which
+          // waited for exactly as long as the chart was open, has run out: the round ends here.
+          if (st.round && st.round.held && !help.isOpen) applySolo(await soloApi('/stop'));
+          else soloTimeUp();
+          return;
+        }
         applySolo(st);
       } catch (e) { toast(e.message); }
     }, 1700);
@@ -883,8 +889,26 @@
 
   // ---- the clock ---------------------------------------------------------------------------
   let lastSec = null;
+  // How to play or the Points chart over a game on your own: the round's clock waits (the server's too, so the
+  // time they were open is added back) and carries on from where it was. A lobby's clock keeps going for the others.
+  let holding = false, heldTick = 0;
+  function holdSolo(on) {
+    const id = S.solo.gameId;
+    soloApi('/hold', { on }).then(st => {
+      if (on || !S.solo || S.solo.gameId !== id || !st.round || st.index !== S.solo.index) return;
+      S.solo.round.endsAt = st.round.endsAt;
+      S.skew = st.serverNow - Date.now();
+    }).catch(() => { /* the next word ends the server's wait, and so does the round running out here (soloTimeUp) */ });
+  }
+  // While it waits, the letters, the word being made and the words found are hidden: the wait isn't thinking time.
+  const veil = () => Tutorial.veil([$('guess'), $('tiles'), $('found')], Tutorial.open && !S.room && !!S.solo && playing());
+  Tutorial.watch(() => veil());
   function tick() {
-    if (!playing()) return;
+    veil();
+    if (!playing()) { holding = false; return; }
+    const hold = !S.room && help.isOpen;
+    if (hold !== holding) { holding = hold; heldTick = Date.now(); holdSolo(hold); }
+    if (holding) { const t = Date.now(); S.solo.round.endsAt += t - heldTick; heldTick = t; return; }
     const endsAt = S.room ? S.snap.endsAt : S.solo.round.endsAt;
     const left = Math.max(0, endsAt - now());
     const sec = Math.ceil(left / 1000);
