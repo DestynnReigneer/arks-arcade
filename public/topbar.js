@@ -78,6 +78,12 @@
   // The mist (mist.js): slow clouds of the three colors behind the page, through the
   // logo and the waffle. A page can pick another strength with data-mist on <body>.
   if (!document.body.dataset.mist) document.body.dataset.mist = 'whisper-medium';
+  // The Points chart (points.js): Points in the menu below, on the games that have one.
+  if (!document.querySelector('script[src="points.js"]')) {
+    const points = document.createElement('script');
+    points.src = 'points.js';
+    document.head.appendChild(points);
+  }
   if (!document.querySelector('script[src="mist.js"]')) {
     const mist = document.createElement('script');
     mist.src = 'mist.js';
@@ -207,6 +213,8 @@
     }
     const gameHelp = document.getElementById('helpBtn');
     if (phone() && gameHelp) list.push({ icon: '?', label: 'How to play', run: () => gameHelp.click() });
+    // How scoring works in this game, as a chart (points.js), on every game that has one.
+    if (window.ArcadePoints && window.ArcadePoints.has()) list.push({ icon: '💯', label: 'Points', run: () => window.ArcadePoints.open() });
     for (const b of btns) {
       if (b === mute || b === music || b.id === 'helpBtn' || b.hidden || b.style.display === 'none') continue;
       // A game can keep an item for phones and small tablets only (data-menu="phone",
@@ -321,6 +329,13 @@ window.ArcadeBack = (() => {
   let asking = false;
   const MARK = 'arcadeBack';
   const ours = s => !!(s && s[MARK]);
+  // The steps that something laid over the page adds for itself (the Points chart, the big QR code, the hold
+  // menu). While one of those is on top, our entry is left alone: pushing ours on top of it, or taking a step
+  // back, would leave the two out of order, and its Back would then use up ours. The check every 400 ms catches
+  // up once it has closed. Our own entry never carries their marks either.
+  const POPUPS = ['arcadePoints', 'qrBig', 'lpMenu'];
+  const popupUp = () => { const s = history.state; return !!s && POPUPS.some(k => s[k]); };
+  const plain = s => { const o = { ...(s || {}) }; for (const k of POPUPS) delete o[k]; return o; };
   const atMenu = () => { try { return !cfg || !!cfg.atMenu(); } catch { return true; } };
   // What Back asks in a game that can't be kept (`asks`), unless the game has a question of its own. The two
   // answers are the question card's own: Keep playing and Leave (`ask` below). (The maintainer's wording, 2026-12-19.)
@@ -340,9 +355,15 @@ window.ArcadeBack = (() => {
   // Keeps the extra history entry in step with the screen.
   function sync() {
     if (!cfg) return;
+    if (popupUp() || skipPops) { label(); return; }
     const menu = atMenu();
+    // Our entry, found under a popup's step that a reload left behind (see below): it's ours again, or it goes.
+    if (!pushed && ours(history.state)) {
+      if (menu) { skipPops++; history.back(); return; }
+      pushed = true;
+    }
     if (!menu && !pushed) {
-      history.pushState({ ...(history.state || {}), [MARK]: 1 }, '');
+      history.pushState({ ...plain(history.state), [MARK]: 1 }, '');
       pushed = true;
     } else if (menu && pushed && !asking) {
       pushed = false;
@@ -422,7 +443,7 @@ window.ArcadeBack = (() => {
     if (busy) {
       // Stay put while asking: the entry goes back, so a second Back while
       // the question is up doesn't leave the page.
-      if (!pushed) { history.pushState({ ...(history.state || {}), [MARK]: 1 }, ''); pushed = true; }
+      if (!pushed) { history.pushState({ ...plain(history.state), [MARK]: 1 }, ''); pushed = true; }
       asking = true;
       try { if (cfg.pause) cfg.pause(); } catch { /* the question still comes up */ }
       let ok = false;
@@ -492,6 +513,10 @@ window.ArcadeBack = (() => {
     new MutationObserver(() => sync()).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'data-state'] });
     setInterval(sync, 400);
   }
+
+  // A reload while a popup was open (the Points chart, the big QR code, the hold menu) leaves the browser on that
+  // popup's step, with nothing open, so the first Back would do nothing. Step off it right away.
+  if (popupUp()) { skipPops++; history.back(); }
 
   return { setup, sync, back, ask, get inside() { return !!cfg && !atMenu(); } };
 })();

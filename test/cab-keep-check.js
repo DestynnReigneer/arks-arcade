@@ -143,15 +143,22 @@ for (const [name, def] of Object.entries(GAMES)) {
   const up = g.freeze();
   ok('launcher: a ball stopped on the Super Bonus is kept as the next level with its refill', !!up && up.ups === 1 && up.jackpot === 200 && up.score === 200 && up.left > 0);
   ok('launcher: that game is taken back, on the next level', !!up && B.thaw(copy(up)) === true && B.level === 2 && B.left === up.left && g.ended(up) === false);
-  // The last ball: every ball before it won nothing (each adds at least 5 to the jackpot).
+  // The last ball: every ball before it won nothing (each adds at least 25 to the jackpot).
   const L = make(def.files, 43).g;
   const balls = L.left;
-  L.jackpot = 200 + 6 * (balls - 1); L.left = 1;
+  L.jackpot = 200 + 30 * (balls - 1); L.left = 1;
   L.press(); for (let i = 0; i < 100; i++) L.update(H, true); L.release(); L.update(H, true);
   const last = L.freeze();
   ok('launcher: the last ball rolling is kept as no balls left and nothing scored', L.st === 'roll' && !!last && last.left === 0 && last.score === 0);
   ok('launcher: that game is one that has already ended, and it is taken back', !!last && L.ended(last) === true && B.thaw(copy(last)) === true);
   ok('launcher: and ends at once with its score', toEnd(B, 10) && B.final().score === 0);
+  // A game kept before the jackpot grew faster (by 5 to 8 a ball) can still be picked up, with the jackpot it had.
+  const old = { v: 1, ups: 0, left: balls - 2, score: 20, jackpot: 200 + 5 + 8, zt: 0 };
+  ok('launcher: a game kept when the jackpot grew by 5 to 8 is taken back as it was', B.thaw(copy(old)) === true && B.jackpot === 213 && B.left === balls - 2);
+  // What a ball that misses really adds: 25 to 40, or that and a boost of 75 to 100.
+  const G = make(def.files, 44).g, grew = [];
+  for (let i = 0; i < 400; i++) { const was = G.jackpot; G.passed = 0; G.settle(); grew.push(G.jackpot - was); }
+  ok('launcher: a miss adds 25 to 40, and a boost 75 to 100 more', grew.every(n => (n >= 25 && n <= 40) || (n >= 100 && n <= 140)) && grew.some(n => n <= 40) && grew.some(n => n >= 100), `${Math.min(...grew)} to ${Math.max(...grew)}`);
 }
 
 // ARKS Train Station: All Aboard, the last ball on its way, and a ball dropped while All Aboard is still showing.

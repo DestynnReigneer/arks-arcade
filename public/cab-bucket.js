@@ -9,7 +9,7 @@
   // The game is played one way: big cups on a fast turntable. (It had a Cups and a Speed choice until 2026-11-14.)
   var CUP = 1.38, SPIN = 1.35;
   // Points, like the other games: 10 for each ball you catch, 25 more for every 5 in a row, and the jackpot for all 50.
-  var PER = 10, STREAK = 25, JACK0 = 1000;
+  var PER = 10, STREAK = 25, JACK0 = 1000, EVERY = 5, BALLS = 50, SECONDS = 30;
   function rr(x, x0, y0, w, h, r) { x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + h, r); x.arcTo(x0 + w, y0 + h, x0, y0 + h, r); x.arcTo(x0, y0 + h, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath(); }
   // Red LED lettering, like an alarm clock: each character is lit segments over faint unlit ones. It uses 14 segments
   // (the outer six, the middle bar in two halves, and the center and diagonal strokes) so letters like K read too.
@@ -46,6 +46,8 @@
 
   var g = {
     id: 'bucketdrop', name: 'Bucket Drop', track: 'techno',
+    // What the Points chart (points.js) reads, so it shows the game's own numbers.
+    scoring: { per: PER, streak: STREAK, every: EVERY, balls: BALLS, seconds: SECONDS, jackpotStart: JACK0 },
     tvHint: 'Press OK to drop a ball into a cup. On a game controller, A, X, R1 or the right trigger drops one too, and Start pauses.',
     pad: [['DROP', 'press']],
     init: function () {
@@ -122,7 +124,8 @@
         x.fillStyle = '#050505'; rr(x, x0, y0, pw, ph, 14); x.fill();
         var gl = x.createLinearGradient(0, y0, 0, y0 + ph * 0.5); gl.addColorStop(0, 'rgba(255,255,255,.10)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gl; rr(x, x0, y0, pw, ph * 0.5, 14); x.fill();
         LED.text(x, 'JACKPOT', cx, y0 + 22, 30, 54);
-        LED.text(x, String(self.jackpot), cx, y0 + 98, 38, 70, 5);
+        // five digits fit at full size; six (from 100,000) are drawn a little narrower
+        LED.text(x, String(self.jackpot), cx, y0 + 98, Math.min(38, 190 / String(self.jackpot).length), 70, 5);
         // the bulbs: every third one lit, stepping around the frame
         var bulbs = [], step = 26, bx0 = x0 - 13, by0 = y0 - 13, bw = pw + 26, bh = ph + 26;
         for (var u = 0; u <= bw; u += step) bulbs.push([bx0 + u, by0]);
@@ -171,8 +174,10 @@
       this.buckets.forEach(function (b) { for (var i = b.children.length - 1; i >= b.userData.keep; i--) b.remove(b.children[i]); b.userData.n = 0; });
       while (this.loose.children.length) this.loose.remove(this.loose.children[0]);
       this.sparks.clear(); this.pop.clear();
-      this.balls = []; this.rimT = 0; this.score = 0; this.caught = 0; this.left = 50; this.time = 30; this.started = false; this.over = false; this.rot = this.rot || 0; this.result = ''; this.streak = 0; this.btnT = 0;
+      this.balls = []; this.rimT = 0; this.score = 0; this.caught = 0; this.left = BALLS; this.time = SECONDS; this.started = false; this.over = false; this.ending = false; this.run = (this.run || 0) + 1; this.rot = this.rot || 0; this.result = ''; this.streak = 0; this.btnT = 0;
       this.showPile(); this.screenTex.redraw();
+      // every game starts with the arcade's jackpot as it is now, not as it was when the page opened
+      if (this.fetchJackpot) this.fetchJackpot();
     },
     // The game has begun once the first ball has dropped (the frame asks before Back gives up a game that has).
     begun: function () { return !!this.started && !this.over; },
@@ -199,7 +204,7 @@
       b.ty = TOP + 0.03 + BR + Math.floor(n / 5) * 0.3; b.tx = Math.cos(ang) * rr; b.tz = Math.sin(ang) * rr;
       S.fx.land(Math.min(12, this.streak - 1));
       var at = bk.localToWorld(new V3(0, 1.9, 0)); this.pop.pop(at, '+' + PER, '#ffd23f', 0.6);
-      if (this.streak % 5 === 0) { this.score += STREAK; CAB.toast(this.streak + ' in a row! +' + STREAK); this.sparks.burst(at, [0xffd23f, 0xff2ec4, 0x00ffc2], 40, 5); }
+      if (this.streak % EVERY === 0) { this.score += STREAK; CAB.toast(this.streak + ' in a row! +' + STREAK); this.sparks.burst(at, [0xffd23f, 0xff2ec4, 0x00ffc2], 40, 5); }
     },
     miss: function (b) {
       if (b.missed) return; b.missed = true; this.streak = 0;
@@ -237,6 +242,7 @@
       return false;
     },
     update: function (dt, live) {
+      var self = this;
       this.t += dt; this.lights.update(this.t);
       var w = SPIN * (1 + (live && this.started ? (30 - this.time) * 0.011 : 0));
       this.rot += w * dt; this.table.rotation.y = -this.rot;
@@ -294,18 +300,29 @@
         if (p.y < -8) { this.miss(b); this.loose.remove(b.m); this.balls.splice(i, 1); }
       }
       this.sparks.update(dt); this.pop.update(dt);
-      if (live && this.started && !this.over) {
+      if (live && this.started && !this.over && !this.ending) {
         var falling = this.balls.some(function (b) { return b.st === 'fall' && !b.missed; });
         if (this.time <= 0 || (this.left === 0 && !falling)) {
-          this.over = true; this.screenTex.redraw();
-          var hit = this.caught === 50;
-          if (hit) { var won = this.jackpot; this.won = won; this.score += won; this.result = 'JACKPOT! All 50 caught, for ' + this.score + ' points.'; CAB.call('JACKPOT!', 'huge', '+' + won + ' points', 3); S.fx.fanfare(); S.fx.coins(2); this.lights.mode = 'flash'; }
-          else { this.result = 'You caught ' + this.caught + ' of 50, for ' + this.score + ' points.'; CAB.call(this.time <= 0 ? 'TIME!' : 'ALL DROPPED', 'good', this.score + ' points'); }
-          // tell the arcade: a win starts the jackpot over, any other game adds to it
-          this.reportGame(hit);
+          var hit = this.caught === BALLS;
+          if (hit) {
+            // A win: the server says how much was won, and the game ends once it has (the score saved is 750 plus that
+            // amount, never the number this page was showing, which is out of date if someone else finished a game since).
+            this.ending = true; S.fx.fanfare(); S.fx.coins(2); this.lights.mode = 'flash';
+            var run = this.run;
+            this.reportGame(true, function (won) {
+              if (self.run !== run) return;   // Restart was pressed while the answer was on its way
+              self.won = won; self.score += won; self.over = true; self.ending = false; self.screenTex.redraw();
+              self.result = 'JACKPOT! All 50 caught, for ' + self.score + ' points.'; CAB.call('JACKPOT!', 'huge', '+' + won + ' points', 3);
+            });
+          } else {
+            this.over = true; this.screenTex.redraw();
+            this.result = 'You caught ' + this.caught + ' of 50, for ' + this.score + ' points.'; CAB.call(this.time <= 0 ? 'TIME!' : 'ALL DROPPED', 'good', this.score + ' points');
+            // tell the arcade: any game that isn't a win adds to the jackpot
+            this.reportGame(false);
+          }
         }
       }
-      if (!live) this.lights.mode = this.over && this.caught === 50 ? 'flash' : 'chase';
+      if (!live) this.lights.mode = this.over && this.caught === BALLS ? 'flash' : 'chase';
     },
     // The arcade's jackpot, from the server (it shows the starting amount if the server can't be reached).
     fetchJackpot: function () {
@@ -314,17 +331,24 @@
         if (d && Number.isFinite(d.amount)) { self.jackpot = d.amount; self.screenTex.redraw(); }
       }).catch(function () { /* keep showing what we have */ });
     },
-    reportGame: function (won) {
-      var self = this;
+    // Tell the arcade a game ended: a win starts the jackpot over, any other game adds to it. After a win, `then` gets
+    // the amount the server says was won (or, if the server can't be reached or takes over 10 seconds, the amount this
+    // page was showing).
+    reportGame: function (won, then) {
+      var self = this, shown = this.jackpot, done = false;
+      var finish = function (prize) { if (!done && then) { done = true; then(prize); } };
+      // An answer that never comes doesn't hold the game up: after 10 seconds it ends with the amount it was showing.
+      if (then) setTimeout(function () { finish(shown); }, 10000);
       fetch('/api/cab-jackpot/bucketdrop/played', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ won: won }) })
         .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
           if (d && Number.isFinite(d.amount)) { self.jackpot = d.amount; self.screenTex.redraw(); }
-        }).catch(function () { /* the board still takes the score */ });
+          finish(d && Number.isFinite(d.won) ? d.won : shown);
+        }).catch(function () { finish(shown); });
     },
     // What goes on the board when the run ends. The board keeps the name it had when each Cups and Speed pair had
     // its own ("big-fast"), so the scores already on it stay where they are.
     final: function () {
-      return { score: this.score || 0, board: 'big-fast', detail: (this.caught === 50 ? 'Jackpot! ' : '') + this.caught + ' of 50' };
+      return { score: this.score || 0, board: 'big-fast', detail: (this.caught === BALLS ? 'Jackpot! ' : '') + this.caught + ' of ' + BALLS };
     },
     hud: function () { return [['Score', this.score || 0], ['Caught', this.caught || 0], ['Balls', this.left], ['Time', this.started ? this.time.toFixed(1) : '30.0'], ['Jackpot', this.jackpot]]; }
   };

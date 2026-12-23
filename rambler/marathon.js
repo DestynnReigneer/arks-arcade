@@ -103,7 +103,9 @@ function restore(now = Date.now()) {
     if (!good || now - createdAt > SESSION_TTL_MS) return false;
     const session = { ...data, id: code, createdAt, difficulty: round.difficultyOf(data.difficulty).id, over: !!data.over };
     Object.assign(session, { growEvery: Number(session.growEvery) || startFor(session.difficulty).growEvery, maxCells: Number(session.maxCells) || startFor(session.difficulty).maxCells });
-    if (!session.over) session.endsAt = now + Math.max(1000, session.endsAt - savedAt);
+    // (A run saved while its clock was waiting picks up from the moment it started waiting.)
+    if (!session.over) session.endsAt = now + Math.max(1000, session.endsAt - (Number(data.heldAt) || savedAt));
+    session.heldAt = 0;
     sessions.set(code, session);
     return true;
   });
@@ -127,11 +129,26 @@ function timeLeft(session) {
 // is checked on every interaction rather than on a timer, because nothing has
 // to happen at the exact instant a solo run finishes.
 function settle(session) {
-  if (!session.over && timeLeft(session) <= -GRACE_MS) {
+  if (!session.over && session.endsAt - (session.heldAt || Date.now()) <= -GRACE_MS) {
     session.over = true;
     session.endedAt = session.endsAt;
   }
   return session;
+}
+
+// The run's clock waits while the page has How to play or the Points chart over the game, and carries on from where
+// it was when they close: the time they were open is added to the run's end, and isn't counted as time survived.
+// A word or a hint ends the wait too.
+function hold(sessionId, on, now = Date.now()) {
+  const session = settle(get(sessionId));
+  if (!session.over) {
+    if (on && !session.heldAt) session.heldAt = now;
+    else if (!on && session.heldAt) {
+      const waited = Math.max(0, now - session.heldAt);
+      session.endsAt += waited; session.heldMs = (session.heldMs || 0) + waited; session.heldAt = 0;
+    }
+  }
+  return view(session);
 }
 
 function spec(session) {
@@ -139,6 +156,7 @@ function spec(session) {
 }
 
 function submit(sessionId, raw) {
+  hold(sessionId, false);   // a word ends the wait
   const session = settle(get(sessionId));
   if (session.over) throw fail('Time is up.', 409);
 
@@ -207,6 +225,7 @@ function maybeGrow(session) {
 // Spend a hint: hand over the highest-scoring word still on the board that the
 // player hasn't found. Costs coins, which the route layer deducts.
 function hint(sessionId) {
+  hold(sessionId, false);   // a hint ends the wait, like a word
   const session = settle(get(sessionId));
   if (session.over) throw fail('Time is up.', 409);
 
@@ -221,7 +240,7 @@ function hint(sessionId) {
 
   if (!candidates.length) throw fail('Nothing left to find on this board.', 409);
 
-  // Not the single best word -- that hands over an 11-pointer for two coins.
+  // Not the single best word -- that hands over a 20-pointer for two coins.
   // Something from the top of the pile, so it still feels like a real leg-up.
   const word = candidates[crypto.randomInt(Math.min(5, candidates.length))];
   session.revealed.push(word);
@@ -246,7 +265,7 @@ function finish(sessionId) {
     multiplier: diff.scoreMultiplier,
     longest,
     best: best ? { word: best.word, points: best.points } : null,
-    survivedMs: (session.endedAt || Date.now()) - session.startedAt,
+    survivedMs: Math.max(0, (session.endedAt || session.heldAt || Date.now()) - session.startedAt - (session.heldMs || 0)),
     words: [...session.found].sort((a, b) => b.points - a.points || a.word.localeCompare(b.word))
   };
 }
@@ -268,6 +287,7 @@ function view(session) {
     wordCount: session.found.length,
     nextGrowIn: Math.max(0, (session.grows + 1) * session.growEvery - session.found.length),
     endsAt: session.endsAt,
+    held: !!session.heldAt,
     serverNow: Date.now(),
     over: session.over,
     found: session.found.map(f => ({ word: f.word, points: f.points, seconds: f.seconds, themed: !!f.themed }))
@@ -288,7 +308,7 @@ const cameBack = restore();
 if (cameBack) console.log(`Rambler picked ${cameBack} Marathon run${cameBack === 1 ? '' : 's'} back up.`);
 
 module.exports = {
-  TIME_BONUS, START,
-  create, get, submit: kept(submit), hint: kept(hint), finish: kept(finish), view, settle, sweep,
+  TIME_BONUS, START, GRACE_MS,
+  create, get, submit: kept(submit), hint: kept(hint), hold: kept(hold), finish: kept(finish), view, settle, sweep,
   get count() { return sessions.size; }
 };

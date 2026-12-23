@@ -493,8 +493,20 @@
     return n;
   }
 
+  // Points for beating the computer: harder levels and quicker wins score more, and each suggestion costs a
+  // little. `perMove` is paid for every one of your moves under `quick`, times the level's `mult`, and so is the
+  // cost of a suggestion. A win is never worth less than `least`. (The page and the Points chart both use these.)
+  const WIN_POINTS = {
+    base: { easy: 100, medium: 300, hard: 600 }, mult: { easy: 1, medium: 2, hard: 3 },
+    quick: 80, perMove: 2, suggestion: 25, least: 10
+  };
+  function winPoints(level, myMoves, suggestions) {
+    const W = WIN_POINTS, mult = W.mult[level];
+    return Math.max(W.least, W.base[level] + Math.max(0, W.quick - myMoves) * mult * W.perMove - suggestions * W.suggestion * mult);
+  }
+
   return {
     START, fromFen, toFen, clone, legalMoves, movesFrom, play, status, inCheck,
-    bestMove, perft, evaluate, name, parseSquare, colorOf, LEVELS
+    bestMove, perft, evaluate, name, parseSquare, colorOf, LEVELS, WIN_POINTS, winPoints
   };
 });

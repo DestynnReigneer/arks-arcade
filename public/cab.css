@@ -99,6 +99,13 @@
   .cab-pad button { min-height: 110px; padding: 14px 8px; font-size: 20px; }
   .cab-bubble { font-size: 11px; max-width: min(150px, 40%); }
 }
+/* A small phone (360 to 380 wide): the numbers a size smaller, so five of them, a six-digit jackpot included, still
+   fit on one line under the buttons (2026-12-22). */
+@media (max-width: 380px) {
+  html:not(.tv) .cab-hud { gap: 4px 10px; }
+  html:not(.tv) .cab-hud b { font-size: 17px; }
+  html:not(.tv) .cab-hud span { font-size: 11px; letter-spacing: .06em; }
+}
 @media (prefers-reduced-motion: reduce) {
   .cab-call.show { animation: none; }
 }

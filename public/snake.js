@@ -98,6 +98,20 @@
     message(null);
     counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; acc = 0; last = performance.now(); } });
   }
+  // The Points chart (points.js) stops the game while it's open, the way How to play does. A game that was moving
+  // when it opened counts 3, 2, 1 after it closes, the same as carrying on from Pause, so nobody is caught out.
+  let pointsWait = false;
+  window.addEventListener('arcade:points', e => {
+    if (e.detail && e.detail.open) {
+      if (state === 'playing' || state === 'counting') { stopCount(); state = 'playing'; pointsWait = true; }
+      return;
+    }
+    if (!pointsWait) return;
+    pointsWait = false;
+    if (state !== 'playing') return;
+    state = 'counting';
+    counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; acc = 0; last = performance.now(); } });
+  });
   // The start screen with the paused game behind it: Continue, or New game.
   function hold() {
     stopCount();
@@ -439,6 +453,8 @@
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());
+  // The Points chart lights up the speed of the game being played (points.js), not the one picked for the next.
+  window.arcadePointsColumn = () => (state === 'ready' || !E.SPEEDS[speed] ? null : E.SPEEDS[speed].label);
 
   // ---- on the TV ----------------------------------------------------------------------------
   // The board on the right, big. Pick the mode and speed on the left, then

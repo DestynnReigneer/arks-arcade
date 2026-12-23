@@ -649,6 +649,14 @@ router.post('/marathon/:id/word', checkLimiter, (req, res, next) => {
   }
 });
 
+router.post('/marathon/:id/hold', checkLimiter, (req, res, next) => {
+  try {
+    res.json(marathon.hold(req.params.id, !!(req.body || {}).on));
+  } catch (e) {
+    next(e);
+  }
+});
+
 router.post('/marathon/:id/hint', checkLimiter, (req, res, next) => {
   try {
     const body = req.body || {};

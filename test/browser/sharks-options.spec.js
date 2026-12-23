@@ -128,6 +128,27 @@ test('a change in the middle of a game counts once the 3, 2, 1 ends, and a runni
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('a new speed counts after the Points chart opened from the same menu is closed again', async ({ page }) => {
+  const problems = watchProblems(page);
+  await openAsGuest(page);
+  await start(page);
+  await page.locator('.ah-waffle').click();
+  await expect.poll(() => inner(page)).toBe('paused');
+  await setTo(page, 'Game speed', 'Fast');
+  await item(page, 'Points').click();
+  await expect(page.locator('.pc-card')).toBeVisible();
+  // The game waits under the chart, still at its old speed.
+  expect(await inner(page)).toBe('paused');
+  expect((await settings(page)).speed).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pc-card')).toHaveCount(0);
+  await expect.poll(() => inner(page)).toBe('counting');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
+  expect((await settings(page)).speed).toBe(1.25);
+  await page.evaluate(() => ArcadeSettings.set('sharks-speed', 'normal'));
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('the menu shows both choices whole on a 320-wide screen', async ({ browser }, info) => {
   test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
   const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });

@@ -99,7 +99,7 @@ async function run({ base, root }) {
   });
   const me = scored.data.results[0];
   const expect = real.reduce((a, w) =>
-    a + (w.length <= 4 ? 1 : w.length === 5 ? 2 : w.length === 6 ? 3 : w.length === 7 ? 5 : 11), 0);
+    a + (w.length <= 4 ? 2 : w.length === 5 ? 4 : w.length === 6 ? 6 : w.length === 7 ? 10 : 20), 0);
   ok(`score matches the table (${me.score} == ${expect})`, me.score === expect);
   ok('the junk word counts as submitted but not valid', me.wordCount === real.length);
   // The results board lights up a word's tiles, so each one must spell it.
@@ -172,7 +172,7 @@ async function run({ base, root }) {
   // board's eviction rule rather than the dice.
   const beforeTop = (await api('/arcade?board=4')).data.entries;
   const needed = beforeTop.length === 10 ? beforeTop[9].score : 0;
-  const pointsOf = w => (w.length <= 4 ? 1 : w.length === 5 ? 2 : w.length === 6 ? 3 : w.length === 7 ? 5 : 11);
+  const pointsOf = w => (w.length <= 4 ? 2 : w.length === 5 ? 4 : w.length === 6 ? 6 : w.length === 7 ? 10 : 20);
 
   let bigBoard = null;
   let many = [];
@@ -575,8 +575,8 @@ async function run({ base, root }) {
       players: [{ id: 'p0', name: 'T', words: [themedHit.word] }]
     });
     const row = scored.data.results[0].words[0];
-    const plain = themedHit.word.length <= 4 ? 1 : themedHit.word.length === 5 ? 2
-      : themedHit.word.length === 6 ? 3 : themedHit.word.length === 7 ? 5 : 11;
+    const plain = themedHit.word.length <= 4 ? 2 : themedHit.word.length === 5 ? 4
+      : themedHit.word.length === 6 ? 6 : themedHit.word.length === 7 ? 10 : 20;
     ok('and scores double (3: finding one is an event)', row.points === plain * 2,
       `${row.points} vs ${plain} doubled`);
     ok('the result marks it as themed', row.themed === true);

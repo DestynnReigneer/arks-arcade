@@ -82,7 +82,8 @@ const ArcadeQR = (() => {
       o.remove();
       document.removeEventListener('keydown', esc);
       window.removeEventListener('popstate', pop);
-      if (entry) { entry = false; history.back(); }
+      // Its own step goes, and only when it's the one on top (never someone else's).
+      if (entry) { entry = false; const s = history.state; if (s && s.qrBig === 1 && Object.keys(s).length === 1) history.back(); }
     };
     const esc = e => { if (e.key === 'Escape') done(); };
     close.addEventListener('click', done);

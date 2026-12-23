@@ -154,11 +154,11 @@ async function run() {
   ok('the adult list is larger than the kids list', dictionary.stats.adult > dictionary.stats.kids);
 
   console.log('\n-- scoring --');
-  ok('3 and 4 letters score 1', scoring.wordPoints('CAT', 4) === 1 && scoring.wordPoints('CATS', 4) === 1);
-  ok('5 scores 2', scoring.wordPoints('CATER', 4) === 2);
-  ok('6 scores 3', scoring.wordPoints('CATERS', 4) === 3);
-  ok('7 scores 5', scoring.wordPoints('CATERER', 4) === 5);
-  ok('8+ scores 11', scoring.wordPoints('CATERERS', 4) === 11);
+  ok('3 and 4 letters score 2', scoring.wordPoints('CAT', 4) === 2 && scoring.wordPoints('CATS', 4) === 2 && scoring.wordPoints('CATS', 5) === 2);
+  ok('5 scores 4', scoring.wordPoints('CATER', 4) === 4);
+  ok('6 scores 6', scoring.wordPoints('CATERS', 4) === 6);
+  ok('7 scores 10', scoring.wordPoints('CATERER', 4) === 10);
+  ok('8+ scores 20', scoring.wordPoints('CATERERS', 4) === 20 && scoring.wordPoints('CATERERSS', 4) === 20);
   ok('a 3-letter word scores nothing on 5x5', scoring.wordPoints('CAT', 5) === 0);
 
   console.log('\n-- duplicate cancellation --');
@@ -172,7 +172,7 @@ async function run() {
     ]
   });
   ok('a word two players found is canceled', r.canceled.includes('BBB'), JSON.stringify(r.canceled));
-  ok('both are left on 1 point', r.results[0].score === 1 && r.results[1].score === 1);
+  ok('both are left on 2 points', r.results[0].score === 2 && r.results[1].score === 2);
   ok('a tie shares rank 1', r.results.filter(p => p.rank === 1).length === 2);
   ok('the player with nothing ranks last', r.results[2].rank === 3);
 
@@ -2265,6 +2265,18 @@ async function run() {
       for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
     }
     TD.use(null);
+  }
+  // A clock that waits for the chart: a word ends the wait (scuffle/solo.js, rambler/marathon.js), in its own process.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/clock-hold-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-hold.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
+  }
+  // Where Bucket Drop's jackpot stops growing (arcade/cab-jackpot.js), in its own process and database too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/jackpot-cap-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-jackpot.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
   }
   // How long a ban lasts and how much is left, in words (arcade/removals.js), in its own process too.
   {

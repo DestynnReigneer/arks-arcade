@@ -1527,6 +1527,79 @@ test("Words with Family's more-below arrow is above Chrome's tab row", async ({ 
   await ctx.close();
 });
 
+// The Points chart (points.js) on every game that has one, at the phone sizes it's hardest to fit: the card is inside
+// the window, the label column is wide enough that a short label doesn't break (or its text is on one line), a
+// table with column names keeps them in view after scrolling to the bottom, nothing covers the card (the
+// bug-report button waits while it's open), and a double tap on Points leaves it open.
+const POINT_GAMES = ['wordless', 'rambler', 'crisscross', 'scuffle', 'spinsolve', 'trivia', 'snake', 'blocks', 'bricks',
+  'towers', 'chess', 'daredevil', 'bucketdrop', 'train', 'launcher', 'bigswing', 'sharks'];
+for (const [label, viewport] of [['small phone', { width: 360, height: 640 }], ['phone with the browser bars showing', { width: 412, height: 640 }],
+  ['small phone turned sideways', { width: 740, height: 360 }], ['phone turned sideways', { width: 844, height: 390 }]]) {
+  test(`every Points chart fits a ${label} (${viewport.width}×${viewport.height})`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    test.setTimeout(240000);
+    const { ctx, page } = await openAt(browser, '/snake.html', viewport, 0);
+
+    // A double tap on Points: the second tap lands on the dim around the card, and the chart stays open.
+    await page.locator('.ah-waffle').click();
+    const tile = page.locator('.ah-menu').getByRole('button', { name: /Points/ });
+    await expect(tile).toBeVisible();
+    const t = await tile.boundingBox();
+    await page.mouse.dblclick(t.x + t.width / 2, t.y + t.height / 2);
+    await page.waitForTimeout(600);
+    await expect(page.locator('.pc-layer'), 'a double tap on Points leaves the chart open').toBeVisible();
+
+    for (const game of POINT_GAMES) {
+      await openPage(page, `/${game}.html`);
+      const card = page.locator('.apf.open');
+      if (await card.isVisible().catch(() => false)) {
+        const guest = card.getByRole('button', { name: /Play as a guest/ });
+        if (await guest.isVisible().catch(() => false)) await guest.click();
+        await card.getByRole('button', { name: 'Play', exact: true }).click();
+        await card.waitFor({ state: 'hidden' });
+      }
+      await page.waitForFunction(() => window.ArcadePoints);
+      await page.evaluate(() => window.ArcadePoints.open());
+      await page.locator('.pc-table').waitFor();
+      await page.waitForTimeout(250);
+      const m = await page.evaluate(() => {
+        const card = document.querySelector('.pc-card').getBoundingClientRect();
+        const body = document.querySelector('.pc-body');
+        const table = body.querySelector('.pc-table');
+        // The label column: a real share of the table, or every label on one line.
+        const firsts = [...table.querySelectorAll('tbody tr:not(.pc-group) td:first-child')];
+        const share = firsts.length ? firsts[0].getBoundingClientRect().width / table.getBoundingClientRect().width : 1;
+        const lines = td => { const r = document.createRange(); r.selectNodeContents(td); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; };
+        const broken = share >= 0.4 ? [] : firsts.filter(td => lines(td) > 1).map(td => td.textContent);
+        // Nothing over the card: what's on top at its corners and middle belongs to the chart.
+        const pts = [[card.left + 8, card.top + 8], [card.right - 8, card.top + 8], [card.left + 8, card.bottom - 8], [card.right - 8, card.bottom - 8],
+          [(card.left + card.right) / 2, (card.top + card.bottom) / 2]];
+        const covered = pts.filter(([x, y]) => { const e = document.elementFromPoint(x, y); return !e || !e.closest('.pc-layer'); })
+          .map(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.className || e.tagName : 'nothing'; });
+        // Scrolled to the bottom, the column names are still in view at the top.
+        body.scrollTop = body.scrollHeight;
+        let head = true;
+        const th = table.querySelector('thead th');
+        if (th) {
+          const b = body.getBoundingClientRect(), h = th.getBoundingClientRect();
+          head = h.top >= b.top - 1 && h.bottom <= b.bottom + 1;
+        }
+        return {
+          inside: card.left >= 0 && card.top >= 0 && card.right <= innerWidth + 0.5 && card.bottom <= innerHeight + 0.5,
+          share: Math.round(share * 100), broken, covered, head
+        };
+      });
+      expect(m.inside, `${game}: the card is inside the window`).toBe(true);
+      expect(m.broken, `${game}: the label column is ${m.share}% wide and these labels break`).toEqual([]);
+      expect(m.covered, `${game}: nothing covers the card`).toEqual([]);
+      expect(m.head, `${game}: the column names stay in view`).toBe(true);
+    }
+    // Leave the 3D game first: closing the browser on a live 3D page can hang when two of these run at once.
+    await page.goto('about:blank');
+    await ctx.close();
+  });
+}
+
 test("Space Sharks' How to play: every page's Back and Next are on a 360x640 screen without scrolling", async ({ browser }, info) => {
   test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
   const viewport = { width: 360, height: 640 };

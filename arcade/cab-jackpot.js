@@ -12,10 +12,12 @@ const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 
-// start: what it goes back to; step: what each game adds; base: the best score a game can make without the jackpot.
+// start: what it goes back to; step: what each game adds; base: the best score a game can make without the jackpot;
+// max: where it stops growing, so a win is always a score the board can take (its max minus base).
 const JACKPOTS = {
   // 50 balls at 10 points, plus 25 for every 5 in a row: catching all 50 means a perfect streak, so exactly 750.
-  bucketdrop: { start: 1000, step: 10, base: 750 }
+  // It stops at 999,250, so the winner's 750 + 999,250 is the board's 1,000,000 (the owner's call, 2026-12-22).
+  bucketdrop: { start: 1000, step: 250, base: 750, max: 999250 }
 };
 const CLAIM_MS = 15 * 60 * 1000;
 
@@ -23,17 +25,20 @@ const key = game => `cab_jackpot_${game}`;
 function state(game) {
   const j = JACKPOTS[game];
   const s = db.getSetting(key(game), null) || {};
-  return { amount: Number.isFinite(s.amount) && s.amount >= j.start ? s.amount : j.start, won: Array.isArray(s.won) ? s.won : [] };
+  return { amount: Number.isFinite(s.amount) && s.amount >= j.start ? Math.min(s.amount, j.max) : j.start, won: Array.isArray(s.won) ? s.won : [] };
 }
 function put(game, s) { db.setSetting(key(game), s); }
 
 // A game just ended. A win records the amount (so it can be saved) and starts the jackpot over; anything else adds to it.
+// The answer says what the jackpot is now and, after a win, how much was won: the page adds that amount to the score,
+// never the one it was showing, which can be out of date when someone else finished a game in the meantime.
 function played(game, won) {
   const j = JACKPOTS[game], s = state(game), now = Date.now();
   s.won = s.won.filter(w => now - w.at < CLAIM_MS);
-  if (won) { s.won.push({ amount: s.amount, at: now }); s.amount = j.start; } else s.amount += j.step;
+  let prize = 0;
+  if (won) { prize = s.amount; s.won.push({ amount: prize, at: now }); s.amount = j.start; } else s.amount = Math.min(j.max, s.amount + j.step);
   put(game, s);
-  return s.amount;
+  return won ? { amount: s.amount, won: prize } : { amount: s.amount };
 }
 
 // The board's check for a score from one of these games: up to `base` is a normal game; above it, it must be `base`
@@ -55,6 +60,6 @@ const playedLimiter = rateLimit({
 });
 const known = (req, res, next) => (Object.hasOwn(JACKPOTS, req.params.game) ? next() : res.status(404).json({ error: 'That game has no jackpot.' }));
 router.get('/:game', known, (req, res) => res.json({ amount: state(req.params.game).amount }));
-router.post('/:game/played', known, playedLimiter, (req, res) => res.json({ amount: played(req.params.game, !!(req.body && req.body.won)) }));
+router.post('/:game/played', known, playedLimiter, (req, res) => res.json(played(req.params.game, !!(req.body && req.body.won))));
 
 module.exports = { router, check, played, state, JACKPOTS };

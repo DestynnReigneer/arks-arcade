@@ -2,8 +2,10 @@
 
 const { minLength } = require('./solver');
 
-// Standard Boggle scoring. Big Boggle uses the same table but starts at
-// four letters, so a 4-letter word is worth 1 point on both boards.
+// The points for a word: 2 for three or four letters, then 4, 6, 10, and 20 for
+// eight or more (the maintainer, 2026-12-21: twice the standard table, with 20 for the
+// longest). The 5x5 board uses the same table but starts at four letters. The
+// page keeps its own copy (pointsFor in public/rambler.js) for the running total.
 // A word from the active theme pack is worth double. The multiplier is here
 // rather than in the dictionary so scoring stays a pure function of the word --
 // the caller decides whether it is themed.
@@ -12,7 +14,7 @@ const THEME_MULTIPLIER = 2;
 function wordPoints(word, spec, min = minLength(spec), { themed = false } = {}) {
   const n = word.length;
   if (n < min) return 0;
-  const base = n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : n === 7 ? 5 : 11;
+  const base = n <= 4 ? 2 : n === 5 ? 4 : n === 6 ? 6 : n === 7 ? 10 : 20;
   return themed ? base * THEME_MULTIPLIER : base;
 }
 

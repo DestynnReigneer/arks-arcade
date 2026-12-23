@@ -54,3 +54,7 @@
 .tut-back { background: transparent; color: inherit; border: 1px solid rgba(244, 236, 208, 0.18); }
 .tut-next { background: var(--accent, #ffc72c); color: #1a1405; border: 1px solid var(--accent, #ffc72c); }
 
+
+/* A game's clock waits for How to play or the Points chart: what's being solved is hidden altogether
+   (Tutorial.veil in tutorial.js), and comes back the moment the clock runs again. */
+.tut-veiled { visibility: hidden !important; }

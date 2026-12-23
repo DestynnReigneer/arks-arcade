@@ -316,6 +316,8 @@ const CabFrame = (() => {
     pauseBtn.addEventListener('click', () => { if (phase === 'paused') resume(); else pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
     window.addEventListener('pagehide', pause);
+    // The Points chart (points.js) pauses the game the way How to play does; Resume carries on.
+    window.addEventListener('arcade:points', e => { if (e.detail && e.detail.open) pause(); });
 
     // ---------- input ----------
     const canAct = () => phase === 'play';
