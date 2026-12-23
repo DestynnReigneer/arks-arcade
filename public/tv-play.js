@@ -157,7 +157,7 @@ const TvPlay = (() => {
     const now = document.activeElement;
     if (!s && !dialog && want && (!now || now === document.body || !shown(now))) {
       want.focus({ preventScroll: true });
-      want.scrollIntoView({ block: 'center', inline: 'nearest' });
+      tvRevealAt(want);   // (tv.js, which every page with this file loads first)
     }
   }
 

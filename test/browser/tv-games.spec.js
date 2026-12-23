@@ -477,15 +477,36 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/sharks.html');
   await expectTvLayout(page);
   await expect(page.locator('.tv-go')).toBeFocused();
-  // OK on Play starts it, the arrows move the ship, and it shoots by itself.
-  await page.keyboard.press('Enter');
+  // The safe time and the game speed are above Play here (the TV's top bar menu holds no game settings), picked with
+  // the arrows and OK, and kept for the next time.
+  await press(page, '#safeSeg button:nth-child(3)');
+  await press(page, '#speedSeg button:nth-child(2)');
+  await expect(page.locator('#safeSeg button:nth-child(3)')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#speedSeg button:nth-child(2)')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => SharksTest.state())).toBe('ready');
+  // Up to the settings and back down to Play leaves the page where it was: everything is on the screen already, and
+  // scrolling would put the top bar over the title and the scores for the whole game.
+  await arrowTo(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#speedSeg button:nth-child(2)')).toHaveAttribute('aria-pressed', 'true');
+  // OK on Play starts it, with what was picked, the arrows move the ship, and it shoots by itself.
+  await press(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+  expect(await page.evaluate(() => ({ safe: SharksTest.game().safe, speed: SharksTest.game().speed }))).toEqual({ safe: 1, speed: 1.25 });
+  await expect(page.locator('#options')).toBeHidden();
+  // (Back to the usual, for whoever uses this TV next in the tests.)
+  await page.evaluate(() => { ArcadeSettings.set('sharks-safe-time', 3); ArcadeSettings.set('sharks-speed', 'normal'); });
   const before = await page.evaluate(() => SharksTest.game().player.x);
   await page.keyboard.down('ArrowLeft');
   await page.waitForTimeout(400);
   await page.keyboard.up('ArrowLeft');
   expect(await page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(before);
   await expect.poll(() => page.evaluate(() => SharksTest.game().shots), { timeout: 15000 }).toBeGreaterThan(0);
+  // (So the Auto shoot switch isn't on a TV, and the two settings aren't in its header either.)
+  for (const id of ['#autoBtn', '#safeBtn', '#speedBtn']) await expect(page.locator(id)).toBeHidden();
   // OK while playing changes nothing (the ship already shoots by itself, and there's no bomb anymore).
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => SharksTest.state())).toBe('playing');
@@ -495,6 +516,14 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#stageMsg')).toContainText('Paused');
   await page.keyboard.press('Enter');
   await expect(page.locator('#stageMsg')).toBeHidden();
+  // Back keeps the game waiting on the start screen, with the settings (it takes them when it's picked up again),
+  // and walking up and down there still leaves the page unscrolled.
+  await page.goBack();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'held');
+  await expect(page.locator('#options')).toBeVisible();
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown']) await page.keyboard.press(key);
+  await arrowTo(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
@@ -629,6 +658,15 @@ test('Back on the remote goes one screen back in Snake', async ({ page }) => {
   await expect(page.locator('.tv-go')).toBeVisible();
   await page.goBack();
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Chess\'s Start button ends above the TV\'s bar along the bottom once the highlight reaches it', async ({ page }) => {
+  const problems = await openTv(page, '/chess.html');
+  await arrowTo(page, '#goBtn');
+  await page.waitForTimeout(400);
+  const ends = await page.evaluate(() => ({ bottom: document.getElementById('goBtn').getBoundingClientRect().bottom, bar: document.getElementById('tvBar').getBoundingClientRect().top }));
+  expect(ends.bottom).toBeLessThanOrEqual(ends.bar);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 

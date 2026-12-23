@@ -7,6 +7,78 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Space Sharks: Auto shoot in the menu, and a place for a person's own settings (2026-12-21)
+
+The maintainer asked for the TV's shoot-by-itself as a choice on laptops and phones, with no effect on scores, that a
+person's account remembers.
+
+- **The switch** is "Auto shoot" in the waffle menu on Space Sharks' page, with On or Off under it. It's a button in
+  the game's header (`#autoBtn`) that the menu takes over, like Sudoku's switches, and `no-tv` keeps it off a TV,
+  where the ship always shoots by itself. Opening the menu pauses the game, as it always has.
+- **It only holds the button:** `hold` in the input `sharks.js` hands the game is true while it's on, the same as a
+  finger or Space held down, so the shots, the points and the leaderboard are the same. Nothing is shot on the start
+  screen, in a pause, during the 3, 2, 1 or behind the menu or How to play, since the game isn't stepped then.
+  Shooting yourself still works while it's on.
+- **Where it's kept:** the arcade had no place for a person's settings (the home page's order of games is a table of
+  its own), so there's a small one now: `profile_settings` in the arcade's own database (`arcade/my-settings.js`,
+  `GET` and `PUT /api/my-settings/:name`), one of the choices `CHOICES` lists for each setting (on or off for Auto
+  shoot, 1, 2 or 3 seconds of safe time, and normal, fast or fastest). Whose setting it is comes only from the
+  person's profile token, which counts only on the device it was handed to, so nobody can read or change someone
+  else's. Another game's setting is one more line in that list. The newest choice stays: one sent late says how long ago
+  it was made (`ago`, measured on the device, so a clock there that's set wrong doesn't matter as long as it stays just
+  as wrong), and an older one is left out.
+- **On the page** `public/my-settings.js` (`ArcadeSettings.get`, `load`, `set`) remembers the last answer on the device,
+  so the game starts right away with it, then asks the arcade. A choice the arcade couldn't be told is sent the next
+  time, unless the person chose again on another device after it. One the arcade refuses (400 or 404, say a choice
+  it no longer has) is dropped, and the device takes what the arcade has on that same load. A guest's choice stays on the device, for every guest
+  there.
+- **In every game's menu** (`topbar.js`): pressing an item that keeps the menu open leaves the keyboard on it, Off is
+  gray, and an on/off switch has a lit border while it's on and tells a screen reader so (`aria-pressed`). A paused
+  game's ▶ item reads "Keep going" (it said "Pause" everywhere but Sudoku, Clueless Crosswords and Dino Dash). In
+  Space Sharks, which pauses itself when the menu opens, pressing it did nothing, since the menu closing counted as
+  still open and paused the game again.
+- **Tests:** `test/my-settings.test.js` (kept per person, refused without a token, only the setting's own choices),
+  `token-device.test.js` (two more ways in), `sharks-auto.spec.js` (the menu, a guest's reload, two devices of one
+  person and someone else's, two people taking turns on one device, storage that fails once, the keyboard and Keep
+  going in the menu, no shots while it's paused, counting or covered), and `sharks-options.spec.js` (the two settings
+  in the menu: each press moves on, the keyboard stays, a change mid-game counts after the 3, 2, 1, a paused game
+  takes the current choice, whole at 320 wide, two people on one device) and `tv-games.spec.js` (not on a TV).
+- **Two settings in the menu, beside Auto shoot (the maintainer's ask, 2026-12-22):** "Safe time after a hit"
+  (Easy (3 seconds), Normal (2 seconds), Hard (1 second); Easy to begin with, the maintainer's "Go with 3") and
+  "Game speed" (Normal, Fast, Fastest). They were on the start screen at first, which was a misreading: the maintainer
+  wanted them in the top bar's menu, and the start screen is back to how it was. They're header buttons the menu takes
+  over (`#safeBtn`, `#speedBtn`, `data-stay`, the choice in `data-note`), and each press moves to the next choice the
+  way Sound does, with the menu staying open and the keyboard on it. A screen reader hears the name and the choice.
+  Kept like Auto shoot, as `sharks-safe-time` (1, 2 or 3) and `sharks-speed` ("normal", "fast", "fastest"); the
+  arcade refuses anything else (`CHOICES` in `arcade/my-settings.js`, which keeps a choice as JSON now; a row kept as
+  1 or 0 still reads as on or off).
+  - **A change counts right away.** Opening the menu pauses the game, and when the 3, 2, 1 after it ends the game
+    takes the person's current choice (`takeChoices` in `sharks.js`). A paused game that's picked up again does the
+    same, so `g.safe` and `g.speed` saved with it are only what it had when it was paused. A safe time already running
+    keeps the length it started with. The game on the start screen takes a change at once.
+  - **Speed** (`SPEEDS` in the engine): the game moves on `dt` times the speed, in the same short steps, so the
+    ship, the sharks, the shots and the shooting rate all speed up evenly and nothing passes through anything. The
+    seconds people read stay real (`realOf`): the safe time, blast shots, a frozen shark, an ink cloud, and the safe
+    moment after a new ship comes out. The points don't change, by the maintainer's choice.
+  - **On a TV** they're above Play instead (`#options`, `.seg`, shown only with `html.tv` on the start screen and
+    while a paused game waits). The remote does reach the TV's top bar (Up past the first row, then right to the
+    menu button), but on a TV that menu holds no game settings, only Full screen and Report a problem (`topbar.js`
+    leaves the game's buttons out on a TV, since the game's own header row is on the screen there), and the arrows
+    aren't kept inside it, so they walk out to the page behind. Above Play, the settings show their words big and the
+    arrows go straight to them. The TV doesn't know who's playing until "Who played?" at the end, so its choices are
+    kept for the TV, the way a guest's are kept for a device.
+- **The TV highlight no longer scrolls for nothing** (`tvRevealAt` in `tv.js`, which `tv-play.js` calls too, shared by
+  every TV page; `tvSeen` decides): what it lands on is centered only when some of it can't be seen, meaning its
+  middle or the middle of an edge is off the screen or has something on top of it (the top bar, the TV's name tag
+  along the bottom, or the edge of a list that scrolls on its own). Anything sideways behind the bar along the bottom
+  (`#tvBar`, 30px up) has to end above its top. Centering it anyway moved Space Sharks' page 166px, and the top bar
+  then covered the title, buttons and scores for the whole game. Allowing only for the top bar left Dare Devil's last
+  button under the name tag. Tests: `tv-party.spec.js` walks every TV page down to its last control and checks
+  nothing covers it, Dare Devil's and Chess's last buttons end above `#tvBar`, and `tv-games.spec.js` checks Up to
+  Space Sharks' settings and Down to Play leaves the page unscrolled, and again after Back.
+- **Words:** the maintainer approved all of them on 2026-12-22 ("Auto shoot" with On or Off, the two settings and
+  their choices). How to play doesn't mention them (the maintainer's answer: the menu is enough).
+
 ## A Points chart in every game's menu (2026-12-14)
 
 The maintainer asked for a short chart of how scoring works in each game, like a casino's payout chart, opened from
@@ -216,12 +288,13 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
      came in, blast shots included while they last): five ways back to three, three back to the single shot, rapid
      fire off, or blast shots over. A power-down sound, a ring and a burst in its color, and the words "Spread shot
      lost", "Back to three-way", "Rapid fire lost" or "Blast shots lost". The ship is then safe and blinking for
-     `g.safe` seconds (3 for now, `SAFE_TIME`).
+     `g.safe` seconds (picked on the start screen, 3 to begin with).
   3. With none, the ship goes as before (one of two, or your only one) and the combo starts over.
   - **While the ship is safe** (after any hit, and when a new ship comes out) it flickers between full and 35% faded
     instead of disappearing, and a white ring around it runs down with the time left (`safeLook` in `sharks.js`,
     `p.invFor` in the engine is how long that safe time began with). On a device that asks for less motion it stays
     faded and still, with the ring. A popped shield gives the same safe time as any other hit (it was 1 second).
+    On #250 the flicker is 3 times a second (it was 4), and two ships get one wide ring around both, like the shield.
   - **My calls on the open points:** a shark that rams a protected ship is still taken out and paid for, as it is with
     a shield. A tow beam is a hit like any other: a power-up takes it and the ship stays free (as the shield already
     did), so a ship is only carried off with nothing to protect it. The combo is kept when a power-up takes the hit,

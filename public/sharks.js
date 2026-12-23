@@ -33,6 +33,7 @@
   let pointerX = null;     // where a finger or mouse wants the ship (world units)
   let keys = { left: false, right: false };
   let fireQueued = false, fireHeld = false, touching = false, finger = null;
+  let auto = false;        // Auto shoot is on: the ship shoots as if the button were held down
   let counted = false;
   let bolts = [], rings = [];   // lightning jumping between sharks, and rings spreading from a burst or a comet
   const now = () => performance.now() / 1000;
@@ -74,8 +75,9 @@
   const scale = () => view.size.w / E.W;
 
   function newGame() {
-    g = E.create();
+    g = E.create(chosen());
     state = 'ready';
+    showOptions();
     counted = false;
     particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = [];
     fireQueued = false; touching = false; finger = null;
@@ -181,6 +183,7 @@
     Blip.unlock();
     mine = ArcadePaused.owner(); stamp = '';
     state = 'playing';
+    takeChoices();
     document.body.dataset.state = 'playing';
     message(null);
     if (!counted) { counted = true; if (window.ArcadeStats) ArcadeStats.play(); }
@@ -213,7 +216,8 @@
   // ---- loop -------------------------------------------------------------------------------
   // The top bar's menu or the High scores window is open over the game.
   const showing = el => !!el && el.getClientRects().length > 0;
-  const covered = () => showing(document.querySelector('.ah-menu')) || showing(document.querySelector('.overlay[role="dialog"]:not(.hidden)'));
+  // (A menu on its way out, still fading, doesn't count: its Keep going button carries the game on.)
+  const covered = () => showing(document.querySelector('.ah-menu.open')) || showing(document.querySelector('.overlay[role="dialog"]:not(.hidden)'));
 
   // A phone turned sideways shows this tall game as a narrow strip, so it waits for the phone to be upright.
   // (At least 560 wide, so an upright phone in split screen, or with its keyboard up, isn't taken for a sideways one.)
@@ -239,11 +243,11 @@
       }
       const was = Math.ceil(count / COUNT_EACH);
       count -= dt;
-      if (count <= 0) { state = 'playing'; Blip.tone(880, 0.16, { type: 'square', volume: 0.04 }); }
+      if (count <= 0) { state = 'playing'; takeChoices(); Blip.tone(880, 0.16, { type: 'square', volume: 0.04 }); }
       else if (Math.ceil(count / COUNT_EACH) !== was) Blip.tone(440, 0.08, { type: 'square', volume: 0.035 });
     }
     if (state === 'playing' && !help.isOpen) {
-      const input = { fire: fireQueued, hold: fireHeld || touching || (TvPlay.on && tvPlaying) };
+      const input = { fire: fireQueued, hold: fireHeld || touching || auto || (TvPlay.on && tvPlaying) };
       fireQueued = false;
       if (pointerX != null) input.x = pointerX;
       else input.move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -755,7 +759,7 @@
     if (!(p.inv > 0) || !p.alive || state === 'over') return null;
     const left = Math.max(0, Math.min(1, p.inv / Math.max(p.invFor || 0, p.inv)));
     const calm = !!CALM && CALM.matches, still = calm || state !== 'playing';
-    return { left, alpha: still || Math.floor(now * 8) % 2 ? 0.35 : 1 };
+    return { left, alpha: still || Math.floor(now * 6) % 2 ? 0.35 : 1 };
   }
   function blastTimer() {
     if (!(g.blast > 0) || g.bonus) return null;
@@ -887,18 +891,20 @@
     const p = g.player;
     if (p.alive) {
       // While nothing can hit it, the ship flickers between full and faded (steady and faded on a device that asks
-      // for less motion), and a ring around it runs down with the time left, so you can see when it ends.
+      // for less motion), and a ring around it runs down with the time left, so you can see when it ends. With two
+      // ships, one wide ring goes around both, the way the shield does.
       const safe = safeLook(p, now);
       for (const x of E.fleet(g)) {
         ctx.globalAlpha = safe ? safe.alpha : 1;
         ship(ctx, x, E.SHIP_Y, now);
         ctx.globalAlpha = 1;
-        if (safe) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(x, E.SHIP_Y - 1, 21, 0, Math.PI * 2); ctx.stroke();
-          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
-          ctx.beginPath(); ctx.arc(x, E.SHIP_Y - 1, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * safe.left); ctx.stroke();
-        }
+      }
+      if (safe) {
+        const rx = 21 + (p.twin ? E.TWIN : 0), top = -Math.PI / 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, rx, 21, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, rx, 21, 0, top, top + Math.PI * 2 * safe.left); ctx.stroke();
       }
     }
     // the shield: a bubble around the ship (or both)
@@ -1044,6 +1050,8 @@
     if (turned()) return;
     // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
     // Enter and P continue.
+    // A setting above Play on a TV with the keyboard on it: Space and Enter press it, and don't start the game.
+    if ((e.key === ' ' || e.key === 'Enter') && document.activeElement && document.activeElement.closest && document.activeElement.closest('#options')) return;
     if (state === 'held' && !TvPlay.on) {
       // (P continues unless New game has the focus, since the focus starts on Continue.)
       const at = document.activeElement, onButton = at && at.tagName === 'BUTTON';
@@ -1073,6 +1081,71 @@
   window.addEventListener('pagehide', () => pause(true));
   $('continueBtn').addEventListener('click', () => resume());
   $('newBtn').addEventListener('click', () => wantNew());
+  // Auto shoot, in the top bar's menu: a person's own choice, on again the next time they open the game
+  // (my-settings.js). It holds the shoot button down for you and nothing more, so the shots, the points and the
+  // leaderboard are the same. A TV always shoots by itself, so the choice isn't there.
+  const AUTO = 'sharks-auto-shoot';
+  function showAuto() {
+    auto = !TvPlay.on && ArcadeSettings.get(AUTO);
+    $('autoBtn').dataset.note = auto ? 'On' : 'Off';
+    $('autoBtn').setAttribute('aria-pressed', String(auto));
+  }
+  function lookForAuto() { showAuto(); if (!TvPlay.on) ArcadeSettings.load(AUTO).then(showAuto); }
+  $('autoBtn').addEventListener('click', () => { ArcadeSettings.set(AUTO, !auto); showAuto(); });
+  lookForAuto();
+
+  // The two settings, in the top bar's menu beside Auto shoot (above Play on a TV, where the remote's arrows reach
+  // them; a TV's menu holds no game settings): the safe time after a power-up takes a hit, and the game speed. Each
+  // person's own, kept like Auto shoot. Neither changes the points or the leaderboard. A change counts right away:
+  // the menu pauses the game, and when the 3, 2, 1 ends the game takes it (takeChoices), as does a paused game that's
+  // picked up again. A safe time already running keeps the length it started with.
+  const SAFE = 'sharks-safe-time', SPEED = 'sharks-speed';
+  // (Each choice: its name, and how long, if it says.)
+  const SAFE_CHOICES = [[3, 'Easy', '3 seconds'], [2, 'Normal', '2 seconds'], [1, 'Hard', '1 second']];
+  const SPEED_CHOICES = [['normal', 'Normal'], ['fast', 'Fast'], ['fastest', 'Fastest']];
+  function chosen() {
+    const safe = ArcadeSettings.value(SAFE, E.SAFE_TIME), speed = ArcadeSettings.value(SPEED, 'normal');
+    return { safe: E.SAFE_TIMES.includes(safe) ? safe : E.SAFE_TIME, speed: E.SPEEDS[Object.hasOwn(E.SPEEDS, speed) ? speed : 'normal'] };
+  }
+  function takeChoices() { if (g) Object.assign(g, chosen()); }
+  // In the menu, each press moves to the next choice, the way Sound does, and the menu stays open on it.
+  const next = (list, current) => list[(list.findIndex(c => c[0] === current) + 1) % list.length][0];
+  const speedNow = () => Object.keys(E.SPEEDS).find(k => E.SPEEDS[k] === chosen().speed);
+  $('safeBtn').addEventListener('click', () => { ArcadeSettings.set(SAFE, next(SAFE_CHOICES, chosen().safe)); showOptions(); });
+  $('speedBtn').addEventListener('click', () => { ArcadeSettings.set(SPEED, next(SPEED_CHOICES, speedNow())); showOptions(); });
+  function showOptions() {
+    const now = chosen(), speedKey = speedNow();
+    const safeOne = SAFE_CHOICES.find(c => c[0] === now.safe), speedOne = SPEED_CHOICES.find(c => c[0] === speedKey);
+    $('safeBtn').dataset.note = `${safeOne[1]} (${safeOne[2]})`;
+    $('speedBtn').dataset.note = speedOne[1];
+    const paint = (box, list, current, name) => {
+      if (!box.children.length) {
+        for (const [id, label, more] of list) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          if (more) {
+            const small = document.createElement('small');
+            small.textContent = more;
+            b.append(small);
+            b.setAttribute('aria-label', `${label}, ${more}`);
+          }
+          b.addEventListener('click', () => { ArcadeSettings.set(name, id); showOptions(); });
+          box.appendChild(b);
+        }
+      }
+      [...box.children].forEach((b, i) => b.setAttribute('aria-pressed', String(list[i][0] === current)));
+    };
+    paint($('safeSeg'), SAFE_CHOICES, now.safe, SAFE);
+    paint($('speedSeg'), SPEED_CHOICES, speedKey, SPEED);
+    // The game on the start screen hasn't begun, so it takes the change now.
+    if (state === 'ready') takeChoices();
+  }
+  function lookForOptions() {
+    showOptions();
+    Promise.all([ArcadeSettings.load(SAFE), ArcadeSettings.load(SPEED)]).then(showOptions);
+  }
+  lookForOptions();
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('sharks');
@@ -1172,7 +1245,7 @@
     }
   });
 
-  if (navigator.webdriver) window.SharksTest = { game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats };
+  if (navigator.webdriver) window.SharksTest = { chosen, newGame, game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats };
 
   newGame();
   requestAnimationFrame(frame);
@@ -1180,6 +1253,8 @@
   // Someone else is picked while a paused game waits: it goes back to waiting for its own person, and the start
   // screen shows whatever the new person has paused.
   ArcadeProfile.onChange(() => {
+    lookForAuto();
+    lookForOptions();
     if (state === 'held' && ArcadePaused.owner() !== mine) newGame();
     if (state === 'ready') lookForPaused();
   });

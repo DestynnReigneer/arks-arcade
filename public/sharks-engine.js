@@ -53,7 +53,7 @@
 //    isn't lost: the newest one caught goes, one step (five ways back to three,
 //    three back to the single shot, rapid fire off, or blast shots over), the
 //    combo is kept, and the ship is safe for a moment (SAFE_TIME, 3
-//    seconds unless the game was started with another), blinking. A tow beam
+//    seconds unless another is picked in the menu), blinking. A tow beam
 //    doesn't take the ship then either.
 // 3. With none, the ship is lost (one of two ships, or your only one) and the
 //    combo starts over; in a tow beam the ship is carried off.
@@ -91,6 +91,12 @@
   const SAFE_TIME = 3, SAFE_TIMES = [1, 2, 3];   // seconds the ship is safe after a hit takes a power-up
   const NEW_SHIP_SAFE = 2.5;                     // and after a new ship comes out
   const MOST_SAFE = Math.max(NEW_SHIP_SAFE, ...SAFE_TIMES);   // the longest the ship is ever safe for
+  // Game speed, picked in the menu: the whole game runs this much faster (the ship, the sharks, the shots
+  // and how often they're fired), while what's said in seconds stays real seconds: the safe time, blast shots, a
+  // frozen shark and an ink cloud. Neither changes points or the leaderboard.
+  const SPEEDS = { normal: 1, fast: 1.25, fastest: 1.5 };
+  const SPEED_OF = Object.values(SPEEDS);
+  const realOf = (g, dt) => dt / (g.speed || 1);
   // Specials.
   const CARRIES = ['battery', 'comet'];      // what a shark can carry
   const SPECIALS = ['battery', 'puffer', 'comet', 'squid'];
@@ -276,6 +282,7 @@
       shots: 0, hits: 0, kills: 0, perfects: 0, bosses: 0,
       player: { x: W / 2, alive: true, twin: false, inv: 0, invFor: 0, dead: 0, cool: 0 },
       safe: SAFE_TIMES.includes(opts.safe) ? opts.safe : SAFE_TIME,
+      speed: SPEED_OF.includes(opts.speed) ? opts.speed : 1,
       enemies: [], pshots: [], bullets: [],
       captive: null, haul: null, rescue: null,
       sway: 0, spread: 1, time: 0, diveT: 0, phase: 'intro', phaseT: 0,
@@ -366,10 +373,12 @@
 
   // ---- one step -----------------------------------------------------------------------------
   // input: { move: -1 | 0 | 1, x: where a finger wants the ship, fire: pressed just now, hold: held down }
+  // dt is real seconds; the game moves on dt times its speed, in steps short enough that nothing passes through
+  // anything at any speed.
   function step(g, dt, input = {}) {
     g.events = [];
     if (g.phase === 'over') return g;
-    let left = Math.min(dt, 0.1), first = true;
+    let left = Math.min(dt, 0.1) * (g.speed || 1), first = true;
     while (left > 1e-9) {
       const h = Math.min(SUB, left);
       left -= h;
@@ -399,7 +408,7 @@
     }
     // Blast shots run out while a stage is being fought.
     if (blastRunning(g)) {
-      g.blast = Math.max(0, g.blast - dt);
+      g.blast = Math.max(0, g.blast - realOf(g, dt));
       if (g.blast === 0) g.gains = g.gains.filter(k => k !== 'blast');
     }
 
@@ -409,7 +418,7 @@
       if (input.x != null) p.x += clamp(input.x - p.x, -DRAG_SPEED * dt, DRAG_SPEED * dt);
       else if (input.move) p.x += input.move * SHIP_SPEED * dt;
       p.x = clamp(p.x, lo, hi);
-      p.inv = Math.max(0, p.inv - dt);
+      p.inv = Math.max(0, p.inv - realOf(g, dt));
       p.cool = Math.max(0, p.cool - dt);
       // Rapid fire: shots twice as often, and twice as many volleys in the air at once.
       const rapid = rapidOf(g), gap = rapid ? SHOT_GAP / 2 : SHOT_GAP;
@@ -490,7 +499,7 @@
     if (g.boss && g.phase === 'attack') moveBoss(g, dt, calm);
 
     // The specials going off: ink clouds thin out, and lightning jumps on.
-    for (const c of g.inks) c.t -= dt;
+    for (const c of g.inks) c.t -= realOf(g, dt);
     g.inks = g.inks.filter(c => c.t > 0);
     for (const z of g.zaps.slice()) { z.wait -= dt; if (z.wait <= 0) zapJump(g, z); }
     g.zaps = g.zaps.filter(z => !z.done);
@@ -591,7 +600,7 @@
     const T = g.T, p = g.player, was = { x: e.x, y: e.y };
     // Frozen solid: nothing moves until the ice melts. One that was in its place swims back to it.
     if (e.frozen > 0) {
-      e.frozen = Math.max(0, e.frozen - dt);
+      e.frozen = Math.max(0, e.frozen - realOf(g, dt));
       if (!e.frozen && e.state === 'slot') e.state = 'home';
       return;
     }
@@ -1020,7 +1029,7 @@
   // the boss and the new sharks, and moved the swim-bys; a version 1 game isn't taken. Version 3 took out the shark
   // bomb and added blast shots and the specials; a version 2 game is still taken, with its bombs left behind.
   // Version 4 made power-ups take a hit, kept blast shots in the order power-ups were caught in, and kept the safe
-  // time the game was started with; a version 3 game is still taken: blast shots it has count as the newest, and it
+  // time the game was using; a version 3 game is still taken: blast shots it has count as the newest, and it
   // gets the usual safe time.)
   const FROZEN = 4;
   const STATES = ['wait', 'path', 'home', 'slot', 'dive', 'tow', 'beam', 'haul', 'dead'];
@@ -1066,7 +1075,8 @@
       const { v, seed, ...g } = d;
       if (v === 2) fromV2(g);
       if (v < 4) g.safe = SAFE_TIME;
-      if (!SAFE_TIMES.includes(g.safe)) return null;
+      if (g.speed === undefined) g.speed = 1;
+      if (!SAFE_TIMES.includes(g.safe) || !SPEED_OF.includes(g.speed)) return null;
       const whole = ['stage', 'score', 'ships', 'nextExtra', 'shots', 'hits', 'kills', 'perfects', 'bosses', 'bonusHits', 'lastBonus', 'nextId', 'toCapsule', 'chain', 'nextVol'];
       const real = ['sway', 'spread', 'time', 'diveT', 'phaseT'];
       if (!whole.every(k => Number.isInteger(g[k]) && g[k] >= 0 && g[k] <= 1e9) || !real.every(k => num(g[k]))) return null;
@@ -1140,7 +1150,7 @@
   return {
     W, H, SHIP_Y, SHIP_R, SHIP_SPEED, DRAG_SPEED, TWIN, COLS, KINDS, FORMATIONS, WAYS_IN, WAYS_THROUGH, BONUS_EVERY, BONUS_AT, BOSS_EVERY,
     BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA, BEAM_Y, BEAM_WARM, BEAM_OPEN, BEAM_HALF,
-    SHOT_GAP, SAFE_TIME, SAFE_TIMES, MOST_SAFE, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
+    SHOT_GAP, SAFE_TIME, SAFE_TIMES, MOST_SAFE, SPEEDS, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
     BLAST_TIME, BLAST_R, SPECIALS, CARRIES, ZAP_POWER, ZAP_STRONG, ZAP_GAP, FREEZE_R, FREEZE_TIME, INK_R, INK_TIME, SPIKE_SPEED, CRITTER_POINTS,
     BOSS, BOSS_NAME, BOSS_POINTS, FIN_POINTS,
     create, step, tune, isBonus, isBoss, bossLevel, stageName, formationOf, rowsFor, specialsFor, slotOf, fleet, alive, hitRate, spline, loadStage,

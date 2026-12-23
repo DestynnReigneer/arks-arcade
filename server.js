@@ -232,6 +232,8 @@ app.use('/api/tumbler', require('./tumbler/routes').router);
 app.use('/api/continue', require('./arcade/continue').router);
 // A paused game, kept with the profile of the person who paused it.
 app.use('/api/paused', require('./arcade/paused').router);
+// A person's own settings in the games (Space Sharks' Auto shoot), kept with their profile.
+app.use('/api/my-settings', require('./arcade/my-settings').router);
 // The trophy page: every leaderboard, with the asker's own place on each.
 app.use('/api/trophies', require('./arcade/trophies').router);
 // Taking a single score off any game's board, and putting it back (the admin

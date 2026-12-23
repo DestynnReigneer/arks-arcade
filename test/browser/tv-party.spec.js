@@ -112,6 +112,51 @@ test('each party game\'s page fits the TV and offers the TV ways to play', async
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// On every page the TV opens, walking the highlight down to the last thing on the menu leaves that thing in sight:
+// nothing on top of its middle (the TV's name tag along the bottom covered Dare Devil's last button), and inside any
+// list that scrolls on its own.
+test('on every TV menu, the last thing the highlight reaches is in sight, with nothing on top of it', async ({ page }) => {
+  test.setTimeout(400000);
+  const problems = watchProblems(page);
+  await pairTv(page, '/daredevil.html');
+  const pages = ['/', '/daredevil.html', '/partdeux.html', '/scuffle.html', '/rambler.html', '/trivia.html', '/wordless.html',
+    '/clueless.html', '/crisscross.html', '/spinsolve.html', '/sharks.html', '/snake.html', '/dino.html', '/blocks.html',
+    '/bricks.html', '/towers.html', '/sudoku.html', '/chess.html', '/tumbler.html', '/racer.html', '/bucketdrop.html',
+    '/bigswing.html', '/launcher.html', '/train.html'];
+  const hidden = [];
+  for (const path of pages) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body)).toBe(true);
+    // Down until the highlight stops moving.
+    let last = null;
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(60);
+      const now = await page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName}#${a.id}.${a.className}:${(a.textContent || '').trim().slice(0, 30)}:${Math.round(a.getBoundingClientRect().top + scrollY)}` : ''; });
+      if (now === last) break;
+      last = now;
+    }
+    await page.waitForTimeout(400);
+    const seen = await page.evaluate(() => {
+      const e = document.activeElement, r = e.getBoundingClientRect();
+      const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return { ok: !!at && (at === e || e.contains(at)), what: (e.textContent || e.id || e.tagName).trim().slice(0, 40), over: at ? `${at.tagName}.${at.className}` : 'off the screen' };
+    });
+    if (!seen.ok) hidden.push(`${path}: "${seen.what}" is under ${seen.over}`);
+  }
+  expect(hidden, hidden.join('\n')).toEqual([]);
+  // Dare Devil's last button ends above the TV's bar along the bottom.
+  await page.goto('/daredevil.html');
+  await page.waitForLoadState('networkidle');
+  for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(400);
+  const ends = await page.evaluate(() => ({ what: document.activeElement.textContent.trim(), bottom: document.activeElement.getBoundingClientRect().bottom, bar: document.getElementById('tvBar').getBoundingClientRect().top }));
+  expect(ends.what).toContain('QR code');
+  expect(ends.bottom).toBeLessThanOrEqual(ends.bar);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Uh-Oh: Part Deux: the TV shows the table and one phone is passed around', async ({ page, browser }) => {
   const problems = watchProblems(page);
   await pairTv(page, '/partdeux.html');

@@ -22,6 +22,30 @@
 // PIN would) and confirm(text) (a yes-or-no card the remote can answer,
 // because the TV app can't show the browser's own confirm box).
 
+// Brings what the highlight is on into view, centered, only when some of it can't be seen. Seen means its middle
+// and the middle of each edge are on the screen and nothing is on top of them: not the top bar, which stays at the
+// top as the page scrolls, not the TV's name tag along the bottom, and not the edge of a list or window that
+// scrolls on its own (scrollIntoView scrolls that too). Scrolling when all of it was already there moved the page
+// under the top bar for nothing, and the bar then covered what was above.
+function tvSeen(e) {
+  const r = e.getBoundingClientRect();
+  if (!r.width || !r.height) return false;
+  // The TV's bar along the bottom (#tvBar, with the name tag): anything beside or behind it sideways has to end
+  // above it, even where the points below would miss the tag.
+  const foot = document.getElementById('tvBar'), f = foot && !foot.hidden && !foot.contains(e) ? foot.getBoundingClientRect() : null;
+  if (f && f.height && f.left < r.right && f.right > r.left && r.bottom > f.top + 1) return false;
+  const ix = Math.min(4, r.width / 4), iy = Math.min(4, r.height / 4), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+  return [[cx, cy], [cx, r.top + iy], [cx, r.bottom - iy], [r.left + ix, cy], [r.right - ix, cy]].every(([x, y]) => {
+    if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false;
+    const at = document.elementFromPoint(x, y);
+    return !!at && (at === e || e.contains(at));
+  });
+}
+function tvRevealAt(e) {
+  if (!e || !e.getBoundingClientRect || tvSeen(e)) return;
+  e.scrollIntoView({ block: 'center', inline: 'nearest' });
+}
+
 const ArcadeTV = (() => {
   const Core = window.TvCore;
   let remembered = null;
@@ -77,7 +101,7 @@ const ArcadeTV = (() => {
   function focusOn(e) {
     if (!e) return;
     e.focus({ preventScroll: true });
-    e.scrollIntoView({ block: 'center', inline: 'nearest' });
+    tvRevealAt(e);
   }
   const textual = e => e && (e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && /^(text|search|email|url|tel|password|number)$/.test(e.type || 'text')));
 
@@ -169,7 +193,7 @@ const ArcadeTV = (() => {
       const back = atPlace(lastAt);
       const s = back && root.contains(back) && usable(back) ? back : startOf(root);
       if (s) s.focus({ preventScroll: true });
-      if (s) s.scrollIntoView({ block: 'center', inline: 'nearest' });
+      if (s) tvRevealAt(s);
     }
   }
   setInterval(settle, 250);
