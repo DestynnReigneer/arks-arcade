@@ -477,7 +477,8 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/sharks.html');
   await expectTvLayout(page);
   await expect(page.locator('.tv-go')).toBeFocused();
-  // The safe time and the game speed are picked with the arrows and OK, and kept for the next time.
+  // The safe time and the game speed are above Play here (the TV's top bar menu holds no game settings), picked with
+  // the arrows and OK, and kept for the next time.
   await press(page, '#safeSeg button:nth-child(3)');
   await press(page, '#speedSeg button:nth-child(2)');
   await expect(page.locator('#safeSeg button:nth-child(3)')).toHaveAttribute('aria-pressed', 'true');
@@ -504,8 +505,8 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   await page.keyboard.up('ArrowLeft');
   expect(await page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(before);
   await expect.poll(() => page.evaluate(() => SharksTest.game().shots), { timeout: 15000 }).toBeGreaterThan(0);
-  // (So the Auto shoot switch isn't on a TV.)
-  await expect(page.locator('#autoBtn')).toBeHidden();
+  // (So the Auto shoot switch isn't on a TV, and the two settings aren't in its header either.)
+  for (const id of ['#autoBtn', '#safeBtn', '#speedBtn']) await expect(page.locator(id)).toBeHidden();
   // OK while playing changes nothing (the ship already shoots by itself, and there's no bomb anymore).
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => SharksTest.state())).toBe('playing');
@@ -515,11 +516,11 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#stageMsg')).toContainText('Paused');
   await page.keyboard.press('Enter');
   await expect(page.locator('#stageMsg')).toBeHidden();
-  // Back keeps the game waiting on the start screen (without the settings, which wouldn't apply to it), and
-  // walking up and down there still leaves the page unscrolled.
+  // Back keeps the game waiting on the start screen, with the settings (it takes them when it's picked up again),
+  // and walking up and down there still leaves the page unscrolled.
   await page.goBack();
   await expect(page.locator('body')).toHaveAttribute('data-state', 'held');
-  await expect(page.locator('#options')).toBeHidden();
+  await expect(page.locator('#options')).toBeVisible();
   for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown']) await page.keyboard.press(key);
   await arrowTo(page, '.tv-go');
   expect(await page.evaluate(() => window.scrollY)).toBe(0);

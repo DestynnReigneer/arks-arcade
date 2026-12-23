@@ -182,6 +182,7 @@
     Blip.unlock();
     mine = ArcadePaused.owner(); stamp = '';
     state = 'playing';
+    takeChoices();
     document.body.dataset.state = 'playing';
     message(null);
     if (!counted) { counted = true; if (window.ArcadeStats) ArcadeStats.play(); }
@@ -216,7 +217,6 @@
     if (side && live()) { pause(true); turnPaused = true; }
     else if (!side && turnPaused && state === 'paused' && !covered() && !help.isOpen) pause(false);
     if (live() && covered()) pause(true);
-    if (pointerX != null && aimX != null) pointerX = worldAt(aimX);
     Blip.musicPlaying(state === 'playing');
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -230,7 +230,7 @@
       }
       const was = Math.ceil(count / COUNT_EACH);
       count -= dt;
-      if (count <= 0) { state = 'playing'; Blip.tone(880, 0.16, { type: 'square', volume: 0.04 }); }
+      if (count <= 0) { state = 'playing'; takeChoices(); Blip.tone(880, 0.16, { type: 'square', volume: 0.04 }); }
       else if (Math.ceil(count / COUNT_EACH) !== was) Blip.tone(440, 0.08, { type: 'square', volume: 0.035 });
     }
     if (state === 'playing' && !help.isOpen) {
@@ -1004,16 +1004,9 @@
 
   // ---- controls -------------------------------------------------------------------------------
   const stage = $('stage');
-  // Where the finger or mouse is across the page, kept so the ship's target can be worked out again when the game
-  // moves or changes size under it (the start screen's settings step away on the first touch, and the game grows).
-  let aimX = null;
   function toWorld(e) {
-    aimX = e.clientX;
-    return worldAt(aimX);
-  }
-  function worldAt(clientX) {
     const r = $('canvas').getBoundingClientRect();
-    return ((clientX - r.left) / r.width) * E.W;
+    return ((e.clientX - r.left) / r.width) * E.W;
   }
   // A mouse steers over the game just by moving, and shoots while its button is held.
   stage.addEventListener('pointerdown', e => {
@@ -1044,7 +1037,7 @@
     if (turned()) return;
     // On the start screen with a paused game, the keys belong to its two buttons; with neither picked, Space,
     // Enter and P continue.
-    // A setting on the start screen with the keyboard on it: Space and Enter press it, and don't start the game.
+    // A setting above Play on a TV with the keyboard on it: Space and Enter press it, and don't start the game.
     if ((e.key === ' ' || e.key === 'Enter') && document.activeElement && document.activeElement.closest && document.activeElement.closest('#options')) return;
     if (state === 'held' && !TvPlay.on) {
       // (P continues unless New game has the focus, since the focus starts on Continue.)
@@ -1088,19 +1081,30 @@
   $('autoBtn').addEventListener('click', () => { ArcadeSettings.set(AUTO, !auto); showAuto(); });
   lookForAuto();
 
-  // The start screen's two settings: the safe time after a power-up takes a hit, and the game speed. Each person's
-  // own, kept like Auto shoot, and the same the next time they open the game. Neither changes the points or the
-  // leaderboard. A change counts from the next game: one being played, or paused, keeps what it was started with.
+  // The two settings, in the top bar's menu beside Auto shoot (above Play on a TV, where the remote's arrows reach
+  // them; a TV's menu holds no game settings): the safe time after a power-up takes a hit, and the game speed. Each
+  // person's own, kept like Auto shoot. Neither changes the points or the leaderboard. A change counts right away:
+  // the menu pauses the game, and when the 3, 2, 1 ends the game takes it (takeChoices), as does a paused game that's
+  // picked up again. A safe time already running keeps the length it started with.
   const SAFE = 'sharks-safe-time', SPEED = 'sharks-speed';
-  // (Each button: its name, and under it how long, if it says.)
+  // (Each choice: its name, and how long, if it says.)
   const SAFE_CHOICES = [[3, 'Easy', '3 seconds'], [2, 'Normal', '2 seconds'], [1, 'Hard', '1 second']];
   const SPEED_CHOICES = [['normal', 'Normal'], ['fast', 'Fast'], ['fastest', 'Fastest']];
   function chosen() {
     const safe = ArcadeSettings.value(SAFE, E.SAFE_TIME), speed = ArcadeSettings.value(SPEED, 'normal');
     return { safe: E.SAFE_TIMES.includes(safe) ? safe : E.SAFE_TIME, speed: E.SPEEDS[Object.hasOwn(E.SPEEDS, speed) ? speed : 'normal'] };
   }
+  function takeChoices() { if (g) Object.assign(g, chosen()); }
+  // In the menu, each press moves to the next choice, the way Sound does, and the menu stays open on it.
+  const next = (list, current) => list[(list.findIndex(c => c[0] === current) + 1) % list.length][0];
+  const speedNow = () => Object.keys(E.SPEEDS).find(k => E.SPEEDS[k] === chosen().speed);
+  $('safeBtn').addEventListener('click', () => { ArcadeSettings.set(SAFE, next(SAFE_CHOICES, chosen().safe)); showOptions(); });
+  $('speedBtn').addEventListener('click', () => { ArcadeSettings.set(SPEED, next(SPEED_CHOICES, speedNow())); showOptions(); });
   function showOptions() {
-    const now = chosen(), speedKey = Object.keys(E.SPEEDS).find(k => E.SPEEDS[k] === now.speed);
+    const now = chosen(), speedKey = speedNow();
+    const safeOne = SAFE_CHOICES.find(c => c[0] === now.safe), speedOne = SPEED_CHOICES.find(c => c[0] === speedKey);
+    $('safeBtn').dataset.note = `${safeOne[1]} (${safeOne[2]})`;
+    $('speedBtn').dataset.note = speedOne[1];
     const paint = (box, list, current, name) => {
       if (!box.children.length) {
         for (const [id, label, more] of list) {
@@ -1113,13 +1117,7 @@
             b.append(small);
             b.setAttribute('aria-label', `${label}, ${more}`);
           }
-          b.addEventListener('click', e => {
-            ArcadeSettings.set(name, id);
-            showOptions();
-            // Picked with a mouse or a finger: the keyboard goes back to the game, so Space starts it as the screen
-            // says. (Picked with the keyboard or a remote, the highlight stays where it is.)
-            if (e.detail > 0) b.blur();
-          });
+          b.addEventListener('click', () => { ArcadeSettings.set(name, id); showOptions(); });
           box.appendChild(b);
         }
       }
@@ -1128,7 +1126,7 @@
     paint($('safeSeg'), SAFE_CHOICES, now.safe, SAFE);
     paint($('speedSeg'), SPEED_CHOICES, speedKey, SPEED);
     // The game on the start screen hasn't begun, so it takes the change now.
-    if (g && state === 'ready') Object.assign(g, now);
+    if (state === 'ready') takeChoices();
   }
   function lookForOptions() {
     showOptions();

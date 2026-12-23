@@ -40,39 +40,44 @@ person's account remembers.
 - **Tests:** `test/my-settings.test.js` (kept per person, refused without a token, only the setting's own choices),
   `token-device.test.js` (two more ways in), `sharks-auto.spec.js` (the menu, a guest's reload, two devices of one
   person and someone else's, two people taking turns on one device, storage that fails once, the keyboard and Keep
-  going in the menu, no shots while it's paused, counting or covered), and `sharks-options.spec.js` (the two settings:
-  kept, never changing a game going or paused, the keyboard, two people on one device) and `tv-games.spec.js` (not on a TV).
-- **The start screen's two settings (the maintainer's ask, 2026-12-22):** "Safe time after a hit" (Easy, 3 seconds;
-  Normal, 2 seconds; Hard, 1 second; Easy to begin with, the maintainer's "Go with 3") and "Game speed" (Normal,
-  Fast, Fastest). They're above the game like Snake's and Block Drop's (`#options`, `.seg`), shown on the start
-  screen only: out of the way during a game, and while a paused game waits (they'd look like they apply to it; New
-  game shows them again). Kept like Auto shoot, as
-  `sharks-safe-time` (1, 2 or 3) and `sharks-speed` ("normal", "fast", "fastest"); the arcade refuses anything else
-  (`CHOICES` in `arcade/my-settings.js`, which keeps a choice as JSON now; a row kept as 1 or 0 still reads as on
-  or off). A change counts from the next game: the one on the start screen takes it, and one being played or paused
-  keeps what it started with (`g.safe` and `g.speed` are saved with it).
+  going in the menu, no shots while it's paused, counting or covered), and `sharks-options.spec.js` (the two settings
+  in the menu: each press moves on, the keyboard stays, a change mid-game counts after the 3, 2, 1, a paused game
+  takes the current choice, whole at 320 wide, two people on one device) and `tv-games.spec.js` (not on a TV).
+- **Two settings in the menu, beside Auto shoot (the maintainer's ask, 2026-12-22):** "Safe time after a hit"
+  (Easy (3 seconds), Normal (2 seconds), Hard (1 second); Easy to begin with, the maintainer's "Go with 3") and
+  "Game speed" (Normal, Fast, Fastest). They were on the start screen at first, which was a misreading: the maintainer
+  wanted them in the top bar's menu, and the start screen is back to how it was. They're header buttons the menu takes
+  over (`#safeBtn`, `#speedBtn`, `data-stay`, the choice in `data-note`), and each press moves to the next choice the
+  way Sound does, with the menu staying open and the keyboard on it. A screen reader hears the name and the choice.
+  Kept like Auto shoot, as `sharks-safe-time` (1, 2 or 3) and `sharks-speed` ("normal", "fast", "fastest"); the
+  arcade refuses anything else (`CHOICES` in `arcade/my-settings.js`, which keeps a choice as JSON now; a row kept as
+  1 or 0 still reads as on or off).
+  - **A change counts right away.** Opening the menu pauses the game, and when the 3, 2, 1 after it ends the game
+    takes the person's current choice (`takeChoices` in `sharks.js`). A paused game that's picked up again does the
+    same, so `g.safe` and `g.speed` saved with it are only what it had when it was paused. A safe time already running
+    keeps the length it started with. The game on the start screen takes a change at once.
   - **Speed** (`SPEEDS` in the engine): the game moves on `dt` times the speed, in the same short steps, so the
     ship, the sharks, the shots and the shooting rate all speed up evenly and nothing passes through anything. The
     seconds people read stay real (`realOf`): the safe time, blast shots, a frozen shark, an ink cloud, and the safe
     moment after a new ship comes out. The points don't change, by the maintainer's choice.
-  - **On a TV** they're picked with the arrows and OK above Play. The TV doesn't know who's playing until "Who
-    played?" at the end, so its choices are kept for the TV, the way a guest's are kept for a device.
-  - **Picked with a mouse or a finger,** the button lets go of the keyboard, so Space starts the game as the screen
-    says; picked with the keyboard or a remote, the highlight stays on it. On a small upright phone the settings step
-    away on the first touch and the game grows under the finger, so the ship's target is worked out again from where
-    the finger is on every frame (`aimX` in `sharks.js`), not only when it moves.
-- **The TV highlight no longer scrolls for nothing** (`tvReveal` in `tv-play.js`, `tvRevealAt` in `tv.js`, shared by
-  every TV page; `tvSeen` in `tv.js` decides): what it lands on is centered only when some of it can't be seen,
-  meaning its middle or the middle of an edge is off the screen or has something on top of it (the top bar, the TV's
-  name tag along the bottom, or the edge of a list that scrolls on its own). Anything sideways behind the bar along
-  the bottom (`#tvBar`, 30px up) has to end above its top. `tv-play.js` calls the same `tvRevealAt`. Centering it anyway moved Space Sharks'
-  page 166px, and the top bar then covered the title, buttons and scores for the whole game. Allowing only for the
-  top bar left Dare Devil's last button under the name tag, so `tv-party.spec.js` walks every TV page down to its
-  last control and checks nothing covers it, and Dare Devil's and Chess's last buttons end above `#tvBar`. Tests: `fit.spec.js` (the settings and start prompt at 320x568, 360x640, 412x640 and with the tab
-  row), `sharks-options.spec.js` (Space after a click, the finger at 360x640 and 412x640, hidden while a game waits)
-  and `tv-games.spec.js` (Up to the settings and Down to Play leaves the page unscrolled, and again after Back).
-- **Waiting on the maintainer:** the words "Auto shoot", "On" and "Off". How to play doesn't mention it (the
-  maintainer's answer: the menu is enough), and doesn't mention the two settings either.
+  - **On a TV** they're above Play instead (`#options`, `.seg`, shown only with `html.tv` on the start screen and
+    while a paused game waits). The remote does reach the TV's top bar (Up past the first row, then right to the
+    menu button), but on a TV that menu holds no game settings, only Full screen and Report a problem (`topbar.js`
+    leaves the game's buttons out on a TV, since the game's own header row is on the screen there), and the arrows
+    aren't kept inside it, so they walk out to the page behind. Above Play, the settings show their words big and the
+    arrows go straight to them. The TV doesn't know who's playing until "Who played?" at the end, so its choices are
+    kept for the TV, the way a guest's are kept for a device.
+- **The TV highlight no longer scrolls for nothing** (`tvRevealAt` in `tv.js`, which `tv-play.js` calls too, shared by
+  every TV page; `tvSeen` decides): what it lands on is centered only when some of it can't be seen, meaning its
+  middle or the middle of an edge is off the screen or has something on top of it (the top bar, the TV's name tag
+  along the bottom, or the edge of a list that scrolls on its own). Anything sideways behind the bar along the bottom
+  (`#tvBar`, 30px up) has to end above its top. Centering it anyway moved Space Sharks' page 166px, and the top bar
+  then covered the title, buttons and scores for the whole game. Allowing only for the top bar left Dare Devil's last
+  button under the name tag. Tests: `tv-party.spec.js` walks every TV page down to its last control and checks
+  nothing covers it, Dare Devil's and Chess's last buttons end above `#tvBar`, and `tv-games.spec.js` checks Up to
+  Space Sharks' settings and Down to Play leaves the page unscrolled, and again after Back.
+- **Words:** the maintainer approved all of them on 2026-12-22 ("Auto shoot" with On or Off, the two settings and
+  their choices). How to play doesn't mention them (the maintainer's answer: the menu is enough).
 
 ## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)
 

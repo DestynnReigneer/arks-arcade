@@ -1,17 +1,36 @@
 'use strict';
 
-// Space Sharks' two settings on the start screen: the safe time after a hit and the game speed. Each person's own,
-// kept like Auto shoot (my-settings.js), and a change never touches a game already going or paused. Neither changes
-// the points; the engine's tests (test/unit.test.js) check what the speeds and safe times do.
+// Space Sharks' two settings in the top bar's menu, beside Auto shoot: the safe time after a hit and the game speed.
+// Each press moves to the next choice and the menu stays open on it. Each person's own, kept like Auto shoot
+// (my-settings.js). A change counts right away, once the 3, 2, 1 ends, and a paused game picked up again takes the
+// person's current choice. Neither changes the points; the engine's tests (test/unit.test.js) check what the speeds
+// and safe times do. (On a TV they're above Play instead: tv-games.spec.js.)
 
 const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
 const inner = page => page.evaluate(() => SharksTest.state());
-const pressed = page => page.evaluate(() => ['safeSeg', 'speedSeg'].map(id => { const b = document.querySelector(`#${id} [aria-pressed="true"]`); return b.getAttribute('aria-label') || b.textContent; }));
 const settings = page => page.evaluate(() => ({ safe: SharksTest.game().safe, speed: SharksTest.game().speed }));
-const pick = (page, label) => page.getByRole('button', { name: label, exact: true }).click();
+const item = (page, name) => page.locator('.ah-menu button', { hasText: name });
+const reads = (page, name) => item(page, name).locator('small').textContent();
+// What both read in the menu (opened and closed again here when it isn't open).
+async function shown(page) {
+  const open = await page.locator('.ah-menu.open').count();
+  if (!open) await page.locator('.ah-waffle').click();
+  const both = [await reads(page, 'Safe time after a hit'), await reads(page, 'Game speed')];
+  if (!open) { await page.keyboard.press('Escape'); await expect(page.locator('.ah-menu')).toHaveCount(0); }
+  return both;
+}
+// Presses one in the open menu until it reads `to`.
+async function setTo(page, name, to) {
+  for (let i = 0; i < 3 && (await reads(page, name)) !== to; i++) {
+    const was = await reads(page, name);
+    await item(page, name).click();
+    await expect.poll(() => reads(page, name)).not.toBe(was);
+  }
+  expect(await reads(page, name)).toBe(to);
+}
 
 async function openAsGuest(page) {
   await quietFonts(page);
@@ -20,91 +39,111 @@ async function openAsGuest(page) {
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
 }
+async function start(page) {
+  await expect(async () => {
+    await page.keyboard.press(' ');
+    await expect.poll(() => inner(page), { timeout: 1500 }).toBe('playing');
+  }).toPass({ timeout: 10000 });
+}
 
-test('the safe time and the speed are on the start screen, start at Easy and Normal, and are kept', async ({ page }) => {
+test('the start screen is as it was: the settings are in the menu, not on it', async ({ page }) => {
+  await openAsGuest(page);
+  await expect(page.locator('#options')).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Safe time after a hit' })).toBeHidden();
+  await start(page);
+});
+
+test('in the menu, each press moves to the next choice, the menu stays open, and the keyboard stays on it', async ({ page }) => {
   const problems = watchProblems(page);
   await openAsGuest(page);
-  await expect(page.getByRole('group', { name: 'Safe time after a hit' })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Game speed' })).toBeVisible();
-  expect(await pressed(page)).toEqual(['Easy, 3 seconds', 'Normal']);
+  expect(await shown(page)).toEqual(['Easy (3 seconds)', 'Normal']);
   expect(await settings(page)).toEqual({ safe: 3, speed: 1 });
-  // Picking one doesn't start the game, and the game about to start takes it. (The keyboard is on the game again
-  // after a click, so Space would start it.)
-  await pick(page, 'Hard, 1 second');
-  await pick(page, 'Fastest');
-  expect(await inner(page)).toBe('ready');
-  expect(await pressed(page)).toEqual(['Hard, 1 second', 'Fastest']);
-  expect(await settings(page)).toEqual({ safe: 1, speed: 1.5 });
-  // The keyboard: Space on a setting picks it and doesn't start the game.
-  await page.getByRole('button', { name: 'Normal, 2 seconds', exact: true }).focus();
-  await page.keyboard.press(' ');
-  expect(await inner(page)).toBe('ready');
-  expect(await pressed(page)).toEqual(['Normal, 2 seconds', 'Fastest']);
-  // Off the screen while a game is going.
-  await page.locator('#canvas').click({ position: { x: 100, y: 300 } });
-  await expect.poll(() => inner(page)).toBe('playing');
-  await expect(page.locator('#options')).toBeHidden();
-  expect(await settings(page)).toEqual({ safe: 2, speed: 1.5 });
-  // Paused and picked up again after a reload: the game keeps what it started with, whatever is picked meanwhile.
+  await page.locator('.ah-waffle').click();
+  const safe = item(page, 'Safe time after a hit');
+  // A screen reader hears the setting and its choice.
+  await expect(safe).toHaveAccessibleName(/Safe time after a hit\s*Easy \(3 seconds\)/);
+  await safe.focus();
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    const was = await reads(page, 'Safe time after a hit');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => reads(page, 'Safe time after a hit')).not.toBe(was);
+    await expect(item(page, 'Safe time after a hit')).toBeFocused();
+    seen.push(await reads(page, 'Safe time after a hit'));
+  }
+  expect(seen).toEqual(['Normal (2 seconds)', 'Hard (1 second)', 'Easy (3 seconds)']);
+  const speeds = [];
+  for (let i = 0; i < 3; i++) {
+    const was = await reads(page, 'Game speed');
+    await item(page, 'Game speed').click();
+    await expect.poll(() => reads(page, 'Game speed')).not.toBe(was);
+    speeds.push(await reads(page, 'Game speed'));
+  }
+  expect(speeds).toEqual(['Fast', 'Fastest', 'Normal']);
+  await expect(page.locator('.ah-menu.open')).toHaveCount(1);
+  // The game on the start screen takes a change at once.
+  await setTo(page, 'Game speed', 'Fastest');
+  expect(await settings(page)).toEqual({ safe: 3, speed: 1.5 });
+  await page.keyboard.press('Escape');
+  // A reload keeps them.
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect(await shown(page)).toEqual(['Easy (3 seconds)', 'Fastest']);
+  expect(await settings(page)).toEqual({ safe: 3, speed: 1.5 });
+  await page.evaluate(() => ArcadeSettings.set('sharks-speed', 'normal'));
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a change in the middle of a game counts once the 3, 2, 1 ends, and a running safe time keeps its length', async ({ page }) => {
+  const problems = watchProblems(page);
+  await openAsGuest(page);
+  await start(page);
+  // A safe time is running when the menu opens.
+  await page.evaluate(() => { const g = SharksTest.game(); g.player.inv = 2.5; g.player.invFor = 3; });
+  await page.locator('.ah-waffle').click();
+  expect(await inner(page)).toBe('paused');
+  await setTo(page, 'Safe time after a hit', 'Hard (1 second)');
+  await setTo(page, 'Game speed', 'Fast');
+  // Not yet: the game is paused behind the menu.
+  expect(await settings(page)).toEqual({ safe: 3, speed: 1 });
+  await item(page, 'Keep going').click();
+  await expect.poll(() => inner(page)).toBe('counting');
+  expect(await settings(page)).toEqual({ safe: 3, speed: 1 });
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
+  expect(await settings(page)).toEqual({ safe: 1, speed: 1.25 });
+  expect(await page.evaluate(() => SharksTest.game().player.invFor)).toBe(3);
+  // A paused game picked up again after a reload takes what's chosen now.
   await page.keyboard.press('p');
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect.poll(() => inner(page)).toBe('held');
-  // While it waits the settings are out of sight, since they wouldn't apply to it. Changed somewhere else
-  // meanwhile, the game still keeps its own.
-  await expect(page.locator('#options')).toBeHidden();
-  await page.evaluate(() => { ArcadeSettings.set('sharks-speed', 'normal'); ArcadeSettings.set('sharks-safe-time', 3); });
+  await page.evaluate(() => { ArcadeSettings.set('sharks-speed', 'fastest'); ArcadeSettings.set('sharks-safe-time', 2); });
   await page.locator('#continueBtn').click();
-  await expect.poll(() => inner(page)).toBe('counting');
-  expect(await settings(page)).toEqual({ safe: 2, speed: 1.5 });
-  // The next game takes the new ones.
-  await page.evaluate(() => { const g = SharksTest.game(); g.ships = 1; g.gains = []; g.blast = 0; g.shield = false; });
   await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
-  await page.evaluate(() => { const g = SharksTest.game(), E = SharksTest.engine; g.player.twin = false; g.player.inv = 0; g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 }); });
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
-  expect(SharksTestChosen(await page.evaluate(() => SharksTest.chosen()))).toEqual({ safe: 3, speed: 1 });
-  // Back on a fresh start screen, the settings are there again.
-  await page.evaluate(() => SharksTest.newGame());
-  await expect(page.locator('#options')).toBeVisible();
-  expect(await pressed(page)).toEqual(['Easy, 3 seconds', 'Normal']);
+  expect(await settings(page)).toEqual({ safe: 2, speed: 1.5 });
+  // A hit now gives the new safe time.
+  await page.evaluate(() => { const g = SharksTest.game(), E = SharksTest.engine; g.player.twin = false; g.shield = false; g.player.inv = 0; g.gains = ['rapid']; g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 }); });
+  await expect.poll(() => page.evaluate(() => SharksTest.game().player.invFor)).toBe(2);
+  await page.evaluate(() => { ArcadeSettings.set('sharks-speed', 'normal'); ArcadeSettings.set('sharks-safe-time', 3); });
   expect(problems, problems.join('\n')).toEqual([]);
 });
-const SharksTestChosen = c => ({ safe: c.safe, speed: c.speed });
 
-test('a setting picked with the mouse or a finger leaves Space to start the game, as the screen says', async ({ page }) => {
+test('the menu shows both choices whole on a 320-wide screen', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
   await openAsGuest(page);
-  await pick(page, 'Fast');
-  expect(await page.evaluate(() => document.activeElement === document.body || !document.activeElement.closest('#options'))).toBe(true);
-  await page.keyboard.press(' ');
-  await expect.poll(() => inner(page)).toBe('playing');
-  expect(await settings(page)).toEqual({ safe: 3, speed: 1.25 });
-  await page.evaluate(() => ArcadeSettings.set('sharks-speed', 'normal'));
+  await page.locator('.ah-waffle').click();
+  await setTo(page, 'Safe time after a hit', 'Normal (2 seconds)');
+  await setTo(page, 'Game speed', 'Fastest');
+  for (const name of ['Safe time after a hit', 'Game speed']) {
+    const note = item(page, name).locator('small');
+    const fits = await note.evaluate(s => { const r = s.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && s.scrollWidth <= s.clientWidth + 1; });
+    expect(fits, `${name}'s choice is whole on the screen`).toBe(true);
+  }
+  await page.evaluate(() => { ArcadeSettings.set('sharks-speed', 'normal'); ArcadeSettings.set('sharks-safe-time', 3); });
+  await ctx.close();
 });
-
-// On a small upright phone the settings step away on the first touch and the game grows under the finger: the ship
-// still goes to where the finger is.
-for (const [width, height] of [[360, 640], [412, 640]]) {
-  test(`the ship goes under the finger that starts the game, though the game grows (${width}x${height})`, async ({ page }, info) => {
-    test.skip(info.project.name !== 'phone', 'A finger, at the sizes set here.');
-    await page.setViewportSize({ width, height });
-    await openAsGuest(page);
-    const before = await page.locator('#canvas').boundingBox();
-    const x = before.x + before.width * 0.2, y = before.y + before.height * 0.75;
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    await expect.poll(() => inner(page)).toBe('playing');
-    const after = await page.locator('#canvas').boundingBox();
-    expect(after.height).toBeGreaterThan(before.height);
-    await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
-    await page.waitForTimeout(1500);
-    const off = await page.evaluate(([fx]) => {
-      const r = document.getElementById('canvas').getBoundingClientRect(), E = SharksTest.engine;
-      return Math.abs(r.left + SharksTest.game().player.x / E.W * r.width - fx);
-    }, [x]);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    expect(off).toBeLessThan(4);
-  });
-}
 
 test('each person finds their own settings on one device, after someone else signs out', async ({ browser }, info) => {
   test.skip(info.project.name !== 'laptop', 'One project runs it, since the pretend sign-in is shared.');
@@ -127,28 +166,30 @@ test('each person finds their own settings on one device, after someone else sig
   };
   const saved = () => page.waitForResponse(r => r.url().includes('/api/my-settings/sharks-speed') && r.request().method() === 'PUT');
   await signIn('kim');
+  await page.locator('.ah-waffle').click();
   let told = saved();
-  await pick(page, 'Fast');
+  await setTo(page, 'Game speed', 'Fast');
   await told;
-  await pick(page, 'Hard, 1 second');
-  await expect.poll(() => pressed(page)).toEqual(['Hard, 1 second', 'Fast']);
+  await setTo(page, 'Safe time after a hit', 'Hard (1 second)');
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
   await signOut();
   await signIn('alex');
   await page.waitForTimeout(800);
-  expect(await pressed(page)).toEqual(['Easy, 3 seconds', 'Normal']);
+  expect(await shown(page)).toEqual(['Easy (3 seconds)', 'Normal']);
   expect(await settings(page)).toEqual({ safe: 3, speed: 1 });
   await signOut();
   // On a fresh device, Kim's come from the arcade.
   await page.evaluate(() => localStorage.clear());
   await signIn('kim');
-  await expect.poll(() => pressed(page)).toEqual(['Hard, 1 second', 'Fast']);
+  await expect.poll(() => shown(page)).toEqual(['Hard (1 second)', 'Fast']);
   expect(await settings(page)).toEqual({ safe: 1, speed: 1.25 });
   // Back to the usual, for the other tests that sign Kim in.
+  await page.locator('.ah-waffle').click();
   told = saved();
-  await pick(page, 'Normal');
+  await setTo(page, 'Game speed', 'Normal');
   await told;
-  await pick(page, 'Easy, 3 seconds');
+  await setTo(page, 'Safe time after a hit', 'Easy (3 seconds)');
   await page.waitForTimeout(500);
   await context.close();
 });
