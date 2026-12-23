@@ -353,7 +353,7 @@
           { group: 'Extra ships' },
           [`At ${fmt(E.FIRST_EXTRA)}, then every ${fmt(E.NEXT_EXTRA)}`, '+1 🚀']
         ],
-        tip: "Lightning, spikes and bursts points are multiplied by your combo but don't count towards building your combo. The swim-by events are never multiplied."
+        tip: "Lightning, spike and burst points are multiplied by your combo but don't count toward building your combo. The swim-by events are never multiplied."
       };
     },
 
@@ -367,7 +367,7 @@
         rows: [
           ['Single', moves(s.bases['1B'])],
           ['Double', moves(s.bases['2B'])],
-          ['Triple', moves(s.bases['3B'])],
+          ['Triple', `${moves(s.bases['3B'])}. Bases loaded? That's 3 runs!`],
           ['💥 Home run', s.bases.HR >= 4 ? 'Every player crosses home plate and scores!' : moves(s.bases.HR)],
           ['🏃 Every runner who gets home', '1 run'],
           [`❌ An out, or ${s.strikes} strikes`, '1 out'],

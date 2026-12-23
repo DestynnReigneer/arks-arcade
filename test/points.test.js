@@ -216,6 +216,7 @@ async function run({ base } = {}) {
   ok('train: a short car', cell(charts.train, '🚃 Short car, the hard one') === '40');
   ok('launcher: gates from 5 to 50', cell(charts.launcher, '🚦 The last gate your ball passes') === '5 to 50');
   ok('big swing: a home run is four bases', cell(charts.bigswing, '💥 Home run') === 'Every player crosses home plate and scores!' && cell(charts.bigswing, 'Double') === 'You and every runner move 2 bases');
+  ok('big swing: the triple row says a triple with the bases loaded scores 3', cell(charts.bigswing, 'Triple') === "You and every runner move 3 bases. Bases loaded? That's 3 runs!");
 
   // Space Sharks: the engine's own numbers.
   {
@@ -236,7 +237,7 @@ async function run({ base } = {}) {
       [9, 10, 19, 20, 29, 30, 99].map(SH.comboOf).join() === '1,2,2,3,3,4,4');
     ok('space sharks: an extra ship at 10,000, then every 20,000', cell(c, 'At 10,000, then every 20,000') === '+1 🚀' &&
       SH.nextExtraAt(0) === 10000 && SH.nextExtraAt(10000) === 30000 && SH.nextExtraAt(30000) === 50000);
-    ok('space sharks: the tip is the one the owner wrote', c.tip === "Lightning, spikes and bursts points are multiplied by your combo but don't count towards building your combo. The swim-by events are never multiplied.");
+    ok('space sharks: the tip is the one the owner wrote', c.tip === "Lightning, spike and burst points are multiplied by your combo but don't count toward building your combo. The swim-by events are never multiplied.");
     // The tip, against the engine: every shark taken out pays its points times the combo, whatever took it out (a
     // swim-by's sharks pay nothing until it's over, and then a flat amount); only your own shots that land add to it.
     const src = read('public/sharks-engine.js');
