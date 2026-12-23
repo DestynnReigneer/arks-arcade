@@ -24,12 +24,17 @@ async function start(page) {
     await expect.poll(() => state(page), { timeout: 1500 }).toBe('playing');
   }).toPass({ timeout: 10000 });
 }
-// Plays until there is a score worth keeping, with a ship that can't be lost meanwhile.
+// Gets a score worth keeping, with a ship that can't be lost meanwhile. It doesn't wait for the ship's own shots to
+// find a shark (on a slow machine that alone took most of a test's 30 seconds): once a shark that one hit takes out
+// is on the screen, a shot is put right on it, and the game itself pays for it as usual.
 async function score(page) {
   await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
-  await page.keyboard.down(' ');
-  await expect.poll(() => page.evaluate(() => SharksTest.game().score), { timeout: 30000 }).toBeGreaterThan(0);
-  await page.keyboard.up(' ');
+  await expect.poll(() => page.evaluate(() => {
+    const g = SharksTest.game(), E = SharksTest.engine;
+    const e = E.alive(g).find(x => x.state !== 'wait' && x.hp === 1 && !x.carry && x.y > 20 && x.y < 400 && x.x > 10 && x.x < E.W - 10);
+    if (e && !g.score) g.pshots.push({ x: e.x, y: e.y, vx: 0, vy: 540, vol: g.nextVol++, ok: false });
+    return g.score;
+  }), { timeout: 10000 }).toBeGreaterThan(0);
 }
 
 test('How to play waits to be asked for: it does not open by itself on a first visit', async ({ page }) => {
@@ -148,7 +153,7 @@ test('a game that ends leaves nothing paused, and a kept game that can\'t be rea
   await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   await page.evaluate(() => {
     const g = SharksTest.game(), E = SharksTest.engine;
-    g.ships = 1; g.player.twin = false; g.player.inv = 0;
+    g.ships = 1; g.player.twin = false; g.player.inv = 0; g.gains = []; g.blast = 0; g.shield = false;
     g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 });
   });
   await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
@@ -183,7 +188,7 @@ test('someone signed in keeps the paused game with their profile, and it is hand
   await page.keyboard.press('p');
   await expect.poll(() => calls.filter(c => c === 'PUT test.token').length).toBe(1);
   expect(stored.detail).toMatch(/^Paused on stage 1 with [\d,]+ points?$/);
-  expect(stored.state.v).toBe(1);
+  expect(stored.state.v).toBe(4);
   expect(stored.stamp).toMatch(/^[a-f0-9]{24}$/);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('paused.sharks.pp1')).sent)).toBe(true);
   // It's kept under that person on the device, so a guest there isn't handed it.
@@ -346,4 +351,113 @@ test.describe('a phone turned sideways', () => {
     await expect(page.locator('#turnMsg')).toBeHidden();
     expect(await inner(page)).toBe('playing');
   });
+});
+
+test('there is no bomb button, and blast shots and the specials go off on the page and come back after a reload', async ({ page }) => {
+  const problems = watchProblems(page);
+  await openAsGuest(page);
+  await expect(page.locator('#bombBtn')).toHaveCount(0);
+  await expect(page.locator('.keys-hint')).not.toContainText('bomb');
+  await start(page);
+  await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
+  // Sharks on the screen, then blast shots on, a comet in the line, a frozen shark and an ink cloud.
+  await expect.poll(() => page.evaluate(() => SharksTest.engine.alive(SharksTest.game()).filter(e => e.state !== 'wait' && e.y > 20 && e.y < 400).length), { timeout: 10000 }).toBeGreaterThan(3);
+  await page.evaluate(() => {
+    const g = SharksTest.game(), E = SharksTest.engine;
+    const seen = E.alive(g).filter(e => e.state !== 'wait' && e.y > 20 && e.y < 400);
+    g.blast = E.BLAST_TIME;
+    seen[1].carry = 'comet'; seen[2].frozen = E.FREEZE_TIME;
+    g.inks.push({ x: seen[3].x, y: seen[3].y, t: E.INK_TIME });
+  });
+  await page.waitForTimeout(150);
+  // B does nothing anymore.
+  await page.keyboard.press('b');
+  expect(await inner(page)).toBe('playing');
+  // A shark is given a battery and shot in the same moment, and the lightning starts jumping. (Watched frame by
+  // frame in the page, since a whole chain is over in about half a second; a shot that misses a moving shark is
+  // sent again.)
+  const zapped = await page.evaluate(() => new Promise(done => {
+    const g = SharksTest.game(), E = SharksTest.engine;
+    const e = E.alive(g).find(x => x.state !== 'wait' && !x.carry && !x.frozen && x.y > 20 && x.y < 400 && x.x > 10 && x.x < E.W - 10);
+    if (!e) { done(false); return; }
+    Object.assign(e, { carry: 'battery', hp: 1 });
+    const fire = () => g.pshots.push({ x: e.x, y: e.y, vx: 0, vy: 540, vol: g.nextVol++, ok: false });
+    fire();
+    const until = performance.now() + 5000;
+    let frames = 0;
+    const look = () => {
+      if (g.zaps.length > 0) done(true);
+      else if (performance.now() > until || e.state === 'dead') done(g.zaps.length > 0);
+      else { if (++frames % 10 === 0) fire(); requestAnimationFrame(look); }
+    };
+    requestAnimationFrame(look);
+  }));
+  expect(zapped).toBe(true);
+  // And a puffer's spikes in flight.
+  await page.evaluate(() => { const g = SharksTest.game(), E = SharksTest.engine; for (let i = 0; i < 8; i++) g.spikes.push({ x: 180, y: 300, vx: Math.cos(i * Math.PI / 4) * E.SPIKE_SPEED, vy: Math.sin(i * Math.PI / 4) * E.SPIKE_SPEED }); });
+  await page.keyboard.press('p');
+  expect(await inner(page)).toBe('paused');
+  const kept1 = await page.evaluate(() => JSON.parse(localStorage.getItem(`paused.sharks.${ArcadePaused.owner()}`)).state);
+  expect(kept1.v).toBe(4);
+  expect(kept1.blast).toBeGreaterThan(0);
+  expect(kept1.inks.length).toBe(1);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect.poll(() => state(page)).toBe('held');
+  // (The lightning or a burst may have taken the comet's shark out before the pause: the kept copy says what's left.)
+  const sum = s => ({ blast: s.blast, inks: s.inks.length, spikes: s.spikes.length, zaps: s.zaps.length, carry: s.enemies.filter(e => e.carry).map(e => e.carry).join(), frozen: s.enemies.filter(e => e.frozen > 0).length });
+  expect(await page.evaluate(() => { const g = SharksTest.game(); return { blast: g.blast, inks: g.inks.length, spikes: g.spikes.length, zaps: g.zaps.length, carry: g.enemies.filter(e => e.carry).map(e => e.carry).join(), frozen: g.enemies.filter(e => e.frozen > 0).length }; })).toEqual(sum(kept1));
+  await page.locator('#continueBtn').click();
+  // (The 3, 2, 1 counts in frames, at most 0.05 seconds each, so on a slow machine drawing few frames it takes much
+  // longer than 2.4 seconds: the same 20 seconds the other tests here give it.)
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
+  await page.waitForTimeout(500);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// Watches the blast shots' timer for a while, frame by frame: how often it was dimmed, its colors, and every word
+// the game drew meanwhile.
+const watchTimer = (page, ms) => page.evaluate(ms => new Promise(done => {
+  const seen = { dim: 0, lit: 0, gone: 0, ending: 0, colors: [], words: [] };
+  const P = CanvasRenderingContext2D.prototype, was = P.fillText;
+  P.fillText = function (t, ...rest) { if (!seen.words.includes(t)) seen.words.push(t); return was.call(this, t, ...rest); };
+  const until = performance.now() + ms;
+  const look = () => {
+    const t = SharksTest.blastTimer();
+    if (!t) seen.gone++;
+    else { if (t.dim) seen.dim++; else seen.lit++; if (t.ending) seen.ending++; if (!seen.colors.includes(t.color)) seen.colors.push(t.color); }
+    if (performance.now() < until) requestAnimationFrame(look); else { P.fillText = was; done(seen); }
+  };
+  requestAnimationFrame(look);
+}), ms);
+
+test("blast shots' timer has its name, blinks for the last 5 seconds and then goes away without a word", async ({ page }) => {
+  const problems = watchProblems(page);
+  await openAsGuest(page);
+  await start(page);
+  await page.evaluate(() => { SharksTest.game().player.inv = 9999; });
+  await expect.poll(() => page.evaluate(() => SharksTest.game().phase), { timeout: 10000 }).not.toBe('intro');
+  const blast = secs => page.evaluate(s => { SharksTest.game().blast = s; }, secs);
+  await blast(9);
+  const early = await watchTimer(page, 600);
+  expect(early).toMatchObject({ dim: 0, gone: 0, ending: 0, colors: ['#ff4d2e'] });
+  expect(early.words).toContain('Blast shots');
+  await blast(4.9);
+  const late = await watchTimer(page, 1800);
+  expect(late.dim).toBeGreaterThan(0);
+  expect(late.lit).toBeGreaterThan(0);
+  // It holds still while the game is paused.
+  await page.keyboard.press('p');
+  expect((await watchTimer(page, 900)).dim).toBe(0);
+  // A device that asks for less motion gets one steady color change instead.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press('p');
+  await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
+  await blast(4.9);
+  expect(await watchTimer(page, 1200)).toMatchObject({ dim: 0, gone: 0, colors: ['#ffffff'] });
+  await blast(0.2);
+  const end = await watchTimer(page, 1500);
+  expect(end.gone).toBeGreaterThan(0);
+  expect(end.words.join(' ')).not.toMatch(/ran out|run out/);
+  expect(problems, problems.join('\n')).toEqual([]);
 });

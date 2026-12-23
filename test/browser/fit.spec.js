@@ -1599,3 +1599,26 @@ for (const [label, viewport] of [['small phone', { width: 360, height: 640 }], [
     await ctx.close();
   });
 }
+
+test("Space Sharks' How to play: every page's Back and Next are on a 360x640 screen without scrolling", async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
+  const viewport = { width: 360, height: 640 };
+  const { ctx, page } = await openAt(browser, '/sharks.html', viewport, 0);
+  await page.evaluate(() => document.getElementById('helpBtn').click());
+  await expect(page.locator('.tut-card')).toBeVisible();
+  const pages = await page.locator('.tut-dots > *').count();
+  expect(pages).toBeGreaterThan(5);
+  for (let i = 0; i < pages; i++) {
+    const title = await page.locator('.tut-title').textContent();
+    for (const sel of ['.tut-back', '.tut-next']) {
+      const b = page.locator(sel);
+      if (!(await b.isVisible())) continue;
+      const box = await b.boundingBox();
+      expect(box.y + box.height, `${title}: ${sel} is on the screen`).toBeLessThanOrEqual(viewport.height);
+      expect(box.y, `${title}: ${sel} is on the screen`).toBeGreaterThanOrEqual(0);
+    }
+    expect(await page.locator('.tut-card').evaluate(c => c.scrollHeight <= c.clientHeight + 1), `${title}: nothing to scroll (${await page.locator(".tut-card").evaluate(c => c.scrollHeight - c.clientHeight)}px over)`).toBe(true);
+    if (i < pages - 1) { await page.locator('.tut-next').click(); await page.waitForTimeout(250); }
+  }
+  await ctx.close();
+});
