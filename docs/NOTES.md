@@ -1,11 +1,169 @@
 # Status and to-dos
 
-Last updated 2026-12-20. Update this file whenever a piece of work lands or
+Last updated 2026-12-21. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)
+
+The maintainer picked these on 2026-12-13. Everything is in `public/sharks-engine.js` (its top comment tells the
+whole game again) and drawn in `public/sharks.js`; all of it is our own design, drawn in code. **The maintainer went over
+every line on 2026-12-21** and their words are in; the lines not listed below were approved as they were.
+
+- **The bomb is gone (the maintainer, 2026-12-14).** In a one-button shooter you hold the stick and fire the whole
+  game, and big blasts come from shooting the right thing at the right time, so the bomb button, B, the TV's OK
+  bomb, the controller's Y/L1 bomb, the bomb count and the bomb capsule went. On a TV, OK now acts as Space (it
+  carries on from a pause; the ship already shoots by itself), and Y and L1 shoot like the other buttons. The game
+  takes back the height the bomb row used: its old cap (68% of the window) is gone, so `fitCanvas` alone decides
+  (the room under the score row, above what Chrome's tab row covers). On an upright phone the page's 40px bottom
+  padding goes and the bug-report button waits in the top bar's menu. The game is sized again when anything above
+  it changes height (a `ResizeObserver` on those elements) and when the fonts arrive, since it used to keep a height
+  worked out before the top bar settled, 13px short. At 412x640 it's 467 tall (was 433), at 412x860 with the
+  bottom 136 covered 551 (was 504, and it ends 16px above the tab row); at 390x844 it's as wide as the screen
+  allows already, so it stays 531.
+- **From the wording review (the maintainer, 2026-12-21):**
+  - Nothing pops up when blast shots end. The timer at the bottom right has its name now ("Blast shots", beside the
+    ring), blinks for its last 5 seconds and goes away (`blastTimer` in `sharks.js`: dimmed half of every 0.8
+    seconds, only while the 10 seconds are counting, so not in a pause, between stages or in a swim-by). On a device that asks for
+    less motion it turns white once and holds still. Blast shots are the only power-up with a clock, so no other one
+    had a line like that; "Spread shot lost", "Rapid fire lost" and "Shield popped!" are about being hit and stay.
+  - **The extra ship comes at 10,000 points, then every 20,000** (30,000, 50,000 and on; it was 20,000, then every
+    40,000). Nine ships is still the most, counting the one you fly; one that would be the tenth is skipped, and the next
+    still moves on. The server's limit on a Space Sharks score (9,999,999) didn't need to change. A paused game with
+    the old numbers in it is still taken and gets its next ship by the new ones (`nextExtraAt`).
+  - It's "Tesla Battery" wherever people read it. Losing five ways says "Back to three-way".
+  - The line "you lose the ship, along with the last power-up you caught" said a bit more than the game did. The
+    maintainer answered with the new rule for a hit (below).
+  - A blast shot on Old Ironjaw's armor still bursts, and sharks taken out by lightning, spikes or a burst are paid
+    times the combo and never add to it (both confirmed).
+  - How to play's Specials page is longer now, so on a phone screen up to 700 tall its lines sit closer together.
+- **From the play-test (2026-12-21):**
+  - "Extra ship!" floats up above the ship like "Shield up!". It was a pop-up at the bottom of the page, which covered
+    the ship on a phone and swallowed a finger put down on it. The shared pop-up (`.toast` in `arcade-ui.css`) lets
+    taps through now in every game: they only ever say something, and Rambler's and Tower Defense's already did.
+  - Ink clouds are a lighter violet, and each shark in one has see-through ink and dark drips over it for as long as it
+    can't shoot or dive (`inkedOver`, asking the engine's own `inked`). Shots are drawn on top of it.
+  - The puffer is emerald green with white spines, since orange got lost among the tiger sharks.
+  - **Known and left:** at 320x568, and on a phone turned sideways, the long How to play pages scroll inside their
+    card, with Next below the edge. The card belongs to every game, so changing it is a separate piece of work.
+- **Capsules:** every 15 sharks taken out (`CAPSULE_EVERY`, counting splashed sharks, pups and swim-by sharks), a
+  capsule drops from the 15th and floats down at 70 units a second. The ship catches it by touching it; missed, it
+  falls off the bottom. What's in it is picked by the game's seeded generator with weights spread 3, rapid 3,
+  shield 2, blast 2 (`CAPSULE_WEIGHTS`), leaving out anything already full, counting capsules still falling. With
+  everything full no capsule drops. Each has its own color and a picture drawn in code: gold spread (a fan),
+  green rapid (two arrows up), light blue shield (a ring), orange blast (a burst).
+- **Blast shots:** `g.blast` counts down 10 seconds (`BLAST_TIME`) while a stage is being fought. Every shot that
+  hits a shark (or the boss) bursts there and hits every shark within 40 units (`BLAST_R`: the ones beside and
+  above or below, not the corners). The shots are orange while it lasts, and a ring at the bottom right shows the
+  time left, with its name beside it. In a swim-by the shots stay plain, so every shark counted toward all 36 is
+  one you shot, and the 10 seconds wait: the clock stops and the timer is out of sight until the next stage.
+  Losing a ship doesn't end them.
+- **Specials** (`specialsFor`, `placeSpecials`): the battery from stage 2 (2 and 3 have one), the puffer at 4, the
+  comet at 6, battery and puffer at 7, the squid at 8, then one or two of the four a stage picked by the seeded
+  generator. None in a swim-by or a boss's lineup; on a boss stage the first pup Old Ironjaw calls in carries a
+  battery (`boss.battery`). A battery or a comet goes on a reef, tiger, splitter or armored shark, never a
+  hammerhead; the squid and the puffer take a reef or tiger shark's place, never shoot, and pay 50 in line and 100
+  on the move (`CRITTER_POINTS`). A special goes off whenever its carrier is taken out, by anything.
+  - **Tesla Battery:** `g.zaps` holds each chain: it jumps every 0.07 seconds (`ZAP_GAP`) to the nearest shark on the
+    screen it hasn't hit, 8 jumps at most, at 100, 85, 70, 60, 50, 40, 30 and 20% (`ZAP_POWER`); 2 hits while 70% or
+    more, 1 after. A chain can jump to one of Old Ironjaw's fins once (1 hit, never the mouth).
+  - **Comet:** every shark within 70 units (`FREEZE_R`) freezes for 4 seconds (`e.frozen`): it doesn't move, dive,
+    shoot, ram or hold a beam, and any hit breaks it. One frozen in its place swims back to it after.
+  - **Squid:** an ink cloud (`g.inks`, 56 units, 5 seconds). A shark inside isn't picked to dive and doesn't shoot.
+  - **Puffer:** 8 spikes (`g.spikes`, 320 units a second, one each 45 degrees), each hitting the first shark it
+    reaches for 1.
+  - **Splash kills** (a burst, lightning, a spike: `hit(g, e, how)` with `how` set) pay their normal points times
+    the combo, but only your own shots add to the chain. A splitter taken out by a splash doesn't split.
+  - Each special has a floating label when it goes off, and its own look drawn in code and its own color: an
+    electric-blue battery strapped on a blue-glowing shark, a big white ice comet with a periwinkle tail (drawn over
+    the sharks so its tail shows), a coral squid, a round spiny green puffer, ice blocks, ink blots with a dotted
+    edge, and lightning bolts drawn one jump after another. Blast shots are red-orange, so none of them is the
+    spread shot's gold.
+  - **Floating words** have a dark outline, so they read over ice, sharks of their own color and bursts. A new word
+    is measured at the size it's drawn and moved up off any word it would touch, or down when that would reach the
+    band at the top (the combo at its biggest pulse, the boss's name and bar); words drift up only to that band,
+    and one drifting into a word already stopped there stops under it (`floatTop`, `float` in `sharks.js`).
+- **Spread shot:** three ways, then five (`SPREADS`). **Rapid fire:** `SHOT_GAP` halved and twice as many volleys in
+  the air (4, not 2), since the game's limit on shots in the air would otherwise hide the faster gap. One level.
+- **Shield:** a bubble that takes one hit, a bullet, a shark ramming or a tow beam, then pops with a second of
+  safety.
+- **Getting hit, in order (the maintainer's rule, 2026-12-22: power-ups are the ship's shield):**
+  1. A shield pops, and nothing else is lost (the combo is kept).
+  2. With any power-up, the ship isn't lost. Only the newest one caught goes, one step (`gains` is the order they
+     came in, blast shots included while they last): five ways back to three, three back to the single shot, rapid
+     fire off, or blast shots over. A power-down sound, a ring and a burst in its color, and the words "Spread shot
+     lost", "Back to three-way", "Rapid fire lost" or "Blast shots lost". The ship is then safe and blinking for
+     `g.safe` seconds (3 for now, `SAFE_TIME`).
+  3. With none, the ship goes as before (one of two, or your only one) and the combo starts over.
+  - **While the ship is safe** (after any hit, and when a new ship comes out) it flickers between full and 35% faded
+    instead of disappearing, and a white ring around it runs down with the time left (`safeLook` in `sharks.js`,
+    `p.invFor` in the engine is how long that safe time began with). On a device that asks for less motion it stays
+    faded and still, with the ring. A popped shield gives the same safe time as any other hit (it was 1 second).
+  - **My calls on the open points:** a shark that rams a protected ship is still taken out and paid for, as it is with
+    a shield. A tow beam is a hit like any other: a power-up takes it and the ship stays free (as the shield already
+    did), so a ship is only carried off with nothing to protect it. The combo is kept when a power-up takes the hit,
+    the same as a shield, since the power-up was the shield. Losing a ship used to drop a level too; now a ship is
+    only lost with none left, so that's gone on its own.
+  - A paused game from before this (version 3) still loads: blast shots it has count as the newest power-up, since
+    they only last 10 seconds, and it gets the 3 seconds.
+  - **A simple bot, 100 games each** (it follows the nearest shark, steps away from a shot coming at it and shoots
+    all the time): before, games ran 4.9 minutes on average (median 4.3), reached stage 17.1 on average (best
+    81) and beat Old Ironjaw 115 times in all; after, 6.0 minutes (median 6.1), stage 20.1 (best 93) and 147 times.
+    With a 1-second safe time it's about the same as 3. The score limit (9,999,999) is far off: the best bot game
+    scored about a million.
+  - How to play's line is the maintainer's: "Get hit and you lose the newest power-up you caught, not your ship. No
+    power-ups left? Then the hit takes your ship. A shield pops first, and you keep your power-ups."
+- **The combo:** each shot that hits a shark, or the boss's fins or open mouth, adds one to `chain` (a shot stopped
+  by the boss's armored body neither adds nor breaks it, the maintainer's call; nor do shots that fly past while the
+  boss swims in); ×2 at 10 in a
+  row, ×3 at 20, ×4 at 30 (`comboOf`). A volley leaving the screen with none of its shots hitting starts it over
+  (so a spread's side shots missing don't), and so does losing a ship. Every shark's points (splashed ones too), a
+  fin and the boss are multiplied; the swim-by's bonus isn't. "COMBO ×2" shows top left with a bar toward the next.
+- **The schedule:** swim-bys moved to stages 5, 15, 25 and so on (`isBonus`: `stage % 10 === 5`), and the boss is
+  on 10, 20, 30 and so on (`isBoss`). `fights()` skips both when picking the formation.
+- **Old Ironjaw, the boss:** a giant shark from above with an iron jaw in two riveted plates and two big fins.
+  Its mouth is the only place that hurts it, and only while the jaws are open (more than 60%); the rest of it
+  stops the shot. The fins can be shot off. It has four moves, picked by the seeded generator: an aimed burst from
+  the mouth (jaws open, 3/4/5 shots), fans from each fin it still has (5/6/7 shots, a second fan from level 2), a
+  call for 2/3/4 pups (never more than 6 at once), and a roar with the jaws wide open. It slows down while its jaws
+  are open. Level 1 at stage 10, 2 at 20, 3 from 30 on (`bossLevel`, levelling off like `tune`): health 30/40/50,
+  each fin 12/16/20, shorter rests at each level. Points: 1,000 a fin and 5,000 for the boss, times the level and
+  the combo. A health bar with its name sits at the top.
+- **New sharks:** armored (steel gray, three hits, 100 and 200, plates and cracks that grow with each hit) and
+  splitters (lime green with a seam, one hit, 70 and 140). A splitter that's shot breaks into two pups (small,
+  1.45 times as fast, 30 and 60) that dive at the ship and leave out the bottom, and don't come back. `rowsFor`
+  swaps reef sharks for splitters from stage 3 (2, rising to 6) and tiger sharks for armored ones from stage 6 (2,
+  rising to 6), spread across the columns, levelling off at stage 30.
+- **A paused game:** `freeze`/`thaw` carry all of it (power-ups, blast shots, shield, combo, capsules, the boss, the
+  new kinds, frozen timers, what each shark carries, lightning partway through its jumps, ink clouds, spikes in
+  flight); `thaw` checks every new field: a boss's health and fins are whole numbers no bigger than its level's
+  (`bossStats`) and `battery` is true or false, a shark's kind is a string and its health no more than its kind's,
+  `frozen` is 0 to 4 and `carry` is null, battery or comet, a chain's jump count is a whole number under 8 and the
+  sharks it hit are real ids, and there are no more capsules, chains (4), clouds (8) or spikes (64) than a game can
+  hold. **Fixed on the way:** a ship waiting a long time to come back out let `player.dead` run below -1, and `thaw`
+  refused that game, so a real paused game could be thrown away; it stops at -1 now, and a unit test plays a game
+  that loses ships with a freeze and thaw after every step. `FROZEN` is 3 now; a version 2 game (from before the bomb
+  went) is still taken: its bombs, a bomb waiting and bomb capsules are left behind (`fromV2`). A version 1 game isn't.
+- **Tests:** `test/unit.test.js` ("space sharks": capsules every 15 and their weights, catching and missing, spread
+  and rapid, the shield, dropping a level, blast shots and their 10 seconds, the schedule, the boss's mouth and fins,
+  beating it, armored and splitter sharks, the combo and its reset, freeze and thaw with the new state; then the
+  specials: the pacing, the chain's falloff and damage, a chain frozen partway, the chain on Old Ironjaw's fin once,
+  his battery pup, the comet's reach, frozen one-shot kills, frozen sharks not moving, diving or shooting, ink stopping
+  shots and dives, the puffer's 8 spikes and the first shark they reach, splash kills not adding to the combo, a
+  version 2 game loading, and `thaw` refusing bad values). `sharks-pause.spec.js` checks there's no bomb button and
+  that blast shots and the specials come back after a reload; `tv-games.spec.js` that OK while playing changes nothing.
+  Its `score()` step used to hold Space and wait up to 30 seconds for the ship's own shots to hit, which alone could
+  use up a slow runner's whole 30-second test; it now puts a shot on a shark that's on the screen and waits up to 10.
+- **From the play-test:** the boss's bar starts after the combo (measured at its biggest pulse), floating labels
+  are drawn bigger on a small screen like the banners and stack when they land together, the spread picture is
+  dots flying up in a fan, a long score shrinks to fit its box (`fitIn`), and How to play's Power-ups page is
+  tighter so Back and Next fit 360x640 (`fit.spec.js` checks every page there). The Specials page is tightened the
+  same way.
+- **Known and left:** the end window's line doesn't mention bosses beaten. The capsule picture is the only thing
+  saying which power-up it is (no letter).
 
 ## Chess turn and chat notices were missing the leading / in their address (2026-12-20)
 
@@ -656,7 +814,7 @@ game: the sharks, the formations, the paths, the music and the look are made her
   sharks, and hammerheads that take two hits. A hammerhead's tow beam carries a ship off; shooting that hammerhead
   brings it back to fly beside the one you have (two ships, double the shots, and a hit costs one of them). Every
   fifth stage is a swim-by: 36 sharks, nothing can hurt the ship, and when it's over each one hit pays 100, or
-  7,500 for all 36. An extra ship at 20,000 and every 40,000 after (the maintainer, 2026-12-07), nine at most. A shark is worth double when
+  7,500 for all 36. An extra ship at 10,000 and every 20,000 after (the maintainer, 2026-12-21; it was 20,000 and 40,000), nine at most. A shark is worth double when
   it's shot on the move (40 and 80, 60 and 120, 150 and 300). The numbers are the game's own.
 - **No last stage:** `tune(stage)` sets the speeds, how often they dive and how much they shoot, and levels off at
   stage 30, so stage 300 is stage 30 with a bigger number.
