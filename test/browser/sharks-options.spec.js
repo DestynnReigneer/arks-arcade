@@ -101,7 +101,7 @@ test('a change in the middle of a game counts once the 3, 2, 1 ends, and a runni
   // A safe time is running when the menu opens.
   await page.evaluate(() => { const g = SharksTest.game(); g.player.inv = 2.5; g.player.invFor = 3; });
   await page.locator('.ah-waffle').click();
-  expect(await inner(page)).toBe('paused');
+  await expect.poll(() => inner(page)).toBe('paused');
   await setTo(page, 'Safe time after a hit', 'Hard (1 second)');
   await setTo(page, 'Game speed', 'Fast');
   // Not yet: the game is paused behind the menu.
