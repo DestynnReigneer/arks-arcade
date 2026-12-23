@@ -86,6 +86,43 @@ test('Snake: the chart pauses the game, and Back closes only the chart', async (
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('Space Sharks: the chart pauses the game, and closing it counts 3, 2, 1', async ({ page }) => {
+  test.setTimeout(60000);
+  const problems = await intoGame(page, '/sharks.html');
+  const inner = () => page.evaluate(() => window.SharksTest.state());
+  await expect(async () => {
+    await page.keyboard.press(' ');
+    await expect.poll(inner, { timeout: 1500 }).toBe('playing');
+  }).toPass({ timeout: 10000 });
+  // Nothing can take a ship while the test watches.
+  await page.evaluate(() => { window.SharksTest.game().player.inv = 9999; });
+
+  await openChart(page);
+  await expect(page.locator('.pc-title')).toHaveText('Space Sharks points');
+  // The numbers are the engine's, and Old Ironjaw's rows have one value across both columns.
+  const reef = await page.evaluate(() => [SharksEngine.KINDS.reef.slot, SharksEngine.KINDS.reef.moving].map(String));
+  await expect(chart(page).locator('tr', { hasText: 'Reef shark' }).locator('td.pc-v')).toHaveText(reef);
+  await expect(chart(page).locator('tr', { hasText: 'Each fin' }).locator('td.pc-v')).toHaveAttribute('colspan', '2');
+  await expect(chart(page).locator('.pc-tip')).toContainText('The swim-by events are never multiplied.');
+
+  // The sharks don't move while the chart is up.
+  const sharks = () => page.evaluate(() => JSON.stringify(window.SharksTest.engine.alive(window.SharksTest.game()).map(e => [Math.round(e.x), Math.round(e.y)])));
+  const before = await sharks();
+  await page.waitForTimeout(700);
+  expect(await sharks()).toBe(before);
+
+  // Back closes the chart, and the game counts 3, 2, 1 before it moves again, the way it does after Pause (not
+  // left on the Paused message the menu opening gave it).
+  await page.goBack();
+  await expect(chart(page)).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/sharks.html');
+  expect(await inner()).toBe('counting');
+  await expect(page.locator('#stageMsg')).toBeHidden();
+  await expect.poll(inner, { timeout: 6000 }).toBe('playing');
+  await expect.poll(sharks).not.toBe(before);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Words with Family on a small phone: the chart scrolls inside itself, and Back closes it', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await quietFonts(page);

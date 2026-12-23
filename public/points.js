@@ -11,7 +11,8 @@
 // While it's open the game waits the way it does for How to play: Tutorial.cover() makes every game's
 // help.isOpen true, and the 'arcade:points' event says when it opens and closes. Exactly what waits (2026-12-22):
 //   - Snake, Block Drop, Brick Breaker and Tower Defense stop moving, and a game that was moving counts 3, 2, 1 after
-//     the chart closes (ArcadePaused.count), the same as carrying on from Pause.
+//     the chart closes (ArcadePaused.count), the same as carrying on from Pause. Space Sharks does the same with its
+//     own countdown, and since opening the menu pauses it, it carries on from that pause when the chart closes.
 //   - The 3D cabinet games pause (cab-frame.js), and close it to the same Paused screen their Pause button gives.
 //   - Clocks that are this device's own wait and carry on from where they were: Wordless's speed bonus, Rambler on
 //     your own, passing one device around, and a Marathon run (the server's clock waits too), Shuffle Scuffle on your
@@ -25,7 +26,8 @@
 //
 // Adding a game: a builder in CHARTS under the page's name (sharks for sharks.html), returning
 //   { title, head?: ['', 'Easy', 'Hard'], rows: [[label, value...] | { group: 'A heading row', cols?: true }], tip? }
-// (a row with only a label takes the whole width, { note: '...' } is a line under the row before it, and cols says the
+// (a row with only a label takes the whole width, a row shorter than the columns has its last value take the rest of
+// the width, { note: '...' } is a line under the row before it, and cols says the
 // column names again beside a heading that's far from the top; labelWidth is the first column's share, 55 unless set)
 // or a promise of one. A page whose chart has columns can say which one it's playing right now with
 // window.arcadePointsColumn = () => 'Hard' (a name from head, or null): that column lights up and the others dim. `env` holds what the page has: the engines, the cabinet game (`cab`), Wordless's scoring,
@@ -310,6 +312,51 @@
       };
     },
 
+    sharks(env) {
+      const E = env.SharksEngine;
+      if (!E || !E.KINDS || !E.FIRST_EXTRA) return null;
+      const K = E.KINDS;
+      const pair = k => [fmt(K[k].slot), fmt(K[k].moving)];
+      const hits = k => (K[k].hp > 1 ? ` (${K[k].hp} hits)` : '');
+      // Old Ironjaw gets tougher each time he comes back, up to his last level (bossLevel), and pays more each time.
+      const stages = [], levels = [];
+      for (let k = 1; k <= 10; k++) {
+        const lvl = E.bossLevel(k * E.BOSS_EVERY);
+        if (levels.includes(lvl)) break;
+        levels.push(lvl); stages.push(fmt(k * E.BOSS_EVERY));
+      }
+      const each = n => levels.map(l => fmt(n * l)).join(' / ');
+      const last = stages.pop();
+      const steps = [];
+      for (let m = 2; m <= E.COMBO_MAX; m++) steps.push(m);
+      return {
+        title: 'Space Sharks points',
+        head: ['', 'In line', 'Diving'],
+        rows: [
+          ['Reef shark', ...pair('reef')],
+          ['Tiger shark', ...pair('tiger')],
+          ['Splitter (breaks into 2 small sharks)', ...pair('split')],
+          ['Small shark', ...pair('pup')],
+          [`Armored shark${hits('armor')}`, ...pair('armor')],
+          [`Hammerhead${hits('hammer')}`, ...pair('hammer')],
+          ['🦑 Ink squid', ...pair('squid')],
+          ['🐡 Spiny puffer', ...pair('puffer')],
+          { group: E.BOSS_NAME },
+          ['Each fin', each(E.FIN_POINTS)],
+          ['Beating him', each(E.BOSS_POINTS)],
+          { note: `At stages ${stages.join(', ')}, then ${last} and after` },
+          { group: 'Swim-by' },
+          ['Each shark you hit', fmt(E.BONUS_EACH)],
+          [`Hit all ${fmt(E.BONUS_COUNT)} yourself`, fmt(E.PERFECT)],
+          { group: 'Combo' },
+          [`${steps.map(m => fmt((m - 1) * E.COMBO_STEP)).join(' / ')} hits in a row`, steps.map(m => `×${m}`).join(' / ')],
+          { group: 'Extra ships' },
+          [`At ${fmt(E.FIRST_EXTRA)}, then every ${fmt(E.NEXT_EXTRA)}`, '+1 🚀']
+        ],
+        tip: "Lightning, spikes and bursts points are multiplied by your combo but don't count towards building your combo. The swim-by events are never multiplied."
+      };
+    },
+
     bigswing(env) {
       const s = env.cab && env.cab.scoring;
       if (!s || !s.bases) return null;
@@ -341,7 +388,7 @@
     const page = () => (location.pathname.split('/').pop() || '').replace(/\.html$/i, '');
     const has = () => Object.hasOwn(CHARTS, page());
     // What the page has, read by name: engines are top-level consts in their own scripts, not on window.
-    /* global SnakeEngine, BlocksEngine, BricksEngine, TowersEngine, ChessEngine, TriviaRules, pointsFor, Tutorial */
+    /* global SnakeEngine, BlocksEngine, BricksEngine, TowersEngine, ChessEngine, SharksEngine, TriviaRules, pointsFor, Tutorial */
     const env = () => ({
       WordlessScoring: window.WordlessScoring,
       pointsFor: typeof pointsFor === 'function' ? pointsFor : null,
@@ -351,6 +398,7 @@
       BricksEngine: typeof BricksEngine !== 'undefined' ? BricksEngine : null,
       TowersEngine: typeof TowersEngine !== 'undefined' ? TowersEngine : null,
       ChessEngine: typeof ChessEngine !== 'undefined' ? ChessEngine : null,
+      SharksEngine: typeof SharksEngine !== 'undefined' ? SharksEngine : null,
       cab: window.CAB && window.CAB.games && window.CAB.games[0],
       fetchJson: url => fetch(url, { headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : null))
     });
@@ -414,7 +462,12 @@
           continue;
         }
         if (r.length === 1) { tr.className = 'pc-full'; const td = tr.insertCell(); td.colSpan = cols; td.textContent = r[0]; continue; }
-        r.forEach((cell, i) => { const td = tr.insertCell(); td.textContent = cell; if (i) td.className = 'pc-v'; mark(td, i); });
+        // A row shorter than the columns has one value for all of them: its last cell takes the rest of the width.
+        r.forEach((cell, i) => {
+          const td = tr.insertCell(); td.textContent = cell;
+          if (i) td.className = 'pc-v';
+          if (i === r.length - 1 && r.length < cols) { td.colSpan = cols - i; td.classList.add('pc-span'); } else mark(td, i);
+        });
       }
       body.appendChild(table);
       body.classList.toggle('pc-has-head', !!chart.head);

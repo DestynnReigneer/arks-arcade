@@ -67,6 +67,9 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
     counts 3, 2, 1 after it closes (`ArcadePaused.count`, the same countdown as carrying on from Pause), so the
     snake no longer sets off the moment the chart closes and costs a life. A game that wasn't moving (the start
     screen, Paused, a ball waiting on the paddle) just stays as it was.
+  - **Space Sharks** (2026-12-22) stops the same way and counts 3, 2, 1 with its own countdown after the chart closes.
+    Opening the top bar's menu already pauses it, so closing the chart carries on from that pause with the countdown
+    instead of leaving it on Paused. A game the player paused themselves stays paused.
   - **The 3D cabinet games** pause on the event (`cab-frame.js`) and stay on Paused after it closes; Resume counts down.
   - **Clocks that belong to this device wait** and carry on from where they were, for the chart and How to play alike:
     Wordless's speed bonus (`app.js`), Rambler on your own, passing one device around, and a Marathon run (its
@@ -81,12 +84,12 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
     Wordless's guesses and keyboard, Rambler's and Marathon's letters, word being made and words found, and Shuffle
     Scuffle's letters, word being made and words found. It's back the moment the clock runs again. `Tutorial.watch`
     tells a game when How to play or the chart opens or closes. A lobby's view stays as it is.
+  - **A lobby's clock is everyone's,** so in a Rambler, Shuffle Scuffle or Know-It-All lobby it keeps going for the
+    others while one person reads the chart. Words with Family and Chess have no clock.
 - **The focus after closing How to play or the chart** goes back (to the ? button, or the menu button for the chart)
   only for someone using the keyboard or a remote, told by `:focus-visible` on what had the focus when it opened.
   After a tap or a click the focus is let go, so the game's next Enter or Space (sending a Wordless guess, starting
   Snake) doesn't open How to play or the menu again.
-  - **A lobby's clock is everyone's,** so in a Rambler, Shuffle Scuffle or Know-It-All lobby it keeps going for the
-    others while one person reads the chart. Words with Family and Chess have no clock.
 - **The column being played lights up** (2026-12-22): a page can say which column of its chart it's playing with
   `window.arcadePointsColumn`, and the chart lights that column and dims the others. Tower Defense says the map's
   difficulty while a map is being played, Snake the speed of the game on the board, and Chess the level of a game
@@ -109,10 +112,14 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
   Devil's `chickenCost` and `chickenSips`, and Spin & Solve's new `scoring`). Two numbers can't be read by the page and are typed in
   `TYPED` (Rambler's theme double and Bucket Drop's jackpot step); `test/points.test.js` checks them.
 - **Charts:** Wordless, Rambler, Words with Family, Shuffle Scuffle, Spin & Solve, Know-It-All, Snake, Block Drop,
-  Brick Breaker, Tower Defense, Chess, Dare Devil, Bucket Drop, the Train Station, the Launcher and Big Swing.
+  Brick Breaker, Tower Defense, Chess, Dare Devil, Bucket Drop, the Train Station, the Launcher, Big Swing and Space
+  Sharks: 17 games.
   **No chart:** the Racer, Sudoku and Clueless Crosswords (scored by time), Uh-Oh: Part Deux (no score), Tumbler
-  Rumble and Dino Dash (the score is a count of locks or how far you ran, with nothing else to chart). **Space
-  Sharks is left out until its bomb is redesigned (PR #236);** adding it is a builder under `sharks` in `CHARTS`.
+  Rumble and Dino Dash (the score is a count of locks or how far you ran, with nothing else to chart).
+- **Space Sharks' chart** (2026-12-22, after #236 merged) is the one the maintainer reviewed, with every number read
+  from `public/sharks-engine.js` (`KINDS`, `FIN_POINTS`, `BOSS_POINTS`, `bossLevel`, `BONUS_EACH`, `BONUS_COUNT`,
+  `PERFECT`, `COMBO_STEP`, `COMBO_MAX`, `FIRST_EXTRA`, `NEXT_EXTRA`). Old Ironjaw's rows have one value for both
+  columns, so a row shorter than the columns now has its last value take the rest of the width.
 - **Tests:** `test/points.test.js` (every chart built from the real games, page against server where both keep a
   copy, a Snake apple and a Brick Breaker brick played for real, the live `/config` answers, and the wording rules)
   and `test/browser/points.spec.js` (Snake paused and Back closing only the chart, Words with Family scrolling at

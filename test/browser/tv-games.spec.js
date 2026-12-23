@@ -720,6 +720,40 @@ test('the Points chart fits the TV: the remote bar waits, and nothing covers the
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('Space Sharks on the TV: its Points chart fits, and a game under it counts 3, 2, 1 after OK', async ({ page }) => {
+  const problems = await openTv(page, '/sharks.html');
+  await openChartTv(page);
+  await expect(page.locator('.pc-title')).toHaveText('Space Sharks points');
+  await expect(page.locator('#tvBar')).toBeHidden();
+  await page.keyboard.press('End');
+  await page.waitForTimeout(300);
+  const onTop = await page.locator('.pc-tip').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+    return { inside: r.bottom <= innerHeight + 1, mine: !!hit && (hit === el || el.contains(hit)) };
+  });
+  expect(onTop).toEqual({ inside: true, mine: true });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
+
+  // Play, then the chart comes up over the game (the way the menu's item opens it): nothing moves, and OK closes it
+  // to the 3, 2, 1.
+  await press(page, '.tv-go');
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+  await page.evaluate(() => { SharksTest.game().player.inv = 9999; window.ArcadePoints.open(); });
+  await expect(page.locator('.pc-x')).toBeFocused();
+  const shots = () => page.evaluate(() => SharksTest.game().shots);
+  const before = await shots();
+  await page.waitForTimeout(700);
+  expect(await shots()).toBe(before);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  expect(await page.evaluate(() => SharksTest.state())).toBe('counting');
+  await expect.poll(() => page.evaluate(() => SharksTest.state()), { timeout: 6000 }).toBe('playing');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Brick Breaker on the TV: results wait under the Points chart, and OK closes the chart, not the results', async ({ page }) => {
   const problems = await openTv(page, '/bricks.html');
   const card = page.locator('.ew-layer');

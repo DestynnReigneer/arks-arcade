@@ -49,6 +49,7 @@ async function run({ base } = {}) {
   const DDcards = require(path.join(ROOT, 'daredevil/cards.js'));
   const DD = require(path.join(ROOT, 'daredevil/engine.js'));
   const rambler = require(path.join(ROOT, 'rambler/scoring.js'));
+  const SH = require(path.join(ROOT, 'public/sharks-engine.js'));
 
   // What the server's /config routes send, made from the same modules the routes use.
   const configs = {
@@ -70,7 +71,7 @@ async function run({ base } = {}) {
   const wordlessServer = literal(read('db.js'), SCORE_RE);
 
   const env = {
-    SnakeEngine: SN, BlocksEngine: BD, BricksEngine: BR, TowersEngine: TD, ChessEngine: CH, TriviaRules: TR,
+    SnakeEngine: SN, BlocksEngine: BD, BricksEngine: BR, TowersEngine: TD, ChessEngine: CH, SharksEngine: SH, TriviaRules: TR,
     WordlessScoring: wordlessPage, pointsFor: pagePointsFor, fetchJson
   };
   const cabs = {
@@ -85,9 +86,11 @@ async function run({ base } = {}) {
     ok(`${game}: has a page`, fs.existsSync(path.join(ROOT, 'public', `${game}.html`)));
     ok(`${game}: builds a title and rows`, !!chart && typeof chart.title === 'string' && Array.isArray(chart.rows) && chart.rows.length > 0);
     const cols = chart && chart.head ? chart.head.length : 2;
-    ok(`${game}: every row fills every column`, !!chart && chart.rows.every(r => !Array.isArray(r) || ((r.length === cols || r.length === 1) && r.every(c => typeof c === 'string' && c.length && !/undefined|NaN/.test(c)))));
+    // A row is a label alone (the whole width), or a label and a value for each column; a shorter one's last value
+    // takes the rest of the width (Space Sharks' Old Ironjaw rows).
+    ok(`${game}: every row fills every column`, !!chart && chart.rows.every(r => !Array.isArray(r) || (r.length >= 1 && r.length <= cols && r.every(c => typeof c === 'string' && c.length && !/undefined|NaN/.test(c)))));
   }
-  ok('Space Sharks has no chart yet (its bomb is being redesigned)', !Object.hasOwn(P.CHARTS, 'sharks'));
+  ok('there are 17 charts', Object.keys(P.CHARTS).length === 17, Object.keys(P.CHARTS).join(' '));
   for (const game of ['racer', 'sudoku', 'clueless', 'partdeux', 'tumbler', 'dino']) ok(`${game} has no chart (no points to chart)`, !Object.hasOwn(P.CHARTS, game));
 
   console.log('\n-- the words follow the house rules --');
@@ -213,6 +216,34 @@ async function run({ base } = {}) {
   ok('train: a short car', cell(charts.train, '🚃 Short car, the hard one') === '40');
   ok('launcher: gates from 5 to 50', cell(charts.launcher, '🚦 The last gate your ball passes') === '5 to 50');
   ok('big swing: a home run is four bases', cell(charts.bigswing, '💥 Home run') === 'Every player crosses home plate and scores!' && cell(charts.bigswing, 'Double') === 'You and every runner move 2 bases');
+
+  // Space Sharks: the engine's own numbers.
+  {
+    const c = charts.sharks;
+    const kinds = { reef: 'Reef shark', tiger: 'Tiger shark', split: 'Splitter (breaks into 2 small sharks)', pup: 'Small shark',
+      armor: 'Armored shark (3 hits)', hammer: 'Hammerhead (2 hits)', squid: '🦑 Ink squid', puffer: '🐡 Spiny puffer' };
+    ok('space sharks: every kind of shark is on the chart', Object.keys(kinds).sort().join() === Object.keys(SH.KINDS).sort().join());
+    ok('space sharks: each one pays what the engine pays, in line and diving', Object.entries(kinds).every(([k, label]) =>
+      cell(c, label, 1) === SH.KINDS[k].slot.toLocaleString('en-US') && cell(c, label, 2) === SH.KINDS[k].moving.toLocaleString('en-US')));
+    ok('space sharks: the hits a shark takes', SH.KINDS.armor.hp === 3 && SH.KINDS.hammer.hp === 2);
+    ok('space sharks: a splitter breaks into 2 small sharks', /pup\(g, e\.x, e\.y, -1[^;]*; pup\(g, e\.x, e\.y, 1/.test(read('public/sharks-engine.js')));
+    ok('space sharks: Old Ironjaw gets tougher at 10, 20, then 30 and after', [10, 20, 30, 40, 60].map(SH.bossLevel).join() === '1,2,3,3,3' && SH.BOSS_EVERY === 10);
+    ok('space sharks: each fin', cell(c, 'Each fin') === '1,000 / 2,000 / 3,000');
+    ok('space sharks: beating him', cell(c, 'Beating him') === '5,000 / 10,000 / 15,000');
+    ok('space sharks: the stages line', c.rows.some(r => r.note === 'At stages 10, 20, then 30 and after'));
+    ok('space sharks: the swim-by', cell(c, 'Each shark you hit') === '100' && cell(c, 'Hit all 36 yourself') === '7,500');
+    ok('space sharks: the combo', cell(c, '10 / 20 / 30 hits in a row') === '×2 / ×3 / ×4' &&
+      [9, 10, 19, 20, 29, 30, 99].map(SH.comboOf).join() === '1,2,2,3,3,4,4');
+    ok('space sharks: an extra ship at 10,000, then every 20,000', cell(c, 'At 10,000, then every 20,000') === '+1 🚀' &&
+      SH.nextExtraAt(0) === 10000 && SH.nextExtraAt(10000) === 30000 && SH.nextExtraAt(30000) === 50000);
+    ok('space sharks: the tip is the one the owner wrote', c.tip === "Lightning, spikes and bursts points are multiplied by your combo but don't count towards building your combo. The swim-by events are never multiplied.");
+    // The tip, against the engine: every shark taken out pays its points times the combo, whatever took it out (a
+    // swim-by's sharks pay nothing until it's over, and then a flat amount); only your own shots that land add to it.
+    const src = read('public/sharks-engine.js');
+    ok('space sharks: anything that takes a shark out pays times the combo', /const points = g\.bonus \? 0 : KINDS\[e\.kind\]\[moving \? 'moving' : 'slot'\] \* mult\(g\);/.test(src));
+    ok('space sharks: only a shot that lands builds the combo', (src.match(/g\.chain\+\+/g) || []).length === 1 && /function landed\(g, s\) \{[^}]*g\.chain\+\+/.test(src));
+    ok('space sharks: the swim-by pays flat', /g\.lastBonus = perfect \? PERFECT : g\.bonusHits \* BONUS_EACH;/.test(src));
+  }
 
   console.log('\n-- the live configs carry what the chart reads --');
   if (base) {
