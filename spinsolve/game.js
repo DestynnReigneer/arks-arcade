@@ -30,7 +30,8 @@ const KEEP_MS = 24 * 60 * 60 * 1000;   // a guest's game, or one with no move in
 const KEEP_PLAYED_MS = 30 * 24 * 60 * 60 * 1000;   // a profile's game that has been played waits 30 quiet days
 const OVER_KEEP_MS = 10 * 60 * 1000;   // a finished game stays 10 minutes, to save the score
 const MAX_GAMES = 3000;
-const MAX_PER_OWNER = 10;              // games one address or one profile can have going at once
+const MAX_PER_OWNER = 10;              // games one profile can have going at once
+const MAX_PER_ADDRESS = 30;            // games all the guests at one address can: a whole house shares it
 
 const games = new Map();
 
@@ -133,15 +134,16 @@ function sweep(now = Date.now()) {
 // visitor), so changing addresses inside one network doesn't get around the
 // share. Only a fingerprint of it is kept, never the address itself.
 const ownerOf = ip => (ip ? crypto.createHash('sha256').update(`spin:${ipKeyGenerator(String(ip))}`).digest('hex').slice(0, 24) : null);
-// Which game makes room first: one nobody has made a move in, then a guest's,
-// and a profile's played game last. Among equals, the quietest goes.
-// A lobby's game goes last too: several people are in it.
-const keptFor = g => (g.room ? 2 : !g.moved ? 0 : g.profileId ? 2 : 1);
+// Which game makes room first: one that's over, then one nobody has made a move
+// in, then a guest's, and a profile's played game last. Among equals, the
+// quietest goes. A lobby's game goes last too: several people are in it. It isn't
+// part of anyone's share, since lobbies have a limit of their own (rooms.js).
+const keptFor = g => (g.room ? 3 : g.phase === 'over' ? 0 : !g.moved ? 1 : g.profileId ? 3 : 2);
 const firstToGo = (a, b) => (keptFor(a) - keptFor(b)) || (a.touched - b.touched);
 function makeRoom(owner, profileId) {
   if (!profileId && !owner) return;
-  const mine = [...games.values()].filter(g => (profileId ? g.profileId === profileId : !g.profileId && g.ip === owner)).sort(firstToGo);
-  while (mine.length >= MAX_PER_OWNER) drop(mine.shift().id);
+  const mine = [...games.values()].filter(g => !g.room && (profileId ? g.profileId === profileId : !g.profileId && g.ip === owner)).sort(firstToGo);
+  while (mine.length >= (profileId ? MAX_PER_OWNER : MAX_PER_ADDRESS)) drop(mine.shift().id);
 }
 
 // pool: [{ category, answer, pack? }], already checked and allowed for this player.
@@ -151,7 +153,7 @@ function start({ pool, poolKey, names, rounds, level, adult, packLabel, profileI
   if (!pool.length) throw fail('No puzzles here yet.', 404);
   const owner = ownerOf(ip);
   sweep();
-  makeRoom(owner, profileId || null);
+  if (!room) makeRoom(owner, profileId || null);
   // Full: one game makes room (see firstToGo), so a pile of abandoned games can
   // never keep someone from starting one.
   while (games.size >= MAX_GAMES) {
@@ -367,5 +369,5 @@ const moving = fn => (g, ...rest) => {
 module.exports = {
   start, get, view, spin: moving(spin), call: moving(call), solve: moving(solve), timeUp: moving(timeUp), nextRound: moving(nextRound), sitOut: moving(sitOut), comeBack: moving(comeBack),
   sweep, drop, mine, useStore, restore, games,
-  WEDGES, VOWEL_COST, SOLVE_MIN, MAX_STRIKES, MAX_PLAYERS, MAX_PER_OWNER, MAX_GAMES, KEEP_MS, KEEP_PLAYED_MS
+  WEDGES, VOWEL_COST, SOLVE_MIN, MAX_STRIKES, MAX_PLAYERS, MAX_PER_OWNER, MAX_PER_ADDRESS, MAX_GAMES, KEEP_MS, KEEP_PLAYED_MS
 };

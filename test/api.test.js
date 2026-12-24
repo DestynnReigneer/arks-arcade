@@ -1212,10 +1212,11 @@ async function run({ base, root }) {
   await spinPost(`/run/${duo.id}/next`);
   ok('…and a game for two never goes on the board', (await spinPost(`/run/${duo.id}/save`, { initials: 'KIM' })).status === 409);
   ok('a made-up game is refused', (await spinPost('/run/' + 'f'.repeat(32) + '/spin')).status === 404);
-  // One address can't fill the arcade with games: an eleventh drops its oldest.
+  // One address can't fill the arcade with games: one past its share drops its oldest.
   const spinMany = [];
-  for (let i = 0; i < 11; i++) spinMany.push((await spinPost('/run/start', { level: 'kids', names: ['Kim'] })).data.id);
-  ok('one address keeps at most 10 games going', (await wl(`/spinsolve/run/${spinMany[0]}`)).status === 404 && (await wl(`/spinsolve/run/${spinMany[10]}`)).status === 200);
+  const share = require('../spinsolve/game').MAX_PER_ADDRESS;
+  for (let i = 0; i <= share; i++) spinMany.push((await spinPost('/run/start', { level: 'kids', names: ['Kim'] })).data.id);
+  ok('one address keeps only its share of games going', (await wl(`/spinsolve/run/${spinMany[0]}`)).status === 404 && (await wl(`/spinsolve/run/${spinMany[share]}`)).status === 200);
   // A guest's game can't be handed to a profile afterwards.
   const prof = await signIn('Spin Pat');
   // A guest can't post scores that look like a family member's: their row says (guest).

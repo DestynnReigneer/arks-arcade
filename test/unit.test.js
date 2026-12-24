@@ -346,16 +346,17 @@ async function run() {
   ok('…and then it is cleared', !spinGame.games.has(doneGame.id));
   // One visitor's share of games is counted the way the rate limiter counts
   // visitors: a whole IPv6 network is one, so changing addresses inside it
-  // doesn't get more than ten.
+  // doesn't get more than an address's share.
   const fewPuzzles = puzzles.slice(0, 5);
   const startFrom = ip => spinGame.start({ pool: fewPuzzles, names: ['Kim'], rounds: 3, level: 'kids', ip });
   spinGame.games.clear();
-  for (let i = 1; i <= 12; i++) startFrom(`2001:db8:1:2::${i.toString(16)}`);
-  ok('twelve games from one IPv6 network leave it the ten it may have', spinGame.games.size === spinGame.MAX_PER_OWNER);
-  for (let i = 0; i < 12; i++) startFrom('203.0.113.7');
-  ok('…and one IPv4 address gets its own ten', spinGame.games.size === 2 * spinGame.MAX_PER_OWNER);
+  const SHARE = spinGame.MAX_PER_ADDRESS;
+  for (let i = 1; i <= SHARE + 2; i++) startFrom(`2001:db8:1:2::${i.toString(16)}`);
+  ok('many games from one IPv6 network leave it the share it may have', spinGame.games.size === SHARE);
+  for (let i = 0; i < SHARE + 2; i++) startFrom('203.0.113.7');
+  ok('…and one IPv4 address gets a share of its own', spinGame.games.size === 2 * SHARE);
   startFrom('2001:db8:9:9::1');
-  ok('a different IPv6 network is a different visitor', spinGame.games.size === 2 * spinGame.MAX_PER_OWNER + 1);
+  ok('a different IPv6 network is a different visitor', spinGame.games.size === 2 * SHARE + 1);
   // A signed-in player's games are counted by profile and a guest's by address, so a
   // guest at the same address can't push out a game that's kept for a person.
   spinGame.games.clear();
@@ -363,12 +364,29 @@ async function run() {
   const kimsGame = startAs('p1', '203.0.113.7');
   spinGame.solve(kimsGame, 'NOT THE ANSWER');
   kimsGame.touched -= 60 * 1000;
-  for (let i = 0; i < 12; i++) startFrom('203.0.113.7');
-  ok('twelve guest games from a person\'s own address leave that person\'s game alone',
-    spinGame.games.has(kimsGame.id) && spinGame.games.size === spinGame.MAX_PER_OWNER + 1);
+  for (let i = 0; i < SHARE + 2; i++) startFrom('203.0.113.7');
+  ok('many guest games from a person\'s own address leave that person\'s game alone',
+    spinGame.games.has(kimsGame.id) && spinGame.games.size === SHARE + 1);
   for (let i = 0; i < 12; i++) startAs('p1', `198.51.100.${i}`);
   ok('a profile gets its ten wherever it plays, and a game with no move in it goes before one that was played',
     spinGame.games.has(kimsGame.id) && [...spinGame.games.values()].filter(g => g.profileId === 'p1').length === spinGame.MAX_PER_OWNER);
+  // A busy evening in one house: lobby games aren't part of the guests' share, and a game that's over goes first, so
+  // someone who just started keeps their game when the next person starts one.
+  spinGame.games.clear();
+  const startRoom = () => spinGame.start({ pool: fewPuzzles, names: ['Kim', 'Lee'], rounds: 3, level: 'kids', ip: '203.0.113.7', room: true });
+  const lobbyGames = Array.from({ length: SHARE + 5 }, startRoom);
+  const justStarted = startFrom('203.0.113.7');
+  startFrom('203.0.113.7');
+  startRoom();
+  ok('a guest who just started keeps the game, however many lobby games the house has',
+    spinGame.games.has(justStarted.id) && lobbyGames.every(g => spinGame.games.has(g.id)));
+  spinGame.games.clear();
+  const overGame = spinGame.start({ pool: fewPuzzles, names: ['Kim'], rounds: 1, level: 'kids', ip: '203.0.113.7' });
+  spinGame.solve(overGame, overGame.puzzle.answer);
+  spinGame.nextRound(overGame);
+  const going = Array.from({ length: SHARE - 1 }, () => startFrom('203.0.113.7'));
+  startFrom('203.0.113.7');
+  ok('a game that\'s over makes room before one that\'s going', !spinGame.games.has(overGame.id) && going.every(g => spinGame.games.has(g.id)));
   // A full arcade makes room by dropping the game that has sat untouched the
   // longest, instead of turning the new player away.
   spinGame.games.clear();
