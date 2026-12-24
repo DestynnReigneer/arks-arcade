@@ -94,7 +94,10 @@ The last game without a lobby got one.
 - **Small screens:** a puzzle of four lines takes the room of three (`.puzzle-board.four`), so the letters called so far
   stay on the screen. If the game still doesn't fit, it scrolls and the buttons stay at the bottom (`fitGame`,
   `#game.scrolls`).
-- **A room on its results with nobody there** is cleared after an hour, any other after a quiet day.
+- **A room on its results with nobody there** is cleared after an hour, any other after a quiet day. One address (a
+  whole household) has ten at once, not counting finished games or ones nobody has been in for 15 minutes
+  (`ABANDONED_MS`); those can still be opened from Continue. If the arcade is full, the one left the longest goes.
+  Tests that open a lobby close it again (`/test/hurry/:code` with `close`), since they share one address.
 - **The first level is called Family** in this game, as in Know-It-All and Dare Devil. Only the label changed: the id
   is still `kids`, and scores already on the leaderboard keep the word they were saved with.
 - **Known and left:** the host can't change the settings from inside the lobby; a TV can't host one (the TV keeps

@@ -344,6 +344,17 @@ async function run({ base }) {
     const j = (await api(`${room(h.code)}/join`, 'POST', { name: 'Vic' })).data;
     await api(`${room(h.code)}/ready`, 'POST', { ...seat(j), ready: true });
     await api(`${room(h.code)}/start`, 'POST', seat(h));
+    // Games nobody has been in for a quarter of an hour don't count either, and they're still there to go back to.
+    const left = [];
+    for (let i = 0; i < 9; i++) {
+      const r = await api('/spinsolve/rooms', 'POST', { name: 'Uma', level: 'kids' });
+      if (r.status === 201) left.push(r.data);
+    }
+    const before = await api('/spinsolve/rooms', 'POST', { name: 'Uma', level: 'kids' });
+    for (const r of left) await hurry(r.code, 'quiet');
+    // (One of them has somebody in it: it still counts.)
+    const there = (await fetch(`${base}/api${room(left[0].code)}/events?playerId=${left[0].playerId}&token=${left[0].token}`)).body.getReader();
+    await new Promise(r => setTimeout(r, 100));
     const more = [];
     let full = null;
     while (!full && more.length < 12) {
@@ -358,7 +369,9 @@ async function run({ base }) {
     const soon = await later(59 * 60 * 1000), hour = await later(61 * 60 * 1000);
     ok('finished rooms nobody is in go after an hour', soon === 'over,lobby' && hour === ',lobby', `${soon} ${hour}`);
     ok('ten at once from one address, and a finished game makes room for another', full && full.status === 429 && more.length <= 9 && after.status === 201, JSON.stringify([full && full.status, more.length, after.status]));
-    for (const r of [...more, after.data]) await api(`${room(r.code)}/leave`, 'POST', seat(r));
+    ok('games nobody has been in for a while don\'t count, and can still be opened', before.status === 429 && more.length === 8 && (await look(left[1])).phase === 'lobby', JSON.stringify([before.status, more.length]));
+    await there.cancel().catch(() => {});
+    for (const r of [...left, ...more, after.data]) await api(`${room(r.code)}/leave`, 'POST', seat(r));
     for (const t of [h, j]) await api(`${room(h.code)}/leave`, 'POST', seat(t));
   }
 

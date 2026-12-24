@@ -27,6 +27,7 @@ const MAX_PLAYERS = game.MAX_PLAYERS;
 const TTL_MS = 24 * 60 * 60 * 1000;   // a room nobody has touched for a day is closed
 const OVER_TTL_MS = 60 * 60 * 1000;   // one that's on its results, with nobody there, after an hour
 const PER_ADDRESS = 10;               // lobbies and games one address can host at once
+const ABANDONED_MS = 15 * 60 * 1000;  // nobody has been there this long: it doesn't count as one of the ten
 const SWEEP_MS = 10 * 60 * 1000;
 const HEARTBEAT_MS = 25000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -94,7 +95,7 @@ function restore() {
         dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, left: !!p.left, lostHost: !!p.lostHost, clients: 0 })),
       muted: new Set(Array.isArray(data.muted) ? data.muted : []), order: Array.isArray(data.order) ? data.order.filter(isText) : [],
       gameId: isText(data.gameId) ? data.gameId : null, seq: Number.isInteger(data.seq) ? data.seq : 0, final: data.final || null,
-      clients: new Set(), timer: null, clock: null, hostTimer: null, hostAway: 0
+      clients: new Set(), timer: null, clock: null, hostTimer: null, hostAway: 0, seenAt: Number(data.lastActivity) || Date.now()
     };
     // A game the arcade no longer has (it was over, or its row was lost): back to the lobby.
     if (r.phase === 'playing' && !game.games.has(r.gameId)) toLobby(r);
@@ -156,18 +157,29 @@ function toLobby(r) {
   for (const p of r.players) p.ready = p.id === r.hostId;
 }
 
+// Games people closed the tab on. They can still be picked up from Continue, but they don't keep the same
+// address (a whole household is one) from starting another.
+const abandoned = (r, now = Date.now()) => !r.clients.size && now - r.seenAt >= ABANDONED_MS;
+// The arcade is full: the lobby or finished game nobody has been in for the longest makes room, before a game that's going.
+function roomForOne() {
+  const order = (a, b) => ((a.phase === 'playing') - (b.phase === 'playing')) || (a.seenAt - b.seenAt);
+  const out = [...rooms.values()].filter(r => abandoned(r)).sort(order)[0];
+  if (out) drop(out);
+}
+
 // profile: { id, name } when the host has one. ip: who's asking, for the per-address cap.
 function create({ name, settings, profile, ip = '', kid = false }) {
+  if (rooms.size >= MAX_ROOMS) roomForOne();
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of Spin & Solve games. Try again later.', 503);
   // Counted the way the rate limiter counts a visitor (a whole IPv6 network is one), and only a fingerprint is kept.
   ip = live.fingerprint(ip, 'spinsolve');
-  if (ip && [...rooms.values()].filter(r => r.ip === ip && r.phase !== 'over').length >= PER_ADDRESS) {
+  if (ip && [...rooms.values()].filter(r => r.ip === ip && r.phase !== 'over' && !abandoned(r)).length >= PER_ADDRESS) {
     throw fail('That\'s a lot of Spin & Solve games at once. Finish one first.', 429);
   }
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), profileId: profile ? profile.id : null, ready: true, kid: !!kid, clients: 0 };
   const r = {
     code: makeCode(), phase: 'lobby', hostId: host.id, settings: cleanSettings(settings || {}), players: [host], muted: new Set(),
-    order: [], gameId: null, seq: 0, final: null, clients: new Set(), timer: null, clock: null, hostTimer: null, hostAway: 0, lastActivity: Date.now(), ip
+    order: [], gameId: null, seq: 0, final: null, clients: new Set(), timer: null, clock: null, hostTimer: null, hostAway: 0, seenAt: Date.now(), lastActivity: Date.now(), ip
   };
   rooms.set(r.code, r);
   store.saveNow(r.code, pack(r));
@@ -615,6 +627,7 @@ function subscribe(code, playerId, token, res) {
     clearInterval(heartbeat);
     if (r.clients.delete(client)) {
       p.clients = Math.max(0, p.clients - 1);
+      r.seenAt = Date.now();
       if (rooms.get(r.code) === r) { broadcast(r); watchHost(r); }
     }
   };
@@ -663,6 +676,7 @@ if (typeof sweeper.unref === 'function') sweeper.unref();
 // Only for the test suite: moves a room's times up, so a test doesn't have to wait them out, or closes it.
 function hurry(code, what) {
   const r = room(code);
+  if (what === 'quiet') r.seenAt = Date.now() - ABANDONED_MS;
   if (what === 'close') drop(r);   // one address has ten rooms at once, so a test that's done takes its own away
   if (what === 'host') { r.hostAway = r.hostAway ? Date.now() - HOST_GONE_MS : 0; watchHost(r); }
   if (what === 'clock' && r.clock && r.clock.ends) { r.clock.ends = Date.now() - CLOCK_GRACE_MS; armClock(r); }

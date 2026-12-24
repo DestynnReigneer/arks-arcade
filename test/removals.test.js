@@ -358,7 +358,7 @@ async function run({ base }) {
       await admin.post(`/removals/admin/bans/${ww.ban}/decide`, { ban: true, length });
       const ans = (await p.call('/removals/news')).data.answers.find(x => x.id === ww.ban);
       const line = (await p.call('/removals/banned')).data.line;
-      const want = { '5m': /for [45] more minutes\.$/, today: /(for \d+ more minutes|until midnight)\.$/, '1w': /until [A-Z][a-z]+ \d+\.$/, open: /until the admin ends it\.$/ }[length];
+      const want = { '5m': /for [45] more minutes\.$/, today: /(for \d+ more minutes?|until midnight)\.$/, '1w': /until [A-Z][a-z]+ \d+\.$/, open: /until the admin ends it\.$/ }[length];
       ok(`a ban ${how} reads right to the player`, !!ans && ans.how === how && ans.why === '' && want.test(line), `${JSON.stringify(ans)} ${line}`);
       const act = (await admin.call('/removals/admin/bans')).data.active.find(x => x.ban === ww.ban);
       ok(`…and the admin's table keeps what the host typed for Other (${length})`, !!act && act.reason === 'other' && act.other === 'kept leaving' && act.host === 'Ban Host');
