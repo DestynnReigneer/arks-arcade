@@ -699,19 +699,36 @@
   // ---- how to play --------------------------------------------------------------------------
 
   const help = Tutorial.create('partdeux', [
-    { emoji: '🎯', title: 'The goal', html: '<p>Be the first to get rid of <b>all your cards</b>.</p><p>Everyone starts with 7. Play one card on your turn, if you can.</p>' },
-    { emoji: '🃏', title: 'Matching', html: '<p>Play a card that matches the top of the pile by <b>color</b> or by <b>number</b> (or the same action).</p><p>Can\'t play? <b>Draw a card.</b> If it fits, you can play it right away; or keep it and end your turn.</p><div class="tut-tip">Tap a card that can be played to play it. Tap any other card to see what it does.</div>' },
-    { emoji: '😂', title: 'The action cards', html: `<p>Every deck gives them different funny names, but the <b>symbol in the middle</b> always says what they do. Tap a card to see its name.</p><table>
-        <tr><td>⊘ Skip</td><td>Next player misses a turn.</td></tr>
-        <tr><td>+2 Draw Two</td><td>Next player draws 2 and misses a turn.</td></tr>
-        <tr><td>⇄ Reverse</td><td>Turn order flips. Beep, beep!</td></tr>
-        <tr><td>✋ Nope</td><td>Bounce a +2 or +4 on to the next player.</td></tr>
-        <tr><td>🎁 Gift</td><td>Give one of your cards away. One closer to winning!</td></tr>
-        <tr><td>★ Wild</td><td>Play on anything and pick the color.</td></tr>
-        <tr><td>+4 Wild Draw Four</td><td>Pick the color; the next player draws 4.</td></tr>
-      </table>` },
-    { emoji: '🚨', title: 'Say "Uh-Oh!"', html: '<p>When you\'re about to play your <b>second-to-last card</b>, tap <b>Say "Uh-Oh!"</b> first.</p><p>Forget, and anyone can <b>catch</b> you before the next turn: you draw 2.</p>' },
-    { emoji: '🍺', title: 'Adult decks', html: '<p>Cheeky, Spicy and Filthy decks have naughtier card names.</p><p><b>🍺 Drinking</b>: drink a sip for every card you\'re forced to draw, drink when you\'re caught, and when someone wins, everyone else drinks.</p><div class="tut-tip">Tap <b>?</b> at the top any time to see this again.</div>' }
+    {
+      emoji: '🎯', title: 'The goal',
+      html: `<p>Be the first to get rid of <b>all your cards</b>.</p>
+        <p>On your turn, play a card that matches the top of the pile by <b>color</b>, <b>number</b> or <b>symbol</b>.</p>
+        <p>Can't play? <b>Draw a card.</b> If it fits, you can play it right away, or keep it and end your turn.</p>`
+    },
+    {
+      emoji: '😂', title: 'The action cards',
+      html: `<p>Every deck gives them different funny names, but the <b>symbol in the middle</b> always says what they do.</p>
+        <table>
+          <tr><td>⊘ Skip</td><td>The next player misses a turn.</td></tr>
+          <tr><td>+2</td><td>The next player draws 2 and misses a turn.</td></tr>
+          <tr><td>⇄ Reverse</td><td>Turn order flips. Beep, beep!</td></tr>
+          <tr><td>✋ Nope</td><td>Bounce a +2 or +4 on to the next player.</td></tr>
+          <tr><td>🎁 Gift</td><td>Give one of your cards to any player.</td></tr>
+          <tr><td>★ Wild</td><td>Play on anything and pick the color.</td></tr>
+          <tr><td>+4 Wild</td><td>A Wild, and the next player draws 4 and misses a turn.</td></tr>
+        </table>
+        <div class="tut-tip">Tap a card you can't play to see what it does.</div>`
+    },
+    {
+      emoji: '🚨', title: 'Say "Uh-Oh!"',
+      html: `<p>Down to two cards? Tap <b>Say "Uh-Oh!"</b> before you play one.</p>
+        <p>Forget, and anyone can <b>catch</b> you before the next player goes. Then you draw 2.</p>`
+    },
+    {
+      emoji: '🍺', title: 'Adult decks',
+      html: `<p>Cheeky, Spicy and Filthy decks have naughtier card names, and you can turn on <b>🍺 Drinking</b>.</p>
+        <p>Drink a sip for every card you're forced to draw, and two when you're caught. When someone wins, everyone else drinks.</p>`
+    }
   ]);
 
   // Back: from a game, its results or a room's lobby to the setup screen

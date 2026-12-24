@@ -979,47 +979,18 @@
   const help = Tutorial.create('scuffle', [
     {
       emoji: '🔀', title: 'Find the hidden word',
-      html: `<p>Every round you get the same 6 or 7 letters as everyone else, all mixed up. They spell a word when they're put back in the right order. That's the <b>full word</b>, and finding it is the big prize.</p>
+      html: `<p>Every round you get 6 or 7 letters, all mixed up. They spell a word when they're put back in the right order. That's the <b>full word</b>, and finding it is the big prize.</p>
         <p>While you hunt for it, every smaller word you can make from the letters (3 letters or more) scores too. Each letter can only be used as many times as it shows up.</p>`
     },
     {
       emoji: '👆', title: 'Spelling a word',
-      html: `<p>Tap the letter tiles in order to spell a word, then tap <b>Enter</b>. <b>Back</b> takes off the last letter, <b>Clear</b> starts over, and <b>Shuffle</b> mixes the tiles up again, which often helps you see a new word.</p>
-        <table><tr><td>⌨️ Keyboard</td><td>Type the letters, <b>Enter</b> to try the word, <b>Backspace</b> to take one back, <b>Space</b> to shuffle, <b>Esc</b> to clear.</td></tr></table>`
-    },
-    {
-      emoji: '⭐', title: 'Points',
-      html: `<table>
-          <tr><td>3 letters</td><td>10 points</td></tr>
-          <tr><td>4 letters</td><td>20 points</td></tr>
-          <tr><td>5 letters</td><td>35 points</td></tr>
-          <tr><td>6 letters</td><td>60 points</td></tr>
-          <tr><td>7 letters</td><td>90 points</td></tr>
-          <tr><td>★ The full word</td><td>100 extra points</td></tr>
-        </table>
-        <p>In a room, whoever finds the full word <b>first</b> gets another 50 on top. The arcade checks every word and keeps the score, so nobody's device can fudge it.</p>`
+      html: `<p>Tap the letters in order to spell a word, then tap <b>Enter</b>. <b>Shuffle</b> mixes them up again, which often helps you see a new word.</p>
+        <table><tr><td>⌨️ Keyboard</td><td>Type the word and press <b>Enter</b>. <b>Backspace</b> takes a letter back, <b>Esc</b> clears them all and <b>Space</b> shuffles.</td></tr></table>`
     },
     {
       emoji: '⏱️', title: 'Rounds and the clock',
-      html: `<p>Each round has a clock (60, 75 or 90 seconds). When it runs out you see the full word and every word you missed, then the next round starts with new letters. Done early? Tap the button under your words to end the round.</p>`
-    },
-    {
-      emoji: '📅', title: 'Daily or free play',
-      html: `<table>
-          <tr><td>📅 Daily challenge</td><td>Four rounds of 75 seconds, with letters that are the same for everybody today. There are two: one for <b>family words</b> and one for the <b>unfiltered</b> list, each with its own letters and its own 🏆 board. Pick the list under Which words count. Your first go at each can go on its board. New letters arrive at midnight.</td></tr>
-          <tr><td>✔️ Played it?</td><td>Once you've played today's daily for a list, its button fades (tap or point at it to see why) and free play is picked for you. Come back tomorrow for a new one.</td></tr>
-          <tr><td>🎲 Free play</td><td>New letters every game. Pick how many rounds and how long. These scores don't go on the board.</td></tr>
-        </table>`
-    },
-    {
-      emoji: '📱', title: 'Multiplayer-Multiple devices',
-      html: `<p><b>Create a game lobby</b>, friends join it from <b>🔎 List Hosted Games</b>, and everyone races on the same letters.</p>
-        <p>You'll see how many words each player has found and a ★ when someone gets the full word, but not their words until the round is over.</p>`
-    },
-    {
-      emoji: '🔞', title: 'Family words or unfiltered',
-      html: `<p><b>Family words</b> leaves rude words out, so it's good for kids. <b>Unfiltered</b> counts every word on the list, rude ones included. Not for kids.</p>
-        <div class="tut-tip">Tap <b>?</b> at the top any time to see this again.</div>`
+      html: `<p>When the clock runs out, you see the full word and every word you missed. The next round has new letters.</p>
+        <p>Done early? Tap the button under your words. When you're playing with others, the round ends early once everyone is done.</p>`
     }
   ]);
 

@@ -582,43 +582,26 @@
     {
       emoji: '🔓', title: 'Pop the locks',
       html: `<p>A bright light races around the dial, and one spot on it glows gold. That's a <b>lock</b>.</p>
-        <p>Tap the moment the light is on the lock to pop it. The light turns around and a new lock lights up somewhere else on the dial, right away, so keep going.</p>
-        <p>Your score is how many locks you pop in a row. The number in the middle of the dial counts them.</p>`
-    },
-    {
-      emoji: '⏱️', title: 'Wait for Go',
-      html: `<p>Every run starts with a countdown in the middle of the dial: <b>3</b>, <b>2</b>, <b>1</b>, then <b>Go!</b> The POP! button stays dimmed and counts down too, and it lights up when the light starts moving.</p>
-        <p>Everything you can hear, you can also see, so the game plays the same with the sound off: pops and perfect pops flash on the dial, a miss turns it red, and each new wave shows its number at the top.</p>`
+        <p>Tap the moment the light is on the lock to pop it. The light turns around and a new lock lights up somewhere else on the dial, so keep going.</p>
+        <p>Your score is how many locks you pop in a row. Tap when the light <b>isn't</b> on the lock, or let it slide past, and the run is over.</p>`
     },
     {
       emoji: '👆', title: 'How to tap',
       html: `<table>
           <tr><td>📱 Touch screen</td><td>Tap anywhere on the dial, or the big <b>POP!</b> button under it.</td></tr>
           <tr><td>⌨️ Keyboard</td><td><b>Space</b> or <b>Enter</b>.</td></tr>
-          <tr><td>🎮 Controller</td><td>The <b>A</b> button pops, and so do <b>X</b>, <b>R1</b> and the right trigger. <b>Start</b> pauses, and starts a new run after a game over.</td></tr>
-          <tr><td>📺 TV</td><td>The remote's <b>OK</b> button pops.</td></tr>
+          <tr><td>🎮 Controller</td><td><b>A</b>, <b>X</b>, <b>R1</b> or the right trigger. <b>Start</b> pauses.</td></tr>
+          <tr><td>📺 TV</td><td>The remote's <b>OK</b> button.</td></tr>
         </table>`
     },
     {
-      emoji: '💥', title: 'One slip and it\'s over',
-      html: `<p>The run ends if you tap when the light <b>isn't</b> on the lock, or if the light slides all the way past the lock without a tap.</p>
-        <p>There's no last lock, so a run goes on until that first slip. See how many you can get!</p>`
-    },
-    {
       emoji: '🌊', title: 'Waves',
-      html: `<p>The locks come in <b>waves</b> of ${E.RULES.WAVE}. The first locks are wide and the light moves slowly, so you can find the rhythm.</p>
-        <p>In each wave the light speeds up and the lock gets narrower for ${E.RULES.CLIMB} locks, then it eases off for the last ${E.RULES.WAVE - E.RULES.CLIMB} so you can catch your breath. The next wave starts a little harder than the last one did, so it gets tougher, then easier, then tougher again, and keeps getting harder overall.</p>
-        <p>The <b>Pace</b> box at the top says whether the wave is getting harder or easier right now.</p>`
+      html: `<p>The locks come in <b>waves</b> of ${E.RULES.WAVE}. The light speeds up and the locks get narrower for the first ${E.RULES.CLIMB}, then it eases off for the last ${E.RULES.WAVE - E.RULES.CLIMB} so you can catch your breath. Each wave starts a little harder than the last one did.</p>`
     },
     {
       emoji: '✨', title: 'Perfect pops',
-      html: `<p>Every lock has a white stripe in its middle. Popping it right on that stripe is a <b>perfect pop</b>, and perfect pops in a row build a streak. They don't change your score, which is always the number of locks popped, but your perfect pops and your best streak show at the end of the run.</p>`
-    },
-    {
-      emoji: '🏆', title: 'The high scores',
-      html: `<p>When a run ends, the arcade checks it by playing your taps back through the same game, and works out the score itself. That's the score that counts, so nobody can fake one.</p>
-        <p>Save it to go on today's board and the all-time board under your name. Today's board starts fresh every night at midnight.</p>
-        <div class="tut-tip">Opening How to play or leaving the page pauses the run. When you come back you get a short countdown before the light moves again.</div>`
+      html: `<p>Every lock has a white stripe in its middle. Popping it right on that stripe is a <b>perfect pop</b>.</p>
+        <p>Perfect pops don't change your score, but your best streak of them shows at the end of the run.</p>`
     }
   ], { onClose: () => { if (pausedForHelp) { pausedForHelp = false; resume(); } } });
   // Reading How to play mid-run pauses it, and closing it carries on.

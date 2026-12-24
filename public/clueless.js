@@ -740,51 +740,42 @@
   const help = Tutorial.create('clueless', [
     {
       emoji: '📰', title: 'A crossword a day',
-      html: `<p>Every day there are two small crosswords, and they're the <b>same for everyone</b>, so the family can race each other.</p>
+      html: `<p>Every day there are two small crosswords, and they're the <b>same for everyone</b>, so the family can race each other. New ones arrive at midnight.</p>
         <table>
-          <tr><td>👪 Mini</td><td>A 5 by 5 grid with clues written for kids. Usually a few minutes.</td></tr>
-          <tr><td>🧠 Big</td><td>A 7 by 7 grid with longer words and some trickier clues.</td></tr>
+          <tr><td>👪 Mini</td><td>5 by 5, with easy clues that kids can solve too.</td></tr>
+          <tr><td>🧠 Big</td><td>7 by 7, with longer words and some trickier clues.</td></tr>
         </table>
-        <p>New ones arrive at midnight.</p>`
-    },
-    {
-      emoji: '🎲', title: 'Free play',
-      html: `<p>Want more? Pick <b>🎲 Free play</b> at the top for a random crossword at either level. The daily challenge stays the same all day, but free play gives you a different one every time.</p>
-        <p>Don't like the look of it? Tap <b>🔀 New crossword</b> for another, as often as you like, until you type your first letter. Free play times don't go on the board, because everyone gets a different crossword.</p>`
+        <p>Want more? <b>🎲 Free play</b> gives you a different one every time. Those times don't go on the leaderboard.</p>`
     },
     {
       emoji: '👆', title: 'Filling it in',
-      html: `<p>Tap a square and type. The word you're on is highlighted, and its clue shows in the bar above the grid. <b>Tap the same square again</b> (or the clue bar) to switch between across and down.</p>
-        <p>Across words light up in <b style="color: var(--across)">blue (→)</b> and down words in <b style="color: var(--down)">pink (↓)</b>, in the grid, the clue bar and the lists, so you can always tell which way you're typing.</p>
-        <p>On a touch screen, use the keyboard under the grid; the ⌫ key erases. The ‹ and › arrows beside the clue jump to the previous or next clue, and you can tap any clue in the lists at the bottom too.</p>
+      html: `<p>Tap a square and type. <b>Tap the same square again</b> to switch between across and down.</p>
+        <p>The ‹ and › arrows beside the clue go to the previous or next one, or you can tap any clue in the lists. On a phone, the lists are under <b>📋 All the clues</b> in the menu.</p>
+        <p>Not sure about a word? Turn on <b>Pencil</b> and your letters go in gray, as a reminder to come back to them.</p>
         <table>
-          <tr><td>⌨️ Keyboard</td><td>Type letters, <b>arrows</b> to move, <b>Space</b> to switch direction, <b>Tab</b> for the next clue, <b>Backspace</b> to erase.</td></tr>
+          <tr><td>⌨️ Keyboard</td><td><b>Arrows</b> move, <b>Space</b> switches direction, <b>Tab</b> goes to the next clue and <b>Backspace</b> erases.</td></tr>
         </table>`
     },
     {
       emoji: '✅', title: 'Crossing off clues',
-      html: `<p>When you get a word right, its clue is crossed off in the lists under the grid, with a ✓. The arcade decides, not your device, and it never says which letter is wrong.</p>
+      html: `<p>Clues you've solved are crossed off for you.</p>
         <table>
           <tr><td>👪 Mini</td><td>A clue is crossed off as soon as its word is right.</td></tr>
-          <tr><td>🧠 Big</td><td>A clue waits until its <b>whole line</b> is right: an across clue once every square in its row is right, and a down clue once every square in its column is. So a crossed-off clue gives away a bit less.</td></tr>
+          <tr><td>🧠 Big</td><td>A clue waits until its <b>whole line</b> is right. That's every square in the row for an across clue, and every square in the column for a down clue.</td></tr>
         </table>`
     },
     {
-      emoji: '✏️', title: 'Pencil',
-      html: `<p>Not sure about a word? Turn on <b>Pencil</b> and the letters you type go in gray, as a reminder to come back to them. Typing over them with Pencil off makes them normal again.</p>`
-    },
-    {
-      emoji: '⏱️', title: 'The clock and the boards',
-      html: `<p>The clock starts when you tap <b>Start</b>, and the arcade keeps the time, not your device. <b>Pause</b> (or leaving the page) stops it and hides the grid until you come back.</p>
-        <p>As soon as every square is filled, the arcade checks it. If it's all right, you're done and your time can go on the 🏆 board for today and for all time. Only your <b>first finish of the day</b> counts, because a second go at the same puzzle would be easy. Free play crosswords don't go on the board.</p>`
+      emoji: '⏱️', title: 'The clock and the leaderboard',
+      html: `<p>The clock starts when you tap <b>Start</b>. <b>Pause</b>, or leaving the page, stops it and hides the grid until you're back.</p>
+        <p>Once every square is right, you're done. Only your <b>first finish of the day</b> counts for the 🏆 leaderboard.</p>`
     },
     {
       emoji: '💡', title: 'Getting help costs time',
       html: `<table>
-          <tr><td>✔️ Check</td><td>Marks wrong letters in red with a slash: one square adds <b>5 seconds</b>, a word <b>10</b>, the whole puzzle <b>20</b>.</td></tr>
-          <tr><td>👁️ Reveal</td><td>Fills in the right letter for a square or a whole word, with a gold corner. Each letter revealed adds <b>15 seconds</b>.</td></tr>
+          <tr><td>✔️ Check</td><td>Marks wrong letters in red.</td></tr>
+          <tr><td>👁️ Reveal</td><td>Fills in the right letters for you.</td></tr>
         </table>
-        <div class="tut-tip">Help is never off-limits. It just adds time, so the fastest times are the ones solved on your own.</div>`
+        <p>Both add seconds to your time. Tap one to see how many.</p>`
     }
   ], { onClose: () => { if (pausedForHelp) { pausedForHelp = false; setPaused(false); } } });
   $('helpBtn').addEventListener('click', () => {

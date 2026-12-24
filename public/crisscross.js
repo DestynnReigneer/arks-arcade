@@ -1123,46 +1123,32 @@
   const help = Tutorial.create('crisscross', [
     {
       emoji: '🔡', title: 'Build words that cross',
-      html: `<p>Everyone has seven letter tiles on their rack. Take turns putting tiles on the board to make words, across or down, that join onto the words already there, like a crossword.</p>
-        <p>The first word has to cover the <b>★</b> in the middle. After that, every new word has to touch a tile that's already on the board.</p>`
+      html: `<p>Everyone has seven letter tiles. Take turns putting tiles on the board to make words, across or down, that join onto the words already there, like a crossword.</p>
+        <p>The first word has to cover the <b>★</b> in the middle.</p>
+        <p>There's no rush when everyone plays on their own device. A turn can wait for hours, and the arcade's home page shows when it's yours.</p>`
     },
     {
       emoji: '👆', title: 'Placing your tiles',
-      html: `<p>You can drag your tile to the board, or tap a tile and the position on the board to place it. To move a tile you put down, press and hold it, then drag it somewhere else. Drop a tile on one you put down to switch them. Tap a tile you put down to take it back, or <b>Recall</b> to take them all back.</p>
-        <p>All the tiles you put down in one turn have to be in one line, across or down, with no gaps. Before you play, the line under your tiles says which words you've made and how many points they're worth.</p>
-        <table>
-          <tr><td>🔀 Shuffle</td><td>Mixes up the order of your tiles, which can help you spot a word.</td></tr>
-          <tr><td>🔍 Zoom</td><td>Makes the board bigger. Slide it around with your finger to see the rest.</td></tr>
-        </table>`
+      html: `<p>You can drag your tile to the board, or tap a tile and the position on the board to place it.</p>
+        <p>To move a tile you put down, press and hold it, then drag it somewhere else. Drop a tile on one you put down to switch them. Tap a tile you put down to take it back, or <b>Recall</b> to take them all back.</p>
+        <p>All the tiles you put down in one turn have to be in one line, across or down, with no gaps.</p>`
     },
     {
       emoji: '💯', title: 'Points',
-      html: `<p>Each tile shows what it's worth in its corner. Common letters like E and S are worth 1, and rare ones like Q and Z are worth 10. A word scores the total of its tiles, and every new word you make in a turn counts, including the ones that cross.</p>
-        <table>
-          <tr><td>2L, 3L</td><td>Doubles or triples the letter on it.</td></tr>
-          <tr><td>2W, 3W, ★</td><td>Doubles or triples the whole word.</td></tr>
-          <tr><td>🎉 All seven</td><td>Use every tile on your rack in one turn for <b>40 bonus points</b>.</td></tr>
-        </table>
-        <p>Bonus squares only count on the turn a tile lands on them. The two blank tiles can be any letter you like, but they're worth nothing.</p>`
+      html: `<p>A word scores the total of its tiles, and every new word you make in a turn counts, including the ones that cross.</p>
+        <p><b>2L</b> and <b>3L</b> double or triple the letter on them. <b>2W</b> and <b>3W</b> double or triple the whole word. They only count on the turn a tile lands on them.</p>
+        <p>The two blank tiles can be any letter you like, but they're worth nothing.</p>`
     },
     {
-      emoji: '♻️', title: 'Swap, pass or leave',
-      html: `<table>
-          <tr><td>♻️ Swap</td><td>Trade some tiles for new ones from the bag. It uses your turn, and the bag needs at least 7 tiles left.</td></tr>
-          <tr><td>⏭️ Pass</td><td>Skip your turn.</td></tr>
-          <tr><td>🚪 Leave</td><td>Drop out of the game. Your score stays, but you can't win.</td></tr>
-        </table>`
+      emoji: '♻️', title: 'Swapping and leaving',
+      html: `<p><b>♻️ Swap</b> trades some of your tiles for new ones. It uses your turn, and there have to be at least 7 tiles left in the bag.</p>
+        <p>If you leave the game, your score stays, but you can't win.</p>`
     },
     {
       emoji: '🏁', title: 'The end',
-      html: `<p>The game ends when the bag is empty and someone uses their last tile. Everyone else loses the points on the tiles still on their rack, and the player who went out gets them all.</p>
-        <p>It also ends if nobody scores for six turns in a row. Then everyone loses what's left on their rack. The highest score wins.</p>`
-    },
-    {
-      emoji: '📱', title: 'Playing with the family',
-      html: `<p><b>Create a game lobby</b> is for playing on your own devices. Others find your lobby in 🔎 List Hosted Games or on the arcade's home page, or scan its QR code. There's no rush: a turn can wait hours, and the arcade's home page says when it's your turn.</p>
-        <p><b>Play on this device</b> is for passing one device around, or playing against the computer. The tiles are hidden between turns so nobody peeks.</p>
-        <p><b>Family words</b> leaves rude words out. <b>Unfiltered</b> counts every word on the list. Not for kids.</p>`
+      html: `<p>The game ends when the bag is empty and someone uses their last tile. Everyone else loses the points on the tiles they have left, and the player who finished gets them all.</p>
+        <p>It also ends if nobody scores for six turns in a row. Then everyone loses the points on the tiles they have left.</p>
+        <p>The highest score wins.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());

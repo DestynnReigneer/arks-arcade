@@ -150,7 +150,7 @@ person's account remembers.
     moment after a new ship comes out. The points don't change, by the maintainer's choice.
   - **On a TV** they're above Play instead (`#options`, `.seg`, shown only with `html.tv` on the start screen and
     while a paused game waits). The remote does reach the TV's top bar (Up past the first row, then right to the
-    menu button), but on a TV that menu holds no game settings, only Full screen and Report a problem (`topbar.js`
+    menu button), but on a TV that menu holds no game settings, only Points, Full screen and Report a problem (`topbar.js`
     leaves the game's buttons out on a TV, since the game's own header row is on the screen there), and the arrows
     aren't kept inside it, so they walk out to the page behind. Above Play, the settings show their words big and the
     arrows go straight to them. The TV doesn't know who's playing until "Who played?" at the end, so its choices are
@@ -167,6 +167,21 @@ person's account remembers.
 - **Words:** the maintainer approved all of them on 2026-12-22 ("Auto shoot" with On or Off, the two settings and
   their choices). How to play doesn't mention them (the maintainer's answer: the menu is enough).
 
+## A shorter How to play in every game (2026-12-23)
+
+Every game's How to play except Spin & Solve's was read against today's code, corrected and cut from 107 pages to 82 and
+from about 6,700 words to 4,800. It replaces the wording round that was waiting (about 150 suggested changes).
+
+- **What a page is for:** how to move, and the rules a new player can't see on the screen. Point values are in the
+  Points chart (💯 in the top bar's menu), and what each mode or setting does is on the setup screen, so neither is
+  repeated in How to play. A change to a game's points doesn't need a change there anymore, unless a rule changed.
+- **Corrected:** a cabinet game's controller buttons in a browser are X, R1 and the right trigger (A only works in the
+  TV app; the Racer's A is the gas everywhere). The Racer's gas is always on unless Hold to go is picked, so letting
+  off to slow down only works with that. Rambler never shows the shortest word allowed, so the page says it. Tower
+  Defense has two maps with a bridge, two where the road splits and four where one side speeds up.
+- **Left alone:** Space Sharks, and the lines the maintainer wrote.
+- `test/points.test.js` no longer looks for Rambler's points table in How to play, since it's gone.
+
 ## A Points chart in every game's menu (2026-12-14)
 
 The maintainer asked for a short chart of how scoring works in each game, like a casino's payout chart, opened from
@@ -175,8 +190,7 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
 **What changed with that review (2026-12-21):**
 
 - **Rambler's words are worth about twice as much:** 2 points for 3 or 4 letters, then 4, 6, 10, and 20 for 8 or more
-  (`wordPoints` in `rambler/scoring.js`, `pointsFor` in `public/rambler.js`, and the table in How to play; the tests
-  hold all three together). A round's coins come from its score, so `coinsFor` in `rambler/progress.js` now divides
+  (`wordPoints` in `rambler/scoring.js` and `pointsFor` in `public/rambler.js`; the tests hold the two together). A round's coins come from its score, so `coinsFor` in `rambler/progress.js` now divides
   by 24 (it was 12) and a round pays about the coins it did. The MEGA WORD banner goes by the word (8 letters or more), not its points. The
   50 and 100 point milestones are unchanged, so they're easier to reach.
 - **Bucket Drop's jackpot grows by 250 every game** (it was 10). An amount already stored carries on from where it is.
@@ -376,7 +390,7 @@ every line on 2026-12-21** and their words are in; the lines not listed below we
      came in, blast shots included while they last): five ways back to three, three back to the single shot, rapid
      fire off, or blast shots over. A power-down sound, a ring and a burst in its color, and the words "Spread shot
      lost", "Back to three-way", "Rapid fire lost" or "Blast shots lost". The ship is then safe and blinking for
-     `g.safe` seconds (picked on the start screen, 3 to begin with).
+     `g.safe` seconds (picked in the top bar's menu, or above Play on a TV; 3 to begin with).
   3. With none, the ship goes as before (one of two, or your only one) and the combo starts over.
   - **While the ship is safe** (after any hit, and when a new ship comes out) it flickers between full and 35% faded
     instead of disappearing, and a white ring around it runs down with the time left (`safeLook` in `sharks.js`,

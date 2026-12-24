@@ -498,20 +498,20 @@
       emoji: '👆', title: 'Moving',
       html: `<table>
           <tr><td>📱 Touch screen</td><td>Slide your finger anywhere on the game. Tap to launch the ball.</td></tr>
-          <tr><td>🖱️ Computer</td><td>Move the mouse, click to launch. Or <b>← →</b> and <b>Space</b>.</td></tr>
+          <tr><td>🖱️ Computer</td><td>Move the mouse and click to launch, or use <b>← →</b> and <b>Space</b>. <b>P</b> pauses.</td></tr>
         </table>
-        <div class="tut-tip">Where the ball hits the paddle matters: the ends send it off at a steep angle.</div>`
+        <div class="tut-tip">The middle of the paddle sends the ball straight up, and the ends send it off to the side.</div>`
     },
     {
       emoji: '⭐', title: 'Bricks and power-ups',
-      html: `<p>Plain bricks break in one hit. Outlined ones take two, gray metal takes three, and <b>gold</b> never breaks.</p>
-        <p>Bricks with a ★ (and sometimes others) drop a power-up. Catch it with the paddle:</p>
+      html: `<p>Plain bricks break in one hit. Outlined ones take two, gray metal takes three, and <b>gold</b> never breaks, so you don't have to clear it.</p>
+        <p>Bricks with a ★ (and sometimes others) drop a power-up. Catch it with the paddle.</p>
         <table>
           <tr><td>↔ Wide</td><td>A bigger paddle</td></tr>
           <tr><td>⁂ Three balls</td><td>Every ball splits in three</td></tr>
           <tr><td>🐢 Slow</td><td>The ball slows down</td></tr>
           <tr><td>🔥 Fireball</td><td>Smashes straight through bricks</td></tr>
-          <tr><td>♥ Life</td><td>One more try</td></tr>
+          <tr><td>♥ Life</td><td>One more life</td></tr>
         </table>`
     }
   ]);

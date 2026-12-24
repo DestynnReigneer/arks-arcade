@@ -559,45 +559,43 @@
   const help = Tutorial.create('sudoku', [
     {
       emoji: '🧩', title: 'Fill the grid',
-      html: `<p>The board has 9 rows, 9 columns and 9 boxes (the 3 by 3 squares with thicker lines around them).</p>
-        <p>Put a number from 1 to 9 in every empty square so that <b>no row, column or box has the same number twice</b>. The white numbers were there from the start and can't be changed.</p>`
+      html: `<p>Put a number from 1 to 9 in every empty square so that <b>no row, column or box has the same number twice</b>. The boxes are the 3 by 3 squares with thicker lines around them.</p>
+        <p>The white numbers were there from the start and can't be changed.</p>`
     },
     {
       emoji: '👆', title: 'Tapping in numbers',
-      html: `<p>Tap a square, then tap a number on the pad under the board. Tap the same number again, or <b>Erase</b>, to take it out. <b>Undo</b> takes back your last move.</p>
+      html: `<p>Tap a square, then tap a number under the grid. Tap the same number again, or <b>Erase</b>, to take it out.</p>
         <p>The little number under each button says how many of that number are still missing.</p>
         <table>
-          <tr><td>⌨️ Keyboard</td><td><b>Arrow keys</b> to move, <b>1-9</b> to fill, <b>Delete</b> to erase, <b>N</b> for notes, <b>P</b> to pause.</td></tr>
+          <tr><td>⌨️ Keyboard</td><td><b>Arrow keys</b> move, <b>1-9</b> fill, <b>Delete</b> erases, <b>N</b> turns notes on or off and <b>P</b> pauses.</td></tr>
         </table>`
     },
     {
       emoji: '✏️', title: 'Pencil marks',
-      html: `<p>Not sure yet? Turn on <b>Notes</b> and the numbers you tap go in small, as reminders of what a square could be. Tap one again to rub it out.</p>
-        <p>When you put a real number in a square, it's rubbed out of the notes in the same row, column and box for you.</p>`
+      html: `<p>Not sure yet? Turn on <b>Notes</b> and the numbers you tap go in small, as reminders of what a square could be. Tap one again to erase it.</p>
+        <p>When you put a real number in a square, it's erased from the notes in the same row, column and box for you.</p>`
     },
     {
       emoji: '📅', title: 'One puzzle a day',
-      html: `<p>Every level has a new puzzle each day at midnight, and it's the <b>same puzzle for everyone</b>, so the family can race each other.</p>
+      html: `<p>Every level gets a new puzzle at midnight, and it's the <b>same puzzle for everyone</b>, so the family can race each other.</p>
         <table>
-          <tr><td>👪 Family</td><td>Lots of numbers to start with. Every square can be worked out by spotting the one number it's missing. Great for kids.</td></tr>
-          <tr><td>🙂 Easy</td><td>Fewer numbers to start with, and you'll sometimes need to look for the one place a number can go in a row, column or box.</td></tr>
-          <tr><td>🤔 Medium</td><td>Those tricks get stuck partway, so you'll need pencil marks to find pairs of numbers that rule out others.</td></tr>
+          <tr><td>👪 Family</td><td>Lots of numbers to start with. Great for kids.</td></tr>
+          <tr><td>🙂 Easy</td><td>Fewer numbers to start with.</td></tr>
+          <tr><td>🤔 Medium</td><td>You'll need pencil marks to find pairs that rule out other numbers.</td></tr>
           <tr><td>🔥 Hard</td><td>Even pairs aren't enough. Expect to think hard and use plenty of notes.</td></tr>
         </table>`
     },
     {
-      emoji: '⏱️', title: 'The clock and the boards',
-      html: `<p>The clock starts when you tap <b>Start</b> and the arcade keeps the time, not your device. <b>Pause</b> (or leaving the page) stops it and hides the board until you come back.</p>
-        <p>Finish the puzzle to put your time on the 🏆 board for today, and the all-time board for that level. Only your <b>first finish of the day</b> counts, because a second go at the same puzzle would be easy. If you're playing as a profile, the puzzle follows you: open it on another device and your clock, your numbers and your pencil marks carry on from where you left them.</p>`
+      emoji: '⏱️', title: 'The clock and the leaderboard',
+      html: `<p>The clock starts when you tap <b>Start</b>. <b>Pause</b>, or leaving the page, stops it and hides the puzzle until you're back.</p>
+        <p>Only your <b>first finish of the day</b> on each level counts for the 🏆 leaderboard.</p>
+        <p>If you play with a profile, you can carry on with the same puzzle on another device.</p>`
     },
     {
       emoji: '💡', title: 'Getting help costs time',
-      html: `<table>
-          <tr><td>💡 Hint</td><td>Fills in one square for you (or fixes a wrong one). Adds <b>30 seconds</b>.</td></tr>
-          <tr><td>✔️ Check</td><td>Marks every wrong number on the board in red with a little ✕. Adds <b>15 seconds</b>.</td></tr>
-          <tr><td>🚨 Show my mistakes as I go</td><td>A setting under the pad, off to start with. When it's on, a wrong number turns red right away, and each one adds <b>10 seconds</b>.</td></tr>
-        </table>
-        <div class="tut-tip">Help is never off-limits. It just adds time, so the fastest times are the ones solved on your own.</div>`
+      html: `<p><b>💡 Hint</b> fills in one square for you, or fixes a wrong one. It adds <b>30 seconds</b>.</p>
+        <p><b>✔️ Check</b> marks every wrong number in red. It adds <b>15 seconds</b>.</p>
+        <p><b>Show my mistakes as I go</b> turns a wrong number red right away, and each one adds <b>10 seconds</b>. The switch is under the numbers. On a phone, it's <b>Show mistakes</b> in the menu.</p>`
     }
   ], { onClose: () => { if (pausedForHelp) { pausedForHelp = false; setPaused(false); } } });
   // Reading How to play mid-puzzle pauses the clock, and closing it carries on.

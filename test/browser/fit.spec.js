@@ -1352,8 +1352,8 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
     }
     expect(bad, bad.join('\n')).toEqual([]);
     // Every word is still there.
-    expect(cells.map(c => c.text).join(' | ')).toBe('🙂 Solo | Just you. Get on the 🏆 board. | 📱 Multiplayer-Shared device | Take turns; everyone gets their own questions. | '
-      + '📱📱 Multiplayer-Multiple devices | Players use their own devices. The quickest to answer correctly, receives the highest score. Join from 🔎 List Hosted Games.');
+    expect(cells.map(c => c.text).join(' | ')).toBe('🙂 Solo | Just you. Go for the 🏆 leaderboard. | 📱 Multiplayer-Shared device | Take turns, and everyone gets their own questions. | '
+      + '📱📱 Create a game lobby | Players use their own devices. The quickest to answer correctly receives the highest score. Join from 🔎 List Hosted Games.');
     await ctx.close();
   });
 }

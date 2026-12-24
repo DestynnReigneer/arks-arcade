@@ -1888,8 +1888,7 @@
       emoji: '⏱️', title: 'The timer and the puzzles',
       html: `<p><b>Turn timer:</b> choose 30 to 90 seconds, or Off, before you start. It only runs when you owe a letter or an answer. If you run out of time, your turn ends.</p>
         <p><b>Puzzles:</b> play them all, or pick one theme pack. <b>Family</b> is for everyone. <b>Cheeky</b>, <b>Spicy</b> and <b>Filthy</b> are for adults.</p>
-        <p><b>Sound off?</b> Everything you'd hear also shows on the screen.</p>
-        <div class="tut-tip">Tap <b>?</b> at the top any time to see this again.</div>`
+        <p><b>Sound off?</b> Everything you'd hear also shows on the screen.</p>`
     }
   ]);
 

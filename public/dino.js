@@ -569,21 +569,20 @@
   const help = Tutorial.create('dino', [
     {
       emoji: '🦖', title: 'Run!',
-      html: `<p>Your dino runs on its own. Don't hit anything. The farther you get, the higher your score, and the faster it goes.</p>`
+      html: `<p>Your dino runs on its own, just don't hit anything. The farther you get, the higher your score, and the faster it goes.</p>`
     },
     {
       emoji: '⬆️', title: 'Jump and duck',
       html: `<table>
-          <tr><td>⬆ Jump</td><td>Tap the game or the <b>Jump</b> button, or press <b>Space</b> / <b>↑</b>. Tap quickly for a little hop, hold for a big jump.</td></tr>
-          <tr><td>⬇ Duck</td><td>Hold <b>Duck</b>, press <b>↓</b>, or swipe down on the game. Ducking in the air drops you fast.</td></tr>
+          <tr><td>⬆ Jump</td><td>Tap the game or the <b>Jump</b> button, or press <b>Space</b> or <b>↑</b>. Tap quickly for a little hop, hold for a big jump.</td></tr>
+          <tr><td>⬇ Duck</td><td>Hold the <b>Duck</b> button or <b>↓</b>, or swipe down on the game and keep your finger there. Ducking in the air drops you fast.</td></tr>
         </table>`
     },
     {
       emoji: '🌵', title: 'What\'s coming',
-      html: `<p><b>Cactuses</b>: jump them. Big clumps need a full jump.</p>
-        <p><b>Birds</b> show up after 250: jump the low ones, duck the middle ones, and just keep running under the high ones.</p>
-        <p>Night falls at 700. Then you'll be glad you practiced.</p>
-        <div class="tut-tip">Tap <b>?</b> at the top any time to see this again.</div>`
+      html: `<p>Jump over the <b>cactuses</b>. Big clumps need a full jump.</p>
+        <p><b>Birds</b> show up once your score passes 250. Jump the low ones, duck under the middle ones, and just keep running under the high ones.</p>
+        <p>Night falls at 700. Then you'll be glad you practiced.</p>`
     }
   ]);
 

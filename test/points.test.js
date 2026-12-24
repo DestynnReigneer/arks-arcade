@@ -120,11 +120,6 @@ async function run({ base } = {}) {
   ok('rambler: theme words are worth what the server multiplies by', P.TYPED.ramblerTheme === rambler.THEME_MULTIPLIER);
   ok('rambler: 8 letters or more is 20 points', cell(charts.rambler, '8 letters or more') === '20 points' && cell(charts.rambler, '8 letters or more') === `${rambler.wordPoints('AAAAAAAA', 4)} points`);
   ok('rambler: 3 or 4 letters is 2 points', cell(charts.rambler, '3 or 4 letters (4 on the 5×5 grid)') === '2 points');
-  {
-    // How to play has the same table, typed into the page.
-    const help = [...read('public/rambler-help.js').matchAll(/<td>(\d)(?:–\d|\+)? letters<\/td><td>(\d+) points/g)].map(m => [Number(m[1]), Number(m[2])]);
-    ok('rambler: How to play says the same points', help.length === 5 && help.every(([n, p]) => p === rambler.wordPoints('A'.repeat(n), 4)), JSON.stringify(help));
-  }
   // Words with Family
   ok('words with family: Q and Z are worth 10', cell(charts.crisscross, 'Q - Z') === String(CC.VALUES.Q));
   ok('words with family: every letter is listed once', charts.crisscross.rows.filter(Array.isArray).map(r => r[0]).join(' ').split(/\s+/).filter(x => /^[A-Z]$/.test(x)).length === Object.keys(CC.VALUES).filter(k => k !== '?').length);

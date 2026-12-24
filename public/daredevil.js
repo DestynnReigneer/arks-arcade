@@ -460,18 +460,20 @@
   }
 
   const help = Tutorial.create('daredevil', [
-    { emoji: '😈', title: 'The goal', html: '<p>On your turn, <b>draw a card and do what it says</b>. Do it and you score points; chicken out and you pay for it.</p><p>Most points when the deck runs out is the <b>Dare Devil</b>.</p>' },
-    { emoji: '🃏', title: 'The cards', html: `<table>
-        <tr><td>😈 Dare</td><td>Do it. +2</td></tr>
-        <tr><td>🙊 Truth</td><td>Answer honestly. +1</td></tr>
-        <tr><td>📜 New rule</td><td>Stays in play until the next rule. +1</td></tr>
-        <tr><td>🙋 Everyone</td><td>The whole table plays. +1</td></tr>
-        <tr><td>👉 Pick someone</td><td>Choose who does it. +1</td></tr>
-        <tr><td>🎯 Challenge</td><td>A quick contest. +2</td></tr>
-        <tr><td>💣 Uh-Oh!</td><td>A big one. +3</td></tr>
-      </table>` },
-    { emoji: '🐔', title: 'Chickening out', html: '<p>Don\'t want to? Tap <b>Chicken out</b>. You lose a point, or in <b>🍺 Drinking</b> mode you drink 3 sips instead.</p>' },
-    { emoji: '🔞', title: 'How wild?', html: '<p><b>Family</b> is silly dares for everyone. <b>Cheeky</b>, <b>Spicy</b> and <b>Filthy</b> get spicier as you go, from flirty to steamy.</p><p>Adult decks turn on when you select them. Anyone can join except for kid\'s or teen\'s accounts.</p><div class="tut-tip">Tap <b>?</b> at the top any time to see this again.</div>' }
+    {
+      emoji: '😈', title: 'The goal',
+      html: `<p>On your turn, <b>draw a card and do what it says</b> to score points.</p>
+        <p>A <b>📜 New rule</b> card stays in play until the next rule comes up.</p>
+        <p>Whoever has the most points when the deck runs out is the <b>Dare Devil</b>.</p>`
+    },
+    {
+      emoji: '🐔', title: 'Chickening out',
+      html: `<p>Don't want to? Tap <b>Chicken out</b>. You lose a point, or drink 3 sips if <b>🍺 Drinking</b> is on.</p>`
+    },
+    {
+      emoji: '🔞', title: 'Adult decks',
+      html: `<p>Adult decks turn on when you select them. Anyone can join except for kids' or teens' accounts.</p>`
+    }
   ]);
 
   // Back: from a game, its results or a room's lobby to the setup screen

@@ -127,59 +127,30 @@
   // How to play Wordless, behind the ? button.
   window.wordlessTutorial = Tutorial.create('wordless', [
     {
-      emoji: '🎯',
-      title: 'The goal',
+      emoji: '🎯', title: 'The goal',
       html: `<p>Guess the <b>secret word</b> in <b>6 tries</b>.</p>
-        <p>The <b>theme</b> tells you what kind of word it is — a Simpsons character, a Minecraft thing, or just an everyday word in Classic.</p>
-        <p>The number of boxes on the board is the number of letters.</p>`
+        <p>The <b>theme</b> tells you what kind of word it is, like a Simpsons character, a Dune name, or an everyday word in Classic.</p>
+        <p>Tap 🎚️ for shorter or longer words. That starts you on a new word.</p>`
     },
     {
-      emoji: '⌨️',
-      title: 'Make a guess',
-      html: `<p>Type a word with the keyboard (on screen or your own), then press <b>Enter</b>.</p>
-        <p>Made a mistake? <b>⌫</b> deletes a letter.</p>`
-    },
-    {
-      emoji: '🟩',
-      title: 'Read the colors',
-      html: `<p>After each guess the letters change color:</p>
+      emoji: '🟩', title: 'Read the colors',
+      html: `<p>After each guess the letters change color, on the keyboard too.</p>
         <div class="tut-tiles"><span class="g">C</span><span class="y">A</span><span>T</span></div>
         <table>
           <tr><td>🟩 Green</td><td>Right letter, <b>right spot</b>.</td></tr>
           <tr><td>🟨 Yellow</td><td>In the word, but in a <b>different spot</b>.</td></tr>
           <tr><td>⬛ Gray</td><td><b>Not in the word</b> at all.</td></tr>
-        </table>
-        <p>The keyboard keeps track too, so you can see which letters you've ruled out.</p>`
+        </table>`
     },
     {
-      emoji: '💡',
-      title: 'Stuck? Use a hint',
-      html: `<p>The <b>category</b> above the board tells you what kind of word it is, for free.</p>
-        <p>Still stuck? Tap <b>Hint</b>. You get 3 per word, and each one helps a bit more:</p>
+      emoji: '💡', title: 'Stuck? Use a hint',
+      html: `<p>The <b>Category</b> at the top is a free clue.</p>
+        <p>Still stuck? Tap <b>Hint</b>. You get 3 per word, and each one costs points. Most words give them in this order.</p>
         <table>
           <tr><td>🗣️ 1st</td><td>A clue that hints at the meaning.</td></tr>
           <tr><td>🎵 2nd</td><td>A word that ends the same way.</td></tr>
           <tr><td>🔤 3rd</td><td>One letter in its right spot.</td></tr>
-        </table>
-        <p>Each hint costs points, so save them for when you really need them.</p>`
-    },
-    {
-      emoji: '🎚️',
-      title: 'Pick your difficulty',
-      html: `<table>
-          <tr><td>🐣 Easy</td><td>3–4 letter words. Great for kids.</td></tr>
-          <tr><td>🙂 Normal</td><td>5–6 letters.</td></tr>
-          <tr><td>🔥 Hard</td><td>7–8 letters.</td></tr>
-          <tr><td>🤯 Ludicrous</td><td>9–10 letters.</td></tr>
-        </table>
-        <p>Change it any time with the 🎚️ button. Each difficulty has its own leaderboard.</p>`
-    },
-    {
-      emoji: '🏆',
-      title: 'Score big',
-      html: `<p>Win with <b>fewer guesses</b>, <b>fewer hints</b> and <b>faster</b> for more points.</p>
-        <p>When you finish, save your score and it goes on the board under your name, so you can see where you stack up. 🏆 shows the leaderboard.</p>
-        <div class="tut-tip">Tap <b>?</b> at the top any time to see this again.</div>`
+        </table>`
     }
   ]);
 </script>
