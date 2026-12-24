@@ -11,7 +11,7 @@ const Sound = (() => {
   let ctx = null;
   let master = null;
   let armed = false;
-  let muted = localStorage.getItem('rambler.muted') === 'yes';
+  let muted = localStorage.getItem('arcade.muted') === 'yes';
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -34,7 +34,7 @@ const Sound = (() => {
 
   function setMuted(value) {
     muted = value;
-    localStorage.setItem('rambler.muted', value ? 'yes' : 'no');
+    localStorage.setItem('arcade.muted', value ? 'yes' : 'no');
     if (master) master.gain.setTargetAtTime(value ? 0 : 0.85, ctx.currentTime, 0.02);
     if (value) stopRiser(), stopHeartbeat();
   }

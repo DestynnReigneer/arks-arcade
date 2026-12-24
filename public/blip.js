@@ -431,7 +431,7 @@ const Blip = (() => {
     // of the game's sound stays as it is).
     tuneButton(btn) {
       const paint = () => {
-        btn.textContent = '🎵';
+        btn.textContent = '⏳';
         btn.style.opacity = tuneOn ? '' : '.4';
         btn.title = tuneOn ? 'Countdown tune on. Tap to turn just the tune off.' : 'Countdown tune off. Tap to turn it on.';
         btn.setAttribute('aria-pressed', String(tuneOn));

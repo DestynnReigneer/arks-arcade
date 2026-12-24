@@ -129,7 +129,8 @@ const CabFrame = (() => {
       optShow.push(() => Array.prototype.forEach.call(pills.children, (x, i) => x.setAttribute('aria-pressed', o.choices[i][0] === g.opt[o.id] ? 'true' : 'false')));
       return box;
     }
-    (g.options || []).forEach(o => optsEl.appendChild(seg(o)));
+    // A choice about touching the screen only shows on a device that has a touch screen.
+    (g.options || []).filter(o => !o.touchOnly || navigator.maxTouchPoints > 0).forEach(o => optsEl.appendChild(seg(o)));
 
     // The setup screen and the game take turns on the page. goBtn moves between them: the big Start on the setup
     // screen, Restart in the bar while playing.

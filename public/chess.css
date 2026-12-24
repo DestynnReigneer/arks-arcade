@@ -205,7 +205,7 @@ html:not(.tv) .steps-wide > .panel .lb-section-label { margin: 0 0 3px; }
 html:not(.tv) .steps-wide > .panel #colorPick .hint { margin: 4px 0 3px !important; }
 
 /* "Your game's settings" (after Create a game lobby) on a phone turned sideways: one screen with nothing to scroll.
-   How Multiplayer works is on the left; your name and Play as are beside it; Back and Create lobby share the last
+   How Multiplayer works is on the left; your name is beside it; Back and Create lobby share the last
    row. The bug-report button waits in the top bar's menu meanwhile, as it does on the other setup screens. */
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   html:not(.tv) body:has(#create:not(.hidden)) { padding-bottom: 0; }
@@ -220,12 +220,6 @@ html:not(.tv) .steps-wide > .panel #colorPick .hint { margin: 4px 0 3px !importa
   html:not(.tv) #create > .panel > .hint { grid-row: 3 / span 2; line-height: 1.4; }
   html:not(.tv) #create > .panel > #hostNameRow { grid-column: 2; grid-row: 2 / span 2; margin-bottom: 6px; }
   html:not(.tv) #create > .panel > #hostNameRow input { padding-top: 8px; padding-bottom: 8px; }
-  html:not(.tv) #create > .panel > #hostNameRow ~ .lb-section-label { grid-column: 2; grid-row: 4; }
-  html:not(.tv) #create > .panel > #createColorSeg { grid-column: 2; grid-row: 5; }
-  /* With a profile there's no name to type, so Play as starts at the top of its column. */
-  html:not(.tv) #create > .panel > #hostNameRow.hidden ~ .lb-section-label { grid-row: 2; }
-  html:not(.tv) #create > .panel > #hostNameRow.hidden ~ #createColorSeg { grid-row: 3 / span 3; }
-  html:not(.tv) #create > .panel > #createColorSeg button { min-height: 40px; }
   /* A message about the last try has room under How Multiplayer works. */
   html:not(.tv) #create > .panel > #createMsg { grid-column: 1; grid-row: 5; align-self: end; }
   html:not(.tv) #create > .panel > #createMsg:empty { min-height: 0; }

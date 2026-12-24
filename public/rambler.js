@@ -1890,7 +1890,8 @@ function renderSetup() {
   // A profile's own name is used unless another is typed.
   $('nameInput').placeholder = (S.player ? S.player.name : guestName()) || 'Who\'s playing?';
   $('hostedField').classList.toggle('hidden', !finding);
-  $('difficultyField').classList.toggle('hidden', finding);
+  // A lobby's rounds are always Normal, so there's no Difficulty to choose there.
+  $('difficultyField').classList.toggle('hidden', finding || S.mode === 'room');
   $('profileSeg').parentElement.classList.toggle('hidden', finding);
   $('startBtn').classList.toggle('hidden', finding);
   if (finding && !$('setupScreen').classList.contains('hidden')) { if (!S.findTimer) startFinding(); } else stopFinding();

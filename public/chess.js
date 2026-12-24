@@ -96,8 +96,6 @@
   // ---- Create a game lobby -----------------------------------------------------------
 
   function openCreate() {
-    S.createColor = 'w';
-    pressed($('createColorSeg'), 'color', S.createColor);
     // With a profile, your name comes from it.
     $('hostNameRow').classList.toggle('hidden', !!profileToken());
     $('createMsg').textContent = '';
@@ -109,7 +107,7 @@
     $('createMsg').textContent = '';
     try {
       if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
-      const r = await api('/api/chess/rooms', { name: $('hostName').value, color: S.createColor }, profileHeaders());
+      const r = await api('/api/chess/rooms', { name: $('hostName').value, color: 'w' }, profileHeaders());
       enterRoom(r);
     } catch (e) { $('createMsg').textContent = e.message; }
   }
@@ -872,7 +870,6 @@
   $('goBtn').addEventListener('click', start);
   // A phone turned sideways: the choices in two columns and Start at the bottom of the screen (setup-steps.js).
   SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg'), phone: false, single: true });
-  for (const b of $('createColorSeg').children) b.addEventListener('click', () => { S.createColor = b.dataset.color; pressed($('createColorSeg'), 'color', S.createColor); });
   $('createBtn').addEventListener('click', createLobby);
   $('createBack').addEventListener('click', () => show('setup'));
   $('findBack').addEventListener('click', () => show('setup'));

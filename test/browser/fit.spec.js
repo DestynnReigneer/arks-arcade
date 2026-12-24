@@ -1290,7 +1290,7 @@ test('Shuffle Scuffle in a room, sideways: the boxes are fitted after a turn, re
   await ctx.close();
 });
 
-// Chess's "Your game's settings" (after Create a game lobby), at every size: the note, the name, Play as, Create lobby
+// Chess's "Your game's settings" (after Create a game lobby), at every size: the note, the name, Create lobby
 // and Back are whole on the screen, and on a phone turned sideways nothing scrolls, with or without a message, and
 // with a profile (no name to type).
 for (const [label, viewport, touch, covered = 0] of SIZES) {
@@ -1300,7 +1300,7 @@ for (const [label, viewport, touch, covered = 0] of SIZES) {
     await page.locator('#modeSeg [data-mode="host"]').click();
     await expect(page.locator('#create')).toBeVisible();
     await page.waitForTimeout(300);
-    const need = ['#create h2', '#create .lb-section-label', '#create .hint', '#hostNameRow', '#createColorSeg', '#createBtn', '#createBack'];
+    const need = ['#create h2', '#create .lb-section-label', '#create .hint', '#hostNameRow', '#createBtn', '#createBack'];
     const sideways = viewport.width > viewport.height && viewport.height < 500;
     const scrolls = async () => {
       const tall = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -1308,7 +1308,7 @@ for (const [label, viewport, touch, covered = 0] of SIZES) {
     };
     const report = [...await setupReport(page, need, covered), ...await scrolls()];
     await page.screenshot({ path: info.outputPath('chess-settings.png') });
-    const small = await page.evaluate(() => [...document.querySelectorAll('#createColorSeg button, #createBtn, #createBack')]
+    const small = await page.evaluate(() => [...document.querySelectorAll('#createBtn, #createBack')]
       .map(b => [b.textContent.trim(), Math.round(b.getBoundingClientRect().height)]).filter(([, h]) => h < 36));
     expect(small, 'buttons under 36px').toEqual([]);
     // A message about the last try.
