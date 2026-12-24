@@ -449,17 +449,17 @@
       $('pauseBtn').textContent = '⏸';
     });
   }
-  // The Points chart (points.js) stops the game while it's open, the way How to play does. A level that was moving
-  // when it opened counts 3, 2, 1 after it closes, the same as carrying on from Pause, so nobody is caught out.
-  let pointsWait = false;
-  window.addEventListener('arcade:points', e => {
+  // How to play and the Points chart (points.js) stop the game while they're open. A level that was moving when one
+  // opened counts 3, 2, 1 after it closes, the same as carrying on from Pause, so nobody is caught out.
+  let coverWait = false;
+  Tutorial.watch(open => {
     const moving = screen === 'play' && state !== 'over' && !held && (!paused || counting) && begun();
-    if (e.detail && e.detail.open) {
-      if (moving) { stopCount(); paused = false; pointsWait = true; }
+    if (open) {
+      if (moving) { stopCount(); paused = false; coverWait = true; }
       return;
     }
-    if (!pointsWait) return;
-    pointsWait = false;
+    if (!coverWait) return;
+    coverWait = false;
     if (screen !== 'play' || state === 'over' || held || paused) return;
     paused = true;
     counting = ArcadePaused.count($('stage'), () => { counting = null; paused = false; last = performance.now(); });

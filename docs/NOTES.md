@@ -105,6 +105,15 @@ The last game without a lobby got one.
   player); on a 320x568 phone step 1's Next is below the screen with Create a game lobby picked; with a solo game kept
   on the device, the home page's quick menu opens that game first.
 
+## How to play counts 3, 2, 1 on the way out, and Chess after a closed lobby (2026-12-24)
+
+- **Snake, Block Drop, Brick Breaker, Tower Defense, Space Sharks and Dino Dash** count 3, 2, 1 when How to play
+  closes over a game that was moving, as the first five already did after the Points chart. Both go through `Tutorial.watch` now
+  (`coverWait` in each game). A game that was paused, or hadn't started, stays as it was. Escape closes How to play
+  and doesn't reach the game under it, where it's a pause.
+- **Chess:** when the host closes the lobby or removes a player, `roomGone()` makes the setup ready for another game.
+  Before, Start opened a board where no piece could be picked up.
+
 ## Settings that didn't line up between games (2026-12-24)
 
 - **Rambler** follows the arcade's one Sound switch (`arcade.muted`), not one of its own. Difficulty is hidden when
