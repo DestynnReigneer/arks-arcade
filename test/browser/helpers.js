@@ -42,12 +42,18 @@ async function openPage(page, path) {
   // now and then never says that one of its requests ended. The page is fine, but the network never counts as quiet,
   // so after 10 seconds a page that has finished loading is good enough. Each time that's used it goes on the test,
   // and quiet-reporter.js prints them all at the end and fails the run if there are more than a few.
-  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(async e => {
-    if (!/Timeout/.test(e.message) || await page.evaluate(() => document.readyState) !== 'complete') throw e;
-    const { test } = require('@playwright/test');
-    const left = [...open].map(r => `${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/, '')}`);
-    test.info().annotations.push({ type: 'never quiet', description: `${path}, still waiting for: ${left.join(', ') || 'nothing the test could see'}` });
-  });
+  // (A page that's still loading then, like the 3D games on a slow machine, gets its ten seconds after that.)
+  for (let quiet = false; !quiet;) {
+    await page.waitForLoadState('load');
+    quiet = await page.waitForLoadState('networkidle', { timeout: 10000 }).then(() => true, async e => {
+      if (!/Timeout/.test(e.message)) throw e;
+      if (await page.evaluate(() => document.readyState).catch(() => '') !== 'complete') return false;
+      const { test } = require('@playwright/test');
+      const left = [...open].map(r => `${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/, '')}`);
+      test.info().annotations.push({ type: 'never quiet', description: `${path}, still waiting for: ${left.join(', ') || 'nothing the test could see'}` });
+      return true;
+    });
+  }
   page.off('request', add); page.off('requestfinished', drop); page.off('requestfailed', drop);
 }
 
