@@ -69,18 +69,17 @@
     rambler(env) {
       const pf = env.pointsFor;
       if (typeof pf !== 'function') return null;
-      // Words of each length on the 4x4 board, with lengths worth the same put together ("3 or 4 letters").
+      // Words of each length, with lengths worth the same put together ("3 or 4 letters").
       const rows = [];
       for (let n = 3; n <= 8; n++) {
-        const p = pf('A'.repeat(n), 4);
+        const p = pf('A'.repeat(n));
         const last = rows[rows.length - 1];
         if (last && last.p === p) last.to = n; else rows.push({ from: n, to: n, p });
       }
       return {
         title: 'Rambler points',
         rows: rows.map((r, i) => [
-          (i === rows.length - 1 ? `${r.from} letters or more` : r.from === r.to ? `${r.from} letters` : `${r.from} or ${r.to} letters`) +
-            (i === 0 && pf('AAA', 5) === 0 ? ' (4 on the 5×5 grid)' : ''),
+          (i === rows.length - 1 ? `${r.from} letters or more` : r.from === r.to ? `${r.from} letters` : `${r.from} or ${r.to} letters`),
           pts(r.p)
         ]),
         tip: `A theme pack's words score ${TYPED.ramblerTheme === 2 ? 'double' : `${TYPED.ramblerTheme} times as much`}. Playing with others? If two of you find the same word, neither of you gets points for it.`

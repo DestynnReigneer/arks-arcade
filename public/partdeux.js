@@ -30,7 +30,7 @@
     slidTo: null       // the drawn card the hand's row was last slid to
   };
   const pinHeaders = () => (S.pin ? { 'X-Adult-Pin': S.pin } : {});
-  const levelInfo = id => (S.config ? S.config.levels.find(l => l.id === id) : null) || { id: 'kids', label: 'Kids', adult: false };
+  const levelInfo = id => (S.config ? S.config.levels.find(l => l.id === id) : null) || { id: 'kids', label: 'Family', adult: false };
   // On a TV, adult decks follow adults' night, with the TV's adult pass.
   const unlocked = () => (TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk);
   const G = () => S.snap && S.snap.game;
