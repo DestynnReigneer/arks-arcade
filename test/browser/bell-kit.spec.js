@@ -144,8 +144,8 @@ test('a menu on its way out takes no more presses, and Tab stays inside the list
   await expect.poll(() => step(page)).toBe(0);
   await waffle.click();
   await tile.click();
-  const links = await page.locator('a.nc-item').count();
-  expect(links).toBe(5);
+  await expect(page.locator('a.nc-item')).toHaveCount(5);
+  const links = 5;
   await page.locator('.ah-up').focus();
   for (let i = 0; i < links; i++) await page.keyboard.press('Tab');
   await expect(page.locator('a.nc-item').last()).toBeFocused();
@@ -181,7 +181,8 @@ test('what comes in for the thing on the screen never lights the dot', async ({ 
   await expect(page.locator('.nc-item').first()).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  expect((await page.evaluate(() => window.did)).slice(1)).toEqual([true, false]);
+  // (The one from somewhere else came in while they were reading, so it's still new.)
+  expect((await page.evaluate(() => window.did)).slice(1)).toEqual([true, 'dot', false]);
 });
 
 test('tapping one opens its page, and Back from there lands on this one', async ({ page }) => {
