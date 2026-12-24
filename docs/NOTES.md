@@ -10,8 +10,9 @@ order they were clicked, and keep the rest pinned here.
 ## How to play counts 3, 2, 1 on the way out, and Chess after a closed lobby (2026-12-24)
 
 - **Snake, Block Drop, Brick Breaker, Tower Defense, Space Sharks and Dino Dash** count 3, 2, 1 when How to play
-  closes over a game that was moving, as they already did after the Points chart. Both go through `Tutorial.watch` now
-  (`coverWait` in each game). A game that was paused, or hadn't started, stays as it was.
+  closes over a game that was moving, as the first five already did after the Points chart. Both go through `Tutorial.watch` now
+  (`coverWait` in each game). A game that was paused, or hadn't started, stays as it was. Escape closes How to play
+  and doesn't reach the game under it, where it's a pause.
 - **Chess:** when the host closes the lobby or removes a player, `roomGone()` makes the setup ready for another game.
   Before, Start opened a board where no piece could be picked up.
 

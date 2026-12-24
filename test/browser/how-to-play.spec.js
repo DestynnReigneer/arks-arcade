@@ -54,17 +54,69 @@ for (const [game, hook, key] of MOVING) {
       await page.keyboard.press(key);
       await expect.poll(state, { timeout: 1500 }).toBe('playing');
     }).toPass({ timeout: 10000 });
-    if (isMobile) {
-      await page.locator('.ah-waffle').click();
-      await page.locator('.ah-menu button', { hasText: 'How to play' }).click();
-    } else {
-      await page.locator('.ah-ib.help').click();
-    }
-    await expect(page.locator('.tut-x')).toBeVisible();
+    const open = async () => {
+      if (isMobile) {
+        await page.locator('.ah-waffle').click();
+        await page.locator('.ah-menu button', { hasText: 'How to play' }).click();
+      } else {
+        await page.locator('.ah-ib.help').click();
+      }
+      await expect(page.locator('.tut-x')).toBeVisible();
+    };
+    // Its ✕, then Escape during the count that follows: Escape only closes How to play.
+    await open();
     await page.locator('.tut-x').click();
+    await expect(page.locator('.tut-x')).toBeHidden();
+    expect(await state()).toBe('counting');
+    await open();
+    await page.keyboard.press('Escape');
     await expect(page.locator('.tut-x')).toBeHidden();
     expect(await state()).toBe('counting');
     await expect.poll(state, { timeout: 6000 }).toBe('playing');
     expect(problems, problems.join('\n')).toEqual([]);
   });
 }
+
+test('dino: a duck let go of during the count is over', async ({ page }) => {
+  test.skip(test.info().project.name !== 'laptop', 'a keyboard');
+  await quietFonts(page);
+  await openPage(page, '/dino.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('.apf')).toBeHidden();
+  const state = () => page.evaluate(() => window.DinoTest.state());
+  await expect(async () => {
+    await page.keyboard.press('Space');
+    await expect.poll(state, { timeout: 1500 }).toBe('playing');
+  }).toPass({ timeout: 10000 });
+  await page.keyboard.down('ArrowDown');
+  await page.locator('.ah-ib.help').click();
+  await page.locator('.tut-x').click();
+  await page.keyboard.up('ArrowDown');
+  await expect.poll(state, { timeout: 6000 }).toBe('playing');
+  expect(await page.evaluate(() => window.DinoTest.game().ducking)).toBe(false);
+});
+
+test('Space Sharks: a game someone paused stays paused after How to play', async ({ page }) => {
+  test.skip(test.info().project.name !== 'laptop', 'a keyboard');
+  await quietFonts(page);
+  await openPage(page, '/sharks.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('.apf')).toBeHidden();
+  const state = () => page.evaluate(() => window.SharksTest.state());
+  await expect(async () => {
+    await page.keyboard.press('Space');
+    await expect.poll(state, { timeout: 1500 }).toBe('playing');
+  }).toPass({ timeout: 10000 });
+  // The menu pauses it, and it's put away with nothing opened from it.
+  await page.locator('.ah-waffle').click();
+  await expect.poll(state).toBe('paused');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ah-menu')).toHaveCount(0);
+  expect(await state()).toBe('paused');
+  await page.locator('.ah-ib.help').click();
+  await page.locator('.tut-x').click();
+  await page.waitForTimeout(300);
+  expect(await state()).toBe('paused');
+});

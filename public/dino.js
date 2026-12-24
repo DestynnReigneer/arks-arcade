@@ -198,7 +198,7 @@
   let coverWait = false;
   Tutorial.watch(open => {
     if (open) {
-      if (S.mode === 'running' && !S.paused) { stopCount(); coverWait = true; }
+      if (S.mode === 'running' && !S.paused) { stopCount(); S.jumpHeld = false; S.ducking = false; coverWait = true; }
       return;
     }
     if (!coverWait) return;

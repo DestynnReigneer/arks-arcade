@@ -388,6 +388,7 @@
 
   // The room went away on its own: back to a setup that can start another game.
   function roomGone() {
+    ArcadeEnd.clear();
     leaveRoom();
     $('gameChat').classList.add('hidden');
     if (S.mode === 'room') setMode('ai');
