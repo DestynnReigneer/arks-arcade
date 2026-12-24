@@ -19,12 +19,14 @@
 //     looking: () => ['game-12'],   // optional: the tags of what's on the screen right now. Its own
 //                                   // notifications are marked seen instead of lighting the dot
 //     covering: on => { ... },      // optional: true when the list opens, false once the whole menu is gone,
-//                                   // for a game that waits behind it. Opening one holds it too, until `go`
-//                                   // is done (it can ask something first), so calls can overlap: count them
+//                                   // for a game that waits behind it. Opening one holds it too, while `go`
+//                                   // asks something and while the next page is on its way, so calls can
+//                                   // overlap: count them
 //     openedAs: () => 'p12',        // optional: who the page was opened as, any id the app's server knows.
 //                                   // It goes along with "seen" as `as`, so a page left open by one person
 //                                   // never marks another's
-//     go: (url, item) => { ... }    // optional: opens one. A game that can't be kept asks here
+//     go: (url, item) => { ... }    // optional: opens one. A game that can't be kept asks here. true when the
+//                                   // page is really leaving, anything else when it stays
 //   }) -> { check, isOn, fresh }        fresh is how many are new, as far as this page knows
 //
 // The app's server answers (bell-server.js makes these):
@@ -70,6 +72,27 @@ window.ArksBell = (() => {
       if (u.username || u.password) return null;
       return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
     } catch { return null; }
+  }
+
+  // The page is leaving, and the next one can take its time. Whatever waits goes on waiting, unless the page turns
+  // out to stay: Back brought it back as it was, the trip was called off (someone pressed Stop), or nothing has
+  // come of it for ten seconds and someone presses something here. (A browser doesn't say when a server answers
+  // with no page at all, and an app on a Home Screen has no Stop.)
+  const GIVE_UP_MS = 10 * 1000;
+  function ifItStays(done) {
+    const nav = window.navigation, from = performance.now();
+    const back = e => { if (e.persisted) end(); };
+    const press = () => { if (performance.now() - from >= GIVE_UP_MS) end(); };
+    const presses = ['pointerdown', 'keydown'];
+    function end() {
+      window.removeEventListener('pageshow', back);
+      if (nav) nav.removeEventListener('navigateerror', end);
+      for (const e of presses) window.removeEventListener(e, press, true);
+      done();
+    }
+    window.addEventListener('pageshow', back);
+    if (nav) nav.addEventListener('navigateerror', end);
+    for (const e of presses) window.addEventListener(e, press, true);
   }
 
   function attach(waffle, { url = '/api/bell', headers = () => ({}), tv = false, signIn = null, notify = null, looking = () => [], covering = () => {}, openedAs = null, go = null } = {}) {
@@ -150,6 +173,17 @@ window.ArksBell = (() => {
       box.replaceChildren(m);
     }
 
+    // Closes the menu and does something that may leave the page: act says whether it does.
+    async function leave(act) {
+      covering(true);
+      let leaving = false;
+      try {
+        await waffle.close();
+        leaving = await act() === true;
+      } finally { if (!leaving) covering(false); }
+      if (leaving) ifItStays(() => covering(false));
+    }
+
     function row(it, now) {
       const to = linkOf(it);
       const r = el(to ? 'a' : 'div', 'nc-item' + (it.isNew ? ' new' : ''));
@@ -166,8 +200,13 @@ window.ArksBell = (() => {
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
           // The menu's history steps come off first, so Back from there lands on this page.
-          covering(true);
-          waffle.close().then(() => (go ? go(to, it) : location.assign(to))).finally(() => covering(false));
+          leave(() => {
+            if (go) return go(to, it);
+            // (An address that only moves within this page doesn't leave it.)
+            const stays = to.includes('#') && to.split('#')[0] === location.href.split('#')[0];
+            location.assign(to);
+            return !stays;
+          });
         });
       }
       return r;
@@ -245,7 +284,7 @@ window.ArksBell = (() => {
     }
 
     function guest(box) {
-      message(box, 'Sign in to see what you missed.', ...(signIn ? [button(signIn.label, () => waffle.close().then(signIn.run))] : []));
+      message(box, 'Sign in to see what you missed.', ...(signIn ? [button(signIn.label, () => leave(() => { signIn.run(); return true; }))] : []));
     }
 
     // They've looked: the dot goes away here at once, and everywhere else once the server knows.

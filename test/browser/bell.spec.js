@@ -311,6 +311,142 @@ test('Tumbler Rumble waits behind the list and the question, and carries on afte
   await expect.poll(mode).toBe('resuming');
 });
 
+// ---- the next page takes its time, or never comes ----
+const snake = {
+  state: page => page.evaluate(() => document.body.dataset.state),
+  body: page => page.evaluate(() => JSON.stringify(window.SnakeTest.game().snake || window.SnakeTest.game().body)),
+  // Moving, whether it starts fresh or carries on one an earlier test left.
+  async play(page) {
+    const kept = page.locator('#continueBtn');
+    if (await kept.isVisible().catch(() => false)) await kept.click();
+    await expect(async () => {
+      if (await snake.state(page) !== 'playing') await page.keyboard.press('ArrowUp');
+      await expect.poll(() => snake.state(page), { timeout: 1500 }).toBe('playing');
+      await expect(page.locator('.paused-count')).toHaveCount(0, { timeout: 4000 });
+    }).toPass({ timeout: 15000 });
+  }
+};
+// The page writes down what the game looks like ten times a second, because the test can't look at a page that's on
+// its way out. Kept in the tab's storage, so it can be read from the page that comes next.
+const record = page => page.evaluate(() => {
+  const list = [], from = performance.now();
+  clearInterval(window.recorder);
+  window.recorder = setInterval(() => {
+    const snake = window.SnakeTest && window.SnakeTest.game(), clock = document.getElementById('clock');
+    list.push([Math.round(performance.now() - from), snake ? JSON.stringify(snake.snake || snake.body) : clock.textContent, document.querySelectorAll('.paused-count').length]);
+    sessionStorage.setItem('seen', JSON.stringify(list));
+  }, 100);
+});
+// Between these two moments it was written down, nothing moved and nothing counted down.
+async function stood(page, from, to) {
+  const list = (await page.evaluate(() => JSON.parse(sessionStorage.getItem('seen')))).filter(([t]) => t >= from && t <= to);
+  expect(list.length).toBeGreaterThan((to - from) / 100 / 3);
+  expect(list.at(-1)[0]).toBeGreaterThan(to - 500);
+  expect(list.filter(x => x[2]), 'a countdown').toEqual([]);
+  expect(new Set(list.map(x => x[1])).size, 'how many ways it looked').toBe(1);
+}
+const toSharks = page => page.locator('.nc-item', { hasText: 'Space Sharks' });
+
+test('Snake waits for a next page that takes 7 seconds, and Continue is there on coming back', async ({ page }) => {
+  test.setTimeout(60000);
+  await signedIn(page, FULL(), '/snake.html');
+  await page.route('**/sharks.html', async route => { await new Promise(r => setTimeout(r, 7000)); await route.continue(); });
+  await snake.play(page);
+  await openList(page);
+  await record(page);
+  await toSharks(page).click({ noWaitAfter: true });
+  await page.waitForURL('**/sharks.html', { timeout: 15000 });
+  await stood(page, 0, 6500);
+  await openPage(page, '/snake.html');
+  await expect(page.locator('#continueBtn')).toBeVisible();
+});
+
+test('a next page that never comes gives the game back: at once after Stop, and with a press when nothing says so', async ({ page }) => {
+  test.setTimeout(60000);
+  await signedIn(page, FULL(), '/snake.html');
+  let answer = 'never';
+  await page.route('**/sharks.html', route => (answer === 'never' ? undefined : route.fulfill({ status: 204 })));
+  await snake.play(page);
+  await openList(page);
+  const browserStop = await page.context().newCDPSession(page);
+  await record(page);
+  await toSharks(page).click({ noWaitAfter: true });
+  await new Promise(r => setTimeout(r, 2000));
+  await browserStop.send('Page.stopLoading');   // (the browser's Stop button)
+  await stood(page, 0, 1800);
+  await expect(page.locator('.paused-count')).toBeVisible();
+  await expect(page.locator('.paused-count')).toHaveCount(0, { timeout: 6000 });
+  // A server that answers with no page: the browser stays here and says nothing about it.
+  answer = 'nothing';
+  await snake.play(page);
+  await openList(page);
+  await toSharks(page).click({ noWaitAfter: true });
+  await expect(page.locator('.ah-menu')).toHaveCount(0);
+  await record(page);
+  // Tapping while it could still be on its way isn't asking for the game.
+  await page.waitForTimeout(1000);
+  await page.mouse.click(20, 300);
+  await page.waitForTimeout(9500);
+  await stood(page, 0, 10000);
+  await page.mouse.click(20, 300);
+  await expect(page.locator('.paused-count')).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/snake.html');
+});
+
+test('after Leave, and after Sign in, the game waits for the next page too', async ({ page, browser }) => {
+  test.setTimeout(60000);
+  await signedIn(page, FULL(), '/scuffle.html');
+  await page.route('**/sharks.html', async route => { await new Promise(r => setTimeout(r, 4000)); await route.continue(); });
+  await page.locator('#goBtn').click();
+  const clock = () => page.locator('#clock').textContent();
+  const first = await clock();
+  await expect.poll(clock).not.toBe(first);
+  await openList(page);
+  await toSharks(page).click();
+  const ask = page.locator('.ab-confirm');
+  await expect(ask).toBeVisible();
+  await page.waitForTimeout(600);
+  await record(page);
+  await ask.getByRole('button', { name: 'Leave' }).click({ noWaitAfter: true });
+  await page.waitForURL('**/sharks.html', { timeout: 15000 });
+  await stood(page, 0, 3500);
+
+  // A guest's only way out of the menu is Sign in.
+  const ctx = await browser.newContext({ baseURL: `http://localhost:${PORT}` });
+  const guest = await ctx.newPage();
+  await quietFonts(guest);
+  await openPage(guest, '/snake.html');
+  await guest.getByRole('button', { name: /Play as a guest/ }).click();
+  await guest.getByRole('button', { name: 'Play', exact: true }).click();
+  await guest.route('**/auth/signin*', async route => { await new Promise(r => setTimeout(r, 4000)); await route.fulfill({ contentType: 'text/html', body: '<title>Sign in</title>' }); });
+  await snake.play(guest);
+  await openList(guest);
+  await record(guest);
+  await guest.locator('.ah-menu').getByRole('button', { name: 'Sign in with ARKS ID' }).click({ noWaitAfter: true });
+  await guest.waitForURL('**/auth/signin*', { timeout: 15000 });
+  await stood(guest, 0, 3500);
+  await ctx.close();
+});
+
+test('when the page never hears who is signed in, looking still counts', async ({ page }) => {
+  await signedIn(page, FULL());
+  await page.route('**/api/arksid/me*', route => route.fulfill({ status: 500, json: { error: 'x' } }), { times: 1 });
+  const said = [];
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/bell/seen')) said.push(r.postDataJSON()); });
+  await openPage(page, '/bricks.html');
+  await expect(page.locator('.ah-dot')).toBeVisible();
+  await openList(page);
+  await expect(page.locator('.nc-item.new')).toHaveCount(3);
+  await expect.poll(() => said.length).toBe(1);
+  expect(Object.keys(said[0])).toEqual(['upTo']);
+  // The next question about the dot, past the count that's kept for a moment.
+  await page.waitForTimeout(1100);
+  const asked = page.waitForResponse(r => r.url().includes('/api/bell/count'));
+  await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { bell: true } })));
+  expect((await (await asked).json()).new).toBe(0);
+  await expect(page.locator('.ah-dot')).toHaveCount(0);
+});
+
 test('the pink dot and the turquoise one for the last game\'s results don\'t touch', async ({ page }) => {
   await signedIn(page, FULL(), '/snake.html');
   await expect(page.locator('.ah-dot')).toBeVisible();

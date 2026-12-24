@@ -49,9 +49,12 @@ Built against ARKS ID contract v21. With an older ARKS ID, or without one, there
   (`asks`) ask here too.
 - **A game waits behind the list** the way it does behind the Points chart (`Tutorial.cover`), until the whole menu is
   gone and "Leave this game?" is answered, not only until the list is. Tumbler Rumble and the 3D cabinet games pause
-  themselves on the page's `arcade:list` event; after Keep playing they carry on.
+  themselves on the page's `arcade:list` event; after Keep playing they carry on. Once a notification is really
+  opening its page, the game goes on waiting however long that page takes. If the page stays after all, the game
+  comes back: at once when someone presses Stop or Back restores the page, and otherwise on the first tap or key
+  after ten seconds.
 - **A page left open by someone else marks nothing.** The page says which profile it was opened as (`as`), and when
-  that isn't who the cookie says, "seen" does nothing. It can only stop a mark; the cookie alone says whose list it is.
+  that isn't who the cookie says, "seen" does nothing. A page that never heard who's signed in leaves `as` out. It can only stop a mark; the cookie alone says whose list it is.
 - **The sign-in service being away** doesn't go in the arcade's error log (`res.locals.errorLogged`).
 - **How to allow notifications again** is in one place, `ArcadePush.help` in `push-optin.js`: Chrome's own words on
   Android and on a computer, the Settings app on an iPhone or iPad, and plain steps in any other browser.

@@ -445,6 +445,36 @@ test('a page says who it was opened as when it marks something seen', async ({ p
   await expect.poll(() => s.asked.filter(a => a.startsWith('POST'))).toEqual(['POST /api/bell/seen{"tag":"chess-AB","as":"p1"}']);
 });
 
+test('what waits behind the list is let go when the page stays: a place on the same page, nothing to open, or an error', async ({ page }) => {
+  // How many are holding it at the end, for each way of opening one.
+  const holding = () => page.evaluate(() => window.did.reduce((n, on) => n + (on === true ? 1 : on === false ? -1 : 0), 0));
+  const items = [item(9, { path: '/stand-in#there' })];
+  for (const go of ['null', '() => {}', '() => { throw new Error("no") }', 'async () => { await 0; throw new Error("no"); }']) {
+    await page.unrouteAll();
+    await open(page, { items }, { attach: `{ covering: on => did.push(on), go: ${go} }` });
+    const { waffle, menu, tile } = parts(page);
+    await waffle.click();
+    await tile.click();
+    await settled(page);
+    expect(await holding()).toBe(1);
+    await page.locator('.nc-item').click();
+    await expect(menu).toHaveCount(0);
+    await expect.poll(holding, { message: go }).toBe(0);
+    expect(new URL(page.url()).hash).toBe(go === 'null' ? '#there' : '');
+  }
+  // And it stays held when the page is really leaving.
+  await page.unrouteAll();
+  await open(page, { items }, { attach: '{ covering: on => did.push(on), go: () => true }' });
+  const { waffle, menu, tile } = parts(page);
+  await waffle.click();
+  await tile.click();
+  await settled(page);
+  await page.locator('.nc-item').click();
+  await expect(menu).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await holding()).toBe(1);
+});
+
 test('on a TV: news only, big, with the highlight on the newest', async ({ page }, info) => {
   test.skip(info.project.name !== 'laptop', 'once, at TV size');
   await page.setViewportSize({ width: 1920, height: 1080 });

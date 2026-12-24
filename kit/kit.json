@@ -1,5 +1,5 @@
 {
-  "kit": "1c45175bea0a (2026-12-24)",
+  "kit": "c0759cef9a90 (2026-12-24)",
   "files": {
     "kit/version.js": "e56d4939ea224ba25bf93bc6de6f4ba544b4c5431249ce2e543c3ce909214ad4",
     "kit/burst-limit.js": "388fe82828c68bec3b60e4c20ba46aed6e2d2d76cbeee46fede2972c7608d717",
@@ -18,7 +18,7 @@
     "public/longpress.css": "088de1d7e1953f12d460f14e17ffa0b33b1194c1f92f44a0ebb4ad2b8e5eb0bc",
     "public/waffle.js": "df2de638d342c17fe3679dabe9b65a60a7f37177bdf322ddddab796e9d4b383e",
     "public/waffle.css": "da98ba91eb7c07156b1a1dc68ff2363141212cb3d00d0dc258f22ac3fd72699e",
-    "public/bell.js": "122c5ea12af3775e7943514797d59a5bce6f0fa6817d92af0a0249d640fb377c",
+    "public/bell.js": "59964f4d775a85ec3b25c903d70a01cb4d696fd457864442a64b70d8f0bda39b",
     "public/bell.css": "740a2bf23705883906bdc0acabc4c594451e570f19749652c90a0f7d58cfa69f",
     "scripts/check-kit.js": "f885e09fb6be088dee2fa6fb4ce1d94e8cc71270fc3fac6b52381abaf9938db2"
   }
