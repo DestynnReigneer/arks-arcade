@@ -230,8 +230,7 @@ test('opening one over a game that can\'t be kept asks first', async ({ page }) 
 
 test('a game that keeps itself waits behind the list, and is still there after opening one', async ({ page }) => {
   const problems = await signedIn(page, FULL(), '/snake.html');
-  const state = () => page.evaluate(() => document.body.dataset.state);
-  await expect(async () => { await page.keyboard.press('ArrowUp'); await expect.poll(state, { timeout: 1500 }).toBe('playing'); }).toPass({ timeout: 10000 });
+  await snake.play(page);
   await openList(page);
   const head = () => page.evaluate(() => JSON.stringify(window.SnakeTest.game().snake || window.SnakeTest.game().body));
   const at = await head();
@@ -255,6 +254,7 @@ for (const [name, path, go, moving] of [
   test(`${name} waits until the whole menu is closed, not only the list`, async ({ page }) => {
     const problems = await signedIn(page, FULL(), path);
     // (A game an earlier test left paused is waiting: carry it on.)
+    if (name === 'Snake') await snake.play(page);
     const kept = page.locator('#continueBtn');
     if (await kept.isVisible().catch(() => false)) await kept.click();
     await expect(async () => { if (!(await page.evaluate(moving))) await go(page); await expect.poll(() => page.evaluate(moving), { timeout: 1500 }).toBe(true); }).toPass({ timeout: 10000 });
@@ -272,7 +272,7 @@ for (const [name, path, go, moving] of [
 const text = sel => p => p.locator(sel).textContent();
 for (const [name, path, start, clock] of [
   ['Rambler', '/rambler.html', ['#modeList .mode.no-tv[data-mode="solo"]', '#startBtn'], text('#clock')],
-  ['Shuffle Scuffle', '/scuffle.html', ['#goBtn'], text('#clock')],
+  ['Shuffle Scuffle', '/scuffle.html', ['#modeSeg [data-mode="free"]', '#goBtn'], text('#clock')],
   ['Know-It-All', '/trivia.html', ['.steps-next', '#goBtn'], p => p.locator('#qTimerFill').evaluate(f => f.style.transform)]
 ]) {
   test(`${name}'s clock waits while "Leave this game?" is up`, async ({ page }) => {
@@ -315,10 +315,14 @@ test('Tumbler Rumble waits behind the list and the question, and carries on afte
 const snake = {
   state: page => page.evaluate(() => document.body.dataset.state),
   body: page => page.evaluate(() => JSON.stringify(window.SnakeTest.game().snake || window.SnakeTest.game().body)),
-  // Moving, whether it starts fresh or carries on one an earlier test left.
+  // Moving. Always a new game (an earlier test may have left one paused), and in Wrap-around, where walls don't end
+  // it: on a slow machine the snake would run into one before the list is open.
   async play(page) {
-    const kept = page.locator('#continueBtn');
-    if (await kept.isVisible().catch(() => false)) await kept.click();
+    if (await page.locator('#continueBtn').isVisible().catch(() => false)) {
+      await page.evaluate(() => ArcadePaused.clear('snake'));
+      await openPage(page, '/snake.html');
+    }
+    if (await snake.state(page) === 'ready') await page.getByRole('button', { name: /^Wrap/ }).click();
     await expect(async () => {
       if (await snake.state(page) !== 'playing') await page.keyboard.press('ArrowUp');
       await expect.poll(() => snake.state(page), { timeout: 1500 }).toBe('playing');
@@ -395,12 +399,13 @@ test('a next page that never comes gives the game back: at once after Stop, and 
 
 test('after Leave, and after Sign in, the game waits for the next page too', async ({ page, browser }) => {
   test.setTimeout(60000);
-  await signedIn(page, FULL(), '/scuffle.html');
+  // (Rambler on your own is a new round every time.)
+  await signedIn(page, FULL(), '/rambler.html');
   await page.route('**/sharks.html', async route => { await new Promise(r => setTimeout(r, 4000)); await route.continue(); });
-  await page.locator('#goBtn').click();
+  for (const sel of ['#modeList .mode.no-tv[data-mode="solo"]', '#startBtn']) await page.locator(sel).click();
   const clock = () => page.locator('#clock').textContent();
   const first = await clock();
-  await expect.poll(clock).not.toBe(first);
+  await expect.poll(clock, { timeout: 15000 }).not.toBe(first);
   await openList(page);
   await toSharks(page).click();
   const ask = page.locator('.ab-confirm');
