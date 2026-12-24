@@ -229,7 +229,7 @@
     return list;
   }
 
-  ArksWaffle.create({
+  const waffle = ArksWaffle.create({
     button: bar.querySelector('.ah-waffle'),
     title: () => (document.querySelector('body > header.top h1, header h1') || {}).textContent || document.title,
     items,
@@ -237,6 +237,7 @@
     // menu follows it.
     follow: () => gameButtons().filter(b => b.id === 'pauseBtn')
   });
+  ArcadeBell.start(waffle, { tv: tvWanted() });
 
   // Shrinks once the page scrolls a little.
   let queued = false;
@@ -262,6 +263,7 @@
 //     asks: true,   // optional: this game can't be kept, so Back asks first while it's busy
 //     stay:   () => optional, called when the answer is to keep playing,
 //   });
+//   ArcadeBack.losing(() => true while closing the page would lose this game);   // optional (`leave` below)
 //
 // How it works: whenever the game isn't on its menu, there's one extra entry
 // in the browser's history for this page. Back uses that entry up, and this
@@ -317,6 +319,24 @@ window.ArcadeBack = (() => {
       if (ours(history.state)) { skipPops++; history.back(); }
     }
     label();
+  }
+
+  // Leaving the page for somewhere else from inside a game (a notification that opens another one). A game that
+  // keeps itself when its page closes just goes. One that would be lost asks first. Those say so with
+  // losing(() => true while it would be); the ones Back already asks about (`asks`) don't have to.
+  // -> true when it's fine to go
+  let wouldLose = null;
+  async function leave() {
+    let lost = false;
+    try { lost = wouldLose ? !!wouldLose() : !!cfg && !!cfg.asks && !!cfg.busy && !!cfg.busy(); } catch { lost = false; }
+    if (!lost) return true;
+    if (asking) return false;
+    asking = true;
+    try { if (cfg && cfg.pause) cfg.pause(); } catch { /* the question still comes up */ }
+    let ok = false;
+    try { ok = await ask(LEAVE_QUESTION); } finally { asking = false; }
+    if (!ok) { try { if (cfg && cfg.stay) cfg.stay(); } catch (e) { console.error(e); } sync(); }
+    return ok;
   }
 
   // A yes-or-no question on the page itself. On a TV, the TV's own card
@@ -472,7 +492,7 @@ window.ArcadeBack = (() => {
   // (The top bar's menu can have two, and takes its own off: waffle.js.)
   if (popupUp() && !history.state.arksMenu) { skipPops++; history.back(); }
 
-  return { setup, sync, back, ask, get inside() { return !!cfg && !atMenu(); } };
+  return { setup, sync, back, ask, leave, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); } };
 })();
 
 // The home page's quick menu (press and hold a game card) opens a game at one spot:

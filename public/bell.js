@@ -16,14 +16,18 @@
 //       turnOn: async () => { ... },// throws an Error whose message can be shown as it is
 //       help: '...'                 // what to do when they're blocked
 //     },
+//     looking: () => ['game-12'],   // optional: the tags of what's on the screen right now. Its own
+//                                   // notifications are marked seen instead of lighting the dot
+//     covering: on => { ... },      // optional: the list opened (true) or went away (false), for a game
+//                                   // that waits behind it
 //     go: (url, item) => { ... }    // optional: opens one. A game that can't be kept asks here
-//   }) -> { check, isOn }
+//   }) -> { check, isOn, fresh }        fresh is how many are new, as far as this page knows
 //
 // The app's server answers (bell-server.js makes these):
 //   GET  <url>/count   { on, signedIn, new }     on: false hides the bell, null changes nothing
 //   GET  <url>         { on, signedIn, new, upTo, items: [{ id, app, appName, kind, title, body, at,
 //                        isNew, action, path, href }] }
-//   POST <url>/seen    { upTo } -> { new }
+//   POST <url>/seen    { upTo } or { tag } -> { new }
 //
 // The pink dot. It's asked for when the page opens, when someone comes back to it, and once a
 // minute while it's showing. A service worker can also say a notification just came in, with
@@ -44,7 +48,7 @@ window.ArksBell = (() => {
     return e;
   }
   const midnight = t => new Date(t).setHours(0, 0, 0, 0);
-  // 2:14 PM today, Thu in the last six days, Dec 13 before that.
+  // 2:14 PM today, Thu in the last six days, Dec 13 before that. The one place that says how times look.
   function when(at, now) {
     const d = new Date(at), days = Math.round((midnight(now) - midnight(at)) / DAY);
     if (days <= 0) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -59,11 +63,12 @@ window.ArksBell = (() => {
       }
       if (typeof it.href !== 'string' || !it.href) return null;
       const u = new URL(it.href);
+      if (u.username || u.password) return null;
       return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
     } catch { return null; }
   }
 
-  function attach(waffle, { url = '/api/bell', headers = () => ({}), tv = false, signIn = null, notify = null, go = null } = {}) {
+  function attach(waffle, { url = '/api/bell', headers = () => ({}), tv = false, signIn = null, notify = null, looking = () => [], covering = () => {}, go = null } = {}) {
     let on = false, signedIn = false, fresh = 0;
     let turn = 0;            // only the latest answer about the dot counts
     const kind = tv ? 'news' : '';
@@ -84,10 +89,11 @@ window.ArksBell = (() => {
 
     function take(d) {
       if (d.on === null) return;
-      const was = on;
+      const was = on, before = `${on} ${signedIn} ${fresh}`;
       on = d.on !== false;
       signedIn = on && d.signedIn !== false;
       fresh = signedIn && d.new > 0 ? d.new : 0;
+      if (before === `${on} ${signedIn} ${fresh}`) return;
       waffle.dot(fresh, `${fresh} new ${fresh === 1 ? 'notification' : 'notifications'}`);
       // (A bell that turns up while the menu is open waits for the next time, so nothing moves
       // under a finger.)
@@ -97,9 +103,24 @@ window.ArksBell = (() => {
       if (document.hidden) return;
       const mine = ++turn;
       try {
-        const d = await ask('/count', now ? { query: { fresh: '1' } } : {});
+        let d = await ask('/count', now ? { query: { fresh: '1' } } : {});
+        if (mine === turn && d.new > 0) d = await watched(d);
         if (mine === turn) take(d);
       } catch { /* the dot stays as it was */ }
+    }
+
+    // What came in for the thing on the screen isn't news: they're looking at it. d is the count that said
+    // something is new. Asked again only when that number moves.
+    let settled = '';
+    async function watched(d) {
+      const tags = looking();
+      if (!tags.length || settled === `${tags} ${d.new}`) return d;
+      for (const tag of tags) {
+        const left = await ask('/seen', { body: { tag } });
+        if (left.on !== null) d = left;
+      }
+      settled = `${tags} ${d.new}`;
+      return d;
     }
 
     // ---- the list -------------------------------------------------------------------------
@@ -163,6 +184,7 @@ window.ArksBell = (() => {
       const slow = setTimeout(() => { if (here()) box.replaceChildren(el('p', 'nc-foot', 'Loading…')); }, 400);
       let d, state = '';
       try {
+        if (fresh) await watched({ new: fresh }).catch(() => {});
         [d, state] = await Promise.all([ask(''), notify && !tv ? Promise.resolve().then(notify.state).catch(() => '') : '']);
       } catch { d = null; }
       clearTimeout(slow);
@@ -225,7 +247,7 @@ window.ArksBell = (() => {
       } catch { /* the next check says what's still new */ }
     }
 
-    const panel = { title: 'Notifications', draw, closed: () => { shown++; if (sized) { sized.disconnect(); sized = null; } } };
+    const panel = { title: 'Notifications', draw: box => { covering(true); draw(box); }, closed: () => { covering(false); shown++; if (sized) { sized.disconnect(); sized = null; } } };
     waffle.add(() => {
       // (A TV nobody set up has no one to sign in.)
       if (!on || (tv && !signedIn)) return null;
@@ -239,7 +261,7 @@ window.ArksBell = (() => {
     if (navigator.serviceWorker) {
       navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.bell) setTimeout(() => check({ now: true }), 1000); });
     }
-    return { check, get isOn() { return on; } };
+    return { check, get isOn() { return on; }, get fresh() { return fresh; } };
   }
 
   return { attach, when, linkOf };

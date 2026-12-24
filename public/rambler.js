@@ -2400,11 +2400,13 @@ const onStep2 = () => steps.active && steps.step === 2 && !$('setupScreen').clas
 // Back (topbar.js): any other screen goes back to setup, asking first while
 // a round or a marathon is going, from the setup's second step to its first,
 // and from there to the arcade.
+const inPlay = () => ['playScreen', 'gateScreen'].some(id => !$(id).classList.contains('hidden')) ||
+  (!$('marathonScreen').classList.contains('hidden') && !M.over);
+ArcadeBack.losing(inPlay);
 ArcadeBack.setup({
   atMenu: () => !$('setupScreen').classList.contains('hidden') && !onStep2(),
   back: () => { if (onStep2()) steps.go(1); else leaveToSetup(); },
-  busy: () => ['playScreen', 'gateScreen'].some(id => !$(id).classList.contains('hidden')) ||
-    (!$('marathonScreen').classList.contains('hidden') && !M.over)
+  busy: inPlay
 });
 
 boot();

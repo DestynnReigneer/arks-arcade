@@ -233,6 +233,7 @@ function start(code, playerId, token) {
   newGame(r);
   chat.note(r.code, 'The game started');
   changed(r);
+  tellStarted(r);
   return snapshot(r, playerId);
 }
 
@@ -340,6 +341,19 @@ function tellTurn(r, mover) {
   try {
     notifier(next.profileId, { title: 'Chess', body: `${mover.name} moved. Your move!`, url: `/chess.html?room=${r.code}`, tag: `chess-${r.code}`, kind: 'turn', from: mover.profileId || null, game: 'Chess' });
   } catch { /* a notification never stops a game */ }
+}
+
+// The host started it, and the other player isn't looking.
+function tellStarted(r) {
+  const hostSeat = r.players.find(p => p.id === r.hostId);
+  for (const p of r.players) {
+    if (!notifier || p.id === r.hostId || !p.profileId || p.clients > 0) continue;
+    const body = p.color === r.state.turn ? 'Everyone\'s ready, the game started. You\'re first!'
+      : `${hostSeat.name} started a game with you. ${hostSeat.name} is first, I'll let you know when it's your turn.`;
+    try {
+      notifier(p.profileId, { title: 'Chess', body, url: `/chess.html?room=${r.code}`, tag: `chess-${r.code}`, kind: 'started', from: hostSeat.profileId || null, game: 'Chess' });
+    } catch { /* a notification never stops a game */ }
+  }
 }
 
 function playing(r) {

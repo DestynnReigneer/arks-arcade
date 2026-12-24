@@ -61,7 +61,7 @@ test('where the browser has no full screen, the menu still has Help', async ({ p
   await page.addInitScript(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false }));
   await home(page);
   await page.locator('.ah-waffle').click();
-  await expect(page.locator('.ah-menu .grid button')).toHaveText([/Help/]);
+  await expect(page.locator('.ah-menu .grid button')).toHaveText([/Notifications/, /Help/]);
 });
 
 test('Back closes the menu and stays on the page, and leaves nothing behind', async ({ page }) => {
@@ -130,6 +130,29 @@ test('Back in a game closes the menu first, and the game is still there', async 
   await expect(page.locator('#setup')).toBeVisible();
   await page.goBack();
   await expect.poll(path).toBe('/');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The menu's own step has to be off, and the page has to have heard that Back, before the item runs.
+test('pausing Sudoku from the menu puts it on its paused screen, with one Back to the arcade', async ({ page }) => {
+  await quietFonts(page);
+  await openPage(page, '/');
+  const problems = watchProblems(page);
+  await openPage(page, '/sudoku.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.locator('#coverBtn').click();
+  const back = page.locator('.ah-back');
+  await expect(back).toHaveAttribute('title', 'Back to this game\'s menu');
+  await expect.poll(() => page.evaluate(() => history.state)).toEqual({ arcadeBack: 1 });
+  await page.locator('.ah-waffle').click();
+  await page.locator('.ah-menu button', { hasText: 'Pause' }).click();
+  await expect(page.locator('.ah-menu')).toHaveCount(0);
+  await expect(back).toHaveAttribute('title', 'Back to the arcade');
+  await expect(page.locator('#coverBtn')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
   expect(problems, problems.join('\n')).toEqual([]);
 });
 

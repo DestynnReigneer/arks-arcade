@@ -590,6 +590,8 @@
     Tutorial.watch(open => Tutorial.veil([document.getElementById('board'), document.getElementById('keyboard')], open && !gameOver && !!startTime));
   }
   // For the browser tests: how long the speed bonus has counted so far.
+  // A word that's been started is lost if the page goes somewhere else.
+  ArcadeBack.losing(() => !gameOver && guesses.length > 0);
   if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0) };
 
   newGameBtn.addEventListener('click', newGame);

@@ -366,6 +366,16 @@ function createArksId({ client, now = Date.now, profiles }) {
     const tv = account.kind === 'tv';
     return { account, profile, sessionId: row.session_id, key: row.key, tv, adultMode: tv ? adultModeOf(account.user_id) : null };
   }
+  // Who's signed in as far as the arcade already knows, without asking and without counting as use, so a page
+  // left open that asks something every minute (the bell) doesn't keep anyone signed in.
+  function glance(req) {
+    const token = readCookie(req, COOKIE);
+    if (!token || token.length > 100) return null;
+    const row = db.db.prepare(`SELECT s.session_id, a.user_id, a.kind FROM arcade_signins s JOIN arcade_id_accounts a ON a.user_id = s.user_id
+      JOIN arcade_profiles p ON p.arksid_user = s.user_id AND p.status = 'approved'
+      WHERE s.token_hash = ? AND s.expires_at > ?`).get(hash(token), now());
+    return row ? { userId: row.user_id, sessionId: row.session_id, tv: row.kind === 'tv' } : null;
+  }
   function end(token) {
     if (token) db.db.prepare('DELETE FROM arcade_signins WHERE token_hash = ?').run(hash(token));
   }
@@ -373,8 +383,11 @@ function createArksId({ client, now = Date.now, profiles }) {
   // page signed in again by itself, or someone followed Sign in twice. When the
   // sign-in ends, all of its records go together, so nothing of it is left to
   // keep an adult pass working.
+  const onEnd = [];   // told when a sign-in ends, to forget what was kept for it
   function endSession(sessionId) {
-    if (sessionId) db.db.prepare('DELETE FROM arcade_signins WHERE session_id = ?').run(sessionId);
+    if (!sessionId) return;
+    db.db.prepare('DELETE FROM arcade_signins WHERE session_id = ?').run(sessionId);
+    for (const fn of onEnd) fn(sessionId);
   }
 
   // ---- The adult pass ----
@@ -661,7 +674,7 @@ function createArksId({ client, now = Date.now, profiles }) {
     return router;
   }
 
-  return { routes, current, remember, start, end, passOk, passFor, adultSignin, deviceFrom, client, noteAdultMode, adultModeOf, signinCookie };
+  return { routes, current, glance, whenEnded: fn => { onEnd.push(fn); }, recheck: sessionId => checkSoon(sessionId, 0), remember, start, end, passOk, passFor, adultSignin, deviceFrom, client, noteAdultMode, adultModeOf, signinCookie };
 }
 
 module.exports = { settings, problem, createClient, createArksId, cleanUser, photoPath, photoAvatar, isPhotoAvatar, COOKIE, DEVICE_COOKIE, GROWN_UP };

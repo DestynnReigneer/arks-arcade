@@ -258,6 +258,11 @@ ${'='.repeat(60)}`);
     const deviceResult = await require('./token-device.test.js').run({ base: TD_BASE, fake, fetch, admin: 'test-admin-token' });
     total += deviceResult.pass + deviceResult.fail;
     failed += deviceResult.fail;
+    // The bell in the top bar's menu, on the same arcade.
+    console.log(`\n${'='.repeat(60)}\n  bell\n${'='.repeat(60)}`);
+    const bellResult = await require('./bell.test.js').run({ base: TD_BASE, fake, fetch });
+    total += bellResult.pass + bellResult.fail;
+    failed += bellResult.fail;
     // Limits last as long as a server does, so the tests that use one up get a
     // server of their own, on its own database.
     console.log(`\n${'='.repeat(60)}\n  limits\n${'='.repeat(60)}`);

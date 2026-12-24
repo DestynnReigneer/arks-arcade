@@ -43,7 +43,8 @@
 //
 // Back closes it first. Opening the menu adds a step to the browser's history, and a panel adds
 // another, so the device's Back, the browser's and a TV remote's go from the panel to the menu to
-// the page. An item runs once those steps are off again, so whatever it opens can add its own. The
+// the page. An item runs once those steps are off again and everyone else on the page has heard that
+// Back, so whatever it opens can add its own. The
 // steps are marked `arksMenu` in history.state (1 for the menu, 2 for a panel), for a page that
 // keeps history steps of its own and has to leave these alone.
 
@@ -101,7 +102,8 @@ window.ArksWaffle = (() => {
     if (at <= n) return Promise.resolve();
     let arrived;
     const promise = new Promise(res => { arrived = res; });
-    const mine = going = { promise, arrived: () => { if (going === mine) going = null; arrived(); } };
+    // One task later: the page's own listeners hear this Back first, with everything as it was.
+    const mine = going = { promise, arrived: () => setTimeout(() => { if (going === mine) going = null; arrived(); }, 0) };
     setTimeout(mine.arrived, 1500);   // (never seen; nothing may hang on it)
     history.go(n - at);
     return promise;
@@ -128,6 +130,9 @@ window.ArksWaffle = (() => {
       return [...own.filter(i => i.first), ...more, ...own.filter(i => !i.first)];
     }
 
+    // A menu on its way out is still on the screen for a moment, and nothing in it counts anymore.
+    const live = node => !!menu && menu.contains(node);
+
     function tile(it) {
       const b = el('button', [it.first && 'ah-first', it.hot && 'ah-hot'].filter(Boolean).join(' '));
       b.type = 'button';
@@ -143,7 +148,7 @@ window.ArksWaffle = (() => {
         words.append(small);
       }
       b.append(ic, words);
-      b.addEventListener('click', () => pick(it));
+      b.addEventListener('click', () => { if (live(b)) pick(it); });
       return b;
     }
 
@@ -189,7 +194,7 @@ window.ArksWaffle = (() => {
       const back = el('button', 'ah-up');
       back.type = 'button';
       back.append(drawing('back'), 'Menu');
-      back.addEventListener('click', () => { showMenu(); steps(1); });
+      back.addEventListener('click', () => { if (live(back)) { showMenu(); steps(1); } });
       head.append(back, el('h3', '', p.title));
       const box = el('div', 'ah-box');
       menu.replaceChildren(el('div', 'grab'), head, box);
@@ -270,7 +275,17 @@ window.ArksWaffle = (() => {
     };
 
     button.addEventListener('click', () => (menu ? close() : open()));
+    // Tab goes around inside a panel, the way it does in any window on top of a page.
+    function tab(e) {
+      const all = [...menu.querySelectorAll('a[href], button:not(:disabled)')].filter(x => x.getClientRects().length);
+      if (!all.length) return;
+      const at = all.indexOf(document.activeElement), end = e.shiftKey ? 0 : all.length - 1;
+      if (at >= 0 && at !== end) return;
+      e.preventDefault();
+      all[e.shiftKey ? all.length - 1 : 0].focus();
+    }
     document.addEventListener('keydown', e => {
+      if (menu && panel && e.key === 'Tab') { tab(e); return; }
       if (e.key !== 'Escape' || !menu) return;
       e.stopPropagation();
       if (panel) { showMenu(); steps(1); } else close({ back: true });
@@ -282,6 +297,7 @@ window.ArksWaffle = (() => {
     function dot(n, words) {
       if (n > 0 && !dotted) { dotted = el('span', 'ah-dot'); button.append(dotted); }
       if (!(n > 0) && dotted) { dotted.remove(); dotted = null; }
+      button.classList.toggle('ah-dotted', n > 0);
       button.setAttribute('aria-label', n > 0 && words ? `Menu, ${words}` : 'Menu');
     }
 

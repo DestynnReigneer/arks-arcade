@@ -25,6 +25,8 @@ button.ah-waffle[aria-expanded="true"] { box-shadow: 0 0 0 3px rgba(155, 123, 25
   border: 1px solid transparent; box-shadow: 0 20px 50px rgba(0,0,0,.55), 0 0 30px rgba(138,63,252,.15);
   opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top right; transition: opacity .2s ease, transform .25s cubic-bezier(.2,.8,.2,1); }
 .ah-menu.open, .ah-menu-back.open { opacity: 1; transform: none; }
+/* On its way out it takes no more taps. (What's behind it still does, so a second tap doesn't land on the page.) */
+.ah-menu:not(.open) { pointer-events: none; }
 .ah-menu h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .16em; color: #9483ae; text-align: center; font-weight: 700; text-transform: uppercase; }
 .ah-menu .grab { display: none; width: 40px; height: 4px; border-radius: 3px; background: #9483ae; margin: 0 auto 10px; opacity: .6; }
 .ah-menu .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

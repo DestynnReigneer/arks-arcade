@@ -1,0 +1,269 @@
+'use strict';
+
+// The bell on the arcade's own pages (public/arcade-bell.js, arcade/bell.js): someone signed in with something new,
+// a guest, notifications turned off on the device, a game on the screen, leaving a game to open one, and the TV.
+// The list itself is checked in bell-kit.spec.js, and whose notifications anyone gets in test/bell.test.js.
+
+const { test, expect } = require('@playwright/test');
+const { quietFonts, watchProblems, openPage } = require('./helpers');
+
+const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
+const FAKE = `http://localhost:${PORT + 1}`;   // the pretend sign-in service (serve.js)
+const fake = (p, body) => fetch(FAKE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+const HOUR = 3600e3, DAY = 24 * HOUR;
+const FULL = () => [
+  { title: 'Words with Family', body: 'Tobias left the game. Your move, I guess!', url: '/crisscross.html?game=old', at: Date.now() - 9 * DAY, seen: true },
+  { title: 'Just added', body: 'Space Sharks just landed in the Arcade. Come try it!', kind: 'news', url: '/sharks.html', at: Date.now() - 3 * DAY, seen: true },
+  { title: 'Words with Family', body: 'Wren started a game with you. Wren is first, I\'ll let you know when it\'s your turn.', kind: 'started', url: '/crisscross.html?game=abc', at: Date.now() - 2 * DAY, seen: true },
+  { title: 'Chess', body: 'Wren sent a chat message in Chess.', kind: 'chat', url: '/chess.html?room=ABCD', at: Date.now() - 3 * 60e3 },
+  { title: 'Chess', body: 'Tobias moved. Your move!', url: '/chess.html?room=EFGH', at: Date.now() - 2 * 60e3 },
+  { title: 'Words with Family', body: 'Juniper played QUARTZ for 34 points. You better come to win!', url: '/crisscross.html?game=abc', at: Date.now() - 60e3 }
+];
+// Pictures of the real pages, when asked for: BELL_SHOTS=folder.
+const shot = async (page, name) => {
+  if (!process.env.BELL_SHOTS) return;
+  const size = page.viewportSize();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.BELL_SHOTS}/${name}-${size.width}x${size.height}.png` });
+};
+
+// Someone on a device of their own: Alex on the phone, Kim on the laptop, because the two can run at the same time and
+// a list belongs to a person. Every test starts with only the notifications it gives them.
+const who = () => (test.info().project.name === 'phone' ? 'alex' : 'kim');
+async function signedIn(page, items = [], path = '/') {
+  if (!process.env.BELL_SHOTS) await quietFonts(page);
+  const problems = watchProblems(page);
+  await fake('/test/bell', { clear: true, as: who(), items });
+  expect((await fake('/test/next-once', { as: who() })).ok).toBe(true);
+  await page.goto('/auth/signin?return=' + encodeURIComponent(path));
+  await page.waitForURL(u => new URL(u).pathname === path.split('?')[0]);
+  await page.waitForLoadState('networkidle');
+  if (await page.locator('.tut-x').isVisible().catch(() => false)) await page.locator('.tut-x').click();
+  return problems;
+}
+const parts = page => ({ waffle: page.locator('.ah-waffle'), dot: page.locator('.ah-dot'), menu: page.locator('.ah-menu'), tile: page.locator('.ah-menu [data-key="bell"]'), item: page.locator('.nc-item') });
+async function openList(page) {
+  await page.locator('.ah-waffle').click();
+  await page.locator('.ah-menu [data-key="bell"]').click();
+  await expect(page.locator('.nc-list, .nc-msg').first()).toBeVisible();
+}
+
+test('the dot on the home page and in a game, the list, and it\'s gone everywhere once they\'ve looked', async ({ page }) => {
+  const problems = await signedIn(page, FULL());
+  const { waffle, dot, menu, tile, item } = parts(page);
+  await expect(dot).toBeVisible();
+  await shot(page, 'home-dot');
+  await openPage(page, '/bricks.html');
+  await expect(dot).toBeVisible();
+  await waffle.click();
+  await expect(menu.locator('.grid button').first()).toHaveText('Notifications3 new');
+  await shot(page, 'game-menu');
+  await page.keyboard.press('Escape');
+  await openPage(page, '/');
+  await waffle.click();
+  await expect(tile).toHaveText('Notifications3 new');
+  await shot(page, 'home-menu');
+  await tile.click();
+  await expect(item).toHaveCount(6);
+  await expect(page.locator('.nc-item.new')).toHaveCount(3);
+  await expect(dot).toHaveCount(0);
+  for (const size of [null, { width: 412, height: 640 }, { width: 844, height: 390 }]) {
+    if (size && test.info().project.name !== 'phone') continue;
+    if (size) await page.setViewportSize(size);
+    await page.waitForTimeout(350);
+    const box = await menu.boundingBox(), at = page.viewportSize();
+    expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= at.width && box.y + box.height <= at.height, JSON.stringify([box, at])).toBe(true);
+    await shot(page, 'home-list');
+  }
+  await openPage(page, '/bricks.html');
+  await page.waitForTimeout(500);
+  await expect(dot).toHaveCount(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a guest gets the sign-in in the bell, and comes back to the same page signed in', async ({ page }) => {
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await openPage(page, '/snake.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('.ah-dot')).toHaveCount(0);
+  await openList(page);
+  await expect(page.locator('.nc-msg')).toContainText('Sign in to see what you missed.');
+  await shot(page, 'guest');
+  await fake('/test/next-once', { as: who() });
+  await page.locator('.ah-menu').getByRole('button', { name: 'Sign in with ARKS ID' }).click();
+  await expect.poll(() => page.evaluate(() => typeof ArcadeProfile !== 'undefined' && (ArcadeProfile.get() || {}).name).catch(() => '')).toBe(who() === 'alex' ? 'Alex' : 'Kim');
+  expect(new URL(page.url()).pathname).toBe('/snake.html');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('an arcade with no sign-in service, or an older one, has no bell', async ({ page }) => {
+  await page.route('**/api/bell/count*', r => r.fulfill({ json: { on: false } }));
+  const problems = await signedIn(page, FULL());
+  await page.locator('.ah-waffle').click();
+  await expect(page.locator('.ah-menu')).toBeVisible();
+  await expect(page.locator('.ah-menu [data-key="bell"]')).toHaveCount(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('notifications off on this device: the list still fills, and Turn on turns them on', async ({ page }) => {
+  // Pretend the device's push service: subscribing works and hands back a subscription.
+  await page.addInitScript(() => {
+    const sub = { endpoint: 'https://push.example/test', options: {}, toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'x', auth: 'y' } }; }, unsubscribe: async () => true };
+    let on = false;
+    window.__on = () => on;
+    Object.defineProperty(window, 'Notification', { value: { permission: 'default', requestPermission: async () => 'granted' }, configurable: true });
+    window.PushManager = window.PushManager || function PushManager() {};
+    navigator.serviceWorker.register = async () => ({ pushManager: { getSubscription: async () => (on ? sub : null),
+      subscribe: async o => { sub.options = { applicationServerKey: o.applicationServerKey }; on = true; window.Notification.permission = 'granted'; return sub; } }, getNotifications: async () => [] });
+  });
+  await page.route('**/api/push/subscribe', r => r.fulfill({ json: { ok: true } }));
+  const problems = await signedIn(page, FULL());
+  await openList(page);
+  const note = page.locator('.nc-note');
+  await expect(note).toContainText('Notifications are off on this device, so nothing pops up here. I still keep what you missed.');
+  await expect(page.locator('.nc-item')).toHaveCount(6);
+  await shot(page, 'notifications-off');
+  await note.getByRole('button', { name: 'Turn on' }).click();
+  // The first time on a device there's one more step to do in Chrome.
+  await expect(page.locator('.apf-card h2')).toHaveText('One more step in Chrome');
+  expect(await page.evaluate(() => window.__on())).toBe(true);
+  // Then back to the list, with nothing left to turn on.
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(page.locator('.apf')).toBeHidden();
+  await expect(page.locator('.nc-item')).toHaveCount(6);
+  await expect(note).toHaveCount(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a move in the game on the screen never lights the dot, and opening it from another page clears it', async ({ page, browser }) => {
+  test.setTimeout(60000);
+  const problems = await signedIn(page);
+  // Sam, somewhere else, hosts a game they join.
+  const other = await browser.newContext({ baseURL: `http://localhost:${PORT}` });
+  const sam = await other.newPage();
+  await fake('/test/next-once', { as: 'sam' });
+  await sam.goto('/auth/signin?return=/');
+  await sam.waitForURL(u => new URL(u).pathname === '/');
+  const does = (p, body) => sam.evaluate(async ([path, b]) => {
+    const me = await (await fetch('/api/arksid/me')).json();
+    const r = await fetch('/api/crisscross' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': me.token }, body: JSON.stringify(b || {}) });
+    return { status: r.status, data: await r.json() };
+  }, [p, body]);
+  const made = await does('/games', { kind: 'online', seats: 2 });
+  await openPage(page, '/crisscross.html');
+  await page.locator('.cc-li-title', { hasText: 'Sam\'s lobby' }).first().click();
+  await page.locator('#inviteJoin').click();
+  await expect(page.locator('#game')).toBeVisible();
+  const { dot, menu } = parts(page);
+  await page.evaluate(() => { window.dots = 0; new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.className === 'ah-dot') window.dots++; }).observe(document.querySelector('.ah-waffle'), { childList: true }); });
+  expect((await does(`/games/${made.data.id}/pass`)).status).toBe(200);
+  // The service worker's word, and the count behind it (a kept one is a second old by then).
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { bell: true } })));
+  await page.waitForTimeout(2000);
+  expect(await page.evaluate(() => window.dots)).toBe(0);
+  // Its own line in the list only closes the menu: this is the game it opens.
+  await openList(page);
+  await page.evaluate(() => { window.sameplace = true; });
+  await page.locator('.nc-item', { hasText: 'Sam passed. Your move!' }).click();
+  await expect(menu).toHaveCount(0);
+  expect(await page.evaluate(() => window.sameplace)).toBe(true);
+  // Away from the game, the next one does.
+  await fake('/test/bell', { as: who(), items: [{ title: 'Words with Family', body: 'Sam played a word.', tag: `ww-${made.data.id}`, url: `/crisscross.html?game=${made.data.id}` }] });
+  await page.waitForTimeout(1100);
+  await openPage(page, '/');
+  await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { bell: true } })));
+  await expect(dot).toBeVisible();
+  await page.goto(`/crisscross.html?game=${made.data.id}`);
+  await expect(page.locator('#game')).toBeVisible();
+  await expect(dot).toHaveCount(0);
+  await openPage(page, '/');
+  await expect(dot).toHaveCount(0);
+  await other.close();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('opening one over a game that can\'t be kept asks first', async ({ page }) => {
+  const problems = await signedIn(page, FULL(), '/chess.html');
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#game')).toBeVisible();
+  // One move, so there's something to lose.
+  await page.waitForTimeout(300);
+  const sq = async (x, y) => { const b = await page.locator('#board').boundingBox(); await page.mouse.click(b.x + b.width * (x + 0.5) / 8, b.y + b.height * (y + 0.5) / 8); };
+  await expect(async () => { await sq(4, 6); await sq(4, 4); await expect(page.locator('#moveList')).toContainText('4', { timeout: 1500 }); }).toPass({ timeout: 15000 });
+  const news = page.locator('.nc-item', { hasText: 'Space Sharks' });
+  await openList(page);
+  await news.click();
+  const ask = page.locator('.ab-confirm');
+  await expect(ask.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
+  await ask.getByRole('button', { name: 'Keep playing' }).click();
+  await expect(page.locator('#game')).toBeVisible();
+  await openList(page);
+  await news.click();
+  await ask.getByRole('button', { name: 'Leave' }).click();
+  await page.waitForURL('**/sharks.html');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a game that keeps itself waits behind the list, and is still there after opening one', async ({ page }) => {
+  const problems = await signedIn(page, FULL(), '/snake.html');
+  const state = () => page.evaluate(() => document.body.dataset.state);
+  await expect(async () => { await page.keyboard.press('ArrowUp'); await expect.poll(state, { timeout: 1500 }).toBe('playing'); }).toPass({ timeout: 10000 });
+  await openList(page);
+  const head = () => page.evaluate(() => JSON.stringify(window.SnakeTest.game().snake || window.SnakeTest.game().body));
+  const at = await head();
+  await page.waitForTimeout(600);
+  expect(await head()).toBe(at);
+  await page.locator('.nc-item', { hasText: 'Space Sharks' }).click();
+  await page.waitForURL('**/sharks.html');
+  await expect(page.locator('.ab-confirm')).toHaveCount(0);
+  await openPage(page, '/snake.html');
+  await expect(page.locator('#continueBtn')).toBeVisible();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('the pink dot and the turquoise one for the last game\'s results don\'t touch', async ({ page }) => {
+  await signedIn(page, FULL(), '/snake.html');
+  await expect(page.locator('.ah-dot')).toBeVisible();
+  const [pink, green] = await page.locator('.ah-waffle').evaluate(w => {
+    w.classList.add('ew-dot');
+    const b = w.getBoundingClientRect(), d = w.querySelector('.ah-dot').getBoundingClientRect(), g = getComputedStyle(w, '::after');
+    const top = b.top + parseFloat(g.top), left = b.left + parseFloat(g.left), px = parseFloat(g.width);
+    return [{ bottom: d.bottom }, { top, ring: 2, color: g.backgroundColor, inside: left >= b.left && left + px <= b.right && top + px <= b.bottom }];
+  });
+  expect(green.inside).toBe(true);
+  expect(green.color).toBe('rgb(0, 255, 194)');
+  expect(green.top - green.ring).toBeGreaterThan(pink.bottom);
+  await shot(page, 'two-dots');
+});
+
+test.describe('on a TV', () => {
+  test.use({ viewport: { width: 1920, height: 1080 }, isMobile: false, hasTouch: false });
+  test('only news for everyone, with the remote', async ({ page }, info) => {
+    test.skip(info.project.name !== 'laptop', 'once, at TV size');
+    const problems = await signedIn(page, FULL().map(i => (i.kind === 'news' ? { ...i, seen: false } : i)));
+    await openPage(page, '/?tv=1');
+    const { waffle, dot, menu, tile, item } = parts(page);
+    await expect(dot).toBeVisible();
+    await waffle.focus();
+    await page.keyboard.press('Enter');
+    await expect(tile).toHaveText('Notifications1 new');
+    await shot(page, 'tv-menu');
+    await page.keyboard.press('Enter');
+    await expect(item).toHaveCount(1);
+    await expect(item).toBeFocused();
+    await expect(item).toContainText('Space Sharks just landed in the Arcade.');
+    await shot(page, 'tv-list');
+    for (const k of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowLeft', 'ArrowRight']) {
+      await page.keyboard.press(k);
+      expect(await page.evaluate(() => !!document.activeElement.closest('.ah-menu')), k).toBe(true);
+    }
+    await page.goBack();
+    await expect(tile).toBeFocused();
+    await page.goBack();
+    await expect(menu).toHaveCount(0);
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+});

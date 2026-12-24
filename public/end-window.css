@@ -104,9 +104,11 @@ html.tv .ew-card { max-width: 520px; }
 /* ☰ has something in it: the last game's results. */
 .ah-waffle.ew-dot { position: relative; }
 .ah-waffle.ew-dot::after {
-  content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%;
+  content: ""; position: absolute; inset: 0 0 auto auto; width: 9px; height: 9px; border-radius: 50%;
   background: #00ffc2; box-shadow: 0 0 0 2px #1e0e39;
 }
+/* A notification's pink dot has that corner, so this one goes to the one below it. */
+.ah-waffle.ew-dot.ah-dotted::after { inset: auto 0 0 auto; }
 
 /* The celebrations (fx.js: confetti, coins, banners) stay under the card and the top bar. */
 #fxCanvas, .fx-banner, .fx-flash, .fx-fly { z-index: 39 !important; }

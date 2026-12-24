@@ -145,6 +145,18 @@ function yourTurn(row, state, to, actor) {
   tell(row, to, body, who && last ? 'turn' : 'started', actor || null);
 }
 
+// A game just started: whoever is first hears it from yourTurn, and the others hear who that is. The host who
+// pressed Start knows. Someone whose joining filled the last seat started it themselves, so nobody "started a
+// game with" them, or with the host.
+function started(row, state, actor) {
+  const first = state.players[state.turn], host = row.host_profile;
+  for (const p of state.players) {
+    if (!p.profileId || p === first || (p.profileId === actor && actor === host)) continue;
+    const opening = p.profileId === host || p.profileId === actor ? 'Everyone\'s ready, the game started.' : `${nameOf(state, host)} started a game with you.`;
+    tell(row, p.profileId, `${opening} ${first.name} is first, I'll let you know when it's your turn.`, 'started', p.profileId === actor ? null : actor);
+  }
+}
+
 // Which seat the person asking has. Online games know you by your profile;
 // local games by the device's key, and then it's whoever's turn it is.
 function seatFor(row, state, { profile, key }) {
@@ -268,6 +280,7 @@ function begin(row, state, now = Date.now(), actor = null) {
   const game = E.newGame({ players: state.players, dictionary: state.dictionary });
   db.db.prepare('UPDATE crisscross_games SET seats = ? WHERE id = ?').run(game.players.length, row.id);
   save(row, game, now, actor);
+  started(row, game, actor);
   return row.id;
 }
 

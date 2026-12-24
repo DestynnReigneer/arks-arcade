@@ -320,6 +320,7 @@ const CabFrame = (() => {
     window.addEventListener('pagehide', pause);
     // The Points chart (points.js) pauses the game the way How to play does; Resume carries on.
     window.addEventListener('arcade:points', e => { if (e.detail && e.detail.open) pause(); });
+    window.addEventListener('arcade:list', e => { if (e.detail && e.detail.open) pause(); });   // (the bell's list)
 
     // ---------- input ----------
     const canAct = () => phase === 'play';

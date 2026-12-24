@@ -131,6 +131,8 @@ if (arks) {
   // arcade/push.js): Words with Family tells you when it's your turn.
   const push = require('./arcade/push').createPush({ arks });
   app.use(push.routes());
+  // The list of them, in the top bar's menu (arcade/bell.js).
+  app.use(require('./arcade/bell').createBellRoutes({ arks }));
   require('./crisscross/games').setNotifier(push.tell);
   // Chess's turns.
   require('./chess/rooms').setNotifier(push.tell);
@@ -138,17 +140,20 @@ if (arks) {
   require('./arcade/room-chat').setNotifier(push.tell);
   // Something the admins should know (a ban waiting for review, the screenshots store filling up): every admin who
   // turned notifications on is told.
-  removals.setNotifier(({ body, url, tag }) => {
+  // With `to`, it's for one person instead: the admin's answer about their own ban.
+  removals.setNotifier(({ to, body, url, tag }) => {
     const name = String(process.env.ARCADE_NAME || '').trim().slice(0, 30) || 'The arcade';
+    if (to) { push.tell(to, { title: name, body, url, tag, kind: 'ban' }); return; }
     const admins = require('./db').db.prepare(`SELECT p.id FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
       WHERE a.role = 'admin' AND p.status = 'approved'`).all();
-    for (const a of admins) push.tell(a.id, { title: name, body, url, tag });
+    for (const a of admins) push.tell(a.id, { title: name, body, url, tag, kind: 'admin' });
   });
   require('./arcade/comm').setTrophyNotifier(push.trophy);
 } else {
   app.get('/api/arksid/me', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));
   app.use(require('./arcade/tv').offRoutes());
   app.get('/api/push/key', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));
+  app.get('/api/bell/count', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));
 }
 
 // ---- Rate limiting for public write endpoints ----

@@ -867,6 +867,7 @@
   // Back: from a game, its results or a room's lobby to the setup screen
   // (asking first while questions are left), from the setup's second step to
   // its first, and from there to the arcade.
+  ArcadeBack.losing(() => !S.room && !$('play').classList.contains('hidden') && !ArcadeEnd.has);
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden') && !onStep2(),
     back: () => { if (onStep2()) steps.go(1); else backToSetup(); },

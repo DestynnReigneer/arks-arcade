@@ -280,9 +280,15 @@ function readPicture(dataUrl) {
   return { bytes, ext: png ? 'png' : 'jpg' };
 }
 const picturesTotal = () => Number(db.db.prepare('SELECT COALESCE(SUM(LENGTH(picture)), 0) AS n FROM removal_pictures').get().n) || 0;
-// Tells the admins something (set by server.js when notifications are on).
+// Tells the admins something (set by server.js when notifications are on), or one person with `to`, their profile.
 let notifier = null;
 function setNotifier(fn) { notifier = typeof fn === 'function' ? fn : null; }
+// What the admin decided about someone's ban, in the words the card uses (public/removal.js). A guest has no
+// account to tell, and sees the card.
+function tellBan(b, body) {
+  if (!notifier || !b.player_profile) return;
+  try { notifier({ to: b.player_profile, body, url: '/', tag: `ban-${b.id}` }); } catch { /* the answer stands either way */ }
+}
 // The store just got room again (a cleanout, or the 90 days): the next time it fills is news again.
 // Only real room counts (under nine tenths, after a delete or the sweep): a small screenshot squeezing in beside
 // a full store doesn't, or the admins would be told again with every other removal.
@@ -727,18 +733,22 @@ function routes({ requireAdmin, isAdminNow }) {
     const now = Date.now();
     if (body.ban !== true) {
       db.db.prepare("UPDATE lobby_bans SET state = 'denied', decided_at = ? WHERE id = ? AND state = 'waiting'").run(now, b.id);
+      tellBan(b, 'The admin decided not to ban you. You can join lobbies again.');
       return { ok: true };
     }
     const length = typeof body.length === 'string' ? lengthOf(body.length) : null;
     if (!length) throw fail('Choose how long first.');
     // told goes back to 0: someone already told "you can join again" when the wait ended is told about the ban too.
     db.db.prepare("UPDATE lobby_bans SET state = 'banned', length = ?, decided_at = ?, ends_at = ?, told = 0 WHERE id = ? AND state = 'waiting'").run(length[0], now, endsFor(length[0], now), b.id);
+    const why = whyYouOf(b.reason);
+    tellBan(b, `The admin banned you from every lobby ${howLong(length[0])}${why ? ', ' + why : ''}. You can still play on your own.`);
     return { ok: true };
   }));
   router.post('/admin/bans/:id/end', requireAdmin, wrap(req => {
     const b = banRow(req.params.id);
     if (!b || b.state !== 'banned' || !running(b)) throw fail('That ban is over already.', 409);
     db.db.prepare('UPDATE lobby_bans SET ended_at = ?, early = 1 WHERE id = ?').run(Date.now(), b.id);
+    tellBan(b, 'You can join lobbies again.');
     return { ok: true };
   }));
 

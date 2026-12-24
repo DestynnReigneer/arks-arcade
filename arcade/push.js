@@ -15,6 +15,9 @@ const { sitePath } = require('./site-path');
 
 const KEY_MS = 60 * 60 * 1000;    // ask for the public key again after an hour
 
+const NEWER = ['news', 'ban', 'admin'];
+const KINDS = ['turn', 'started', 'chat', ...NEWER];
+
 function createPush({ arks }) {
   let key = null, keyAt = 0;
   async function publicKey() {
@@ -28,8 +31,8 @@ function createPush({ arks }) {
   // Tells the person behind an arcade profile something, on every phone they
   // turned notifications on. Never throws, and nobody waits for it: a game
   // move doesn't fail because a phone couldn't be reached.
-  // Since contract v16 it also says what kind of news it is (turn, started, chat), who it's from and
-  // which game, so ARKS ID can send it to the person's phone, to Discord's #turns channel, or both, as they chose.
+  // It also says what kind of news it is (turn, started, chat; news, ban and admin only go to devices and the
+  // bell), who it's from and which game, so ARKS ID can send it to the person's phone, to Discord's #turns channel, or both, as they chose.
   const accountOf = profileId => {
     const p = db.db.prepare("SELECT arksid_user FROM arcade_profiles WHERE id = ? AND status = 'approved'").get(String(profileId || ''));
     return p && p.arksid_user ? p.arksid_user : null;
@@ -70,11 +73,15 @@ function createPush({ arks }) {
     if (!page.ok) return Promise.resolve(0);
     const extra = asGiven(url);
     url = page.url;
-    if (['turn', 'started', 'chat'].includes(kind)) extra.kind = kind;
+    if (KINDS.includes(kind)) extra.kind = kind;
     const fromAccount = from ? accountOf(from) : null;
     if (fromAccount) extra.from = fromAccount;
     if (game) extra.game = String(game).slice(0, 40);
-    return arks.client.appCall('POST', '/push/send', { to, title, body, url, tag, ...extra })
+    const send = more => arks.client.appCall('POST', '/push/send', { to, title, body, url, tag, ...more });
+    return send(extra)
+      // An older sign-in service doesn't know the newer kinds: once more without it, the way they went out before.
+      // (Only for that answer. "Not an admin anymore" is a no.)
+      .then(r => (NEWER.includes(extra.kind) && r && r.status === 400 && /^kind is one of/i.test((r.data || {}).error || '') ? send({ ...extra, kind: undefined }) : r))
       .then(r => (refused('/push/send', 'a notification', r).status === 200 ? Number(r.data.sent) || 0 : 0)).catch(() => 0);
   }
   // A new #1 on an all-time board, for Discord's #trophies channel (v16). Never throws.

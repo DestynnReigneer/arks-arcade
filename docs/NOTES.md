@@ -21,11 +21,35 @@ order they were clicked, and keep the rest pinned here.
   Sharks knows the Points chart came from the menu.
 - **On a TV the menu is on the screen now.** It opened past the right edge before, because the TV layout is drawn
   half as big again and the menu's place didn't count that. The remote's arrows stay inside it (`MODALS` in `tv.js`).
-- **The bell isn't switched on.** `public/bell.js`, `bell.css` and `kit/bell-server.js` are here with their tests
-  (`test/bell-kit.test.js`, `test/browser/bell-kit.spec.js`), and no page loads them. Still to do: the three
-  `/api/bell` routes, `ArksBell.attach` in `topbar.js` and `hub.js`, `sw.js` telling open pages about a new
-  notification (`{ bell: true }`), "Leave this game?" before a notification opens over a game that can't be kept, and
-  the pink dot next to `ew-dot`, the turquoise one for the last game's results, which sits in the same corner.
+- An item in the menu runs one task after the menu's own step is off, so `ArcadeBack` has heard that Back first.
+
+## The bell: a person's notifications, in that menu (2026-12-24)
+
+It needs the sign-in service, version 21 of its contract or later. With an older one, or without one, there's no bell.
+
+- **Files:** `arcade/bell.js` (three routes under `/api/bell`), `public/arcade-bell.js` (what the arcade adds to the
+  shared bell), and the kit's `public/bell.js`, `bell.css` and `kit/bell-server.js`. Every page with the top bar has it.
+- **Whose list:** only the sign-in cookie says (`arks.glance`), never a profile token. `glance` doesn't ask the service
+  and doesn't count as use, because every open page asks once a minute. If the service turns a sign-in down, the
+  arcade looks again at once (`recheck`) and ends it here if it's over.
+- **A TV** only gets news for everyone. The server decides: a TV's own account, or anyone on the TV app.
+- **What's on the screen doesn't light the dot.** Words with Family and Chess say which game is showing
+  (`ArcadeBell.showing(tags, path)`), with the tags their notifications go out with. A new game that sends
+  notifications should do the same.
+- **Leaving a game to open one** (`ArcadeBack.leave`): a game that keeps itself when its page closes just goes. One
+  that would be lost asks first, and says so with `ArcadeBack.losing(() => ...)`: Wordless, Rambler, Chess on one device,
+  Shuffle Scuffle and Know-It-All on your own, and the two card games on one device. The ones Back already asks about
+  (`asks`) ask here too.
+- **A game waits behind the list** the way it does behind the Points chart (`Tutorial.cover`).
+- **`sw.js` tells open pages** only `{ bell: true }` when a notification comes in.
+- **New notifications:** the others in a Words with Family or Chess game hear who started it and who's first (whoever's
+  joining started it gets a line of their own), and a player hears what the admin decided about their ban, in the
+  words `removal.js` already had. The admins' two notices and the ban answers have kinds of their own (`admin`, `ban`);
+  an older service that doesn't know them gets them once more without (`arcade/push.js`).
+- **A game's address now opens that game every time.** `crisscross.html?game=...` could land on the list of games
+  instead, when the page heard who's playing before it had read the address.
+- **How times look** is in one place, `when` in `public/bell.js` (a kit file).
+- Still to come: announcing a new game from the admin page.
 
 ## Spin & Solve on several devices (built 2026-12-05, finished 2026-12-23)
 

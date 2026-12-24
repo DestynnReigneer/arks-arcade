@@ -1,8 +1,8 @@
 'use strict';
 
-// The bell's browser files (public/bell.js, bell.css) against a pretend server. No page of the arcade loads them
-// yet, so each test puts them on a small page of its own, with security rules stricter than the arcade's: no
-// styles written into the page.
+// The bell's shared browser files (public/bell.js, bell.css, inside waffle.js's menu) against a pretend server, on a
+// small page of their own with security rules stricter than the arcade's: no styles written into the page. What the
+// arcade adds to them is in bell.spec.js.
 
 const { test, expect } = require('@playwright/test');
 const { watchProblems } = require('./helpers');
@@ -121,6 +121,67 @@ test('Back goes from the list to the menu to the page', async ({ page }) => {
   await page.waitForLoadState('networkidle');
   await expect.poll(() => step(page)).toBe(0);
   expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a menu on its way out takes no more presses, and Tab stays inside the list', async ({ page }) => {
+  const { problems } = await open(page);
+  const { waffle, menu, tile } = parts(page);
+  await waffle.click();
+  await expect(tile).toBeVisible();
+  const steps = await page.evaluate(() => history.length);
+  // Closed, and its bell pressed again before it has faded (a double tap, or Enter on it).
+  await page.evaluate(() => { waffle.close(); const b = document.querySelector('.ah-menu [data-key="bell"]'); b.click(); b.click(); });
+  expect(await menu.first().evaluate(m => getComputedStyle(m).pointerEvents)).toBe('none');
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => step(page)).toBe(0);
+  expect(await page.evaluate(() => history.length)).toBe(steps);
+  await waffle.click();
+  await tile.click();
+  await expect(page.locator('.nc-item').first()).toBeVisible();
+  // (and the list's own Menu button, the same way)
+  await page.evaluate(() => { const up = document.querySelector('.ah-up'); waffle.close(); up.click(); });
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => step(page)).toBe(0);
+  await waffle.click();
+  await tile.click();
+  const links = await page.locator('a.nc-item').count();
+  expect(links).toBe(5);
+  await page.locator('.ah-up').focus();
+  for (let i = 0; i < links; i++) await page.keyboard.press('Tab');
+  await expect(page.locator('a.nc-item').last()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.ah-up')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('a.nc-item').last()).toBeFocused();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('what comes in for the thing on the screen never lights the dot', async ({ page }) => {
+  const { s } = await open(page, { new: 0 }, { attach: '{ looking: () => window.tags || [], covering: on => did.push(on) }' });
+  const { waffle, dot, tile } = parts(page);
+  await page.evaluate(() => {
+    window.tags = ['chess-AB'];
+    new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.className === 'ah-dot') did.push('dot'); }).observe(document.querySelector('.ah-waffle'), { childList: true });
+  });
+  s.new = 1;
+  await page.clock.runFor(60000);
+  await expect.poll(() => s.asked.at(-1)).toBe('POST /api/bell/seen{"tag":"chess-AB"}');
+  await expect(dot).toHaveCount(0);
+  // One from somewhere else as well: that one does, and it isn't asked about again and again.
+  s.new = 2; s.left = 1;
+  await page.clock.runFor(60000);
+  await expect(dot).toBeVisible();
+  const n = s.asked.length;
+  await page.clock.runFor(60000);
+  await expect.poll(() => s.asked.length).toBe(n + 1);
+  expect(await page.evaluate(() => window.did)).toEqual(['dot']);
+  // The list says when it covers the page and when it's gone.
+  await waffle.click();
+  await tile.click();
+  await expect(page.locator('.nc-item').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  expect((await page.evaluate(() => window.did)).slice(1)).toEqual([true, false]);
 });
 
 test('tapping one opens its page, and Back from there lands on this one', async ({ page }) => {

@@ -969,10 +969,12 @@
 
   // Back: from a round, the scores between rounds or a room's lobby to the
   // menu (asking first while the game's still going), and from there to the arcade.
+  const busy = () => !$('play').classList.contains('hidden') || (!$('reveal').classList.contains('hidden') && !ArcadeEnd.has);
+  ArcadeBack.losing(() => !S.room && busy());
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden'),
     back: backToMenu,
-    busy: () => !$('play').classList.contains('hidden') || (!$('reveal').classList.contains('hidden') && !ArcadeEnd.has)
+    busy
   });
 
   // ---- how to play --------------------------------------------------------------------------

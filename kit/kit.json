@@ -1,5 +1,5 @@
 {
-  "kit": "7968352b37dd (2026-12-24)",
+  "kit": "a3cf63a47bea (2026-12-24)",
   "files": {
     "kit/version.js": "e56d4939ea224ba25bf93bc6de6f4ba544b4c5431249ce2e543c3ce909214ad4",
     "kit/burst-limit.js": "388fe82828c68bec3b60e4c20ba46aed6e2d2d76cbeee46fede2972c7608d717",
@@ -8,7 +8,7 @@
     "kit/feedback-relay.js": "ad37d2812839af50a797aa9367994fb9a984ba3f13f56ac09004bba4ce73bcc9",
     "kit/status-report.js": "76b6f00e0dbaa5d71ffb64b896f99ad0a3d434d5064b13b649390c9703d00bd4",
     "kit/switches.js": "623c0c04b38c7b692b5d1d2622f1657af5231b71758c028f8129ec284aa43ecb",
-    "kit/bell-server.js": "41a4065f52d68d1093e8c415aaa381c2fe380a2c633df0018715e6621b3476fc",
+    "kit/bell-server.js": "5af81479deeba9e7f96a385a95a6b1bb397e6baebd851ce3cbfe1fd22ad1843a",
     "public/dock.js": "e09372930c4157b3cc2d40a4a3e890f7c50440e1abbfe19e4f0b904ee1f7edc5",
     "public/snapframe.js": "f164ad5403d484a2b39e0f64fa78c06bbc02e3df581dc3ae63d040b3dbc100e9",
     "public/avatars.js": "e125900a5d7d8ad6d2c417c518a5c0e1651447b3870dc66c4f983a7589f33fcb",
@@ -16,9 +16,9 @@
     "public/banner.css": "e52eb331dae9332c2866b8c7807685c399dcec9551d93b2f4b8e5b9e5960dd51",
     "public/longpress.js": "2d8079357e0c88dc9ed348710f6b482851df922c2cbf2f51bb352f48e5280307",
     "public/longpress.css": "088de1d7e1953f12d460f14e17ffa0b33b1194c1f92f44a0ebb4ad2b8e5eb0bc",
-    "public/waffle.js": "373bf5f606ca9cee5c1d36db792bd02060bcff9da03795f6a618bae29910ba05",
-    "public/waffle.css": "34e072cad8b42a02b01c0f11f2a2a01da677e31df0e55a0222f9c35a313b097c",
-    "public/bell.js": "c8c8f5e69179c5bd9ba04a0899f599dcd657654ff2c07fe078320e6ae56ce951",
+    "public/waffle.js": "ae86bcd15dbfc135991e0c22f8daed205132ce8f9b503332d26589b04c034de8",
+    "public/waffle.css": "da98ba91eb7c07156b1a1dc68ff2363141212cb3d00d0dc258f22ac3fd72699e",
+    "public/bell.js": "5e5d104da2f41e0bc3a03df8782c16f7b09a86657b324efc24bdbc01d8b2af27",
     "public/bell.css": "77c66db69fb0a1f699f1dcb0ebfd66b1944660fddb1f79973fe7202ed2a56558",
     "scripts/check-kit.js": "f885e09fb6be088dee2fa6fb4ce1d94e8cc71270fc3fac6b52381abaf9938db2"
   }
