@@ -20,6 +20,7 @@ const store = require('../arcade/room-store')('spinsolve');
 const clock = require('../arcade/room-clock');
 const live = require('../arcade/live-cap');
 const { sameSecret } = require('../arcade/security');
+const { makesRoom } = require('./make-room');
 
 const rooms = new Map();
 const MAX_ROOMS = 300;
@@ -160,22 +161,21 @@ function toLobby(r) {
 // Games people closed the tab on. They can still be picked up from Continue, but they don't keep the same
 // address (a whole household is one) from starting another.
 const abandoned = (r, now = Date.now()) => !r.clients.size && now - r.seenAt >= ABANDONED_MS;
-// The arcade is full: the lobby or finished game nobody has been in for the longest makes room, before a game that's going.
 function roomForOne() {
-  const order = (a, b) => ((a.phase === 'playing') - (b.phase === 'playing')) || (a.seenAt - b.seenAt);
-  const out = [...rooms.values()].filter(r => abandoned(r)).sort(order)[0];
+  const out = makesRoom([...rooms.values()], abandoned);
   if (out) drop(out);
 }
 
 // profile: { id, name } when the host has one. ip: who's asking, for the per-address cap.
 function create({ name, settings, profile, ip = '', kid = false }) {
-  if (rooms.size >= MAX_ROOMS) roomForOne();
-  if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of Spin & Solve games. Try again later.', 503);
   // Counted the way the rate limiter counts a visitor (a whole IPv6 network is one), and only a fingerprint is kept.
   ip = live.fingerprint(ip, 'spinsolve');
   if (ip && [...rooms.values()].filter(r => r.ip === ip && r.phase !== 'over' && !abandoned(r)).length >= PER_ADDRESS) {
     throw fail('That\'s a lot of Spin & Solve games at once. Finish one first.', 429);
   }
+  // (After the check above, so a request that's refused never costs anyone a game.)
+  if (rooms.size >= MAX_ROOMS) roomForOne();
+  if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of Spin & Solve games. Try again later.', 503);
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), profileId: profile ? profile.id : null, ready: true, kid: !!kid, clients: 0 };
   const r = {
     code: makeCode(), phase: 'lobby', hostId: host.id, settings: cleanSettings(settings || {}), players: [host], muted: new Set(),

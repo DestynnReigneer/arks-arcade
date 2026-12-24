@@ -96,7 +96,8 @@ The last game without a lobby got one.
   `#game.scrolls`).
 - **A room on its results with nobody there** is cleared after an hour, any other after a quiet day. One address (a
   whole household) has ten at once, not counting finished games or ones nobody has been in for 15 minutes
-  (`ABANDONED_MS`); those can still be opened from Continue. If the arcade is full, the one left the longest goes.
+  (`ABANDONED_MS`); those can still be opened from Continue. If the arcade is full, the
+  address with the most games gives up one nobody is in (`spinsolve/make-room.js`).
   Tests that open a lobby close it again (`/test/hurry/:code` with `close`), since they share one address.
 - **The first level is called Family** in this game, as in Know-It-All and Dare Devil. Only the label changed: the id
   is still `kids`, and scores already on the leaderboard keep the word they were saved with.

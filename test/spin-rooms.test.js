@@ -338,6 +338,24 @@ async function run({ base }) {
     await api(`${room(h.code)}/leave`, 'POST', seat(j));
   }
 
+  // When the arcade is full of games, one address with many gives one up, and never someone else's game.
+  {
+    const { makesRoom } = require('../spinsolve/make-room');
+    const quiet = r => !r.here;
+    let rooms = [1, 2, 3].map(i => ({ code: `home${i}`, ip: `home${i}`, phase: 'playing', seenAt: i }));
+    for (let i = 0; i < 297; i++) rooms.push({ code: `many${i}`, ip: 'many', phase: 'playing', seenAt: 1000 + i });
+    const first = makesRoom(rooms, quiet).code;
+    for (let i = 0; i < 1000; i++) {
+      const out = makesRoom(rooms, quiet);
+      rooms = rooms.filter(r => r !== out);
+      rooms.push({ code: `more${i}`, ip: 'many', phase: 'playing', seenAt: 5000 + i });
+    }
+    ok('a full arcade: the address with the most games gives one up, its oldest first', first === 'many0');
+    ok('…and other people\'s games stay, however many it opens', rooms.filter(r => r.ip.startsWith('home')).length === 3 && rooms.length === 300);
+    const mixed = [{ code: 'going', ip: 'a', phase: 'playing', seenAt: 1 }, { code: 'lobby', ip: 'a', phase: 'lobby', seenAt: 9 }, { code: 'here', ip: 'a', phase: 'lobby', seenAt: 0, here: true }];
+    ok('a lobby goes before a game that\'s going, and one with somebody in it never does', makesRoom(mixed, quiet).code === 'lobby' && makesRoom([mixed[2]], quiet) === null);
+  }
+
   // One address has ten lobbies and games at once. A game that's over isn't one of them.
   {
     const h = (await api('/spinsolve/rooms', 'POST', { name: 'Uma', level: 'kids', rounds: 1 })).data;
