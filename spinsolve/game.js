@@ -230,18 +230,30 @@ function endTurn(g) {
   return {};
 }
 
-// Player i left for good. If it was their turn (or they owed a letter), it passes on.
+// Player i left. If it was their turn (or they owed a letter), it passes on.
 // -> { empty: true } when nobody is left playing.
 function sitOut(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= g.players.length) throw fail('Choose someone in the game.');
   if (!playing(g, i)) return {};
   g.out = [...(g.out || []), i];
-  if (g.out.length >= g.players.length) return { empty: true };
+  if (g.out.length >= g.players.length) {
+    // Nobody's here to call the letter that's owed: whoever comes back first starts with a turn.
+    if (g.phase === 'letter') { g.wedge = null; g.phase = 'turn'; }
+    return { empty: true };
+  }
   if (g.cur === i && (g.phase === 'turn' || g.phase === 'letter')) {
     g.wedge = null;
     g.phase = 'turn';
     pass(g);
   }
+  return {};
+}
+
+// Player i is back: they get their turns again, with the total they had. When nobody was here, it's their turn.
+function comeBack(g, i) {
+  if (playing(g, i)) return {};
+  g.out = (g.out || []).filter(x => x !== i);
+  if (g.phase === 'turn' && !playing(g, g.cur)) g.cur = i;
   return {};
 }
 
@@ -353,7 +365,7 @@ const moving = fn => (g, ...rest) => {
 };
 
 module.exports = {
-  start, get, view, spin: moving(spin), call: moving(call), solve: moving(solve), timeUp: moving(timeUp), nextRound: moving(nextRound), sitOut: moving(sitOut),
-  sweep, drop, mine, useStore, restore, games, ownerOf,
+  start, get, view, spin: moving(spin), call: moving(call), solve: moving(solve), timeUp: moving(timeUp), nextRound: moving(nextRound), sitOut: moving(sitOut), comeBack: moving(comeBack),
+  sweep, drop, mine, useStore, restore, games,
   WEDGES, VOWEL_COST, SOLVE_MIN, MAX_STRIKES, MAX_PLAYERS, MAX_PER_OWNER, MAX_GAMES, KEEP_MS, KEEP_PLAYED_MS
 };

@@ -62,7 +62,7 @@
     adultOk: !TV && (() => { try { return sessionStorage.getItem('spin.adultOk') === 'yes'; } catch { return false; } })()
   };
   const pinHeaders = () => (S.pin ? { 'X-Adult-Pin': S.pin } : {});
-  const levelInfo = id => (S.config ? S.config.levels.find(l => l.id === id) : null) || { id: 'kids', label: 'Kids', adult: false, builtin: 0 };
+  const levelInfo = id => (S.config ? S.config.levels.find(l => l.id === id) : null) || { id: 'kids', label: 'Family', adult: false, builtin: 0 };
   const isAdult = () => levelInfo(S.level).adult;
   // On a TV, adult puzzles follow adults' night, with the TV's adult pass.
   const unlocked = () => (TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk);
@@ -481,12 +481,9 @@
       if (seat) {
         const x = document.createElement('button');
         x.type = 'button';
-        x.className = 'p-remove';
+        x.className = 'p-remove arm-remove';   // (hidden for a kid's or a teen's device, removal.js)
         x.textContent = 'Remove Player';
-        x.addEventListener('click', async () => {
-          if (!(await ArcadeBack.ask(`Remove ${p.name} from the game?`, { yes: 'Remove Player', no: 'Not now' }))) return;
-          roomCall('remove', { seat: seat.id }).catch(e => toast(e.message));
-        });
+        x.addEventListener('click', () => ArcadeRemoval.ask({ game: 'spinsolve', ...S.room, seat: seat.id, name: p.name, inGame: true }));
         li.appendChild(x);
       }
       list.appendChild(li);
@@ -981,7 +978,8 @@
   // the host lights up letters, behind a results screen, and while the page is
   // hidden (a locked screen, another app in front), so putting the device down
   // never burns a turn. Jokes and hecklers never stop it: they're just
-  // entertainment while you think.
+  // entertainment while you think. On several devices everyone else is waiting, so
+  // there the clock keeps going behind a card, a menu or a locked screen.
 
   const thinking = Blip.thinker();
   function resetTurn() {
@@ -1007,8 +1005,9 @@
 
   const overlayOpen = id => !$(id).classList.contains('hidden');
   function clockPaused() {
-    return document.hidden || $('game').classList.contains('hidden') || S.busy || help.isOpen ||
-      overlayOpen('roundView') || ArcadeEnd.isOpen || overlayOpen('scoresView') || overlayOpen('totalsView');
+    if ($('game').classList.contains('hidden') || S.busy || overlayOpen('roundView') || ArcadeEnd.isOpen) return true;
+    // (.pc-layer is the Points chart, points.js.)
+    return !S.room && (document.hidden || help.isOpen || overlayOpen('scoresView') || overlayOpen('totalsView') || !!document.querySelector('.pc-layer'));
   }
 
   const CLOCK_FOR = { letter: 'to call a letter', vowel: 'to pick a vowel', solve: 'to solve' };
@@ -1255,15 +1254,20 @@
   // The end of a game: the shared end window (end-window.js). A solo game saves by itself, under the
   // profile or the guest's name (on a TV, whoever is picked under "Who played?"); the server saves the
   // total it worked out, and the page only says who.
+  // "Sam wins!", or everyone with the most money: "Sam and Milo tied!", "Sam, Milo and Kim tied!".
+  function winTitle(ranked) {
+    const names = ranked.filter(p => p.total === ranked[0].total).map(p => p.name);
+    return names.length === 1 ? `${names[0]} wins!` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} tied!`;
+  }
   function gameOver() {
     const ranked = S.players.slice().sort((a, b) => b.total - a.total);
     if (S.room) {
       // On several devices: the host takes everyone back to the lobby for another game; anyone can leave.
       const host = !!(S.snap && S.snap.host);
       return ArcadeEnd.show({
-        title: `${ranked[0].name} wins!`, score: money(ranked[0].total),
+        title: winTitle(ranked), score: money(ranked[0].total),
         detail: ranked.map(p => `${p.name} ${money(p.total)}`).join(' · '),
-        save: null, noSave: host ? '' : `Waiting for ${S.snap.hostName} to head back to the lobby…`,
+        save: null, noSave: host ? '' : `Waiting for ${S.snap.hostName} to go back to the lobby…`,
         ...(host ? { again: () => roomCall('again').then(applySnap, e => toast(e.message)), againLabel: '▶ Back to the lobby' } : {}),
         setup: leaveRoom, setupLabel: 'Leave lobby'
       });
@@ -1274,7 +1278,7 @@
     const run = S.run;
     const board = isAdult() ? 'adult' : 'solo';
     ArcadeEnd.show({
-      title: solo() ? (ranked[0].total > 0 ? `You banked ${money(ranked[0].total)}!` : 'No money, Mo problems. Spin again, seriously!') : `${ranked[0].name} wins!`,
+      title: solo() ? (ranked[0].total > 0 ? `You banked ${money(ranked[0].total)}!` : 'No money, Mo problems. Spin again, seriously!') : winTitle(ranked),
       score: money(ranked[0].total),
       detail: solo() ? '' : ranked.map(p => `${p.name} ${money(p.total)}`).join(' · '),
       save: canSave ? async who => {
@@ -1285,7 +1289,7 @@
       } : null,
       noSave: solo() ? 'Guess the... what\'s that say?? Huh.. So yeah, Guess the puzzle and get on the board.' : '',
       scores: {
-        tabs: [{ id: 'solo', label: '🧒 Kids' }, { id: 'adult', label: '🔞 Adult' }], tab: board,
+        tabs: [{ id: 'solo', label: '🧒 Family' }, { id: 'adult', label: '🔞 Adult' }], tab: board,
         load: async id => ArcadeEnd.boardRows(await api(`/api/scores/spinsolve?board=${id}&limit=20`, undefined, pinHeaders()), n => money(n))
       },
       again: startGame,
@@ -1367,7 +1371,10 @@
   // (the wheel spinning to the same wedge, the letters lighting up).
   const SECTIONS = ['setup', 'find', 'lobby', 'game'];
   function show(id) { for (const s of SECTIONS) $(s).classList.toggle('hidden', s !== id); }
-  const inRoom = () => !!S.room;
+  // The button under the game, and the same one in the top bar's menu on a phone.
+  function nameLeave() {
+    $('quitBtn').textContent = $('setupMenuBtn').title = S.room ? 'Leave game' : 'Back to setup';
+  }
   // In a game on one device it's always "your" turn; on several, only when the turn is this device's player's.
   const myTurn = () => !S.room || (!!S.snap && S.snap.you === S.cur);
   const newNonce = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -1394,6 +1401,7 @@
     Blip.unlock();
     try {
       const body = { name: $('hostName').value, rounds: S.rounds, turnSecs: S.turnSecs, ...(S.pack === 'all' ? { level: S.level } : { pack: S.pack }) };
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       enterRoom(await api('/api/spinsolve/rooms', body, { ...pinHeaders(), ...profileHeaders() }));
     } catch (e) { toast(e.message); }
   }
@@ -1451,6 +1459,7 @@
   async function joinLobby() {
     $('detailsMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api(`/api/spinsolve/rooms/${S.detailsCode}/join`, { name: $('joinName').value }, { ...pinHeaders(), ...profileHeaders() });
       closeDetails();
       enterRoom(r);
@@ -1491,7 +1500,8 @@
     ArcadeQR.lobbyButton($('lobbySeats'), 'spinsolve.html', S.room.code);
     LobbyUI.seats($('lobbySeats'), snap.seats, { max: snap.max, canMute: host,
       onMute: (seat, on) => roomCall('mute', { seat, on }).then(applySnap, e => toast(e.message)),
-      onRemove: seat => roomCall('remove', { seat }).then(applySnap, e => toast(e.message)) });
+      // Remove Player asks the host why first (removal.js); the lobby's own updates show the seat gone.
+      onRemove: seat => ArcadeRemoval.ask({ game: 'spinsolve', ...S.room, seat, name: (snap.seats.find(s => s.id === seat) || {}).name || 'this player' }) });
     $('lobbySettings').textContent = settingsLine(snap.settings);
     $('lobbyHost').classList.toggle('hidden', !host);
     $('lobbyGuest').classList.toggle('hidden', host);
@@ -1525,27 +1535,41 @@
     const q = `playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`;
     const es = S.es = new EventSource(`/api/spinsolve/rooms/${code}/events?${q}`);
     const gone = text => { exitRoom(); toast(text, 5000); };
-    es.addEventListener('state', e => { if (S.es === es) applySnap(JSON.parse(e.data)); });
+    es.addEventListener('state', e => { if (S.es === es) { S.skippedLink = ''; applySnap(JSON.parse(e.data)); } });
     es.addEventListener('move', e => { if (S.es === es) gotMove(JSON.parse(e.data)); });
     es.addEventListener('doing', e => { if (S.es === es) showDoing(JSON.parse(e.data)); });
     es.addEventListener('closed', () => { if (S.es === es) gone('The host closed the lobby.'); });
-    es.addEventListener('removed', () => { if (S.es === es) gone(S.playing ? 'The host removed you from the game.' : 'The host removed you from the lobby.'); });
-    es.addEventListener('moved', () => { if (S.es === es) gone('The host switched the game mode to adult, you have been removed. Only Adults can join.'); });
+    // The card saying who removed them and why comes from removal.js.
+    es.addEventListener('removed', () => {
+      if (S.es !== es) return;
+      const text = S.playing ? 'The host removed you from the game.' : 'The host removed you from the lobby.';
+      exitRoom();
+      if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast(text, 5000);
+    });
+    es.addEventListener('moved', () => { if (S.es === es) { exitRoom(); toast('The host switched the game mode to adult, you have been removed.', 8000); } });
     es.addEventListener('left', () => { if (S.es === es) exitRoom(); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/spinsolve/rooms/${code}?${q}`, { cache: 'no-store' })
-        .then(r => { if (r.status === 404 || r.status === 403) { if (S.es === es) gone('That game has ended.'); } else again(); })
+        .then(r => { if (r.status === 404 || r.status === 403) { if (S.es === es) { gone('That game has ended.'); reopenLink(); } } else again(); })
         .catch(again);
     };
+  }
+
+  // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
+  function reopenLink() {
+    const code = S.skippedLink;
+    S.skippedLink = '';
+    if (code) openRoom(code);
   }
 
   // Out of the room on this device (the server already knows, or never will): back to the setup screen.
   function exitRoom() {
     if (S.es) { S.es.close(); S.es = null; }
     S.room = null;
+    nameLeave();
     S.snap = null;
     S.moves = [];
     S.playing = false;
@@ -1556,8 +1580,10 @@
     toSetup();
   }
   // Leaving on purpose: the server is told, so the lobby gets the seat back (or the game skips this player).
+  // Someone with a profile can come back to a game that's going, from Continue on the home page.
   function leaveRoom() {
     if (!S.room) return;
+    if (S.snap && S.snap.phase === 'playing' && profileHeaders()['X-Profile-Token']) toast('Your game is saved. Find it in Continue on the arcade\'s home page.', 4000);
     roomCall('leave').catch(() => { /* gone either way */ });
     exitRoom();
   }
@@ -1602,6 +1628,7 @@
     S.seq = Math.max(S.seq, snap.seq);
     apply(snap.game);
     document.documentElement.classList.toggle('adult-mode', isAdult());
+    nameLeave();
     show('game');
     ArcadeEnd.clear();
     if (snap.game.phase === 'over') return gameOver();
@@ -1642,6 +1669,12 @@
   }
   async function showMove(m, res) {
     if (!res.state) return;
+    if (m.kind === 'back') {
+      // Someone who had left is back in their seat. Whatever this turn was in the middle of carries on.
+      apply(res.state);
+      renderPlayers();
+      return toast(`${res.name} is back in the game.`, 4000);
+    }
     if (m.kind === 'left') {
       const gone = res.removed ? `${res.name} was removed from the game.` : `${res.name} left the game.`;
       // The turn didn't move (someone else left): whatever this turn was in the middle of carries on.
@@ -1685,7 +1718,7 @@
     let kept = null;
     try { kept = JSON.parse(sessionStorage.getItem('spin.room') || 'null'); } catch { /* unavailable */ }
     const code = typeof named === 'string' && /^[A-Za-z0-9]{4}$/.test(named) ? named.toUpperCase() : null;
-    if (kept && kept.code && kept.playerId && kept.token && (!code || code === kept.code)) { enterRoom(kept); return true; }
+    if (kept && kept.code && kept.playerId && kept.token && (!code || code === kept.code)) { S.skippedLink = code || ''; enterRoom(kept); return true; }
     if (code) { await openRoom(code); return true; }
     return false;
   }
@@ -1695,13 +1728,12 @@
   const steps = SetupSteps.create($('setup'), { start: $('goBtn') });
   const onStep2 = () => steps.active && steps.step === 2 && !$('setup').classList.contains('hidden');
 
-  // Back: from a game (or its results) to the setup screen, asking first
-  // while the game's going, from the setup's second step to its first, and
-  // from there to the arcade.
+  // Back: from a game (or its results) or a lobby to the setup screen, from
+  // the setup's second step to its first, and from there to the arcade.
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden') && !onStep2(),
-    back: async () => {
-      if (S.room && S.playing && !ArcadeEnd.has) { if (await ArcadeBack.ask('Leave this game?')) leaveRoom(); return; }
+    back: () => {
+      closeDetails();
       if (onStep2()) steps.go(1); else if (S.room) leaveRoom(); else if (!$('find').classList.contains('hidden')) toSetup(); else backToSetup();
     },
     busy: () => !$('game').classList.contains('hidden') && !ArcadeEnd.has
@@ -1712,15 +1744,15 @@
   const help = Tutorial.create('spinsolve', [
     {
       emoji: '🎯', title: 'The goal',
-      html: `<p>Figure out the hidden <b>phrase</b> on the board. The <b>category</b> under it tells you what kind of thing it is.</p>
-        <p>A different <b>robot host</b> runs each round and lights up your letters. Meet Vee, Tinny, Bleep, Brass, Scrappy, Ova and Puffy!</p>
-        <p>Bank the most money by the end of the last round to win.</p>`
+      html: `<p>Figure out the hidden <b>phrase</b>. The <b>category</b> under it tells you what kind of thing it is.</p>
+        <p>Whoever has the most money after the last round wins.</p>
+        <p>Every round has its own <b>robot host</b> to light up your letters: Vee, Tinny, Bleep, Brass, Scrappy, Ova or Puffy.</p>`
     },
     {
       emoji: '🎡', title: 'Spin, then call a letter',
       html: `<p>Tap <b>Spin</b>. Where the wheel stops is what each letter is worth.</p>
-        <p>Pick a <b>consonant</b> (not A E I O U). Every time it's in the puzzle, you earn that much, and you go again.</p>
-        <p>If it isn't there, you hear the buzzer and your turn ends. On your turn you can spin, buy a vowel or solve, in any order, as long as you keep finding letters.</p>`
+        <p>Pick a <b>consonant</b>. You earn that amount every time it's in the puzzle, and you go again: spin, buy a vowel or solve.</p>
+        <p>If it isn't there, your turn ends.</p>`
     },
     {
       emoji: '💸', title: 'Watch out',
@@ -1731,17 +1763,21 @@
     },
     {
       emoji: '🅰️', title: 'Vowels and solving',
-      html: `<p><b>Buy a vowel</b> for $250 of this round's money. It shows every A, E, I, O or U you pick, but earns nothing, and if the vowel isn't there your turn ends.</p>
-        <p>Think you know it? Tap <b>Solve</b> and type the whole answer. Get it right and you bank this round's money (at least $1,000). Get it wrong and your turn ends.</p>`
+      html: `<p><b>Buy a vowel</b> for $250 of this round's money. It lights up everywhere it's in the puzzle, but earns nothing. If it isn't there, your turn ends.</p>
+        <p>Think you know it? Tap <b>Solve</b> and type the whole answer. Get it right and you bank this round's money, at least $1,000. Get it wrong and your turn ends.</p>`
     },
     {
       emoji: '🎮', title: 'Solo or together',
-      html: `<p><b>Solo:</b> you get 3 strikes a round: a missing letter, a wrong answer, Bankrupt or Lose a Turn each cost one. Your total goes on the 🏆 board.</p>
-        <p><b>2–4 players:</b> pass the device. Only whoever solves keeps that round's money.</p>
-        <p><b>On your own devices:</b> Create a game lobby, and up to three more players join it from List Hosted Games or its QR code. Everyone sees the same wheel and board, and the buttons light up when it's your turn.</p>
-        <p><b>Turn timer:</b> pick 30 to 90 seconds (or Off) in setup. Nothing ticks while you decide whether to spin, buy a vowel or solve. The clock starts once the wheel stops (to call a letter), when you buy a vowel, and when you tap Solve. Run out and your turn passes.</p>
-        <p><b>Sound off?</b> Everything you'd hear also shows: letters light up, a wrong letter flashes the board red with a big ✕, and Bankrupt, Lose a Turn and Solved show up over the wheel.</p>
-        <p><b>Puzzles:</b> play everything, or pick one theme pack from the list. 💡 Suggest a theme or topic to ask for a new one. Adults can turn up the heat with Cheeky, Spicy or Filthy.</p>
+      html: `<p><b>Solo:</b> you get 3 strikes a round. A letter that isn't there, a wrong answer, running out of time, Bankrupt or Lose a turn each cost one. Your total goes on the 🏆 leaderboard.</p>
+        <p><b>2–4 players on one device:</b> pass it when your turn ends.</p>
+        <p class="no-tv"><b>2–4 players on their own devices:</b> create a lobby, and everyone plays the same puzzle.</p>
+        <p>Only whoever solves keeps that round's money.</p>`
+    },
+    {
+      emoji: '⏱️', title: 'The timer and the puzzles',
+      html: `<p><b>Turn timer:</b> choose 30 to 90 seconds, or Off, before you start. It only runs when you owe a letter or an answer. If you run out of time, your turn ends.</p>
+        <p><b>Puzzles:</b> play them all, or pick one theme pack. <b>Family</b> is for everyone. <b>Cheeky</b>, <b>Spicy</b> and <b>Filthy</b> are for adults.</p>
+        <p><b>Sound off?</b> Everything you'd hear also shows on the screen.</p>
         <div class="tut-tip">Tap <b>?</b> at the top any time to see this again.</div>`
     }
   ]);
@@ -1786,7 +1822,10 @@
   $('solveInput').addEventListener('keydown', e => { if (e.key === 'Enter') trySolve(); });
   $('solveCancel').addEventListener('click', () => { $('solveView').classList.add('hidden'); stopClock(); tellDoing(''); });
   $('nextRoundBtn').addEventListener('click', nextRound);
-  $('quitBtn').addEventListener('click', async () => { if (await ArcadeBack.ask('Leave this game?')) { if (S.room) leaveRoom(); else backToSetup(); } });
+  $('quitBtn').addEventListener('click', async () => {
+    if (S.room) return leaveRoom();
+    if (await ArcadeBack.ask('Leave this game?')) backToSetup();
+  });
   $('findBack').addEventListener('click', toSetup);
   $('detailsClose').addEventListener('click', closeDetails);
   $('joinBtn').addEventListener('click', joinLobby);

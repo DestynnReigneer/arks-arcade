@@ -116,10 +116,7 @@ test('Back in Spin & Solve: the letter picker goes with the game', async ({ page
   }
   await expect(page.locator('#letterView')).toBeVisible();
   await page.goBack();
-  // A game in progress may ask first; leave it.
-  await expect(page.locator('.ab-confirm, #setup:not(.hidden)').first()).toBeVisible();
-  const leave = page.locator('.ab-confirm button', { hasText: 'Leave' });
-  if (await leave.isVisible().catch(() => false)) await leave.click();
+  await expect(page.locator('.ab-confirm')).toHaveCount(0);
   await expect(page.locator('#setup')).toBeVisible();
   await expect(page.locator('#letterView')).toBeHidden();
   await expect(page.locator('#solveView')).toBeHidden();

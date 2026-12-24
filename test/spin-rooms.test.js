@@ -25,6 +25,7 @@ async function run({ base }) {
   const seat = t => ({ playerId: t.playerId, token: t.token });
   const room = code => `/spinsolve/rooms/${code}`;
   const look = async t => (await api(`${room(t.code)}?playerId=${t.playerId}&token=${t.token}`)).data;
+  const remove = (t, who, more = {}) => api('/removals', 'POST', { game: 'spinsolve', code: t.code, ...seat(t), seat: who.playerId, reason: 'away', note: 'test', ...more });
   const act = (t, kind, more = {}) => api(`${room(t.code)}/act`, 'POST', { ...seat(t), kind, ...more });
   const answer = async code => (await api(`/spinsolve/test/room-answer/${code}`)).data.answer;
 
@@ -49,7 +50,8 @@ async function run({ base }) {
   const kim = (await api(`${room(code)}/join`, 'POST', { name: 'Kim' })).data;
   const ana = (await api(`${room(code)}/join`, 'POST', { name: 'Ana' })).data;
   ok('three guests join', !!milo.token && !!kim.token && !!ana.token);
-  ok('a fifth player is turned away', (await api(`${room(code)}/join`, 'POST', { name: 'Five' })).status === 409);
+  const five = await api(`${room(code)}/join`, 'POST', { name: 'Five' });
+  ok('a fifth player is turned away', five.status === 409 && five.data.error === 'That game is full.');
   ok('a full lobby is listed as full', (await api('/spinsolve/lobbies')).data.lobbies.find(l => l.code === code).status === 'full');
   ok('someone with a wrong token is not in the game', (await api(`${room(code)}?playerId=${milo.playerId}&token=nope`)).status === 403);
   ok('only the host changes the settings', (await api(`${room(code)}/settings`, 'POST', { ...seat(milo), level: 'kids', rounds: 3 })).status === 403);
@@ -60,9 +62,11 @@ async function run({ base }) {
   await api(`${room(code)}/settings`, 'POST', { ...seat(host), level: 'kids', rounds: 3, turnSecs: 0 });
   s = await look(host);
   ok('a changed setting asks everyone to be ready again', s.settings.rounds === 3 && s.settings.turnSecs === 0 && s.allReady === false);
-  ok('the host removes a player from the lobby', (await api(`${room(code)}/remove`, 'POST', { ...seat(host), seat: ana.playerId })).status === 200 && (await look(ana)).error !== undefined);
+  ok('the host removes a player from the lobby', (await remove(host, ana)).status === 200 && (await look(ana)).error === 'You are not in this game.');
+  ok('…and not without a reason', (await api(`${room(code)}/remove`, 'POST', { ...seat(host), seat: kim.playerId })).status === 404 && (await remove(host, kim, { reason: '' })).status === 400 && !(await look(kim)).error);
   for (const t of [milo, kim]) await api(`${room(code)}/ready`, 'POST', { ...seat(t), ready: true });
-  ok('a move before the start is refused', (await act(host, 'spin')).status === 409);
+  const early = await act(host, 'spin');
+  ok('a move before the start is refused', early.status === 409 && early.data.error === 'The game hasn\'t started yet.');
   ok('a guest can\'t start it', (await api(`${room(code)}/start`, 'POST', seat(milo))).status === 403);
 
   // Every device hears each move: Kim's listens while the game is played.
@@ -177,11 +181,54 @@ async function run({ base }) {
   await api(`${room(code)}/ready`, 'POST', { ...seat(guestNow), ready: true });
   s = (await api(`${room(code)}/start`, 'POST', seat(hostNow))).data;
   ok('a second game starts with the two who stayed', s.phase === 'playing' && s.game.players.length === 2 && s.game.round === 1);
-  ok('the host removes the other player mid-game', (await api(`${room(code)}/remove`, 'POST', { ...seat(hostNow), seat: guestNow.playerId })).status === 200);
+  ok('the host removes the other player mid-game', (await remove(hostNow, guestNow)).status === 200);
   s = await look(hostNow);
   ok('and plays on alone', s.phase === 'playing' && s.game.out.length === 1 && s.game.cur === s.you);
-  ok('the last one leaving closes the game', (await api(`${room(code)}/leave`, 'POST', seat(hostNow))).status === 200 && (await api(`${room(code)}?playerId=${hostNow.playerId}&token=${hostNow.token}`)).status === 404);
+  await api(`${room(code)}/leave`, 'POST', seat(hostNow));
+  ok('the last one leaving closes the game, unless they have a profile to come back with', (await api(`${room(code)}?playerId=${hostNow.playerId}&token=${hostNow.token}`)).status === (hostNow === host ? 403 : 404));
+  if (hostNow === host) await api('/continue/leave', 'POST', { game: 'spinsolve', ref: code }, Sam.h);
   await reader.cancel().catch(() => {});
+
+  console.log('\n-- spin & solve on several devices: coming back to a game --');
+  // Someone with a profile who leaves a game keeps their seat, and comes back to it from the home page's Continue row.
+  const askedLee = await api('/profiles/test/signin', 'POST', { name: 'Spin Lee', avatar: 'shiba:1' });
+  const Lee = { h: { 'X-Profile-Token': askedLee.data.token } };
+  const gA = (await api('/spinsolve/rooms', 'POST', { level: 'kids', rounds: 3, turnSecs: 0 }, Sam.h)).data;
+  const gB = (await api(`${room(gA.code)}/join`, 'POST', {}, Lee.h)).data;
+  await api(`${room(gA.code)}/ready`, 'POST', { ...seat(gB), ready: true });
+  await api(`${room(gA.code)}/start`, 'POST', seat(gA));
+  await api(`${room(gA.code)}/leave`, 'POST', seat(gA));
+  s = await look(gB);
+  ok('the host leaves: the turn moves on and the other player hosts', s.phase === 'playing' && s.host && s.game.cur === s.you && s.game.out.join() === '0' && s.seats.length === 1);
+  ok('…and their old seat does nothing until they\'re back', (await look(gA)).error === 'You are not in this game.' && (await act(gA, 'spin')).status === 403);
+  const again1 = await api(`${room(gA.code)}/seat`, 'POST', {}, Sam.h);
+  s = await look(gA);
+  ok('they come back to the same seat, and get turns again', again1.status === 200 && again1.data.playerId === gA.playerId && s.game.out.length === 0 && s.you === 0 && s.seats.length === 2 && !s.host);
+  await act(gB, 'solve', { guess: 'NOT THE ANSWER' });
+  ok('…starting with the next one', (await look(gA)).game.cur === 0);
+  await api(`${room(gA.code)}/leave`, 'POST', seat(gA));
+  await api(`${room(gA.code)}/leave`, 'POST', seat(gB));
+  ok('everyone leaves, and the game waits', (await api('/continue', 'GET', null, Lee.h)).data.games.some(g => g.ref === gA.code) && (await look(gB)).error === 'You are not in this game.');
+  await api(`${room(gA.code)}/seat`, 'POST', {}, Sam.h);
+  s = await look(gA);
+  ok('the first one back is the host, and it\'s their turn', s.host && s.game.cur === 0 && s.game.out.join() === '1' && (await act(gA, 'solve', { guess: await answer(gA.code) })).status === 200);
+  // Lee stays away until the game is over: nothing is left to come back to.
+  for (const round of [2, 3]) { await act(gA, 'next'); await act(gA, 'solve', { guess: await answer(gA.code) }); if (round === 3) await act(gA, 'next'); }
+  s = await look(gA);
+  ok('the game ends without the one who left', s.phase === 'over' && !(await api('/continue', 'GET', null, Lee.h)).data.games.some(g => g.ref === gA.code));
+  await api(`${room(gA.code)}/again`, 'POST', seat(gA));
+  ok('…and the lobby after it has only who\'s there', (await look(gA)).seats.length === 1 && (await api(`${room(gA.code)}/seat`, 'POST', {}, Lee.h)).status === 404);
+  // Removed by the host in the middle of a game: the seat is gone for good, and the player is told it was the game.
+  const gC = (await api(`${room(gA.code)}/join`, 'POST', {}, Lee.h)).data;
+  await api(`${room(gA.code)}/ready`, 'POST', { ...seat(gC), ready: true });
+  await api(`${room(gA.code)}/start`, 'POST', seat(gA));
+  const gone = await remove(gA, gC);
+  const card = (await api('/removals/news', 'GET', null, Lee.h)).data.removals.find(x => x.id === gone.data.id);
+  ok('someone removed from a game is told it was the game, and has no seat to come back to', !!card && card.inGame === true && card.lobby === 'Spin & Solve'
+    && (await api(`${room(gA.code)}/seat`, 'POST', {}, Lee.h)).status === 404, JSON.stringify(card));
+  await api(`${room(gA.code)}/leave`, 'POST', seat(gA));
+  await api('/continue/leave', 'POST', { game: 'spinsolve', ref: gA.code }, Sam.h);
+  ok('leaving it from the Continue row closes a game nobody is in', (await api(`${room(gA.code)}/seat`, 'POST', {}, Sam.h)).status === 404);
 
   console.log('\n-- spin & solve on several devices: a lobby the host leaves --');
   const two = (await api('/spinsolve/rooms', 'POST', { name: 'Guest Host', level: 'kids' })).data;

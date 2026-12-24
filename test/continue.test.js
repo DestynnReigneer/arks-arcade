@@ -221,6 +221,27 @@ async function run({ base }) {
   ok('…and ending it throws it away', !(await mine(Ana)).some(g => g.game === 'spinsolve') &&
     (await api(`/api/spinsolve/run/${spinStart.id}`, 'GET', null, Ana.h)).status === 404);
 
+  // Spin & Solve on several devices: the game stays in the row while its player is away, and leaving it there gives up the seat.
+  const sr = (p, body, headers) => api(`/api/spinsolve/rooms${p}`, 'POST', body || {}, headers);
+  const spinRoom = (await sr('', { level: 'kids', rounds: 3, turnSecs: 0 }, Ana.h)).data;
+  const spinGuest = (await sr(`/${spinRoom.code}/join`, {}, Ben.h)).data;
+  ok('a Spin & Solve lobby isn\'t a game to continue yet', !(await mine(Ana)).some(g => g.game === 'spinsolve'));
+  await sr(`/${spinRoom.code}/ready`, { ...seat(spinGuest), ready: true });
+  await sr(`/${spinRoom.code}/start`, seat(spinRoom));
+  const spinRow = (await mine(Ana)).find(g => g.game === 'spinsolve');
+  ok('a Spin & Solve game on several devices is in the row, with whose turn it is', spinRow && spinRow.ref === spinRoom.code && spinRow.leave === 'continues' && spinRow.yourTurn === true
+    && spinRow.detail === 'Your move' && spinRow.href === `spinsolve.html?room=${spinRoom.code}` && /^Spin & Solve with /.test(spinRow.title), JSON.stringify(spinRow));
+  await sr(`/${spinRoom.code}/leave`, seat(spinRoom));
+  const spinAway = (await mine(Ana)).find(g => g.game === 'spinsolve');
+  ok('…and still is after they left it', spinAway && spinAway.yourTurn === false && spinAway.detail === 'Round 1 of 3' && (await mine(Ben)).find(g => g.game === 'spinsolve').yourTurn === true, JSON.stringify(spinAway));
+  await leave(Cy, 'spinsolve', spinRoom.code);
+  ok('…someone who isn\'t in it can\'t leave it', (await mine(Ana)).some(g => g.game === 'spinsolve'));
+  await leave(Ana, 'spinsolve', spinRoom.code);
+  ok('…and leaving it there gives up the seat, while the game goes on', !(await mine(Ana)).some(g => g.game === 'spinsolve') && (await mine(Ben)).some(g => g.game === 'spinsolve')
+    && (await sr(`/${spinRoom.code}/seat`, {}, Ana.h)).status === 404);
+  await leave(Ben, 'spinsolve', spinRoom.code);
+  ok('…until the last one leaves', (await sr(`/${spinRoom.code}/seat`, {}, Ben.h)).status === 404 && !(await mine(Ben)).some(g => g.game === 'spinsolve'));
+
   // A paused game (arcade/paused.js): one per person per game, kept with their profile.
   console.log('\n-- paused games --');
   const frozen = { v: 1, stage: 6, score: 41200, enemies: [{ id: 1, kind: 'reef' }] };

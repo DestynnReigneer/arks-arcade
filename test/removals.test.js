@@ -42,7 +42,8 @@ async function run({ base }) {
     { game: 'chess', title: 'Chess', make: { name: 'Host', color: 'white' }, players: s => s.seats },
     { game: 'trivia', title: 'Know-It-All', make: { name: 'Host', settings: {} }, players: s => s.players },
     { game: 'partdeux', title: 'Uh-Oh: Part Deux', make: { name: 'Host', level: 'kids' }, players: s => s.players },
-    { game: 'daredevil', title: 'Dare Devil', make: { name: 'Host', level: 'kids' }, players: s => s.players }
+    { game: 'daredevil', title: 'Dare Devil', make: { name: 'Host', level: 'kids' }, players: s => s.players },
+    { game: 'spinsolve', title: 'Spin & Solve', make: { name: 'Host', level: 'kids' }, players: s => s.seats }
   ];
 
   for (const K of KINDS) {
@@ -192,7 +193,7 @@ async function run({ base }) {
     const other = browser();
     const makes = {
       chess: { name: 'O', color: 'white' }, trivia: { name: 'O', settings: {} }, partdeux: { name: 'O', level: 'kids' }, daredevil: { name: 'O', level: 'kids' },
-      scuffle: { name: 'O', settings: {} }, rambler: { name: 'O' }
+      scuffle: { name: 'O', settings: {} }, rambler: { name: 'O' }, spinsolve: { name: 'O', level: 'kids' }
     };
     for (const [game, make] of Object.entries(makes)) {
       // (Late in the whole suite one address may have used up a game's share of new lobbies; the refusal

@@ -215,6 +215,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   // ---- on several devices: lobbies and their games (rooms.js) ---------------------------
   const rooms = require('./rooms');
   const adultJoin = require('../arcade/adult-join');
+  const removals = require('../arcade/removals');
   const cameBackRooms = rooms.restore();
   if (cameBackRooms) console.log(`Spin & Solve picked ${cameBackRooms} lobb${cameBackRooms === 1 ? 'y' : 'ies'} back up.`);
   const lobbyLimiter = rateLimit({
@@ -227,7 +228,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   const chatLimiter = rateLimit({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
   const b = req => req.body || {};
   const auth = req => [req.params.code, b(req).playerId, b(req).token];
-  const wrap = (fn, status = 200) => async (req, res, next) => { try { res.status(status).json(await fn(req)); } catch (e) { next(e); } };
+  const wrap = (fn, status = 200) => async (req, res, next) => { try { res.status(status).json(await fn(req, res)); } catch (e) { next(e); } };
   // What a host chose, checked: the puzzles exist, and this device may play them.
   function roomSettings(body, req) {
     const list = poolFor(body, req);
@@ -239,22 +240,27 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   }
   router.use('/rooms', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profileOf(req)) })));
-  router.post('/rooms', lobbyLimiter, wrap(async req => rooms.create({
-    name: b(req).name, settings: roomSettings(b(req), req), profile: profileOf(req), ip: req.ip, kid: await adultJoin.kid(req)
-  }), 201));
+  // Making a lobby and joining one both ask first whether this person may (removals.enter: someone banned can't).
+  router.post('/rooms', lobbyLimiter, wrap(async (req, res) => {
+    const kid = await adultJoin.kid(req);
+    await removals.enter(req, res);
+    return rooms.create({ name: b(req).name, settings: roomSettings(b(req), req), profile: profileOf(req), ip: req.ip, kid });
+  }, 201));
   // Guests get into an adult lobby; a kid's or a teen's device doesn't. Who this device is gets looked
   // up once, then the check and the join happen together, so the lobby can't turn adult in between.
-  router.post('/rooms/:code/join', lobbyLimiter, wrap(async req => {
+  router.post('/rooms/:code/join', lobbyLimiter, wrap(async (req, res) => {
     const kid = await adultJoin.kid(req);
+    await removals.enter(req, res);
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.adult);
-    return rooms.join(req.params.code, b(req).name, profileOf(req), kid);
+    return rooms.join(req.params.code, b(req).name, profileOf(req), kid, req.arcadeDev);
   }, 201));
   router.post('/rooms/:code/seat', lobbyLimiter, wrap(async req => {
     const profile = profileOf(req);
     if (!profile) throw fail('Sign in to find your seat.', 401);
     // A seat taken as an adult is no way in for a device that's a kid's now.
-    adultJoin.refuse(await adultJoin.kid(req), rooms.room(req.params.code).settings.adult);
-    return rooms.seatFor(req.params.code, profile);
+    const kid = await adultJoin.kid(req);
+    adultJoin.refuse(kid, rooms.room(req.params.code).settings.adult);
+    return rooms.seatFor(req.params.code, profile, kid);
   }));
   router.post('/rooms/:code/settings', seatLimiter, wrap(req => rooms.setSettings(...auth(req), roomSettings(b(req), req))));
   router.post('/rooms/:code/ready', seatLimiter, wrap(req => rooms.ready(...auth(req), b(req).ready !== false)));
@@ -264,7 +270,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   }));
   router.post('/rooms/:code/chat', chatLimiter, wrap(req => rooms.say(...auth(req), b(req).text)));
   router.post('/rooms/:code/mute', seatLimiter, wrap(req => rooms.mute(...auth(req), b(req).seat, !!b(req).on)));
-  router.post('/rooms/:code/remove', seatLimiter, wrap(req => rooms.remove(...auth(req), b(req).seat)));
+  // Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
   router.post('/rooms/:code/leave', seatLimiter, wrap(req => rooms.leave(...auth(req))));
   router.post('/rooms/:code/again', seatLimiter, wrap(req => rooms.again(...auth(req))));
   router.post('/rooms/:code/act', moveLimiter, wrap(req => rooms.act(...auth(req), b(req))));
@@ -275,7 +281,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     const p = rooms.authenticate(r, req.query.playerId, req.query.token);
     return { ...rooms.snapshot(r, p.id), banter: banter.forLevel(r.settings.level), wedges: game.WEDGES };
   }));
-  router.get('/rooms/:code/events', seatLimiter, (req, res, next) => {
+  router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, res, next) => {
     try { rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res); } catch (e) { next(e); }
   });
   if (process.env.NODE_ENV === 'test') {

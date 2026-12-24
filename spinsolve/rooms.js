@@ -17,6 +17,8 @@ const game = require('./game');
 const chat = require('../arcade/room-chat').create('spinsolve');
 const store = require('../arcade/room-store')('spinsolve');
 const clock = require('../arcade/room-clock');
+const live = require('../arcade/live-cap');
+const { sameSecret } = require('../arcade/security');
 
 const rooms = new Map();
 const MAX_ROOMS = 300;
@@ -32,7 +34,6 @@ const TURN_SECS = [0, 30, 45, 60, 90];
 // is how much longer the server waits before it passes the turn itself, for a
 // device that went away (the wheel takes a few seconds to stop, too).
 const CLOCK_GRACE_MS = 12000;
-const MAX_STREAMS = 4;                // live connections one seat can hold; the oldest closes for a fifth
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -54,7 +55,7 @@ function makeCode() {
 function pack(r) {
   return {
     code: r.code, phase: r.phase, hostId: r.hostId, settings: r.settings, lastActivity: r.lastActivity, ip: r.ip,
-    players: r.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId, ready: p.ready, kid: !!p.kid })),
+    players: r.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId, ready: p.ready, kid: !!p.kid, dev: p.dev || null, left: !!p.left })),
     muted: [...r.muted], order: r.order, gameId: r.gameId, seq: r.seq, final: r.final
   };
 }
@@ -82,13 +83,15 @@ function restore() {
     if (!data.players.some(p => p.id === data.hostId) || !data.settings || !['lobby', 'playing', 'over'].includes(data.phase)) return false;
     const r = {
       code, phase: data.phase, hostId: data.hostId, settings: cleanSettings(data.settings), lastActivity: Number(data.lastActivity) || Date.now(), ip: isText(data.ip) ? data.ip : '',
-      players: data.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid, clients: 0 })),
+      players: data.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
+        dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, left: !!p.left, clients: 0 })),
       muted: new Set(Array.isArray(data.muted) ? data.muted : []), order: Array.isArray(data.order) ? data.order.filter(isText) : [],
       gameId: isText(data.gameId) ? data.gameId : null, seq: Number.isInteger(data.seq) ? data.seq : 0, final: data.final || null,
       clients: new Set(), timer: null
     };
     // A game the arcade no longer has (it was over, or its row was lost): back to the lobby.
     if (r.phase === 'playing' && !game.games.has(r.gameId)) toLobby(r);
+    if (!r.players.length) return false;
     rooms.set(code, r);
     // A letter that was owed is owed again, with the full time.
     if (r.phase === 'playing') armClock(r, game.games.get(r.gameId));
@@ -109,8 +112,15 @@ function cleanSettings(s) {
   };
 }
 
+// Who's in the room right now. Someone who left a game keeps their seat (`left`) until it's over, so
+// they can come back to it; until then they're not in the room.
+const here = r => r.players.filter(p => !p.left);
+
 function toLobby(r) {
   clearTimeout(r.timer);
+  // Whoever left the game that's over has nothing to come back to.
+  r.players = here(r);
+  if (r.players.length && !r.players.some(p => p.id === r.hostId)) r.hostId = r.players[0].id;
   if (r.gameId) game.drop(r.gameId);
   r.phase = 'lobby';
   r.gameId = null;
@@ -123,7 +133,7 @@ function toLobby(r) {
 function create({ name, settings, profile, ip = '', kid = false }) {
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of Spin & Solve games. Try again later.', 503);
   // Counted the way the rate limiter counts a visitor (a whole IPv6 network is one), and only a fingerprint is kept.
-  ip = game.ownerOf(ip) || '';
+  ip = live.fingerprint(ip, 'spinsolve');
   if (ip && [...rooms.values()].filter(r => r.ip === ip).length >= PER_ADDRESS) {
     throw fail('That\'s a lot of Spin & Solve games at once. Finish one first.', 429);
   }
@@ -144,9 +154,7 @@ function room(code) {
 }
 function authenticate(r, playerId, token) {
   const p = r.players.find(x => x.id === playerId);
-  const given = Buffer.from(typeof token === 'string' ? token : '');
-  const real = Buffer.from(p ? p.token : '');
-  if (!p || given.length !== real.length || !crypto.timingSafeEqual(real, given)) throw fail('You are not in this game.', 403);
+  if (!p || p.left || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
   return p;
 }
 function host(r, playerId, token) {
@@ -157,28 +165,49 @@ function host(r, playerId, token) {
 const seatOf = (r, profile) => (profile ? r.players.find(p => p.profileId && p.profileId === profile.id) : null);
 const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token });
 
+// Someone's own seat, on any device their profile is on. If they had left the game, they're back in it.
+function sitDown(r, p, kid, dev) {
+  if (p.kid !== !!kid || (dev && p.dev !== dev)) {
+    p.kid = !!kid;
+    if (dev) p.dev = dev;
+    store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
+  }
+  if (p.left) {
+    p.left = false;
+    // Everyone had left: whoever comes back first is the host.
+    if (!here(r).some(x => x.id === r.hostId)) r.hostId = p.id;
+    chat.note(r.code, `${p.name} is back`);
+    const g = gameOf(r);
+    const seat = seatIndex(r, p);
+    if (g && r.phase === 'playing' && seat >= 0) {
+      game.comeBack(g, seat);
+      publish(r, g, 'back', seat, { name: p.name }, '');
+    }
+    changed(r);
+  }
+  return ticket(r, p);
+}
+
 // Joining from a list or a QR code. Someone already in it with this profile
 // gets their own seat back, on any device.
-function join(code, name, profile, kid = false) {
+// kid: a kid's or a teen's device, and dev: the key of the device joining (arcade/removals.js), both kept with the seat.
+function join(code, name, profile, kid = false, dev = null) {
   const r = room(code);
   const mine = seatOf(r, profile);
-  if (mine) {
-    if (mine.kid !== !!kid) { mine.kid = !!kid; store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null)); }
-    return ticket(r, mine);
-  }
+  if (mine) return sitDown(r, mine, kid, dev);
   if (r.phase !== 'lobby') throw fail('That game has already started.', 409);
-  if (r.players.length >= MAX_PLAYERS) throw fail(`That game already has ${MAX_PLAYERS} players.`, 409);
-  const p = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, `Player ${r.players.length + 1}`), profileId: profile ? profile.id : null, ready: false, kid: !!kid, clients: 0 };
+  if (r.players.length >= MAX_PLAYERS) throw fail('That game is full.', 409);
+  const p = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, `Player ${r.players.length + 1}`), profileId: profile ? profile.id : null, ready: false, kid: !!kid, dev: dev || null, clients: 0 };
   r.players.push(p);
   chat.note(r.code, `${p.name} joined`);
   changed(r);
   return ticket(r, p);
 }
-function seatFor(code, profile) {
+function seatFor(code, profile, kid = false) {
   const r = room(code);
   const mine = seatOf(r, profile);
   if (!mine) throw fail('You don\'t have a seat in this game.', 404);
-  return ticket(r, mine);
+  return sitDown(r, mine, kid, null);
 }
 
 function tell(r, p, event, data = {}) {
@@ -249,7 +278,7 @@ function say(code, playerId, token, text) {
   const r = room(code);
   const p = authenticate(r, playerId, token);
   chat.say(r.code, { seat: p.id, name: p.name, muted: r.muted.has(p.id), family: !r.settings.adult,
-    tell: { to: r.players.filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Spin & Solve', url: `spinsolve.html?room=${r.code}` } }, text);
+    tell: { to: here(r).filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Spin & Solve', url: `/spinsolve.html?room=${r.code}` } }, text);
   r.lastActivity = Date.now();
   broadcast(r);
   return { ok: true };
@@ -258,7 +287,7 @@ function say(code, playerId, token, text) {
 function mute(code, playerId, token, target, on) {
   const r = room(code);
   host(r, playerId, token);
-  const t = r.players.find(p => p.id === target);
+  const t = here(r).find(p => p.id === target);
   if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
   if (on) r.muted.add(t.id); else r.muted.delete(t.id);
   changed(r);
@@ -330,7 +359,7 @@ function act(code, playerId, token, body = {}) {
   const kind = String(body.kind || '');
   if (!Object.hasOwn(MOVES, kind)) throw fail('That isn\'t a move in this game.');
   const seat = seatIndex(r, p);
-  if (seat < 0 || g.out.includes(seat)) throw fail('You are not playing in this game.', 403);
+  if (seat < 0 || g.out.includes(seat)) throw fail('You are not in this game.', 403);
   if (kind !== 'next' && g.cur !== seat) throw fail('It is not your turn.', 409);
   const by = kind === 'next' ? seat : g.cur;
   const result = MOVES[kind](g, body);
@@ -354,39 +383,55 @@ function doing(code, playerId, token, what) {
 }
 
 // Someone is gone from a game that's going: their place and total stay, and the turn skips them.
-function sitOut(r, p, note, removed = false) {
-  const g = gameOf(r);
+// keep: they left by themselves and have a profile, so their seat waits for them. The game waits too,
+// even when nobody is left in it, as long as someone can come back.
+function sitOut(r, p, note, { removed = false, keep = false } = {}) {
+  const g = r.phase === 'playing' ? gameOf(r) : null;
   const seat = seatIndex(r, p);
-  unseat(r, p);
-  if (r.hostId === p.id && r.players.length) r.hostId = r.players[0].id;
-  if (!r.players.length) { drop(r); return; }
-  chat.note(r.code, note);
-  if (g && seat >= 0 && r.phase === 'playing') {
-    const out = game.sitOut(g, seat);
-    if (out.empty) { drop(r); return; }
-    publish(r, g, 'left', seat, { name: p.name, removed }, '');
+  const wasHere = !p.left;
+  if (keep) p.left = true; else unseat(r, p);
+  if (!r.players.length || (!g && !here(r).length)) { drop(r); return; }
+  if (!here(r).some(x => x.id === r.hostId)) r.hostId = (here(r)[0] || r.players[0]).id;
+  if (wasHere) {
+    chat.note(r.code, note);
+    if (g && seat >= 0) {
+      const out = game.sitOut(g, seat);
+      if (out.empty) { clearTimeout(r.timer); r.timer = null; } else publish(r, g, 'left', seat, { name: p.name, removed }, '');
+    }
   }
   changed(r);
 }
 
-// The host taking someone out: from a seat in the lobby, or out of a game that's going.
-function remove(code, playerId, token, target) {
+// Who a seat is, for the host asking (arcade/removals.js). inGame: the game has started.
+function find(code, playerId, token, target) {
   const r = room(code);
-  host(r, playerId, token);
-  const t = r.players.find(p => p.id === target);
+  const h = host(r, playerId, token);
+  const t = here(r).find(p => p.id === target);
   if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
-  tell(r, t, 'removed');
+  return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null },
+    room: r.code, inGame: r.phase !== 'lobby' };
+}
+// The host taking someone out: from a seat in the lobby, or out of a game that's going. Only through
+// arcade/removals.js, which has checked the host's reason and note: made() writes the record.
+function remove(code, playerId, token, target, made) {
+  const r = room(code);
+  const who = find(code, playerId, token, target);
+  const t = r.players.find(p => p.id === target);
+  const done = made ? made(who) : null;
+  tell(r, t, 'removed', done ? { removal: done.id } : {});
   if (r.phase === 'lobby') {
     unseat(r, t);
     chat.note(r.code, `${t.name} was removed.`);
     changed(r);
-  } else sitOut(r, t, `${t.name} was removed.`, true);
+  } else sitOut(r, t, `${t.name} was removed.`, { removed: true });
   return snapshot(r, playerId);
 }
+require('../arcade/removals').register('spinsolve', { title: 'Spin & Solve', find, remove });
 
 // Leaving. In the lobby the host leaving closes it and anyone else gives up
 // their seat. In a game, the one leaving sits out and the game goes on; if it
-// was the host, the next player becomes the host.
+// was the host, the next player becomes the host. With a profile they can come
+// back to their seat (the home page's Continue row), until the game is over.
 function leave(code, playerId, token) {
   const r = room(code);
   const p = authenticate(r, playerId, token);
@@ -397,6 +442,16 @@ function leave(code, playerId, token) {
     changed(r);
     return { ok: true };
   }
+  tell(r, p, 'left');
+  sitOut(r, p, `${p.name} left`, { keep: r.phase === 'playing' && !!p.profileId });
+  return { ok: true };
+}
+// Leaving for good, from the Continue row: the seat goes too.
+function quit(code, profile) {
+  const r = room(code);
+  const p = seatOf(r, profile);
+  if (!p) throw fail('You don\'t have a seat in this game.', 404);
+  if (r.phase === 'lobby') return leave(code, p.id, p.token);
   tell(r, p, 'left');
   sitOut(r, p, `${p.name} left`);
   return { ok: true };
@@ -424,7 +479,7 @@ function snapshot(r, viewerId) {
     host: !!me && me.id === r.hostId, hostName: hostP ? hostP.name : '',
     settings: { ...r.settings },
     // seat: the player's place in the game's list of players (-1 in the lobby).
-    seats: r.players.map(p => ({ id: p.id, name: p.name, seat: r.order.indexOf(p.id), online: p.clients > 0, host: p.id === r.hostId,
+    seats: here(r).map(p => ({ id: p.id, name: p.name, seat: r.order.indexOf(p.id), online: p.clients > 0, host: p.id === r.hostId,
       ready: p.id === r.hostId || !!p.ready, muted: r.muted.has(p.id), you: p.id === viewerId })),
     max: MAX_PLAYERS,
     allReady: r.players.length >= 2 && r.players.every(p => p.id === r.hostId || p.ready),
@@ -447,9 +502,7 @@ function subscribe(code, playerId, token, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 2000\n\n');
   const client = { playerId: p.id, res };
-  // One seat keeps a few connections at most (a couple of tabs, a reconnect on its way): the oldest closes.
-  const mine = [...r.clients].filter(c => c.playerId === p.id);
-  while (mine.length >= MAX_STREAMS) { try { mine.shift().res.end(); } catch { /* gone */ } }
+  live.capStreams(r.clients, p.id);   // one seat keeps a few connections; the oldest closes
   r.clients.add(client);
   p.clients++;
   const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);
@@ -479,6 +532,19 @@ function lobbies(profile) {
   return out;
 }
 
+// The Continue row: one person's games in progress, the ones they left included.
+function mine(profile) {
+  const out = [];
+  for (const r of rooms.values()) {
+    const me = seatOf(r, profile);
+    const g = me && r.phase === 'playing' ? game.games.get(r.gameId) : null;
+    if (!g) continue;
+    out.push({ code: r.code, round: g.round, rounds: g.rounds, others: r.players.filter(p => p.id !== me.id).map(p => p.name),
+      yourTurn: !me.left && g.phase !== 'roundover' && g.cur === seatIndex(r, me), updatedAt: r.lastActivity });
+  }
+  return out;
+}
+
 function sweep(now = Date.now()) {
   for (const r of [...rooms.values()]) {
     if (now - r.lastActivity >= TTL_MS) drop(r);
@@ -489,5 +555,5 @@ function sweep(now = Date.now()) {
 const sweeper = setInterval(sweep, SWEEP_MS);
 if (typeof sweeper.unref === 'function') sweeper.unref();
 
-module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, again, act, doing, snapshot, room,
-  authenticate, subscribe, lobbies, sweep, restore, MAX_PLAYERS, ROUNDS, TURN_SECS, CLOCK_GRACE_MS, _rooms: rooms };
+module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, quit, again, act, doing, snapshot, room,
+  authenticate, subscribe, lobbies, mine, sweep, restore, MAX_PLAYERS, ROUNDS, TURN_SECS, CLOCK_GRACE_MS, _rooms: rooms };

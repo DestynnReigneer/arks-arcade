@@ -1,15 +1,15 @@
 # Status and to-dos
 
-Last updated 2026-12-22. Update this file whenever a piece of work lands or
+Last updated 2026-12-23. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
-## Spin & Solve on several devices (2026-12-05, in review)
+## Spin & Solve on several devices (built 2026-12-05, finished 2026-12-23)
 
-The last game without a lobby got one. Built on a branch; it waits for the maintainer before it's merged.
+The last game without a lobby got one.
 
 - **Setup:** Game mode has two rows now: Solo and Multiplayer-Shared device, then a Multiplayer-Multiple devices
   heading over Create a game lobby and List Hosted Games (`#modeSeg.spin-modes` in `spinsolve.css`). Create a game
@@ -31,43 +31,52 @@ The last game without a lobby got one. Built on a branch; it waits for the maint
   only show it. If that device is gone after a spin (a letter is owed and nothing else can happen), the server
   passes the turn itself 12 seconds after the time is up (`CLOCK_GRACE_MS`). With the timer off, or before a spin,
   nothing passes by itself: the host can remove the player.
-- **Leaving:** someone who leaves a game, or is removed by the host, sits out (`game.sitOut`, `out` in the game's
-  view): their place and total stay, dimmed, and the turn skips them. If it was the host, the next player becomes
-  the host. The last one leaving closes the room. In the lobby the host leaving closes it, as in Chess.
-- **The end:** the end window says who won. The host's first button is Back to the lobby (everyone still there
-  goes with them, and taps Ready for another game); anyone can leave. Nothing is saved to a leaderboard.
+- **Leaving, and coming back:** Back leaves at once, with no question. Someone who leaves a game, or is removed by
+  the host, sits out (`game.sitOut`, `out` in the game's view): their place and total stay, dimmed, and the turn
+  skips them. A player with a profile keeps their seat (`left` on the seat in `rooms.js`) and is told where to find
+  the game: it's in their Continue row (`rooms.mine`, `spinRooms` in `arcade/continue.js`), and opening it gives them
+  their turns back (`game.comeBack`) and tells the others. The game waits even when everyone has left, as long as one
+  of them has a profile; the first one back is the host. Leaving from the Continue row gives the seat up (`quit`). A
+  guest gives up the seat by leaving, as in Chess. If the host leaves, the next player there becomes the host. In the
+  lobby the host leaving closes it, as in Chess. The game is kept for a quiet day.
+- **Remove Player asks why,** in the lobby and in the middle of a game (the button on a player's tile), through
+  `arcade/removals.js` like the other lobbies, so bans count here too. It's the only game whose host can remove
+  someone after the start, for a player who walked away on their turn. So a removal remembers `in_game`, and the two
+  cards say "from the game" and "can join the next game" there.
+- **The end:** the end window says who won, or everyone who has the most money ("Sam and Milo tied!", on one device
+  too). The host's first button is Back to the lobby (everyone still there goes with them, and taps Ready for another
+  game); anyone can leave. Nothing is saved to a leaderboard.
 - **Adult levels:** the host needs a device that may play them, a kid's or a teen's device can't join, and a lobby
   switched to an adult level moves those devices out (the same lines as the other lobbies). There's no button to
   change the settings inside the lobby yet; the server takes it.
-- **Tests:** `test/spin-rooms.test.js` (53 checks: the lobby, turns, every device being told, leaving, removing,
-  the end and another game), `test/restart.test.js` (a lobby and a game in progress come back),
-  `test/browser/spin-lobby.spec.js` (two devices through a whole game) and the fit test's step lists.
-- **From the security read:** no device is ever told the game's own id (`viewOf` in `rooms.js`), and the routes
+- **Tests:** `test/spin-rooms.test.js` (the lobby, turns, every device being told, leaving, coming back, removing,
+  the end and another game), `test/restart.test.js` (a lobby and a game in progress come back), `removals.test.js`
+  and `tv-party-arksid.test.js` (removing, bans and kids' devices), `continue.test.js`,
+  `test/browser/spin-lobby.spec.js` (two devices through a whole game, leaving and coming back, removing, ties) and
+  the fit test's step lists.
+- **Safety:** no device is ever told the game's own id (`viewOf` in `rooms.js`), and the routes
   for a game on one device answer 404 for a lobby's game (`room: true` on the game), so the room is the only way
-  to make a move. A seat's token is compared by bytes. One seat keeps four live connections. The lobby cap counts
-  a visitor the way the rate limiter does and keeps only a fingerprint (`game.ownerOf`). Leaving on the results is
+  to make a move. A seat's token is compared in constant time, one seat keeps four live connections, and the lobby cap
+  keeps only a fingerprint of the address (`arcade/live-cap.js`, as in the other lobbies). Leaving on the results is
   saved, the letter timer starts again after a restart, and finding your seat asks again whether the device is a
   kid's.
-- **From the play-test and the wording check:**
-  - The host has Remove Player on each other player's tile during a game (it asks first), for someone who walked
-    away on their turn.
-  - The top bar's Back and the device's Back ask "Leave this game?" in a game on several devices, because leaving
-    gives up the seat for good. Everywhere else Back still doesn't ask.
+- **Small things:**
   - The other devices are told when the player opens the vowels or the answer box (`doing` in `rooms.js`, an event
     that changes nothing): "Sam is buying a vowel." / "Sam is solving the puzzle.", with their clock.
   - When someone leaves and the turn doesn't change, a letter picker or answer box that's open stays open.
   - Every device has the same robot host for a round (the round number picks it).
   - In the lobby, Ready and the start button come right under the title, so they're on a short screen. The card
     for joining is two columns on a sideways phone.
-  - Someone who isn't the host reads "Waiting for Sam to head back to the lobby…" on the results, and the last
+  - Someone who isn't the host reads "Waiting for Sam to go back to the lobby…" on the results, and the last
     button says Leave lobby (`setupLabel`, a new option of the end window).
-- **Known and left:** a game on several devices isn't in the Continue row; the host can't change the settings
-  from inside the lobby; a TV can't host one (the TV keeps passing the remote); before a spin, or with the timer
-  off, nothing passes a turn by itself (the host removes the player); a tie names one winner; someone who left
-  can't get back into a game that's going; on a 320x568 phone step 1's Next is below the screen with Create a
-  game lobby picked; with a solo game kept on the device, the home page's quick menu opens that game first; the
-  same live-connection cap and address fingerprint are still to do in Chess and the other lobbies; no test yet
-  with a kid's or a teen's device in this lobby.
+- **The turn clock doesn't stop for a card or a locked screen** in a game on several devices, because the others are
+  waiting (`clockPaused`). On one device it still does, and now for the Points chart too.
+- **The first level is called Family** in this game, as in Know-It-All and Dare Devil. Only the label changed: the id
+  is still `kids`, and scores already on the leaderboard keep the word they were saved with.
+- **Known and left:** the host can't change the settings from inside the lobby; a TV can't host one (the TV keeps
+  passing the remote); before a spin, or with the timer off, nothing passes a turn by itself (the host removes the
+  player); on a 320x568 phone step 1's Next is below the screen with Create a game lobby picked; with a solo game kept
+  on the device, the home page's quick menu opens that game first.
 
 ## Space Sharks: Auto shoot in the menu, and a place for a person's own settings (2026-12-21)
 
