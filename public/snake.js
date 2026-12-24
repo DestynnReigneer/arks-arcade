@@ -436,20 +436,16 @@
     {
       emoji: '🐍', title: 'Eat, grow, don\'t crash',
       html: `<p>Steer the snake to the 🍎 apples. Every apple makes you longer and a little faster.</p>
-        <p>Run into a wall or your own tail and it's game over.</p>`
+        <p>Every 5th apple brings a <b>golden star</b> worth 5 apples. Grab it before its ring runs out!</p>
+        <p>Run into a wall or your own tail and it's game over. In <b>Wrap-around</b> mode you go through a wall and come out the other side.</p>`
     },
     {
       emoji: '🕹️', title: 'Steering',
       html: `<table>
-          <tr><td>📱 Touch screen</td><td>Swipe on the board, or use the arrow buttons under it.</td></tr>
+          <tr><td>📱 Touch screen</td><td>Swipe on the game, or use the arrow buttons under it.</td></tr>
           <tr><td>⌨️ Keyboard</td><td><b>Arrow keys</b> or <b>WASD</b>. <b>P</b> pauses.</td></tr>
         </table>
-        <div class="tut-tip">Quick double turns work: tap ▼ then ◀ fast to U-turn.</div>`
-    },
-    {
-      emoji: '⭐', title: 'Bonus points',
-      html: `<p>Every 5th apple brings a <b>golden star</b> worth 5 apples. Grab it before its ring runs out!</p>
-        <p><b>Wrap-around</b> mode lets you go through walls. <b>Faster speeds</b> score double or triple.</p>`
+        <div class="tut-tip">To turn around, make two quick turns, like ▼ then ◀.</div>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());

@@ -509,24 +509,23 @@
   const help = Tutorial.create('blocks', [
     {
       emoji: '🟪', title: 'Fill the rows',
-      html: `<p>Pieces fall into the well. Move and turn them so they fit together. A row with no gaps disappears and scores points.</p>
+      html: `<p>Pieces fall from the top. Move and turn them so they fit together. A row with no gaps disappears and scores points.</p>
         <p>If the pile reaches the top, it's game over.</p>`
     },
     {
       emoji: '👆', title: 'Controls',
       html: `<table>
-          <tr><td>Tap the well</td><td>Turn (tap the left side to turn back)</td></tr>
-          <tr><td>Drag</td><td>Move left and right</td></tr>
-          <tr><td>Pull down</td><td>Speeds it up. Keep holding a moment and it drops all the way</td></tr>
-          <tr><td>Swipe up</td><td>Hold: save the piece for later</td></tr>
+          <tr><td>Tap</td><td>Turns the piece (tap the left side to turn it back)</td></tr>
+          <tr><td>Drag</td><td>Moves it left and right</td></tr>
+          <tr><td>Pull down</td><td>Speeds it up. Keep holding and it drops all the way</td></tr>
+          <tr><td>Swipe up</td><td>Saves the piece for later. Do it again to swap it back in</td></tr>
         </table>
-        <p>The buttons under the well do the same. Keyboard: <b>← →</b> move, <b>↑</b> turn, <b>↓</b> down (hold to drop), <b>Space</b> drop, <b>C</b> hold.</p>`
+        <p>The buttons under the game do the same. On a keyboard, <b>← →</b> move, <b>↑</b> turns, <b>Z</b> turns back, <b>↓</b> speeds it up (hold it to drop), <b>Space</b> drops, <b>C</b> holds and <b>P</b> pauses.</p>`
     },
     {
       emoji: '🏆', title: 'Big points',
-      html: `<p>Clearing more rows at once is worth much more: 1 row 100, 2 rows 300, 3 rows 500, <b>4 rows 800</b>, times your level.</p>
-        <p>Clear rows piece after piece for a <b>combo</b>. Every 10 rows the level goes up and pieces fall faster.</p>
-        <div class="tut-tip"><b>2-Minute Rush</b>: score as much as you can before the clock runs out.</div>`
+      html: `<p>Clearing more rows at once is worth much more, and <b>4 rows</b> is the most you can clear with one piece.</p>
+        <p>Clear a row, then clear another with your very next piece, and you get a <b>combo</b> that pays extra. Every 10 rows the level goes up, and the pieces fall faster and score more.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());
