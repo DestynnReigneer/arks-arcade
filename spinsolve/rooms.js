@@ -14,7 +14,8 @@
 
 const crypto = require('node:crypto');
 const game = require('./game');
-const chat = require('../arcade/room-chat').create('spinsolve');
+const roomChat = require('../arcade/room-chat');
+const chat = roomChat.create('spinsolve');
 const store = require('../arcade/room-store')('spinsolve');
 const clock = require('../arcade/room-clock');
 const live = require('../arcade/live-cap');
@@ -30,10 +31,13 @@ const HEARTBEAT_MS = 25000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROUNDS = [1, 3, 5];
 const TURN_SECS = [0, 30, 45, 60, 90];
-// After a spin the player owes a letter. Their own device counts the time; this
-// is how much longer the server waits before it passes the turn itself, for a
-// device that went away (the wheel takes a few seconds to stop, too).
-const CLOCK_GRACE_MS = 12000;
+// A player who owes a letter, or is buying a vowel or solving, has the turn timer's
+// seconds. The room keeps when that ends, so every device shows the same time, one
+// that reloads included. The player's own device says time's up; this is how much
+// longer the server waits before it passes the turn itself, for a device that went away.
+const CLOCK_GRACE_MS = 4000;
+const WHEEL_MS = 4250;                // the wheel turning on every device, before the time for a letter starts
+const HOST_GONE_MS = 60 * 1000;       // the host's device is away this long: someone else becomes the host
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -56,7 +60,7 @@ function pack(r) {
   return {
     code: r.code, phase: r.phase, hostId: r.hostId, settings: r.settings, lastActivity: r.lastActivity, ip: r.ip,
     players: r.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId, ready: p.ready, kid: !!p.kid, dev: p.dev || null, left: !!p.left })),
-    muted: [...r.muted], order: r.order, gameId: r.gameId, seq: r.seq, final: r.final
+    muted: [...r.muted], order: r.order, gameId: r.gameId, seq: r.seq, final: r.final, clock: r.clock
   };
 }
 function changed(r) {
@@ -64,8 +68,10 @@ function changed(r) {
   store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
   broadcast(r);
 }
+const saveNow = r => store.saveNow(r.code, pack(r));
 function drop(r, event = 'closed') {
-  clearTimeout(r.timer);
+  stopClock(r);
+  clearTimeout(r.hostTimer);
   for (const c of r.clients) {
     try { c.res.write(`event: ${event}\ndata: {}\n\n`); c.res.end(); } catch { /* gone */ }
   }
@@ -87,16 +93,36 @@ function restore() {
         dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, left: !!p.left, clients: 0 })),
       muted: new Set(Array.isArray(data.muted) ? data.muted : []), order: Array.isArray(data.order) ? data.order.filter(isText) : [],
       gameId: isText(data.gameId) ? data.gameId : null, seq: Number.isInteger(data.seq) ? data.seq : 0, final: data.final || null,
-      clients: new Set(), timer: null
+      clients: new Set(), timer: null, clock: null, hostTimer: null, hostAway: 0
     };
     // A game the arcade no longer has (it was over, or its row was lost): back to the lobby.
     if (r.phase === 'playing' && !game.games.has(r.gameId)) toLobby(r);
-    if (!r.players.length) return false;
+    if (r.phase === 'playing') agree(r, game.games.get(r.gameId));
+    if (!r.players.length || (r.phase !== 'playing' && !here(r).length)) return false;
     rooms.set(code, r);
-    // A letter that was owed is owed again, with the full time.
-    if (r.phase === 'playing') armClock(r, game.games.get(r.gameId));
+    // A letter that was owed is owed again, with the full time, since the arcade was the one that was away.
+    const g = r.phase === 'playing' ? game.games.get(r.gameId) : null;
+    const was = data.clock && typeof data.clock === 'object' ? data.clock : null;
+    if (g && here(r).length) {
+      if (g.phase === 'letter') startClock(r, g, 'letter', 0);
+      else if (g.phase === 'turn' && was && ['vowel', 'solve'].includes(was.kind) && was.by === g.cur) startClock(r, g, was.kind);
+    }
+    watchHost(r);
+    store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
     return true;
   });
+}
+
+// A room and its game are written at different moments, so a power cut can leave one a step behind the
+// other. The game says whether it's over; the room says who left it.
+function agree(r, g) {
+  r.order.forEach((id, seat) => {
+    const p = r.players.find(x => x.id === id);
+    const gone = !p || p.left;
+    if (gone && !g.out.includes(seat)) game.sitOut(g, seat);
+    else if (!gone && g.out.includes(seat)) game.comeBack(g, seat);
+  });
+  if (g.phase === 'over') { r.phase = 'over'; r.final = viewOf(g); }
 }
 
 // ---- the room ------------------------------------------------------------------------
@@ -117,7 +143,7 @@ function cleanSettings(s) {
 const here = r => r.players.filter(p => !p.left);
 
 function toLobby(r) {
-  clearTimeout(r.timer);
+  stopClock(r);
   // Whoever left the game that's over has nothing to come back to.
   r.players = here(r);
   if (r.players.length && !r.players.some(p => p.id === r.hostId)) r.hostId = r.players[0].id;
@@ -134,13 +160,13 @@ function create({ name, settings, profile, ip = '', kid = false }) {
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of Spin & Solve games. Try again later.', 503);
   // Counted the way the rate limiter counts a visitor (a whole IPv6 network is one), and only a fingerprint is kept.
   ip = live.fingerprint(ip, 'spinsolve');
-  if (ip && [...rooms.values()].filter(r => r.ip === ip).length >= PER_ADDRESS) {
+  if (ip && [...rooms.values()].filter(r => r.ip === ip && r.phase !== 'over').length >= PER_ADDRESS) {
     throw fail('That\'s a lot of Spin & Solve games at once. Finish one first.', 429);
   }
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), profileId: profile ? profile.id : null, ready: true, kid: !!kid, clients: 0 };
   const r = {
     code: makeCode(), phase: 'lobby', hostId: host.id, settings: cleanSettings(settings || {}), players: [host], muted: new Set(),
-    order: [], gameId: null, seq: 0, final: null, clients: new Set(), timer: null, lastActivity: Date.now(), ip
+    order: [], gameId: null, seq: 0, final: null, clients: new Set(), timer: null, clock: null, hostTimer: null, hostAway: 0, lastActivity: Date.now(), ip
   };
   rooms.set(r.code, r);
   store.saveNow(r.code, pack(r));
@@ -174,6 +200,7 @@ function sitDown(r, p, kid, dev) {
   }
   if (p.left) {
     p.left = false;
+    saveNow(r);
     // Everyone had left: whoever comes back first is the host.
     if (!here(r).some(x => x.id === r.hostId)) r.hostId = p.id;
     chat.note(r.code, `${p.name} is back`);
@@ -197,11 +224,23 @@ function join(code, name, profile, kid = false, dev = null) {
   if (mine) return sitDown(r, mine, kid, dev);
   if (r.phase !== 'lobby') throw fail('That game has already started.', 409);
   if (r.players.length >= MAX_PLAYERS) throw fail('That game is full.', 409);
-  const p = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, `Player ${r.players.length + 1}`), profileId: profile ? profile.id : null, ready: false, kid: !!kid, dev: dev || null, clients: 0 };
+  const p = { id: makeId(), token: makeToken(), name: freeName(r, cleanName(profile ? profile.name : name, `Player ${r.players.length + 1}`)), profileId: profile ? profile.id : null, ready: false, kid: !!kid, dev: dev || null, clients: 0 };
   r.players.push(p);
   chat.note(r.code, `${p.name} joined`);
   changed(r);
   return ticket(r, p);
+}
+// A second Milo is "Milo 2", so everyone can tell whose turn it is.
+function freeName(r, base) {
+  const used = new Set(r.players.map(p => p.name.toLowerCase()));
+  let n = base;
+  for (let i = 2; used.has(n.toLowerCase()); i++) n = `${base.slice(0, 15 - String(i).length).trim()} ${i}`;
+  return n;
+}
+// Has this profile left the game it has a seat in? Coming back is a way in, like joining (routes.js asks).
+function isAway(code, profile) {
+  const mine = seatOf(room(code), profile);
+  return !!mine && !!mine.left;
 }
 function seatFor(code, profile, kid = false) {
   const r = room(code);
@@ -304,19 +343,59 @@ function viewOf(g) {
   delete v.canSave;
   return v;
 }
-// After a spin, with a turn timer: the server passes the turn itself if the letter never comes.
-function armClock(r, g) {
+// What whoever's turn it is still owes: { kind: 'letter' | 'vowel' | 'solve', by: their place, ends }. ends is
+// when their time is up, or null with the turn timer off. If the answer never comes, the server passes the turn.
+function stopClock(r) {
   clearTimeout(r.timer);
   r.timer = null;
-  if (!g || g.phase !== 'letter' || !r.settings.turnSecs) return;
-  const seq = r.seq;
-  r.timer = clock(r.settings.turnSecs * 1000 + CLOCK_GRACE_MS, () => {
+  r.clock = null;
+}
+function startClock(r, g, kind, first = kind === 'letter' ? WHEEL_MS : 0) {
+  stopClock(r);
+  r.clock = { kind, by: g.cur, ends: r.settings.turnSecs ? Date.now() + first + r.settings.turnSecs * 1000 : null };
+  armClock(r);
+}
+function armClock(r) {
+  clearTimeout(r.timer);
+  r.timer = null;
+  const c = r.clock;
+  if (!c || !c.ends) return;
+  r.timer = clock(Math.max(0, c.ends + CLOCK_GRACE_MS - Date.now()), () => {
     const now = gameOf(r);
-    if (rooms.get(r.code) !== r || r.seq !== seq || !now || now.phase !== 'letter') return;
-    const who = now.cur;
-    publish(r, now, 'timeup', who, game.timeUp(now), '');
+    if (rooms.get(r.code) !== r || r.clock !== c || !now || now.cur !== c.by || now.phase !== (c.kind === 'letter' ? 'letter' : 'turn')) return;
+    publish(r, now, 'timeup', c.by, game.timeUp(now), '');
   }, () => drop(r));
   if (typeof r.timer.unref === 'function') r.timer.unref();
+}
+// As the devices see it: how long is left, so a clock that's set wrong on one of them doesn't matter.
+const clockView = r => (r.clock ? { kind: r.clock.kind, by: r.clock.by, left: r.clock.ends ? Math.max(0, r.clock.ends - Date.now()) : null } : null);
+
+// The host's device has been away for a while: the next player who's here becomes the host, so the game can go on.
+const nextHost = r => {
+  const can = here(r).filter(p => p.id !== r.hostId);
+  return can.find(p => p.clients > 0 && !p.kid) || can.find(p => p.clients > 0) || null;
+};
+function watchHost(r) {
+  clearTimeout(r.hostTimer);
+  r.hostTimer = null;
+  const h = r.players.find(p => p.id === r.hostId);
+  if (rooms.get(r.code) !== r || !h) return;
+  if (h.clients > 0) { r.hostAway = 0; return; }
+  if (!r.hostAway) r.hostAway = Date.now();
+  const wait = r.hostAway + HOST_GONE_MS - Date.now();
+  if (wait > 0) {
+    r.hostTimer = clock(wait, () => watchHost(r), () => drop(r));
+    if (typeof r.hostTimer.unref === 'function') r.hostTimer.unref();
+    return;
+  }
+  // (With nobody here, it's asked again when someone connects.)
+  const next = nextHost(r);
+  if (!next) return;
+  h.ready = false;
+  r.hostId = next.id;
+  r.hostAway = 0;
+  chat.note(r.code, `${next.name} is the host now`);
+  changed(r);
 }
 const seatIndex = (r, p) => r.order.indexOf(p.id);
 
@@ -325,14 +404,18 @@ const seatIndex = (r, p) => r.order.indexOf(p.id);
 // device that made the move does. nonce: the mover's own mark, so its page can
 // tell its own move from someone else's.
 function publish(r, g, kind, by, result, nonce) {
-  clearTimeout(r.timer);
-  r.timer = null;
+  // Someone else leaving or coming back doesn't touch the time of whoever's turn it is.
+  const same = ['left', 'back'].includes(kind) && r.clock && r.clock.by === g.cur && g.phase === (r.clock.kind === 'letter' ? 'letter' : 'turn');
+  if (!same) {
+    stopClock(r);
+    if (g.phase === 'letter') startClock(r, g, 'letter');
+  }
   r.seq++;
   const v = viewOf(g);
   if (v.phase === 'over') {
     r.phase = 'over';
     r.final = v;
-  } else armClock(r, g);
+  }
   r.lastActivity = Date.now();
   store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
   const move = { seq: r.seq, kind, by, nonce: nonce || '', result };
@@ -363,23 +446,29 @@ function act(code, playerId, token, body = {}) {
   if (kind !== 'next' && g.cur !== seat) throw fail('It is not your turn.', 409);
   const by = kind === 'next' ? seat : g.cur;
   const result = MOVES[kind](g, body);
-  const move = publish(r, g, kind, by, result, typeof body.nonce === 'string' ? body.nonce.slice(0, 40) : '');
+  // The others see what a wrong try was, starred out like the chat in a family game.
+  const tried = kind === 'solve' && !result.correct ? String(body.guess).replace(/[^\p{L}\p{N}' &-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).toUpperCase() : '';
+  const move = publish(r, g, kind, by, tried ? { ...result, guess: r.settings.adult ? tried : roomChat.familyFilter(tried) } : result, typeof body.nonce === 'string' ? body.nonce.slice(0, 40) : '');
   return { ...result, seq: move.seq, room: snapshot(r, p.id), state: viewOf(g) };
 }
 
 // Whoever's turn it is opened the vowels or the answer box (or closed it again): the other devices are
-// told, so they see what the wait is for. Nothing in the game changes, and nothing is kept.
+// told, so they see what the wait is for. Their time starts here, and saying it again doesn't start it over.
 function doing(code, playerId, token, what) {
   const r = room(code);
   const p = authenticate(r, playerId, token);
   const g = r.phase === 'playing' ? gameOf(r) : null;
   if (!g || g.phase !== 'turn' || g.cur !== seatIndex(r, p)) return { ok: false };
-  const data = JSON.stringify({ by: g.cur, what: ['vowel', 'solve'].includes(what) ? what : '' });
+  const kind = ['vowel', 'solve'].includes(what) ? what : '';
+  if (kind === (r.clock ? r.clock.kind : '')) return { ok: true, clock: clockView(r) };
+  if (kind) startClock(r, g, kind); else stopClock(r);
+  store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
+  const data = JSON.stringify({ by: g.cur, what: kind, clock: clockView(r) });
   for (const c of r.clients) {
     if (c.playerId === p.id) continue;
     try { c.res.write(`event: doing\ndata: ${data}\n\n`); } catch { /* closed */ }
   }
-  return { ok: true };
+  return { ok: true, clock: clockView(r) };
 }
 
 // Someone is gone from a game that's going: their place and total stay, and the turn skips them.
@@ -391,15 +480,17 @@ function sitOut(r, p, note, { removed = false, keep = false } = {}) {
   const wasHere = !p.left;
   if (keep) p.left = true; else unseat(r, p);
   if (!r.players.length || (!g && !here(r).length)) { drop(r); return; }
-  if (!here(r).some(x => x.id === r.hostId)) r.hostId = (here(r)[0] || r.players[0]).id;
+  if (!here(r).some(x => x.id === r.hostId)) { r.hostId = (nextHost(r) || here(r)[0] || r.players[0]).id; r.hostAway = 0; }
+  saveNow(r);
   if (wasHere) {
     chat.note(r.code, note);
     if (g && seat >= 0) {
       const out = game.sitOut(g, seat);
-      if (out.empty) { clearTimeout(r.timer); r.timer = null; } else publish(r, g, 'left', seat, { name: p.name, removed }, '');
+      if (out.empty) stopClock(r); else publish(r, g, 'left', seat, { name: p.name, removed }, '');
     }
   }
   changed(r);
+  watchHost(r);
 }
 
 // Who a seat is, for the host asking (arcade/removals.js). inGame: the game has started.
@@ -486,6 +577,7 @@ function snapshot(r, viewerId) {
     muted: !!me && r.muted.has(me.id),
     chat: chat.list(r.code, viewerId),
     you: me ? r.order.indexOf(me.id) : -1,
+    clock: clockView(r),
     game: g ? viewOf(g) : r.final
   };
 }
@@ -505,13 +597,14 @@ function subscribe(code, playerId, token, res) {
   live.capStreams(r.clients, p.id);   // one seat keeps a few connections; the oldest closes
   r.clients.add(client);
   p.clients++;
+  watchHost(r);
   const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);
   broadcast(r);
   const close = () => {
     clearInterval(heartbeat);
     if (r.clients.delete(client)) {
       p.clients = Math.max(0, p.clients - 1);
-      if (rooms.get(r.code) === r) broadcast(r);
+      if (rooms.get(r.code) === r) { broadcast(r); watchHost(r); }
     }
   };
   res.on('close', close);
@@ -526,7 +619,8 @@ function lobbies(profile) {
     if (r.phase !== 'lobby') continue;
     const h = r.players.find(p => p.id === r.hostId) || r.players[0] || {};
     out.push({ code: r.code, host: h.name || '', players: r.players.map(p => p.name), count: r.players.length, max: MAX_PLAYERS,
-      status: r.players.length >= MAX_PLAYERS ? 'full' : 'open', adult: r.settings.adult, settings: { ...r.settings },
+      // Anyone can see this list, so an adult lobby says only its level, not what its pack is called.
+      status: r.players.length >= MAX_PLAYERS ? 'full' : 'open', adult: r.settings.adult, settings: { ...r.settings, ...(r.settings.adult ? { pack: 0, packLabel: '' } : {}) },
       mine: !!profile && r.players.some(p => p.profileId === profile.id) });
   }
   return out;
@@ -555,5 +649,13 @@ function sweep(now = Date.now()) {
 const sweeper = setInterval(sweep, SWEEP_MS);
 if (typeof sweeper.unref === 'function') sweeper.unref();
 
-module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, quit, again, act, doing, snapshot, room,
+// Only for the test suite: moves a room's times up, so a test doesn't have to wait them out.
+function hurry(code, what) {
+  const r = room(code);
+  if (what === 'host') { r.hostAway = r.hostAway ? Date.now() - HOST_GONE_MS : 0; watchHost(r); }
+  if (what === 'clock' && r.clock && r.clock.ends) { r.clock.ends = Date.now() - CLOCK_GRACE_MS; armClock(r); }
+  return { ok: true };
+}
+
+module.exports = { hurry, isAway, create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, quit, again, act, doing, snapshot, room,
   authenticate, subscribe, lobbies, mine, sweep, restore, MAX_PLAYERS, ROUNDS, TURN_SECS, CLOCK_GRACE_MS, _rooms: rooms };

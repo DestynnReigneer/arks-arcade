@@ -190,6 +190,7 @@ async function run({ base }) {
   await reader.cancel().catch(() => {});
 
   console.log('\n-- spin & solve on several devices: coming back to a game --');
+  const hurry = (code, what) => api(`/spinsolve/test/hurry/${code}`, 'POST', { what });
   // Someone with a profile who leaves a game keeps their seat, and comes back to it from the home page's Continue row.
   const askedLee = await api('/profiles/test/signin', 'POST', { name: 'Spin Lee', avatar: 'shiba:1' });
   const Lee = { h: { 'X-Profile-Token': askedLee.data.token } };
@@ -229,6 +230,118 @@ async function run({ base }) {
   await api(`${room(gA.code)}/leave`, 'POST', seat(gA));
   await api('/continue/leave', 'POST', { game: 'spinsolve', ref: gA.code }, Sam.h);
   ok('leaving it from the Continue row closes a game nobody is in', (await api(`${room(gA.code)}/seat`, 'POST', {}, Sam.h)).status === 404);
+
+  console.log('\n-- spin & solve on several devices: the clock --');
+  {
+    const t1 = (await api('/spinsolve/rooms', 'POST', { name: 'Tim', level: 'kids', rounds: 3, turnSecs: 30 })).data;
+    const t2 = (await api(`${room(t1.code)}/join`, 'POST', {}, Lee.h)).data;
+    const t3 = (await api(`${room(t1.code)}/join`, 'POST', { name: 'tim' })).data;
+    for (const t of [t2, t3]) await api(`${room(t1.code)}/ready`, 'POST', { ...seat(t), ready: true });
+    let v = (await api(`${room(t1.code)}/start`, 'POST', seat(t1))).data;
+    ok('a second Tim is Tim 2', v.game.players.map(p => p.name).join() === 'Tim,Spin Lee,tim 2', v.game.players.map(p => p.name).join());
+    ok('nothing runs before anyone owes anything', v.clock === null);
+    const say = (t, what) => api(`${room(t1.code)}/doing`, 'POST', { ...seat(t), what });
+    const first = (await say(t1, 'solve')).data.clock;
+    await new Promise(r => setTimeout(r, 300));
+    const again = (await say(t1, 'solve')).data.clock;
+    ok('solving starts the time, and saying it again doesn\'t start it over', first.kind === 'solve' && first.left > 29000 && again.left <= first.left - 250, JSON.stringify([first, again]));
+    await api(`${room(t1.code)}/leave`, 'POST', seat(t2));
+    await api(`${room(t1.code)}/seat`, 'POST', {}, Lee.h);
+    v = await look(t3);
+    ok('someone else leaving and coming back doesn\'t touch it, and every device gets the same time', v.clock.kind === 'solve' && v.clock.by === 0 && v.clock.left <= again.left);
+    await hurry(t1.code, 'clock');
+    await new Promise(r => setTimeout(r, 120));
+    v = await look(t3);
+    ok('nobody answers: the arcade passes the turn', v.game.cur === 1 && v.clock === null);
+    await say(t2, 'vowel');
+    ok('putting it away stops it', (await look(t3)).clock.kind === 'vowel' && (await say(t2, '')).data.clock === null && (await look(t3)).clock === null);
+    await say(t2, 'vowel');
+    await hurry(t1.code, 'clock');
+    await new Promise(r => setTimeout(r, 120));
+    ok('buying a vowel runs out too', (await look(t3)).game.cur === 2);
+    // Spin until a letter is owed.
+    const at = [t1, t2, t3];
+    for (let i = 0; i < 30; i++) {
+      const g = (await look(t1)).game;
+      if (g.phase === 'letter') break;
+      await act(at[g.cur], 'spin');
+    }
+    v = await look(t1);
+    ok('a letter that\'s owed has its time after the wheel stops', v.game.phase === 'letter' && v.clock.kind === 'letter' && v.clock.left > 30000 && v.clock.left < 35000, JSON.stringify(v.clock));
+    const who = v.game.cur;
+    await hurry(t1.code, 'clock');
+    await new Promise(r => setTimeout(r, 120));
+    v = await look(t1);
+    ok('and the turn passes if it never comes', v.game.phase === 'turn' && v.game.cur !== who);
+    // The others see what a wrong try was; a family game stars out rude words.
+    const wrongs = [];
+    const s2 = await fetch(`${base}/api${room(t1.code)}/events?playerId=${t3.playerId}&token=${t3.token}`);
+    const rd = s2.body.getReader();
+    (async () => { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read().catch(() => ({ done: true })); if (done) return; wrongs.push(dec.decode(value)); } })();
+    if (v.game.cur === 2) await act(t3, 'solve', { guess: 'zz' });
+    v = await look(t1);
+    await act(at[v.game.cur], 'solve', { guess: 'big <b>shit</b> dog' });
+    await new Promise(r => setTimeout(r, 150));
+    await rd.cancel().catch(() => {});
+    const guess = (/"guess":"([^"]*)"[^]*$/.exec(wrongs.join('').split('event: move').pop()) || [])[1];
+    ok('a wrong try is shown to the others, starred out in a family game', guess === 'BIG B S*** B DOG', String(guess));
+    for (const t of [t1, t3]) await api(`${room(t1.code)}/leave`, 'POST', seat(t));
+    await api('/continue/leave', 'POST', { game: 'spinsolve', ref: t1.code }, Lee.h);
+  }
+
+  console.log('\n-- spin & solve on several devices: the host\'s device goes away --');
+  {
+    const h = (await api('/spinsolve/rooms', 'POST', { name: 'Hana', level: 'kids' })).data;
+    const j = (await api(`${room(h.code)}/join`, 'POST', { name: 'Jo' })).data;
+    const k = (await api(`${room(h.code)}/join`, 'POST', { name: 'Kai' })).data;
+    const open = async t => (await fetch(`${base}/api${room(h.code)}/events?playerId=${t.playerId}&token=${t.token}`)).body.getReader();
+    const hostOf = async () => (await look(k)).hostName;
+    const pause = () => new Promise(r => setTimeout(r, 150));
+    const hs = await open(h);
+    const ks = await open(k);
+    await pause();
+    await hurry(h.code, 'host');
+    ok('a host who\'s here stays the host', await hostOf() === 'Hana');
+    await hs.cancel();
+    await pause();
+    const away = (await look(k)).seats.find(x => x.name === 'Hana');
+    ok('a device that went away shows as away, and is still the host for now', away.online === false && await hostOf() === 'Hana');
+    await hurry(h.code, 'host');
+    ok('after a minute the next player who\'s here is the host', await hostOf() === 'Kai' && (await look(k)).host === true);
+    const back = await open(h);
+    await pause();
+    ok('coming back doesn\'t take it back', await hostOf() === 'Kai');
+    await ks.cancel();
+    await back.cancel();
+    await pause();
+    await hurry(h.code, 'host');
+    ok('with nobody here it waits', await hostOf() === 'Kai');
+    const js = await open(j);
+    await pause();
+    ok('…for the first one who opens it', await hostOf() === 'Jo');
+    await js.cancel();
+    await api(`${room(h.code)}/leave`, 'POST', seat(j));
+  }
+
+  // One address has ten lobbies and games at once. A game that's over isn't one of them.
+  {
+    const h = (await api('/spinsolve/rooms', 'POST', { name: 'Uma', level: 'kids', rounds: 1 })).data;
+    const j = (await api(`${room(h.code)}/join`, 'POST', { name: 'Vic' })).data;
+    await api(`${room(h.code)}/ready`, 'POST', { ...seat(j), ready: true });
+    await api(`${room(h.code)}/start`, 'POST', seat(h));
+    const more = [];
+    let full = null;
+    while (!full && more.length < 12) {
+      const r = await api('/spinsolve/rooms', 'POST', { name: 'Uma', level: 'kids' });
+      if (r.status === 201) more.push(r.data); else full = r;
+    }
+    await act(h, 'solve', { guess: await answer(h.code) });
+    await act(h, 'next');
+    const after = await api('/spinsolve/rooms', 'POST', { name: 'Uma', level: 'kids' });
+    ok('ten at once from one address, and a finished game makes room for another', full && full.status === 429 && more.length <= 9 && after.status === 201, JSON.stringify([full && full.status, more.length, after.status]));
+    for (const r of [...more, after.data]) await api(`${room(r.code)}/leave`, 'POST', seat(r));
+    for (const t of [h, j]) await api(`${room(h.code)}/leave`, 'POST', seat(t));
+  }
 
   console.log('\n-- spin & solve on several devices: a lobby the host leaves --');
   const two = (await api('/spinsolve/rooms', 'POST', { name: 'Guest Host', level: 'kids' })).data;

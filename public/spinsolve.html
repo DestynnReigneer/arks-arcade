@@ -87,7 +87,7 @@
       <button data-rounds="5" aria-pressed="false">5 rounds</button>
     </div>
     <h2 style="margin-top:18px">Turn timer</h2>
-    <p class="hint">How long you get to call a letter once the wheel stops, or to type your answer when you solve. It never runs while you decide what to do, so nothing is ticking before your first spin.</p>
+    <p class="hint">How long you get to pick a letter or type your answer.</p>
     <div class="seg" id="timerSeg">
       <button data-secs="30" aria-pressed="false">30s</button>
       <button data-secs="45" aria-pressed="true">45s</button>
@@ -171,9 +171,9 @@
   </div>
 
   <div class="turn-line" id="turnLine"></div>
-  <div class="turn-timer hidden" id="turnTimer"><div class="tt-fill" id="ttFill"></div><span id="ttText"></span></div>
+  <div class="turn-timer idle hidden" id="turnTimer"><div class="tt-fill" id="ttFill"></div><span id="ttText"></span></div>
   <div class="row-btns actions">
-    <button class="primary" id="spinBtn"><img src="spin-wheel-logo.svg" alt="" class="btn-wheel"> Spin</button>
+    <button class="primary" id="spinBtn"><img src="spin-wheel-logo.svg" alt="" class="btn-wheel"><span class="spin-word"> Spin</span><span class="owed-word">🔤 Pick a letter</span></button>
     <button class="ghost" id="vowelBtn">🅰️ Buy a vowel <small>$250</small></button>
     <button class="ghost" id="solveBtn">💡 Solve</button>
   </div>
@@ -183,24 +183,30 @@
 
 <!-- ============ overlays ============ -->
 <div class="overlay hidden" id="letterView">
-  <div class="card-panel center">
-    <h2 id="letterTitle">Pick a consonant</h2>
-    <p class="hint" id="letterHint"></p>
-    <div class="letter-grid" id="letterGrid"></div>
-    <button class="ghost" id="letterCancel" style="margin-top:10px;width:100%">Cancel</button>
+  <div class="card-panel center with-peek">
+    <!-- The puzzle and the clock again, since the card covers them (drawPeek in spinsolve.js). -->
+    <div class="peek" data-peek></div>
+    <div>
+      <h2 id="letterTitle">Pick a consonant</h2>
+      <p class="hint" id="letterHint"></p>
+      <div class="letter-grid" id="letterGrid"></div>
+      <button class="ghost" id="letterCancel" style="margin-top:10px;width:100%">Cancel</button>
+    </div>
   </div>
 </div>
 
 <div class="overlay hidden" id="solveView">
-  <div class="card-panel center">
+  <div class="card-panel center with-peek">
+    <div class="peek" data-peek></div>
+    <div>
     <h2>Solve the puzzle</h2>
-    <p class="hint" id="solveCategory"></p>
     <input id="solveInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type the whole answer">
     <div class="solve-keys" id="solveKeys" aria-label="Keyboard"></div>
     <div class="msg" id="solveMsg"></div>
     <div class="stack">
       <button class="primary" id="solveOk">That's my answer</button>
       <button class="ghost" id="solveCancel">Not yet</button>
+    </div>
     </div>
   </div>
 </div>

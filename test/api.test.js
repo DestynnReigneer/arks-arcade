@@ -1129,6 +1129,14 @@ async function run({ base, root }) {
   ok('…shown once unlocked', (await pinGet('/spinsolve/config', '246810')).data.packs.some(p => p.label === 'Hen Night'));
   ok('…locked when played without the PIN', (await spinPost('/run/start', { pack: adultPack.data.pack.id })).status === 403);
   ok('…and never announced', !(await wl('/comm/posts')).data.some(p => p.title.includes('Hen Night')));
+  // A lobby playing that pack: the lists anyone can open say the level, and the people in it see the pack.
+  const henRoom = (await spinPost('/rooms', { name: 'Kim', pack: adultPack.data.pack.id }, '246810')).data;
+  const henList = (await wl('/spinsolve/lobbies')).data.lobbies.find(l => l.code === henRoom.code);
+  const henHome = (await wl('/lobby')).data.rooms.find(r => r.game === 'spinsolve' && r.code === henRoom.code);
+  ok('a lobby with an adult pack doesn\'t say what it\'s called in either list', !!henList && henList.adult && !JSON.stringify(henList).includes('Hen Night') && henList.settings.pack === 0 &&
+    henList.settings.levelLabel === 'Spicy' && !!henHome && !JSON.stringify(henHome).includes('Hen Night') && /Spicy/.test(henHome.detail), JSON.stringify([henList, henHome]));
+  ok('…while the people in it can see it', (await wl(`/spinsolve/rooms/${henRoom.code}?playerId=${henRoom.playerId}&token=${henRoom.token}`)).data.settings.packLabel === 'Hen Night');
+  await spinPost(`/rooms/${henRoom.code}/leave`, { playerId: henRoom.playerId, token: henRoom.token });
   ok('too few good puzzles is refused', (await asAdmin('/spinsolve/admin/packs', 'POST', { label: 'X', puzzles: [{ answer: 'HI THERE' }] })).status === 400);
 
   // ---- Spin & Solve: the server plays the game and decides the score ---------------

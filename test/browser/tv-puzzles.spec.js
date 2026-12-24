@@ -202,6 +202,12 @@ test('Spin & Solve: spin, call a letter and type an answer with the remote', asy
   await press(page, '#solveBtn');
   await expect(page.locator('#solveView')).toBeVisible();
   await expect(page.locator('#solveKeys button').first()).toBeFocused();
+  // The puzzle is beside the keyboard, and every key is inside the card.
+  const inside = await page.evaluate(() => {
+    const card = document.querySelector('#solveView .card-panel').getBoundingClientRect(), board = document.querySelector('#solveView .puzzle-board').getBoundingClientRect();
+    return [...document.querySelectorAll('#solveKeys button, #solveCancel')].every(b => { const r = b.getBoundingClientRect(); return r.right <= card.right && r.bottom <= card.bottom && r.left >= board.right; });
+  });
+  expect(inside).toBe(true);
   await page.keyboard.press('Enter');
   await press(page, '#solveKeys [aria-label="B"]');
   await press(page, '#solveKeys [aria-label="Space"]');

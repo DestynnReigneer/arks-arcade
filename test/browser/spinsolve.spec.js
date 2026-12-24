@@ -28,18 +28,18 @@ test('the Spin & Solve clock waits for the first spin', async ({ page }) => {
   await page.locator('#goBtn').click();
   await expect(page.locator('#game')).toBeVisible();
 
-  // Before the first spin the clock is full and says whose move it is.
+  // Before the first spin there's no clock to see.
   const text = page.locator('#ttText');
-  await expect(text).toContainText('spin, buy a vowel or solve');
+  const bar = page.locator('#turnTimer');
+  await expect(bar).toBeHidden();
   await page.waitForTimeout(2500);
-  await expect(text).toContainText('spin, buy a vowel or solve');
-  await expect(page.locator('#turnTimer')).toHaveClass(/paused/);
+  await expect(bar).toBeHidden();
 
   // Tapping Solve starts it; backing out stops it again.
   await page.locator('#solveBtn').click();
   await expect(text).toContainText(/\d+s to solve/);
   await page.locator('#solveCancel').click();
-  await expect(text).toContainText('spin, buy a vowel or solve');
+  await expect(bar).toBeHidden();
 
   // Spin until the wheel lands on money (Bankrupt and Lose a Turn pass the
   // turn, which in a solo game is a strike, so stop before the third).
@@ -53,14 +53,14 @@ test('the Spin & Solve clock waits for the first spin', async ({ page }) => {
     await page.locator('#letterGrid button:not(:disabled)').first().click();
     await expect(page.locator('#letterView')).toBeHidden();
     // Whether the letter was there or not, the clock waits for the next move.
-    await expect(text).toContainText('spin, buy a vowel or solve', { timeout: 15000 });
+    await expect(bar).toBeHidden({ timeout: 15000 });
   }
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
-// On a phone held upright, only the top half of the wheel shows and each player's
-// total moves off their card into the top bar's menu, as Scores so far.
-test('on a phone, the totals are in the menu and the wheel is cut at the hub', async ({ browser }, info) => {
+// On a phone held upright, only the top half of the wheel shows. Each player's total
+// is on their card, and in the top bar's menu, as Scores so far.
+test('on a phone, the totals are on the cards and in the menu, and the wheel is cut at the hub', async ({ browser }, info) => {
   test.skip(info.project.name !== 'phone', 'A phone-only layout.');
   test.setTimeout(60000);
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -90,7 +90,8 @@ test('on a phone, the totals are in the menu and the wheel is cut at the hub', a
   });
   expect(Math.abs(fit.mid)).toBeLessThan(2);
   expect(fit.rimTop).toBeGreaterThanOrEqual(14);
-  await expect(page.locator('#playerList .pt').first()).toBeHidden();
+  await expect(page.locator('#playerList .pt').first()).toHaveText('Total $0');
+  await expect(page.locator('#playerList .pt').first()).toBeVisible();
 
   await page.locator('.ah-waffle').click();
   await page.locator('.ah-menu .grid button', { hasText: 'Scores so far' }).click();
@@ -137,3 +138,53 @@ for (const [w, h] of [[412, 640], [360, 740], [390, 844]]) {
     await ctx.close();
   });
 }
+
+// The device's Back closes a card before it leaves the game, on one device too. A letter that's owed stays owed:
+// Spin's place opens the letters again, and the clock never stopped.
+test('Back closes the card on top, and the game stays', async ({ page }) => {
+  test.setTimeout(90000);
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await openPage(page, '/spinsolve.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await nextStep(page);
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#game')).toBeVisible();
+
+  await page.locator('#solveBtn').click();
+  await expect(page.locator('#solveView')).toBeVisible();
+  // The puzzle and the clock are in the card.
+  await expect(page.locator('#solveView .peek .tile.covered').first()).toBeVisible();
+  await expect(page.locator('#solveView .turn-timer')).toContainText(/\d+s to solve/);
+  await page.goBack();
+  await expect(page.locator('#solveView')).toBeHidden();
+  await expect(page.locator('#game')).toBeVisible();
+
+  await page.evaluate(() => document.getElementById('helpBtn').click());
+  await expect(page.locator('.tut-x')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.tut-x')).toBeHidden();
+  await expect(page.locator('#game')).toBeVisible();
+
+  for (let i = 0; i < 2 && !(await page.locator('#letterView').isVisible()); i++) {
+    await expect(page.locator('#spinBtn')).toBeEnabled({ timeout: 15000 });
+    await page.locator('#spinBtn').click();
+    await expect(page.locator('#letterView, #spinBtn:enabled').first()).toBeVisible({ timeout: 15000 });
+  }
+  if (await page.locator('#letterView').isVisible()) {
+    await page.goBack();
+    await expect(page.locator('#letterView')).toBeHidden();
+    await expect(page.locator('#game')).toBeVisible();
+    await expect(page.locator('#turnTimer')).toBeVisible();
+    await expect(page.locator('#spinBtn .owed-word')).toBeVisible();
+    await page.locator('#spinBtn').click();
+    await expect(page.locator('#letterView')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#letterView')).toBeHidden();
+  }
+  // Nothing on top anymore: Back goes to the setup.
+  await page.goBack();
+  await expect(page.locator('#setup')).toBeVisible();
+  expect(problems, problems.join('\n')).toEqual([]);
+});

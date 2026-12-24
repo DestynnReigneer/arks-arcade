@@ -292,9 +292,22 @@ async function run({ base }) {
     const room = (await Dee.post('/partdeux/rooms', { name: 'x', level: 'kids' })).data;
     const remove = (target, extra = {}) => Dee.post('/removals', { game: 'partdeux', code: room.code, ...seat(room), seat: target.playerId, reason: 'away', note: 'never answers', ...extra });
     let s = (await Sal.post(`/partdeux/rooms/${room.code}/join`, { name: 'x' })).data;
+    // Two Spin & Solve games Sal is in: one they left, one they're still in.
+    const spin = async leaves => {
+      const r = (await Kim.post('/spinsolve/rooms', { level: 'kids' })).data;
+      const p = (await Sal.post(`/spinsolve/rooms/${r.code}/join`, {})).data;
+      await Sal.post(`/spinsolve/rooms/${r.code}/ready`, { ...seat(p), ready: true });
+      await Kim.post(`/spinsolve/rooms/${r.code}/start`, seat(r));
+      if (leaves) await Sal.post(`/spinsolve/rooms/${r.code}/leave`, seat(p));
+      return r.code;
+    };
+    const leftGame = await spin(true), inGame = await spin(false);
     await remove(s);
     s = (await Sal.post(`/partdeux/rooms/${room.code}/join`, { name: 'x' })).data;
     const asked = await remove(s, { ban: true });
+    const backIn = await Sal.post(`/spinsolve/rooms/${leftGame}/seat`);
+    ok('coming back to a Spin & Solve game they left is refused', backIn.status === 403 && backIn.data.error === 'You\'re banned from every lobby until the admin reviews the ban.', JSON.stringify(backIn.data));
+    ok('…and a game they never left still opens', (await Sal.post(`/spinsolve/rooms/${inGame}/seat`)).status === 200);
     ok('a signed-in player is kept out too', asked.data.asked === true);
     // The same person on a device that has never been here: the ban follows the profile.
     const elsewhere = browser(Sal.headers0);
@@ -324,6 +337,8 @@ async function run({ base }) {
       ok(`after a no, asking again the same day is refused (${i + 1})`, more.status === 403 && (await Sal.call('/removals/banned')).data.banned === false, JSON.stringify(more.data));
     }
     ok('the player can join lobbies again', (await elsewhere.post(`/partdeux/rooms/${room.code}/join`, { name: 'x' })).status < 300);
+    ok('…and come back to the game they left', (await Sal.post(`/spinsolve/rooms/${leftGame}/seat`)).status === 200);
+    for (const ref of [leftGame, inGame]) for (const who of [Sal, Kim]) await who.post('/continue/leave', { game: 'spinsolve', ref });
     const news = (await elsewhere.call('/removals/news')).data;
     ok('…and is told the admin decided not to', news.answers.length === 1 && news.answers[0].banned === false && news.over.length === 0);
     await elsewhere.post(`/removals/bans/${w.ban}/told`);

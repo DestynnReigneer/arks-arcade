@@ -254,9 +254,11 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.adult);
     return rooms.join(req.params.code, b(req).name, profileOf(req), kid, req.arcadeDev);
   }, 201));
-  router.post('/rooms/:code/seat', lobbyLimiter, wrap(async req => {
+  router.post('/rooms/:code/seat', lobbyLimiter, wrap(async (req, res) => {
     const profile = profileOf(req);
     if (!profile) throw fail('Sign in to find your seat.', 401);
+    // Coming back to a game they left is a way in, like joining.
+    if (rooms.isAway(req.params.code, profile)) await removals.enter(req, res);
     // A seat taken as an adult is no way in for a device that's a kid's now.
     const kid = await adultJoin.kid(req);
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.adult);
@@ -285,6 +287,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     try { rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res); } catch (e) { next(e); }
   });
   if (process.env.NODE_ENV === 'test') {
+    router.post('/test/hurry/:code', wrap(req => rooms.hurry(req.params.code, b(req).what)));
     router.get('/test/room-answer/:code', (req, res, next) => {
       try { const g = game.get(rooms.room(req.params.code).gameId); res.json({ answer: g.puzzle.answer, ...(req.query.id ? { id: g.id } : {}) }); } catch (e) { next(e); }
     });

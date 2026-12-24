@@ -329,11 +329,11 @@ window.ArcadeBack = (() => {
   let asking = false;
   const MARK = 'arcadeBack';
   const ours = s => !!(s && s[MARK]);
-  // The steps that something laid over the page adds for itself (the Points chart, the big QR code, the hold
+  // The steps that something laid over the page adds for itself (the Points chart, How to play, the big QR code, the hold
   // menu). While one of those is on top, our entry is left alone: pushing ours on top of it, or taking a step
   // back, would leave the two out of order, and its Back would then use up ours. The check every 400 ms catches
   // up once it has closed. Our own entry never carries their marks either.
-  const POPUPS = ['arcadePoints', 'qrBig', 'lpMenu'];
+  const POPUPS = ['arcadePoints', 'tutOpen', 'qrBig', 'lpMenu'];
   const popupUp = () => { const s = history.state; return !!s && POPUPS.some(k => s[k]); };
   const plain = s => { const o = { ...(s || {}) }; for (const k of POPUPS) delete o[k]; return o; };
   const atMenu = () => { try { return !cfg || !!cfg.atMenu(); } catch { return true; } };
@@ -434,6 +434,8 @@ window.ArcadeBack = (() => {
   // One screen back. Our history entry has already been used up by now.
   async function stepBack() {
     if (asking || !cfg) return;
+    // A card about removing a player (removal.js) closes first, and the game stays where it is.
+    if (window.ArcadeRemoval && window.ArcadeRemoval.closeTop && window.ArcadeRemoval.closeTop()) { sync(); return; }
     // Back means back (the maintainer, 2026-11-15): nothing asks whether you're sure.
     // A game in progress is kept by the server where the game saves, and leaving is the answer.
     // The exception (the maintainer, 2026-12-19) is a game that can't be paused and kept (Tumbler Rumble,
@@ -462,6 +464,8 @@ window.ArcadeBack = (() => {
   // Back from here: use our history entry up if it's there (popstate then
   // calls stepBack), otherwise go back a screen straight away.
   function back() {
+    // (Something laid over the page has the top step: Back closes that.)
+    if (popupUp()) { history.back(); return; }
     if (!cfg || atMenu()) { location.href = '/'; return; }
     if (pushed && ours(history.state)) history.back();
     else stepBack();

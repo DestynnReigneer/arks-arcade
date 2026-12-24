@@ -1622,3 +1622,80 @@ test("Space Sharks' How to play: every page's Back and Next are on a 360x640 scr
   }
   await ctx.close();
 });
+
+// ---- Spin & Solve on several devices: the host has a ✕ on every other player, and four players are in it -----------
+const wholeOnScreen = (page, sels) => page.evaluate(list => list.flatMap(sel => {
+  const el = document.querySelector(sel);
+  const r = el && el.getBoundingClientRect();
+  if (!r || !r.width || !r.height || getComputedStyle(el).visibility === 'hidden') return [`${sel} isn't showing`];
+  if (r.top < -1 || r.left < -1 || r.bottom > innerHeight + 1 || r.right > innerWidth + 1) return [`${sel} runs off the screen (${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight})`];
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return hit && (hit === el || el.contains(hit)) ? [] : [`${sel} is covered by ${hit ? hit.className || hit.tagName : 'nothing'}`];
+}), sels);
+async function spinLobby(browser, request, viewport) {
+  const { ctx, page } = await openAt(browser, '/spinsolve.html', viewport, 0);
+  await page.locator('#modeSeg [data-mode="host"]').click();
+  await page.locator('#hostName').fill('Rosalind');
+  const step1 = await wholeOnScreen(page, ['#modeSeg', '#hostName', '#levelList', '.steps-next']);
+  await page.locator('.steps-next').click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#lobby')).toBeVisible();
+  const code = await page.evaluate(() => JSON.parse(sessionStorage.getItem('spin.room')).code);
+  const post = (path, data) => request.post(`/api/spinsolve/rooms/${code}/${path}`, { data });
+  for (const name of ['Bartholomew', 'Milo', 'Milo']) {
+    const s = await (await post('join', { name })).json();
+    await post('ready', { ...s, ready: true });
+  }
+  await page.locator('#lobbyStart').click();
+  await expect(page.locator('#game')).toBeVisible();
+  await page.waitForTimeout(600);
+  return { ctx, page, step1 };
+}
+// Spins, on the only device whose turn it is, until a letter is owed.
+async function owedLetter(page) {
+  for (let i = 0; i < 3 && !(await page.locator('#letterView').isVisible()); i++) {
+    await page.locator('#spinBtn').click();
+    await expect(page.locator('#letterView, #spinBtn:enabled').first()).toBeVisible({ timeout: 15000 });
+  }
+  return page.locator('#letterView').isVisible();
+}
+
+test('Spin & Solve with a lobby fits a phone with the browser bars showing (412×640)', async ({ browser, request }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
+  test.slow();
+  const { ctx, page, step1 } = await spinLobby(browser, request, { width: 412, height: 640 });
+  expect(step1, step1.join('\n')).toEqual([]);
+  await expect(page.locator('#playerList .p-remove')).toHaveCount(3);
+  const game = await wholeOnScreen(page, ['#puzzleBoard', '#playerList li:nth-child(1) .pt', '#playerList li:nth-child(4) .pr', '#playerList li:nth-child(2) .p-remove', '#spinBtn', '#vowelBtn', '#solveBtn', '#usedLetters']);
+  await page.screenshot({ path: info.outputPath('lobby-game.png') });
+  expect(game, game.join('\n')).toEqual([]);
+  await ctx.close();
+});
+
+for (const [w, h] of [[412, 640], [390, 844], [844, 390], [1366, 768]]) {
+  test(`Spin & Solve: the puzzle and the clock stay in sight while picking and solving (${w}×${h})`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    test.slow();
+    const { ctx, page } = await openAt(browser, '/spinsolve.html', { width: w, height: h }, 0, w < 900, w < 900);
+    const next = page.locator('.steps-next');
+    if (await next.isVisible()) await next.click();
+    await page.locator('#goBtn').click();
+    await page.locator('#solveBtn').click();
+    const solving = await wholeOnScreen(page, ['#solveView .puzzle-board', '#solveView .turn-timer', '#solveInput', '#solveOk', '#solveCancel']);
+    await page.screenshot({ path: info.outputPath('solving.png') });
+    expect(solving, solving.join('\n')).toEqual([]);
+    await page.locator('#solveCancel').click();
+    if (await owedLetter(page)) {
+      const picking = await wholeOnScreen(page, ['#letterView .puzzle-board', '#letterView .turn-timer', '#letterGrid button:nth-child(2)', '#letterGrid button:nth-child(26)']);
+      await page.screenshot({ path: info.outputPath('picking.png') });
+      expect(picking, picking.join('\n')).toEqual([]);
+      await page.locator('#letterGrid button:not(:disabled)').first().click();
+      // The letters called so far are on the screen, sideways too.
+      await expect(page.locator('#usedLetters')).toContainText('Called: B', { timeout: 15000 });
+      const called = await wholeOnScreen(page, ['#usedLetters', '#spinBtn']);
+      await page.screenshot({ path: info.outputPath('called.png') });
+      expect(called, called.join('\n')).toEqual([]);
+    }
+    await ctx.close();
+  });
+}

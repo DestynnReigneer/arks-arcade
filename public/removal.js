@@ -12,6 +12,7 @@
 //                                      the admin's answer to a ban, and a ban being over
 //   ArcadeRemoval.mayEnter()           asked before making or joining a lobby: false, with a card, for someone
 //                                      waiting on the admin's answer to a ban or banned
+//   ArcadeRemoval.closeTop()           closes the card on top, if there is one, and says whether there was (Back, topbar.js)
 //   ArcadeRemoval.hosted()             Players you removed, the host's own list
 //   ArcadeRemoval.openChat(id), openPictures(r)   one removal's chat log and its screenshots
 //   ArcadeRemoval.line(r, { admin })   a row of a list (the admin page uses it too)
@@ -148,6 +149,8 @@ window.ArcadeRemoval = (() => {
     document.body.append(back);
     return { box, close, foot, focus: el => setTimeout(() => { try { (el || box.querySelector('button')).focus({ preventScroll: true }); } catch { /* gone */ } }, 30) };
   }
+
+  const closeTop = () => { const top = open[open.length - 1]; if (top) top.close(); return !!top; };
 
   // The part of a card that stays at its bottom: the red line and the buttons.
   function foot(...els) { const f = make('div', 'arm-foot'); f.append(...els); return f; }
@@ -550,5 +553,5 @@ window.ArcadeRemoval = (() => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => news()); else news();
 
-  return { confirm, ready, allowed, blocked, ask, news, mayEnter, hosted, openChat, openPictures, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
+  return { confirm, closeTop, ready, allowed, blocked, ask, news, mayEnter, hosted, openChat, openPictures, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
 })();
