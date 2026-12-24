@@ -64,6 +64,7 @@
   // Choose game mode: the computer and one device start from here; Create a game
   // lobby and List Hosted Games open their own screens.
   function setMode(mode) {
+    if (S.creating) return;   // a lobby is opening
     if (mode === 'host') return openCreate();
     if (mode === 'find') return openFind();
     S.mode = mode;
@@ -82,6 +83,7 @@
   }
 
   async function start() {
+    if (S.creating) return;   // a lobby is opening
     if (window.ArcadeStats) ArcadeStats.play();
     Blip.unlock();
     $('setupMsg').textContent = '';
@@ -95,8 +97,12 @@
 
   // ---- Create a game lobby -----------------------------------------------------------
 
-  function openCreate() {
-    // With a profile your name comes from it, so there's nothing to ask and the lobby opens right away.
+  async function openCreate() {
+    if (S.creating) return;   // a second tap while the first is on its way
+    // With a profile your name comes from it, so there's nothing to ask and the lobby opens right away. The page has
+    // to know who's signed in first: a sign-in kept on the device may have ended.
+    S.creating = true;
+    try { if (typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId) await ArcadeProfile.arksId().ready; } finally { S.creating = false; }
     if (profileToken()) return createLobby();
     $('hostNameRow').classList.remove('hidden');
     $('createMsg').textContent = '';

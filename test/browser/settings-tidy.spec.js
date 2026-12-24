@@ -94,10 +94,27 @@ test('Chess: someone signed in goes straight to the lobby, once', async ({ brows
   await expect.poll(() => page.evaluate(() => ArcadeProfile.token() || '')).not.toBe('');
   let made = 0;
   page.on('request', q => { if (q.method() === 'POST' && new URL(q.url()).pathname === '/api/chess/rooms') made++; });
+  // The answer takes a while, and nothing else on the setup screen starts meanwhile.
+  await page.route('**/api/chess/rooms', async route => { await new Promise(r => setTimeout(r, 800)); await route.continue(); });
   await page.evaluate(() => { const b = document.querySelector('#modeSeg [data-mode="host"]'); b.click(); b.click(); });
+  await expect.poll(() => made).toBe(1);
+  await page.evaluate(() => { document.getElementById('goBtn').click(); document.querySelector('#modeSeg [data-mode="find"]').click(); });
+  await expect(page.locator('#game')).toBeHidden();
+  await expect(page.locator('#find')).toBeHidden();
   await expect(page.locator('#lobbyTitle')).toHaveText('Your Chess lobby');
   await expect(page.locator('#create')).toBeHidden();
   expect(made).toBe(1);
   await page.locator('#lobbyLeave').click();
+
+  // A sign-in that has ended, with a slow answer about it: the page waits, then asks for a name like any guest's.
+  await page.evaluate(() => localStorage.setItem('arksid.silentAt', String(Date.now())));   // (its hourly look at the sign-in service has been)
+  await page.route('**/api/arksid/me', async route => {
+    await new Promise(r => setTimeout(r, 1200));
+    await route.fulfill({ json: { on: true, signedIn: false, deviceChecked: true, guestAllowed: true } });
+  });
+  await page.goto('/chess.html?go=create');
+  await expect(page.locator('#create')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#hostNameRow')).toBeVisible();
+  expect(made).toBe(1);
   await context.close();
 });
