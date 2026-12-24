@@ -37,21 +37,17 @@
   const help = Tutorial.create('racer', [
     {
       emoji: '🏎️', title: 'Three laps against the clock',
-      html: `<p>Race three laps before the clock runs out. You start with 32 seconds, and every lap you finish adds 24 more. The faster you finish, the better your time on that track's board.</p>
-        <p>Let off the gas to slow down for a turn; there's no brake. Driving off the road slows you down, and on Star Road it drops you into space until you're beamed back.</p>`
+      html: `<p>Race three laps before the clock runs out. You start with 32 seconds, and every lap you finish adds 24 more.</p>
+        <p>Going off the road slows you down, and on Star Road it drops you into space until you're beamed back. Some tracks have speed pads, and driving over one gives you a burst of speed.</p>`
     },
     {
-      emoji: '🕹️', title: 'Steering',
+      emoji: '🕹️', title: 'Steering and gas',
       html: `<table>
-          <tr><td>📱 Touch screen</td><td>With <b>Tap left or right</b>, tap or hold the left or right half of the game to steer: a tap is a small nudge, more taps turn more, and letting go straightens out. With <b>Slide a finger</b>, put a finger down and slide it left or right. The arrow and GAS buttons under the game work too.</td></tr>
-          <tr><td>⌨️ Keyboard</td><td><b>↑</b> or <b>W</b> is the gas, and <b>←</b> <b>→</b> or <b>A</b> <b>D</b> steer. <b>P</b> pauses.</td></tr>
+          <tr><td>📱 Touch screen</td><td>Hold the left or right half of the game to steer. If you picked <b>Slide a finger</b>, slide it instead. The arrow and GAS buttons under the game work too.</td></tr>
+          <tr><td>⌨️ Keyboard</td><td><b>←</b> <b>→</b> or <b>A</b> <b>D</b> steer, and <b>↑</b> or <b>W</b> is the gas. <b>P</b> pauses.</td></tr>
           <tr><td>🎮 Controller</td><td>The D-pad or left stick steers, and <b>A</b> or the right trigger is the gas. <b>Start</b> pauses.</td></tr>
         </table>
-        <p>The steering bar at the bottom shows how far you're turning.</p>`
-    },
-    {
-      emoji: '⚙️', title: 'Tracks and settings',
-      html: `<p><b>Track</b> picks one of eight, each its own place with its own music, and some have speed pads on the straights. <b>Gas</b> is held (touching the game or holding the key) or always on. Each track has its own board.</p>`
+        <p>If <b>Gas</b> is set to <b>Always on</b>, you only steer. If it's set to <b>Hold to go</b>, let off the gas to slow down for a turn. There's no brake.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => { frame.pause(); help.open(); });

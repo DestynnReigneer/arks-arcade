@@ -813,71 +813,53 @@
 
   const help = Tutorial.create('chess', [
     {
-      emoji: '🎯',
-      title: 'The goal',
+      emoji: '🎯', title: 'The goal',
       html: `<p>Trap the other side's <b>king</b> so it has no way to escape. That's <b>checkmate</b>, and it wins the game.</p>
-        <p>White always moves first, then you take turns, one move each.</p>`
+        <p>White always moves first, then you take turns.</p>`
     },
     {
-      emoji: '👆',
-      title: 'Making a move',
+      emoji: '👆', title: 'Making a move',
       html: `<p><b>Tap one of your pieces.</b> Dots show every square it can move to. A <b>ring</b> around an enemy piece means you can take it.</p>
         <p>Tap a dot to move there. Tap the piece again to put it back down.</p>
         <div class="tut-tip">The game only lets you make legal moves, so tapping around is the best way to learn.</div>`
     },
     {
-      emoji: '♛',
-      title: 'King, queen and rook',
+      emoji: '♛', title: 'King, queen and rook',
       html: `<table>
-          <tr><td>♚ King</td><td>One square in any direction. Keep it safe!</td></tr>
+          <tr><td>♚ King</td><td>One square in any direction.</td></tr>
           <tr><td>♛ Queen</td><td>As far as she likes in a straight line or diagonal. The strongest piece.</td></tr>
           <tr><td>♜ Rook</td><td>As far as it likes up, down or sideways.</td></tr>
-        </table>
-        <p>Nothing can jump over other pieces, except the knight.</p>`
+        </table>`
     },
     {
-      emoji: '♞',
-      title: 'Bishop, knight and pawn',
+      emoji: '♞', title: 'Bishop, knight and pawn',
       html: `<table>
           <tr><td>♝ Bishop</td><td>As far as it likes on a diagonal.</td></tr>
-          <tr><td>♞ Knight</td><td>An L shape: two squares one way, then one to the side. It jumps over pieces.</td></tr>
+          <tr><td>♞ Knight</td><td>An L shape, two squares one way, then one to the side. It's the only piece that can jump over others.</td></tr>
           <tr><td>♟ Pawn</td><td>Forward one square (two on its first move). It takes pieces one square diagonally forward.</td></tr>
         </table>`
     },
     {
-      emoji: '⚠️',
-      title: 'Check, checkmate, stalemate',
-      html: `<p><b>Check</b>: your king is under attack (it glows red). You <b>must</b> get out of check on your move.</p>
-        <p><b>Checkmate</b>: in check with no way out. Game over.</p>
-        <p><b>Stalemate</b>: not in check, but no legal move at all. That's a <b>draw</b>, so don't trap a lonely king without checking it!</p>`
+      emoji: '⚠️', title: 'Check, checkmate, stalemate',
+      html: `<p><b>Check</b> means your king is under attack, and it glows red. You <b>must</b> get out of check on your move.</p>
+        <p><b>Checkmate</b> means there's no way out of check, and the game is over.</p>
+        <p><b>Stalemate</b> means a player isn't in check but has no legal move at all. That's a <b>draw</b>, so when you're winning, don't trap a lonely king without checking it!</p>`
     },
     {
-      emoji: '✨',
-      title: 'Special moves',
+      emoji: '✨', title: 'Special moves',
       html: `<table>
-          <tr><td>🏰 Castling</td><td>The king slides two squares toward a rook and the rook hops over it. Only if neither has moved and the king isn't in or passing through check.</td></tr>
-          <tr><td>👑 Promotion</td><td>A pawn that reaches the far side becomes a queen (or anything you pick).</td></tr>
+          <tr><td>🏰 Castling</td><td>The king slides two squares toward a rook and the rook hops over it. Only if neither has moved, nothing is between them, and the king stays out of check the whole way.</td></tr>
+          <tr><td>👑 Promotion</td><td>A pawn that reaches the far side becomes a queen (or a rook, bishop or knight).</td></tr>
           <tr><td>🥷 En passant</td><td>If a pawn jumps two squares to land beside yours, you can take it as if it moved one, but only right away.</td></tr>
         </table>
-        <p>When these are allowed, they show up as dots like any other move.</p>`
+        <p>When you can make one of these, it shows up as a dot like any other move.</p>`
     },
     {
-      emoji: '💡',
-      title: 'Help while you play',
+      emoji: '💡', title: 'Help while you play',
       html: `<p><b>💡 Suggest</b> highlights a good move. Against the computer it costs a few points.</p>
         <p><b>↶ Undo</b> takes back your last move. Against the computer it takes back its reply too.</p>
-        <p>The move list underneath uses chess notation: <b>Nf3</b> means a knight moved to f3, <b>x</b> means a capture, <b>+</b> is check, <b>#</b> is checkmate.</p>`
-    },
-    {
-      emoji: '🎮',
-      title: 'Ways to play',
-      html: `<table>
-          <tr><td>🤖 Against the computer</td><td>Easy, Medium or Hard. Win to get on the 🏆 board.</td></tr>
-          <tr><td>📱 Multiplayer-Shared device</td><td>Two players take turns sharing this device. The board turns to face whoever's move it is.</td></tr>
-          <tr><td>📱📱 Multiplayer-Multiple devices</td><td>Each player on their own device. Create a game lobby, or join one from 🔎 List Hosted Games, and start once everyone taps Ready. There's a chat under the board, and the game is saved until you finish it.</td></tr>
-          <tr><td>🔎 List Hosted Games</td><td>The lobbies waiting for players. Tap one to see who's in and join.</td></tr>
-        </table>
-        <div class="tut-tip">Tap <b>?</b> at the top any time to see this again.</div>`
+        <p>A game where everyone plays on their own device doesn't have Suggest or Undo.</p>
+        <p>In the list of moves, <b>Nf3</b> means a knight moved to f3, <b>x</b> means a capture, <b>+</b> is check and <b>#</b> is checkmate.</p>`
     }
   ]);
 

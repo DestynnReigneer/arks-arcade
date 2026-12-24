@@ -29,23 +29,19 @@
   const help = Tutorial.create('bigswing', [
     {
       emoji: '⚾', title: 'Pull back, let go, swing',
-      html: `<p>A ball rolls down from the pitching machine and along the track to your bat at home plate. <b>Hold</b> the game or the big button to pull the bat back, and <b>let go</b> to swing. The longer you hold, the harder the swing (the Power bar shows it).</p>
-        <p>Timing aims the hit: swing early and the ball goes left, late and it goes right.</p>
+      html: `<p>A ball rolls down the track to your bat at home plate. <b>Hold</b> to pull the bat back, and <b>let go</b> to swing. The longer you hold, the harder the swing.</p>
+        <p>Swing early and the ball goes left, swing late and it goes right.</p>
         <table>
-          <tr><td>📱 Touch screen</td><td>Hold the game or the big button, and let go to swing.</td></tr>
-          <tr><td>⌨️ Keyboard</td><td>Hold <b>Space</b> and let go. <b>P</b> pauses.</td></tr>
-          <tr><td>🎮 Controller</td><td>Hold <b>A</b>, <b>X</b>, <b>R1</b> or the right trigger. <b>Start</b> pauses.</td></tr>
+          <tr><td>📱 Touch screen</td><td>Hold the game or the big button under it.</td></tr>
+          <tr><td>⌨️ Keyboard</td><td>Hold <b>Space</b>. <b>P</b> pauses.</td></tr>
+          <tr><td>🎮 Controller</td><td>Hold <b>X</b>, <b>R1</b> or the right trigger. <b>Start</b> pauses.</td></tr>
         </table>`
     },
     {
       emoji: '🏟️', title: 'Singles, doubles and home runs',
-      html: `<p>A hit rolls to the slots at the back wall: <b>single</b>, <b>double</b>, <b>triple</b> and <b>out</b>. They shuffle before every pitch, so watch where they land.</p>
-        <p>A full-power swing that meets the ball right over the plate flies up into the <b>HOME RUN</b> target. Runners move around the bases like a real game, and every runner who gets home is a run.</p>`
-    },
-    {
-      emoji: '🏆', title: 'Three outs and you\'re done',
-      html: `<p>An out slot, or three strikes, is an out. Three outs end the game, and your score is how many runs you got. Ten runs is the <b>Big Win</b>.</p>
-        <p>After the game, your score goes on the board under your name, so you can see where you stack up.</p>`
+      html: `<p>The slots at the back wall are a single (<b>1B</b>), a double (<b>2B</b>), a triple (<b>3B</b>) or an <b>OUT</b>, and they shuffle before every pitch.</p>
+        <p>A full-power swing that meets the ball right over the plate flies up into the <b>HOME RUN</b> target.</p>
+        <p>Every runner who gets home is a run. An <b>OUT</b> slot, three strikes, or a hit too weak to reach the back wall is an out. Three outs and it's Game over.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => { frame.pause(); help.open(); });

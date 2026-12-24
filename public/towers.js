@@ -2147,11 +2147,11 @@
     {
       emoji: '🏰', title: 'Guard the castle',
       html: `<p>Monsters come out of the 🌀 portal and walk the road to your 🏰 castle. Every one that gets in costs a life (an ogre costs 5).</p>
-        <p>Build towers next to the road to stop them, and survive every wave to win. Each map has its own number of waves, from 25 to 30.</p>`
+        <p>Build towers next to the road to stop them, and survive every wave to win. Each map has 25 or 30 waves.</p>`
     },
     {
       emoji: '🗺️', title: 'Campaign and Free Play',
-      html: `<p>Each <b>Campaign</b> starts at level 1 and goes through its six maps, from Easy to Hard. Win a level to go on to the next, your score carries on; each map starts with its own gold, lives but no towers. Your Campaign score saves after every level, so it's kept even if you stop partway.</p>
+      html: `<p>Each <b>Campaign</b> starts at level 1 and goes through its six maps, from Easy to Hard. Win a level to go on to the next, your score carries on; each map starts with its own gold and lives, but no towers. Your Campaign score saves after every level, so it's kept even if you stop partway.</p>
         <p><b>Free Play</b> lets you pick any map and how hard it is. Easy gives you more lives, Hard tougher monsters and fewer lives. Hard is worth twice the points of Easy, and each map has its own leaderboard.</p>`
     },
     {
@@ -2174,8 +2174,8 @@
     },
     {
       emoji: '🔀', title: 'Bridges and forks',
-      html: `<p>On Figure-Eight Fair the road crosses over itself on a bridge. Monsters walking <b>under the bridge</b> are safe from every tower for a moment.</p>
-        <p>On Frosty Fork the road splits in two. Each wave takes a road, picked at random. On Frosty Fork and Lava Run, one side sometimes <b>speeds monsters up</b> 💨, watch for the white arrows.</p>
+      html: `<p>On Figure-Eight Fair and Frozen Ship Lake the road crosses over itself on a bridge. Monsters walking <b>under the bridge</b> are safe from every tower for a moment.</p>
+        <p>On Frosty Fork and Boardwalk Bog the road splits in two. Each wave takes a road, picked at random. On those two, Lava Run and Clock Tower Square, one side sometimes <b>speeds monsters up</b> 💨, watch for the white arrows.</p>
         <p>On some maps you can build on docks, rooftops and footbridges over the road. A monster inside a tunnel is safe from every tower until it comes out.</p>`
     },
     {

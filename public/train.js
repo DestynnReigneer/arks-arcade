@@ -51,22 +51,18 @@
   const help = Tutorial.create('train', [
     {
       emoji: '🚂', title: 'Drop the ball into the train',
-      html: `<p>A train of eight cars circles the track. Each <b>tap</b> lets a ball go down the spiral and along the ramp, and it drops off the end onto the track. Time it so it lands in a car. The ball takes a few seconds to get there, so you're aiming for the car that's coming, not the one under the ramp.</p>
+      html: `<p>A train of eight cars circles the track. <b>Tap</b> to send a ball down the spiral and off the end of the ramp, one ball at a time. Time it so it lands in a car.</p>
+        <p>The ball takes a few seconds to get there, so aim for the car that's coming, not the one under the ramp.</p>
         <table>
           <tr><td>📱 Touch screen</td><td>Tap the game or the big button.</td></tr>
           <tr><td>⌨️ Keyboard</td><td><b>Space</b> drops a ball. <b>P</b> pauses.</td></tr>
-          <tr><td>🎮 Controller</td><td><b>A</b>, <b>X</b>, <b>R1</b> or the right trigger. <b>Start</b> pauses.</td></tr>
+          <tr><td>🎮 Controller</td><td><b>X</b>, <b>R1</b> or the right trigger drops a ball. <b>Start</b> pauses.</td></tr>
         </table>`
     },
     {
-      emoji: '💡', title: 'Light the board for All Aboard',
-      html: `<p>Long cars are easy and worth <b>5</b>, medium ones <b>15</b>, and the short ones are hard and worth <b>40</b>. Landing in a car lights its letter on the board over the station.</p>
-        <p>Light all eight for <b>All Aboard</b>: 250 more points, the board clears, you get 15 new balls, and the next level starts. The game ends when you're out of balls.</p>`
-    },
-    {
-      emoji: '🎚️', title: 'Ten levels',
-      html: `<p>Opening Day, then Express (a third faster), Rush Hour (it speeds up and slows down without warning), The Tunnel (it hides the cars you're aiming for), All Change (the cars swap places every time you land one), Wrong Way, Compact Cars, Lights Out, Express Tunnel and Grand Central. After that it starts over.</p>
-        <p><b>Start at</b> jumps to any level, and <b>Look</b> turns on the blacklight for the whole game. The bots at the station have opinions about your aim.</p>`
+      emoji: '💡', title: 'Light all 8 cars',
+      html: `<p>Landing in a car lights it up on the light board at the station. The shorter the car, the more points you get.</p>
+        <p>Light all eight for <b>All Aboard</b>. You get a big bonus, 15 new balls and the next level. The game ends when you're out of balls.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => { frame.pause(); help.open(); });

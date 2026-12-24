@@ -31,17 +31,18 @@
   const help = Tutorial.create('bucketdrop', [
     {
       emoji: '🪣', title: 'Drop the balls in the cups',
-      html: `<p>Five clear cups ride around on a spinning turntable. Every <b>tap</b> drops one ball from the clear tube above them, and you want each one to land in a cup. You have <b>50 balls</b> and <b>30 seconds</b>, and the clock starts on your first tap. The turntable speeds up as the time runs down.</p>
+      html: `<p>Five clear cups ride around on a spinning turntable. Every <b>tap</b> drops a ball, and you want each one to land in a cup.</p>
+        <p>You have <b>50 balls</b> and <b>30 seconds</b>, and the clock starts on your first tap. The turntable speeds up as the time runs down.</p>
         <table>
-          <tr><td>📱 Touch screen</td><td>Tap the game or the big Drop button.</td></tr>
+          <tr><td>📱 Touch screen</td><td>Tap the game or the big <b>DROP</b> button.</td></tr>
           <tr><td>⌨️ Keyboard</td><td><b>Space</b> drops a ball. <b>P</b> pauses.</td></tr>
-          <tr><td>🎮 Controller</td><td><b>A</b>, <b>X</b>, <b>R1</b> or the right trigger. <b>Start</b> pauses.</td></tr>
+          <tr><td>🎮 Controller</td><td><b>X</b>, <b>R1</b> or the right trigger drops a ball. <b>Start</b> pauses.</td></tr>
         </table>`
     },
     {
-      emoji: '💯', title: 'Points and the jackpot',
-      html: `<p>Every ball you catch is <b>10 points</b>, and every 5 in a row adds <b>25 more</b>. A ball that hits a rim or misses rolls off into the gutter and breaks your streak.</p>
-        <p>Catch <b>all 50</b> to win the <b>jackpot</b> on the big screen. It's the whole arcade's jackpot: it starts at 1,000 and grows by 250 every game until somebody wins it.</p>`
+      emoji: '💯', title: 'Streaks and the jackpot',
+      html: `<p>Every 5 balls you catch in a row pay extra. A miss breaks your streak.</p>
+        <p>Catch <b>all 50</b> to win the <b>jackpot</b> on the big screen. Everyone in the arcade plays for the same one, and it grows every game until somebody wins it.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => { frame.pause(); help.open(); });
