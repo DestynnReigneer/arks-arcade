@@ -118,3 +118,38 @@ test('Chess: creating a lobby, finding it, Ready, the chat and starting', async 
   await hostCtx.close();
   await joinCtx.close();
 });
+
+test('Chess: after the host closes the lobby, Start opens a game that can be played', async ({ browser }) => {
+  const hostCtx = await browser.newContext();
+  const joinCtx = await browser.newContext();
+  const host = await hostCtx.newPage();
+  const joiner = await joinCtx.newPage();
+  await asGuest(host, '/chess.html');
+  await host.locator('#modeSeg [data-mode="host"]').click();
+  await host.locator('#hostName').fill('Robin');
+  await host.locator('#createBtn').click();
+  await expect(host.locator('#lobbyTitle')).toBeVisible();
+
+  await asGuest(joiner, '/chess.html');
+  await joiner.locator('#modeSeg [data-mode="find"]').click();
+  await joiner.locator('#lobbyRows .lb-row', { hasText: 'Robin\'s lobby' }).click();
+  await joiner.locator('#joinName').fill('Milo');
+  await joiner.locator('#joinBtn').click();
+  await expect(joiner.locator('#lobbyGuest')).toBeVisible();
+
+  await host.locator('#lobbyLeave').click();
+  await expect(joiner.locator('#setup')).toBeVisible();
+  await joiner.locator('#goBtn').click();
+  await expect(joiner.locator('#game')).toBeVisible();
+  await expect(joiner.locator('#statusLine')).toHaveText('Your move');
+  // The pawn in front of the king takes two steps.
+  const squares = joiner.locator('#board .sq');
+  const pawn = squares.nth(52), there = squares.nth(36);
+  await expect(there.locator('.pc')).toHaveCount(0);
+  await pawn.click();
+  await there.click();
+  await expect(pawn.locator('.pc')).toHaveCount(0);
+  await expect(there.locator('.pc')).toHaveCount(1);
+  await hostCtx.close();
+  await joinCtx.close();
+});

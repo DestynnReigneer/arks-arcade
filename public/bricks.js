@@ -100,16 +100,16 @@
     message(null);
     counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; last = performance.now(); } });
   }
-  // The Points chart (points.js) stops the game while it's open, the way How to play does. A ball that was moving
-  // when it opened counts 3, 2, 1 after it closes, the same as carrying on from Pause, so nobody is caught out.
-  let pointsWait = false;
-  window.addEventListener('arcade:points', e => {
-    if (e.detail && e.detail.open) {
-      if (state === 'playing' || state === 'counting') { stopCount(); state = 'playing'; pointsWait = true; }
+  // How to play and the Points chart (points.js) stop the game while they're open. A ball that was moving when one
+  // opened counts 3, 2, 1 after it closes, the same as carrying on from Pause, so nobody is caught out.
+  let coverWait = false;
+  Tutorial.watch(open => {
+    if (open) {
+      if (state === 'playing' || state === 'counting') { stopCount(); state = 'playing'; coverWait = true; }
       return;
     }
-    if (!pointsWait) return;
-    pointsWait = false;
+    if (!coverWait) return;
+    coverWait = false;
     if (state !== 'playing') return;
     state = 'counting';
     counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; last = performance.now(); } });

@@ -76,7 +76,7 @@
 
   function newGame() {
     g = E.create(chosen());
-    state = 'ready';
+    state = 'ready'; coverPaused = false;
     showOptions();
     counted = false;
     particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = [];
@@ -192,7 +192,7 @@
   }
   function pause(on = live()) {
     if (on && live()) {
-      state = 'paused';
+      state = 'paused'; coverPaused = false;
       message('Paused', KEEP_GOING);
       freeze();
     } else if (!on && state === 'paused') { resume(); return; }
@@ -201,14 +201,14 @@
     $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
   }
 
-  // The Points chart (points.js), opened from the top bar's menu: the game waits under it (help.isOpen is true while
-  // it's open), and a game that was going counts 3, 2, 1 when it closes, the way it does after Pause. Opening the
+  // The Points chart (points.js) or How to play, opened from the top bar: the game waits under it (help.isOpen is
+  // true while it's open), and a game that was going counts 3, 2, 1 when it closes, the way it does after Pause. Opening the
   // menu already paused it, so that pause is the one the chart closes back out of.
-  let pointsWait = false;
-  window.addEventListener('arcade:points', e => {
-    if (e.detail && e.detail.open) { pointsWait = live() || (state === 'paused' && coverPaused); return; }
-    if (!pointsWait) return;
-    pointsWait = false;
+  let coverWait = false;
+  Tutorial.watch(open => {
+    if (open) { coverWait = live() || (state === 'paused' && coverPaused); return; }
+    if (!coverWait) return;
+    coverWait = false;
     if (state === 'paused') resume();
     else if (live()) { state = 'counting'; count = COUNT_EACH * 3; last = performance.now(); }
   });
@@ -230,6 +230,8 @@
     if (side && live()) { pause(true); turnPaused = true; }
     else if (!side && turnPaused && state === 'paused' && !covered() && !help.isOpen) pause(false);
     if (live() && covered()) { pause(true); coverPaused = true; }
+    // The menu went away and nothing else opened from it: this is a pause like any other now.
+    else if (coverPaused && !covered() && !help.isOpen) coverPaused = false;
     Blip.musicPlaying(state === 'playing');
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
