@@ -100,8 +100,8 @@ The last game without a lobby got one.
   address with the most games gives up one nobody is in (`spinsolve/make-room.js`).
   Tests that open a lobby close it again (`/test/hurry/:code` with `close`), since they share one address.
 - **Guests at one address share 30 saved games** (`MAX_PER_ADDRESS` in `spinsolve/game.js`; it was 10, and a profile
-  still has 10). Lobby games aren't part of that share, and a game that's over makes room first. Before, a house with
-  ten unfinished games could lose the one somebody had just started.
+  still has 10). When the share is full, a game nobody has made a move in goes first, which used to be the one somebody
+  had just started. A game counts as being played for its first ten minutes now (`JUST_STARTED_MS`).
 - **The first level is called Family** in this game, as in Know-It-All and Dare Devil. Only the label changed: the id
   is still `kids`, and scores already on the leaderboard keep the word they were saved with.
 - **Known and left:** the host can't change the settings from inside the lobby; a TV can't host one (the TV keeps

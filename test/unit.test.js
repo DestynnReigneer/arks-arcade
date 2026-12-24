@@ -370,16 +370,21 @@ async function run() {
   for (let i = 0; i < 12; i++) startAs('p1', `198.51.100.${i}`);
   ok('a profile gets its ten wherever it plays, and a game with no move in it goes before one that was played',
     spinGame.games.has(kimsGame.id) && [...spinGame.games.values()].filter(g => g.profileId === 'p1').length === spinGame.MAX_PER_OWNER);
-  // A busy evening in one house: lobby games aren't part of the guests' share, and a game that's over goes first, so
-  // someone who just started keeps their game when the next person starts one.
+  // A house whose guests have a full share of games from earlier: the one somebody just started isn't the one that goes
+  // when the next person starts, though nobody has made a move in it yet. One left alone for a while is.
   spinGame.games.clear();
-  const startRoom = () => spinGame.start({ pool: fewPuzzles, names: ['Kim', 'Lee'], rounds: 3, level: 'kids', ip: '203.0.113.7', room: true });
-  const lobbyGames = Array.from({ length: SHARE + 5 }, startRoom);
+  const fromEarlier = Array.from({ length: SHARE - 1 }, (_, i) => {
+    const g = startFrom('203.0.113.7');
+    spinGame.solve(g, 'NOT THE ANSWER');
+    g.touched -= 20 * HOUR - i;
+    return g;
+  });
   const justStarted = startFrom('203.0.113.7');
   startFrom('203.0.113.7');
-  startRoom();
-  ok('a guest who just started keeps the game, however many lobby games the house has',
-    spinGame.games.has(justStarted.id) && lobbyGames.every(g => spinGame.games.has(g.id)));
+  ok('a game somebody just started stays when the next person starts one', spinGame.games.has(justStarted.id) && !spinGame.games.has(fromEarlier[0].id));
+  justStarted.touched -= 11 * 60 * 1000;
+  startFrom('203.0.113.7');
+  ok('…and one nobody made a move in for ten minutes goes before a played one', !spinGame.games.has(justStarted.id) && spinGame.games.has(fromEarlier[1].id));
   spinGame.games.clear();
   const overGame = spinGame.start({ pool: fewPuzzles, names: ['Kim'], rounds: 1, level: 'kids', ip: '203.0.113.7' });
   spinGame.solve(overGame, overGame.puzzle.answer);

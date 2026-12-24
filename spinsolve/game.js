@@ -138,7 +138,11 @@ const ownerOf = ip => (ip ? crypto.createHash('sha256').update(`spin:${ipKeyGene
 // in, then a guest's, and a profile's played game last. Among equals, the
 // quietest goes. A lobby's game goes last too: several people are in it. It isn't
 // part of anyone's share, since lobbies have a limit of their own (rooms.js).
-const keptFor = g => (g.room ? 3 : g.phase === 'over' ? 0 : !g.moved ? 1 : g.profileId ? 3 : 2);
+// Nobody has made a move in a game that just started either, so for its first ten
+// minutes it counts as one that's being played.
+const JUST_STARTED_MS = 10 * 60 * 1000;
+const fresh = g => Date.now() - g.touched < JUST_STARTED_MS;
+const keptFor = g => (g.room ? 3 : g.phase === 'over' ? 0 : !g.moved && !fresh(g) ? 1 : g.moved && g.profileId ? 3 : 2);
 const firstToGo = (a, b) => (keptFor(a) - keptFor(b)) || (a.touched - b.touched);
 function makeRoom(owner, profileId) {
   if (!profileId && !owner) return;
