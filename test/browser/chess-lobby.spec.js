@@ -34,9 +34,11 @@ test('Chess: creating a lobby, finding it, Ready, the chat and starting', async 
   await expect(host.locator('#whoSeg')).toHaveCount(0);
   await expect(host.locator('#create')).not.toContainText('Who can join');
   await host.locator('#hostName').fill('Sam');
-  await host.locator('#createColorSeg [data-color="b"]').click();
   await host.locator('#createBtn').click();
   await expect(host.locator('#lobbyTitle')).toHaveText('Your Chess lobby');
+  // The color is asked once, in the lobby.
+  await host.locator('#lobbyColorSeg [data-color="b"]').click();
+  await expect(host.locator('#lobbyColorSeg [data-color="b"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(host.locator('#lobbyCount')).toHaveText('1 of 2 players');
   await expect(host.locator('#lobbySeats .lb-open')).toBeVisible();
   await expect(host.locator('#lobbyStart')).toBeDisabled();

@@ -678,7 +678,7 @@
       $('qTimerFill').parentElement.classList.toggle('low', left < 5000);
       const sec = Math.ceil(left / 1000);
       // The thinking tune while people pick, or quiet ticks at the end if the
-      // tune is turned off (the 🎵 button).
+      // tune is turned off (the ⏳ button).
       if (Blip.tuneOn) thinking.step(left);
       else if (sec !== lastSec && sec <= 5 && sec > 0) Blip.tone(sec <= 2 ? 1320 : 990, 0.04, { type: 'square', volume: 0.04 });
       lastSec = sec;

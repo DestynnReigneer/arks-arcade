@@ -91,9 +91,9 @@ async function api(path, { method = 'GET', body, headers: more } = {}) {
 
 // Mirrors the server's table so the running total updates without a round
 // trip. The server's number is still the one that counts.
-function pointsFor(word, size) {
+function pointsFor(word, min = 3) {
   const n = word.length;
-  if (n < (size >= 5 ? 4 : 3)) return 0;
+  if (n < min) return 0;
   if (n <= 4) return 2;
   if (n === 5) return 4;
   if (n === 6) return 6;
@@ -338,7 +338,7 @@ async function submitWord(raw) {
       return;
     }
     const themed = !!verdict.themed;
-    const points = pointsFor(word, S.size) * (themed ? 2 : 1);
+    const points = pointsFor(word, S.minLength) * (themed ? 2 : 1);
     S.found.push({ word, points, themed });
     Sound.word(word.length);
     flashTrace('ok', word);
@@ -1890,7 +1890,8 @@ function renderSetup() {
   // A profile's own name is used unless another is typed.
   $('nameInput').placeholder = (S.player ? S.player.name : guestName()) || 'Who\'s playing?';
   $('hostedField').classList.toggle('hidden', !finding);
-  $('difficultyField').classList.toggle('hidden', finding);
+  // A lobby's rounds are always Normal, so there's no Difficulty to choose there.
+  $('difficultyField').classList.toggle('hidden', finding || S.mode === 'room');
   $('profileSeg').parentElement.classList.toggle('hidden', finding);
   $('startBtn').classList.toggle('hidden', finding);
   if (finding && !$('setupScreen').classList.contains('hidden')) { if (!S.findTimer) startFinding(); } else stopFinding();

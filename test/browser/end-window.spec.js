@@ -243,6 +243,8 @@ test('Tower Defense: Next level is the one extra button, and Back to setup bring
   const tabs = card(page).locator('.ew-tabs');
   await expect(tabs.locator('button')).toHaveCount(9);
   expect(await tabs.evaluate(t => t.scrollWidth <= t.clientWidth + 1), 'the tabs fit across the card').toBe(true);
+  // The card grows a little as it opens, so it's measured once it has stopped.
+  await card(page).evaluate(c => Promise.all(c.getAnimations().map(a => a.finished)));
   const box = await card(page).boundingBox();
   for (const b of await tabs.locator('button').all()) {
     const r = await b.boundingBox();

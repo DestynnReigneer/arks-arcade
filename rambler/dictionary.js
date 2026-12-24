@@ -12,8 +12,8 @@ const KIDS = 1;
 const ADULT = 2;
 
 const PROFILES = {
-  kids: { id: 'kids', bit: KIDS, label: 'Kids', blurb: 'Rude words removed' },
-  adult: { id: 'adult', bit: ADULT, label: 'Unfiltered', blurb: 'Everything, plus slang' }
+  kids: { id: 'kids', bit: KIDS, label: '🧒 Family words', blurb: 'Rude words removed' },
+  adult: { id: 'adult', bit: ADULT, label: '🔞 Unfiltered', blurb: 'Everything, plus slang' }
 };
 
 // Trie node keys: letters are A-Z, so these two can never collide.

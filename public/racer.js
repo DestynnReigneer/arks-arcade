@@ -47,7 +47,7 @@
           <tr><td>⌨️ Keyboard</td><td><b>←</b> <b>→</b> or <b>A</b> <b>D</b> steer, and <b>↑</b> or <b>W</b> is the gas. <b>P</b> pauses.</td></tr>
           <tr><td>🎮 Controller</td><td>The D-pad or left stick steers, and <b>A</b> or the right trigger is the gas. <b>Start</b> pauses.</td></tr>
         </table>
-        <p>If <b>Gas</b> is set to <b>Always on</b>, you only steer. If it's set to <b>Hold to go</b>, let off the gas to slow down for a turn. There's no brake.</p>`
+        <p>If <b>Gas</b> is set to <b>Always on</b>, you only steer. If it's set to <b>Hold to go</b>, let off the gas to slow down for a turn. There's no brake. With Slide a finger, touching the game is the gas too.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => { frame.pause(); help.open(); });
