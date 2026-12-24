@@ -201,14 +201,14 @@
     $('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
   }
 
-  // The Points chart (points.js), opened from the top bar's menu: the game waits under it (help.isOpen is true while
+  // The Points chart (points.js) or How to play, opened from the top bar: the game waits under it (help.isOpen is true while
   // it's open), and a game that was going counts 3, 2, 1 when it closes, the way it does after Pause. Opening the
   // menu already paused it, so that pause is the one the chart closes back out of.
-  let pointsWait = false;
-  window.addEventListener('arcade:points', e => {
-    if (e.detail && e.detail.open) { pointsWait = live() || (state === 'paused' && coverPaused); return; }
-    if (!pointsWait) return;
-    pointsWait = false;
+  let coverWait = false;
+  Tutorial.watch(open => {
+    if (open) { coverWait = live() || (state === 'paused' && coverPaused); return; }
+    if (!coverWait) return;
+    coverWait = false;
     if (state === 'paused') resume();
     else if (live()) { state = 'counting'; count = COUNT_EACH * 3; last = performance.now(); }
   });

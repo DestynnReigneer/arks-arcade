@@ -38,3 +38,33 @@ for (const path of GAMES) {
     expect(problems, problems.join('\n')).toEqual([]);
   });
 }
+
+// Closing it over a game that was moving counts 3, 2, 1 first, so nobody loses a life to a surprise.
+const MOVING = [['snake', 'SnakeTest', 'ArrowUp'], ['blocks', 'BlocksTest', 'Space'], ['dino', 'DinoTest', 'Space'], ['sharks', 'SharksTest', 'Space']];
+for (const [game, hook, key] of MOVING) {
+  test(`${game}: closing How to play counts 3, 2, 1 before the game moves`, async ({ page, isMobile }) => {
+    await quietFonts(page);
+    const problems = watchProblems(page);
+    await openPage(page, `/${game}.html`);
+    await page.getByRole('button', { name: /Play as a guest/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.apf')).toBeHidden();
+    const state = () => page.evaluate(h => window[h].state(), hook);
+    await expect(async () => {
+      await page.keyboard.press(key);
+      await expect.poll(state, { timeout: 1500 }).toBe('playing');
+    }).toPass({ timeout: 10000 });
+    if (isMobile) {
+      await page.locator('.ah-waffle').click();
+      await page.locator('.ah-menu button', { hasText: 'How to play' }).click();
+    } else {
+      await page.locator('.ah-ib.help').click();
+    }
+    await expect(page.locator('.tut-x')).toBeVisible();
+    await page.locator('.tut-x').click();
+    await expect(page.locator('.tut-x')).toBeHidden();
+    expect(await state()).toBe('counting');
+    await expect.poll(state, { timeout: 6000 }).toBe('playing');
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+}

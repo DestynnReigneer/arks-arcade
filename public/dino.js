@@ -193,6 +193,18 @@
   let counting = null;
   const inner = () => (S.mode !== 'running' ? S.mode : S.paused ? 'paused' : counting ? 'counting' : 'playing');
   function stopCount() { if (counting) counting.cancel(); counting = null; }
+  // How to play stops the run while it's open. One that was moving counts 3, 2, 1 after it closes, the same as carrying
+  // on from Pause, so nobody is caught out.
+  let coverWait = false;
+  Tutorial.watch(open => {
+    if (open) {
+      if (S.mode === 'running' && !S.paused) { stopCount(); coverWait = true; }
+      return;
+    }
+    if (!coverWait) return;
+    coverWait = false;
+    if (S.mode === 'running' && !S.paused) counting = ArcadePaused.count(stageEl, () => { counting = null; last = performance.now(); });
+  });
   // Whenever the run stops partway (its own pause, Back, the page closing), it's frozen and kept (paused.js).
   function setPaused(on) {
     if (!on) { resume(); return; }
