@@ -13,6 +13,8 @@
 //            reached.
 //   refused  optional, (session) => { ... }: ARKS ID turned down a session the app still counts as
 //            signed in. Usually it has ended there and the app hasn't heard yet, so the app looks again
+//   aMinute  optional: how many questions one person gets a minute (below). For an app's tests, which do in
+//            seconds what a person does in a day
 //
 //   await bell.count(who, { kind, fresh })     -> { status, body: { on, signedIn, new } }
 //   await bell.list(who, { kind })             -> { status, body: { on, signedIn, new, upTo, items } }
@@ -75,7 +77,7 @@ function cleanItem(i) {
   };
 }
 
-function createBell({ call, refused = null, log = msg => console.warn(msg), now = Date.now, keepMs = KEEP_MS, freshMs = FRESH_MS }) {
+function createBell({ call, refused = null, log = msg => console.warn(msg), now = Date.now, keepMs = KEEP_MS, freshMs = FRESH_MS, aMinute = A_MINUTE }) {
   const kept = new Map();      // 'session kind' -> { at, answer, asking, listing, round }
   const spent = new Map();     // person -> { since, n }
 
@@ -107,7 +109,7 @@ function createBell({ call, refused = null, log = msg => console.warn(msg), now 
       if (spent.size >= CACHE_MAX) for (const [k, v] of spent) if (now() - v.since >= 60 * 1000) spent.delete(k);
       spent.set(person, s = { since: now(), n: 0 });
     }
-    return ++s.n <= A_MINUTE;
+    return ++s.n <= aMinute;
   }
 
   // One question. -> { status, data }, with status 0 when ARKS ID can't be reached.

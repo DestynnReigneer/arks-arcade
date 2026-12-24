@@ -23,7 +23,9 @@ const { createBell } = require('../kit/bell-server');
 const TV_APP = /(^|\s)ARKS-TV\//;
 
 function createBellRoutes({ arks }) {
-  const bell = createBell({ call: (method, path, body) => arks.client.appCall(method, path, body), refused: arks.recheck });
+  const bell = createBell({ call: (method, path, body) => arks.client.appCall(method, path, body), refused: arks.recheck,
+    // (The browser tests are one person doing a day's worth in a minute.)
+    ...(process.env.NODE_ENV === 'test' ? { aMinute: 2000 } : {}) });
   arks.whenEnded(bell.forget);
 
   const router = express.Router();
