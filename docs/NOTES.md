@@ -150,6 +150,13 @@ The last game without a lobby got one.
   player); on a 320x568 phone step 1's Next is below the screen with Create a game lobby picked; with a solo game kept
   on the device, the home page's quick menu opens that game first.
 
+## An idle connection stays open for 65 seconds (2026-12-24)
+
+- The server used to hang up on a connection after about 6 quiet seconds, and a request sent at that same moment was
+  lost. `keepAliveTimeout` in `server.js` is 65 seconds now.
+- **Tests that sign out** use `signOutTo(page, path)` (`test/browser/helpers.js`): the home page may stop at the sign-in
+  service first, which cut off a page opened too soon.
+
 ## How to play counts 3, 2, 1 on the way out, and Chess after a closed lobby (2026-12-24)
 
 - **Snake, Block Drop, Brick Breaker, Tower Defense, Space Sharks and Dino Dash** count 3, 2, 1 when How to play

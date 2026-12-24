@@ -53,4 +53,16 @@ async function firstStep(page) {
   if (await back.isVisible().catch(() => false)) await back.click();
 }
 
-module.exports = { PAGES, quietFonts, watchProblems, openPage, chooser, nextStep, firstStep };
+// Signs out from the profile card, then opens a page. The home page it lands on may make a quick stop at the sign-in
+// service first, which would cut off a page opened too soon, so this waits until it's staying where it is.
+async function signOutTo(page, path) {
+  const done = page.waitForResponse(r => new URL(r.url()).pathname === '/auth/signout');
+  await page.evaluate(() => { ArcadeProfile.open(); });
+  await page.locator('.apf [data-out]').click();
+  await done;
+  await page.waitForURL(u => new URL(u).pathname === '/');
+  await page.waitForFunction(() => typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId().ready.then(id => !id.leaving));
+  await page.goto(path);
+}
+
+module.exports = { signOutTo, PAGES, quietFonts, watchProblems, openPage, chooser, nextStep, firstStep };
