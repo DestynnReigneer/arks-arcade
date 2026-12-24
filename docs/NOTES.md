@@ -13,9 +13,13 @@ order they were clicked, and keep the rest pinned here.
   creating a lobby, because a lobby's rounds are always Normal. Its word list choice has the same name and choices as
   Shuffle Scuffle's: "Which words count?", Family words or Unfiltered.
 - **Uh-Oh: Part Deux's** first deck is called Family, like the other games. Its id is still `kids`.
-- **Chess** asks for the host's color once, in the lobby. A lobby starts with the host as White.
-- **The countdown tune's button** is an hourglass now, since 🎵 means music everywhere else (`Blip.tuneButton`).
-- **ARKS Racer** only shows its Steering choice on a device with a touch screen (`touchOnly` in a cabinet's options).
+- **Chess** asks for the host's color once, in the lobby. A lobby starts with the host as White. Someone signed in has
+  nothing left to fill in, so Create a game lobby opens the lobby right away. On a phone turned sideways, Show QR code
+  sits beside the lobby's name.
+- **The countdown tune's button** is an hourglass now, since 🎵 means music everywhere else (`Blip.tuneButton`), and
+  says On or Off in the top bar's menu, which stays open.
+- **ARKS Racer** only shows its Steering choice on a device with a touch screen (`touchOnly` in a cabinet's options),
+  and a choice saved there before doesn't count without one.
 - **Rambler's running total** goes by the round's own shortest word (`pointsFor(word, min)`), so a 3-letter word on Easy
   with the 5×5 grid shows its 2 points. The Points chart doesn't mention the grid anymore; How to play has the lengths.
 - **The hint under Big Swing, Bucket Drop, the Launcher and the Train Station** names the controller buttons that work

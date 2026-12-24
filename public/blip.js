@@ -436,6 +436,9 @@ const Blip = (() => {
         btn.title = tuneOn ? 'Countdown tune on. Tap to turn just the tune off.' : 'Countdown tune off. Tap to turn it on.';
         btn.setAttribute('aria-pressed', String(tuneOn));
         btn.setAttribute('aria-label', 'Countdown tune');
+        // In the top bar's menu: On or Off under the name, and the menu stays open.
+        btn.dataset.note = tuneOn ? 'On' : 'Off';
+        btn.dataset.stay = '';
       };
       paint();
       btn.addEventListener('click', () => {

@@ -7,6 +7,8 @@
 const { test, expect } = require('@playwright/test');
 const { quietFonts, watchProblems, openPage } = require('./helpers');
 
+const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
+
 async function asGuest(page, path) {
   await quietFonts(page);
   const problems = watchProblems(page);
@@ -43,9 +45,15 @@ test('Uh-Oh: Part Deux calls its first deck Family', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
-test('Know-It-All: the countdown tune has a button of its own', async ({ page }) => {
+test('Know-It-All: the countdown tune has a button of its own, and the menu says On or Off', async ({ page }) => {
   const problems = await asGuest(page, '/trivia.html');
   await expect(page.locator('#tuneBtn')).toHaveText('⏳');
+  await page.locator('.ah-waffle').click();
+  const tune = page.locator('button[data-key="tuneBtn"]');
+  await expect(tune).toContainText('On');
+  await tune.click();
+  await expect(tune).toContainText('Off');
+  expect(await page.evaluate(() => localStorage.getItem('arcade.thinkTune'))).toBe('off');
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
@@ -55,4 +63,41 @@ test('ARKS Racer: Steering only shows with a touch screen', async ({ page, isMob
   await expect(page.locator('.cab-setup .cab-seg > span', { hasText: 'Steering' })).toHaveCount(isMobile ? 1 : 0);
   await expect(page.locator('.cab-setup .cab-seg > span', { hasText: 'Gas' })).toHaveCount(1);
   expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('ARKS Racer: a Slide choice saved before is not used without a touch screen', async ({ page, isMobile }) => {
+  await page.addInitScript(() => localStorage.setItem('cab.racer.touch', 'slide'));
+  await asGuest(page, '/racer.html');
+  await expect(page.locator('.cab-setup')).toBeVisible();
+  const picked = await page.evaluate(() => window.CabTest.game.opt.touch);
+  expect(picked).toBe(isMobile ? 'slide' : 'tap');
+});
+
+test('Chess: the lobby shows the host\'s color whole on a phone turned sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await asGuest(page, '/chess.html');
+  await page.locator('#modeSeg [data-mode="host"]').click();
+  await page.locator('#createBtn').click();
+  await expect(page.locator('#lobbyColorSeg')).toBeVisible();
+  await expect(page.locator('.qr-show')).toBeVisible();
+  const box = await page.locator('#lobbyColorSeg').boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(390);
+});
+
+test('Chess: someone signed in goes straight to the lobby, once', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}` });
+  const page = await context.newPage();
+  await quietFonts(page);
+  await context.addCookies([{ name: 'fake_as', value: 'kim', url: `http://127.0.0.1:${PORT + 1}` }]);
+  await page.goto('/auth/signin?return=/chess.html');
+  await page.waitForURL(u => new URL(u).pathname === '/chess.html');
+  await expect.poll(() => page.evaluate(() => ArcadeProfile.token() || '')).not.toBe('');
+  let made = 0;
+  page.on('request', q => { if (q.method() === 'POST' && new URL(q.url()).pathname === '/api/chess/rooms') made++; });
+  await page.evaluate(() => { const b = document.querySelector('#modeSeg [data-mode="host"]'); b.click(); b.click(); });
+  await expect(page.locator('#lobbyTitle')).toHaveText('Your Chess lobby');
+  await expect(page.locator('#create')).toBeHidden();
+  expect(made).toBe(1);
+  await page.locator('#lobbyLeave').click();
+  await context.close();
 });

@@ -204,6 +204,13 @@ html:not(.tv) .steps-wide > .panel > :is(#aiSetup, #localSetup, #colorPick) { gr
 html:not(.tv) .steps-wide > .panel .lb-section-label { margin: 0 0 3px; }
 html:not(.tv) .steps-wide > .panel #colorPick .hint { margin: 4px 0 3px !important; }
 
+/* The lobby on a phone turned sideways: Show QR code sits beside the lobby's name, so the host's color is on the screen. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+  html:not(.tv) #lobby > .panel { position: relative; padding-top: 10px; }
+  html:not(.tv) #lobby > .panel > .lb-head { padding-right: 180px; }
+  html:not(.tv) #lobby > .panel > .qr-show { position: absolute; top: 10px; right: 12px; margin: 0 !important; }
+}
+
 /* "Your game's settings" (after Create a game lobby) on a phone turned sideways: one screen with nothing to scroll.
    How Multiplayer works is on the left; your name is beside it; Back and Create lobby share the last
    row. The bug-report button waits in the top bar's menu meanwhile, as it does on the other setup screens. */

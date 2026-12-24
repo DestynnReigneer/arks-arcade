@@ -100,7 +100,9 @@ const CabFrame = (() => {
 
     // ---------- settings ----------
     g.opt = {};
-    (g.options || []).forEach(o => { const v = store(`cab.${g.id}.${o.id}`); g.opt[o.id] = o.choices.some(c => c[0] === v) ? v : o.def; });
+    // A choice about touching the screen only counts, and only shows, on a device that has a touch screen.
+    const offered = o => !o.touchOnly || navigator.maxTouchPoints > 0;
+    (g.options || []).forEach(o => { const v = store(`cab.${g.id}.${o.id}`); g.opt[o.id] = offered(o) && o.choices.some(c => c[0] === v) ? v : o.def; });
     // (how each setting's buttons are made to show what's picked, for a paused game that comes back with its own)
     const optShow = [];
     function seg(o) {
@@ -129,8 +131,7 @@ const CabFrame = (() => {
       optShow.push(() => Array.prototype.forEach.call(pills.children, (x, i) => x.setAttribute('aria-pressed', o.choices[i][0] === g.opt[o.id] ? 'true' : 'false')));
       return box;
     }
-    // A choice about touching the screen only shows on a device that has a touch screen.
-    (g.options || []).filter(o => !o.touchOnly || navigator.maxTouchPoints > 0).forEach(o => optsEl.appendChild(seg(o)));
+    (g.options || []).filter(offered).forEach(o => optsEl.appendChild(seg(o)));
 
     // The setup screen and the game take turns on the page. goBtn moves between them: the big Start on the setup
     // screen, Restart in the bar while playing.

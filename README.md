@@ -28,7 +28,7 @@ A word hunt against the clock: find words by joining letters that touch on a gri
   - **Solo** — you against the clock.
   - **Pass & Play** — one device, 2–8 players, same board each turn.
   - **Multiplayer-Multiple devices** — everyone on their own device, on the same board with one timer. One person chooses **Create a game lobby**, and everyone else finds it in **List Hosted Games** (or in the home page's Lobbies list) and taps it to join. Nobody types a code. Live word counts (counts only — never the words).
-- Two dictionaries: a **Kids** list with the rude words removed, and an **Unfiltered** list with slang and profanity added on top. Separate leaderboards, so the two never share a scale.
+- Two dictionaries: a **Family words** list with the rude words removed, and an **Unfiltered** list with slang and profanity added on top. Separate leaderboards, so the two never share a scale.
 - **Difficulty** — Easy (three-letter words count, roomier timer, richer boards), Normal (the box rules), Hard (four letters minimum, less time, scores multiplied by 1.35).
 - **Timers up to ten minutes.** Three is the box rule and it is genuinely miserable for a seven-year-old.
 
@@ -120,7 +120,7 @@ Edit these by hand — they are plain text, one word per line, `#` for comments:
 | File | What it does |
 |---|---|
 | `words/enable1.txt` | The base list (~172,000 words, public domain). |
-| `words/blocklist-kids.txt` | Base words removed from the Kids dictionary. Inflections are generated, so listing `wank` also blocks `wanks`/`wanked`/`wanker`. |
+| `words/blocklist-kids.txt` | Base words removed from the Family words dictionary. Inflections are generated, so listing `wank` also blocks `wanks`/`wanked`/`wanker`. |
 | `words/allowlist-kids.txt` | Exact words the blocklist must never catch. Exists because inflecting stems produces false positives — `heroin` generates `HEROINES`, `bonk` generates `BONKERS`. |
 | `words/supplement-all.txt` | Words added to both dictionaries that ENABLE1 lacks: two-letter words word games added later (QI, ZA, KI, OI, EW, OK) and everyday words from since then (emoji, selfie, podcast). Family-safe only. |
 | `words/supplement-adult.txt` | Words added to the Unfiltered dictionary that ENABLE1 lacks: American slang, anything coined recently. |
