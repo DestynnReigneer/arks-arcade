@@ -1,32 +1,39 @@
 'use strict';
 
 // A short step-by-step "how to play", shared by every game in the arcade.
-// It opens by itself the first time someone visits a game, and from the
-// game's ? button any time after. Steps are written by us, never by players,
-// so their HTML is trusted.
+// It opens when it's asked for: the game's ? button, or How to play in the top
+// bar's menu on a phone. It never opens by itself (the maintainer, 2026-12-07).
+// Steps are written by us, never by players, so their HTML is trusted.
 //
 //   const help = Tutorial.create('partdeux', [{ emoji, title, html }, ...]);
-//   help.autoOpen();          // first visit only (on this device)
+//   help.open();              // from the game's ? button
 //   help.open(2);             // jump to a step
 
 const Tutorial = (() => {
-  // Opened from the home page's quick menu to create or find a lobby (?go=create or
-  // ?go=list): the rules don't pop up by themselves over that.
-  const cameFor = (() => { try { return /^(create|list)$/.test(new URLSearchParams(location.search).get('go') || ''); } catch { return false; } })();
-
-  function seenKey(id) { return `tutorial.${id}.seen`; }
-
-  function hasSeen(id) {
-    try { return localStorage.getItem(seenKey(id)) === 'yes'; } catch { return false; }
-  }
-
-  function markSeen(id) {
-    try { localStorage.setItem(seenKey(id), 'yes'); } catch { /* private mode */ }
-  }
+  // Something else laid over the game that should stop it the way How to play does (the Points chart, points.js):
+  // while it's up, every game's help.isOpen is true, so whatever a game does for How to play it does for this too.
+  let covers = 0, opened = 0;
+  const watchers = [];
+  const anyOpen = () => covers > 0 || opened > 0;
+  const tell = () => { const on = anyOpen(); watchers.forEach(fn => { try { fn(on); } catch { /* one game's trouble stays its own */ } }); };
+  const cover = on => { covers = Math.max(0, covers + (on ? 1 : -1)); tell(); };
+  // Told whenever How to play or the Points chart opens or closes: watch(open => ...).
+  const watch = fn => { watchers.push(fn); };
+  // While a game's clock waits for How to play or the chart, what's being solved (the letters, the question, the
+  // guesses) is hidden altogether, so the wait isn't thinking time: not drawn, not read out by a screen reader, and
+  // nothing in it can take the focus (inert). It's back the moment the clock runs again.
+  const veil = (els, on) => {
+    for (const el of els) {
+      if (!el || el.classList.contains('tut-veiled') === on) continue;
+      el.classList.toggle('tut-veiled', on);
+      el.inert = on;
+    }
+  };
 
   function create(id, steps, { onClose } = {}) {
     let root = null;
     let index = 0;
+    let back = null;
 
     function build() {
       root = document.createElement('div');
@@ -77,33 +84,40 @@ const Tutorial = (() => {
       root.querySelector('.tut-back').style.visibility = index === 0 ? 'hidden' : 'visible';
       root.querySelector('.tut-next').textContent = index === steps.length - 1 ? "Let's play!" : 'Next';
       [...root.querySelectorAll('.tut-dot')].forEach((d, n) => d.classList.toggle('on', n === index));
+      // A long step on a short screen scrolls inside the card: every step opens at its top.
+      root.querySelector('.tut-card').scrollTop = 0;
     }
 
     function open(at = 0) {
       if (!root) build();
+      if (root.dataset.open !== '1') {
+        // Where the focus was, to give it back on closing, but only to someone using the keyboard or a remote (the
+        // focus ring was showing): after a tap or a click, the ? button keeping the focus would make the game's next
+        // Enter or Space open How to play again.
+        const at = document.activeElement;
+        back = at && at !== document.body && (document.documentElement.classList.contains('tv') || at.matches(':focus-visible')) ? at : null;
+        root.dataset.open = '1'; opened++;
+      }
       root.hidden = false;
+      tell();
       show(at);
-      root.querySelector('.tut-next').focus();
+      root.querySelector('.tut-next').focus({ preventScroll: true });
+      root.querySelector('.tut-card').scrollTop = 0;
     }
 
     function close() {
       if (!root) return;
       root.hidden = true;
-      markSeen(id);
+      if (root.dataset.open === '1') { root.dataset.open = ''; opened = Math.max(0, opened - 1); tell(); }
       if (onClose) onClose();
+      const was = back; back = null;
+      if (was && was.isConnected && !was.closest('[inert]') && (!document.activeElement || document.activeElement === document.body || root.contains(document.activeElement))) {
+        was.focus({ preventScroll: true });
+      } else if (root.contains(document.activeElement)) document.activeElement.blur();
     }
 
-    // Counts as seen the moment it opens by itself, not only when it's closed
-    // with its button: leaving the game with the rules still open used to
-    // bring them back every time (found by the maintainer, 2026-11-01).
-    function autoOpen() {
-      if (hasSeen(id) || cameFor) return;
-      markSeen(id);
-      open(0);
-    }
-
-    return { open, close, autoOpen, get isOpen() { return !!root && !root.hidden; } };
+    return { open, close, get isOpen() { return (!!root && !root.hidden) || covers > 0; } };
   }
 
-  return { create, hasSeen };
+  return { create, cover, watch, veil, get open() { return anyOpen(); } };
 })();

@@ -14,7 +14,7 @@
 // Today list. Words with Family's boards come from crisscross/results.js.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 
 const profiles = () => require('./profiles');
@@ -79,6 +79,7 @@ function games() {
     fromScores('snake', { emoji: '🐍', group: 'classic' }),
     fromScores('dino', { emoji: '🦖', group: 'classic' }),
     fromScores('bricks', { emoji: '🧱', group: 'classic' }),
+    fromScores('sharks', { emoji: '🦈', group: 'classic' }),
     fromScores('towers', { emoji: '🏰', group: 'classic' }),
 
     fromScores('chess', { emoji: '♞', group: 'party' }),

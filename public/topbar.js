@@ -78,6 +78,12 @@
   // The mist (mist.js): slow clouds of the three colors behind the page, through the
   // logo and the waffle. A page can pick another strength with data-mist on <body>.
   if (!document.body.dataset.mist) document.body.dataset.mist = 'whisper-medium';
+  // The Points chart (points.js): Points in the menu below, on the games that have one.
+  if (!document.querySelector('script[src="points.js"]')) {
+    const points = document.createElement('script');
+    points.src = 'points.js';
+    document.head.appendChild(points);
+  }
   if (!document.querySelector('script[src="mist.js"]')) {
     const mist = document.createElement('script');
     mist.src = 'mist.js';
@@ -192,7 +198,7 @@
     // Sound and music are one item: each press moves to the next setting.
     if (mute) {
       const on = !isMuted(mute), tune = music && musicOn(music);
-      list.push({ icon: on ? ICON.sound : ICON.quiet, label: 'Sound',
+      list.push({ key: 'sound', icon: on ? ICON.sound : ICON.quiet, label: 'Sound',
         note: !on ? 'Off' : music ? (tune ? 'Music on' : 'Sound only') : 'On', stay: true,
         run: () => {
           if (!isMuted(mute) && music && musicOn(music)) music.click();
@@ -202,11 +208,13 @@
     }
     if (document.fullscreenEnabled) {
       const fs = !!document.fullscreenElement;
-      list.push({ icon: fs ? ICON.unfull : ICON.full, label: fs ? 'Leave full screen' : 'Full screen',
+      list.push({ key: 'full', icon: fs ? ICON.unfull : ICON.full, label: fs ? 'Leave full screen' : 'Full screen',
         run: () => (fs ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) });
     }
     const gameHelp = document.getElementById('helpBtn');
     if (phone() && gameHelp) list.push({ icon: '?', label: 'How to play', run: () => gameHelp.click() });
+    // How scoring works in this game, as a chart (points.js), on every game that has one.
+    if (window.ArcadePoints && window.ArcadePoints.has()) list.push({ icon: '💯', label: 'Points', run: () => window.ArcadePoints.open() });
     for (const b of btns) {
       if (b === mute || b === music || b.id === 'helpBtn' || b.hidden || b.style.display === 'none') continue;
       // A game can keep an item for phones and small tablets only (data-menu="phone",
@@ -214,11 +222,14 @@
       // part of the page is showing (data-when="#game").
       if (b.dataset.menu === 'phone' && !window.matchMedia('(max-width: 899px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse)').matches) continue;
       if (b.dataset.when) { const part = document.querySelector(b.dataset.when); if (!part || part.classList.contains('hidden') || part.hidden) continue; }
-      const label = (b.getAttribute('aria-label') || b.title || '').replace(/\s*\(.*?\)\s*$/, '').trim() || b.textContent.trim();
+      let label = (b.getAttribute('aria-label') || b.title || '').replace(/\s*\(.*?\)\s*$/, '').trim() || b.textContent.trim();
+      // The pause button turns into ▶ in a paused game. Some games name it then (Sudoku's Keep going, Dino Dash's Keep
+      // running); in the others it still said Pause.
+      if (b.id === 'pauseBtn' && b.textContent.trim() === '▶' && label === 'Pause') label = 'Keep going';
       // data-note shows a setting's state under its name, and data-stay keeps the menu
       // open after pressing it, so an on/off setting can be flipped and seen.
-      list.push({ icon: esc(b.textContent.trim()), label: esc(label), note: b.dataset.note ? esc(b.dataset.note) : '',
-        stay: 'stay' in b.dataset, run: () => b.click() });
+      list.push({ key: b.id, icon: esc(b.textContent.trim()), label: esc(label), note: b.dataset.note ? esc(b.dataset.note) : '',
+        toggle: /^(On|Off)$/.test(b.dataset.note || ''), stay: 'stay' in b.dataset, run: () => b.click() });
     }
     // When a game hides the bug-report button to make room, it's here instead.
     const tip = document.querySelector('.fb-corner .fb-tip');
@@ -230,9 +241,13 @@
   }
 
   let menu = null, back = null;
+  // A game that pauses itself when the menu opens (Space Sharks) changes its pause button a moment later, and the
+  // menu follows it.
+  const pauseWatch = new MutationObserver(() => { if (menu) fill(); });
   function closeMenu() {
     if (!menu) return;
     const m = menu, bk = back; menu = back = null;
+    pauseWatch.disconnect();
     m.classList.remove('open'); bk.classList.remove('open');
     waffle.setAttribute('aria-expanded', 'false');
     setTimeout(() => { m.remove(); bk.remove(); }, 250);
@@ -240,14 +255,22 @@
   function fill() {
     const title = (document.querySelector('body > header.top h1, header h1') || {}).textContent || document.title;
     const list = items();
+    // The items are made again each time, so the one the keyboard is on gets it back.
+    const at = menu.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     menu.innerHTML = '<div class="grab"></div><h3>' + esc(title.replace(/\s+/g, ' ').trim()) + '</h3><div class="grid">' +
-      list.map((it, i) => `<button type="button" data-i="${i}"${it.first ? ' class="ah-first"' : ''}><span class="ic">${it.icon}</span><span>${it.label}${it.note ? `<small>${it.note}</small>` : ''}</span></button>`).join('') +
+      list.map((it, i) => `<button type="button" data-i="${i}" data-key="${it.key || it.label}"${it.first ? ' class="ah-first"' : ''}${it.toggle ? ` aria-pressed="${it.note === 'On'}"` : ''}><span class="ic">${it.icon}</span><span>${it.label}` +
+        // (A switch says whether it's on through aria-pressed, so a screen reader doesn't hear it twice.)
+        `${it.note ? `<small${it.note === 'Off' ? ' class="off"' : ''}${it.toggle ? ' aria-hidden="true"' : ''}>${it.note}</small>` : ''}</span></button>`).join('') +
       '</div>';
     menu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       const it = list[+b.dataset.i];
       it.run();
-      if (it.stay) setTimeout(fill, 60); else closeMenu();
+      if (it.stay) setTimeout(() => { if (menu) fill(); }, 60); else closeMenu();
     }));
+    if (at != null) {
+      const same = [...menu.querySelectorAll('button')].find(b => b.dataset.key === at) || menu.querySelector('button');
+      if (same) same.focus({ preventScroll: true });
+    }
   }
   function openMenu() {
     back = document.createElement('div'); back.className = 'ah-menu-back';
@@ -258,6 +281,8 @@
     menu.style.top = Math.round(r.bottom + 10) + 'px';
     menu.style.left = Math.round(Math.max(10, Math.min(window.innerWidth - menu.offsetWidth - 10, r.right - menu.offsetWidth + 8))) + 'px';
     back.addEventListener('click', closeMenu);
+    const pauseBtn = gameButtons().find(b => b.id === 'pauseBtn');
+    if (pauseBtn) pauseWatch.observe(pauseBtn, { childList: true, characterData: true, subtree: true });
     waffle.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => { if (menu) { menu.classList.add('open'); back.classList.add('open'); } });
     const first = menu.querySelector('button'); if (first) first.focus({ preventScroll: true });
@@ -287,6 +312,8 @@
 //     busy:   () => true if going back would end a game in progress,
 //     pause:  () => optional, called before asking, so the game waits,
 //     question: 'Leave this game?'   // optional, what to ask (or a function)
+//     asks: true,   // optional: this game can't be kept, so Back asks first while it's busy
+//     stay:   () => optional, called when the answer is to keep playing,
 //   });
 //
 // How it works: whenever the game isn't on its menu, there's one extra entry
@@ -302,7 +329,17 @@ window.ArcadeBack = (() => {
   let asking = false;
   const MARK = 'arcadeBack';
   const ours = s => !!(s && s[MARK]);
+  // The steps that something laid over the page adds for itself (the Points chart, the big QR code, the hold
+  // menu). While one of those is on top, our entry is left alone: pushing ours on top of it, or taking a step
+  // back, would leave the two out of order, and its Back would then use up ours. The check every 400 ms catches
+  // up once it has closed. Our own entry never carries their marks either.
+  const POPUPS = ['arcadePoints', 'qrBig', 'lpMenu'];
+  const popupUp = () => { const s = history.state; return !!s && POPUPS.some(k => s[k]); };
+  const plain = s => { const o = { ...(s || {}) }; for (const k of POPUPS) delete o[k]; return o; };
   const atMenu = () => { try { return !cfg || !!cfg.atMenu(); } catch { return true; } };
+  // What Back asks in a game that can't be kept (`asks`), unless the game has a question of its own. The two
+  // answers are the question card's own: Keep playing and Leave (`ask` below). (The maintainer's wording, 2026-12-19.)
+  const LEAVE_QUESTION = 'Leave this game? You\'ll lose your progress.';
 
   function label() {
     const link = document.querySelector('.ah-back');
@@ -318,9 +355,15 @@ window.ArcadeBack = (() => {
   // Keeps the extra history entry in step with the screen.
   function sync() {
     if (!cfg) return;
+    if (popupUp() || skipPops) { label(); return; }
     const menu = atMenu();
+    // Our entry, found under a popup's step that a reload left behind (see below): it's ours again, or it goes.
+    if (!pushed && ours(history.state)) {
+      if (menu) { skipPops++; history.back(); return; }
+      pushed = true;
+    }
     if (!menu && !pushed) {
-      history.pushState({ ...(history.state || {}), [MARK]: 1 }, '');
+      history.pushState({ ...plain(history.state), [MARK]: 1 }, '');
       pushed = true;
     } else if (menu && pushed && !asking) {
       pushed = false;
@@ -333,8 +376,17 @@ window.ArcadeBack = (() => {
   // (the remote can answer it); elsewhere a card in the arcade's colors. Games use
   // it too (ArcadeBack.ask) instead of the browser's own confirm box; `no` is the
   // safe answer and gets the focus.
+  const TV_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Tab: 1, GoBack: 1, BrowserBack: 1 };
   function ask(text, { yes = 'Leave', no = 'Keep playing' } = {}) {
-    if (window.ArcadeTV && window.ArcadeTV.on) return window.ArcadeTV.confirm(text, { yes, no });
+    if (window.ArcadeTV && window.ArcadeTV.on) {
+      // The TV's card moves its highlight with the arrows and OK (tv.js). Every other key stops here while the
+      // card is up, so a controller's button can't reach the game under it.
+      const quiet = e => { if (!TV_KEYS[e.key]) e.stopPropagation(); };
+      document.addEventListener('keydown', quiet, true);
+      document.addEventListener('keyup', quiet, true);
+      const off = () => { document.removeEventListener('keydown', quiet, true); document.removeEventListener('keyup', quiet, true); };
+      return window.ArcadeTV.confirm(text, { yes, no }).then(ok => { off(); return ok; }, err => { off(); throw err; });
+    }
     return new Promise(resolve => {
       const root = document.createElement('div');
       root.className = 'ab-confirm';
@@ -350,14 +402,32 @@ window.ArcadeBack = (() => {
       root.querySelector('[data-q]').textContent = text;
       root.querySelector('[data-stay]').textContent = no;
       root.querySelector('[data-leave]').textContent = yes;
-      const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
-      const done = ok => { root.remove(); document.removeEventListener('keydown', key, true); resolve(ok); };
+      // While the card is up, every key is the card's: none reaches the game under it (P or Space used to carry
+      // the game on behind the card). Enter and Space still press the button that has the focus, and the arrows
+      // and Tab move between the two.
+      const stay = root.querySelector('[data-stay]'), leave = root.querySelector('[data-leave]');
+      const key = e => {
+        e.stopPropagation();
+        // (the browser's own keys stay the browser's: a reload, Back with Alt, the function keys)
+        const k = String(e.key || '');
+        if (e.ctrlKey || e.altKey || e.metaKey || /^F\d+$/.test(k)) return;
+        if (k === 'Escape') { e.preventDefault(); done(false); return; }
+        const at = document.activeElement, inside = at === stay || at === leave;
+        if (k === 'Tab' || k.startsWith('Arrow')) { e.preventDefault(); (at === stay ? leave : stay).focus(); return; }
+        // (a key that would press something outside the card, or scroll the page under it, does nothing)
+        if (!inside) e.preventDefault();
+      };
+      const quiet = e => e.stopPropagation();
+      const done = ok => { root.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', quiet, true); resolve(ok); };
       root.querySelector('[data-stay]').onclick = () => done(false);
-      root.querySelector('[data-leave]').onclick = () => done(true);
+      // The second click of a double click on whatever opened this card can land on this button (the card is
+      // centered, so the two can line up): only a click of its own says yes.
+      root.querySelector('[data-leave]').onclick = e => { if (e.detail > 1) return; done(true); };
       root.addEventListener('click', e => { if (e.target === root) done(false); });
       document.addEventListener('keydown', key, true);
+      document.addEventListener('keyup', quiet, true);
       document.body.appendChild(root);
-      root.querySelector('[data-stay]').focus();
+      stay.focus();
     });
   }
 
@@ -366,17 +436,20 @@ window.ArcadeBack = (() => {
     if (asking || !cfg) return;
     // Back means back (the maintainer, 2026-11-15): nothing asks whether you're sure.
     // A game in progress is kept by the server where the game saves, and leaving is the answer.
-    const busy = false;
+    // The exception (the maintainer, 2026-12-19) is a game that can't be paused and kept (Tumbler Rumble,
+    // Bucket Drop): it says so with `asks`, and Back asks before the game in progress is lost.
+    let busy = false;
+    try { busy = !!cfg.asks && !!cfg.busy && !!cfg.busy(); } catch { busy = false; }
     if (busy) {
       // Stay put while asking: the entry goes back, so a second Back while
       // the question is up doesn't leave the page.
-      if (!pushed) { history.pushState({ ...(history.state || {}), [MARK]: 1 }, ''); pushed = true; }
+      if (!pushed) { history.pushState({ ...plain(history.state), [MARK]: 1 }, ''); pushed = true; }
       asking = true;
       try { if (cfg.pause) cfg.pause(); } catch { /* the question still comes up */ }
       let ok = false;
       const q = typeof cfg.question === 'function' ? cfg.question() : cfg.question;
-      try { ok = await ask(q || 'Leave this game? It ends here and won\'t be saved.'); } finally { asking = false; }
-      if (!ok) { label(); return; }
+      try { ok = await ask(q || LEAVE_QUESTION); } finally { asking = false; }
+      if (!ok) { try { if (cfg.stay) cfg.stay(); } catch (e) { console.error(e); } label(); return; }
     }
     // The last game's results go with the screen they belonged to (end-window.js).
     if (window.ArcadeEnd) window.ArcadeEnd.clear();
@@ -440,6 +513,10 @@ window.ArcadeBack = (() => {
     new MutationObserver(() => sync()).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'data-state'] });
     setInterval(sync, 400);
   }
+
+  // A reload while a popup was open (the Points chart, the big QR code, the hold menu) leaves the browser on that
+  // popup's step, with nothing open, so the first Back would do nothing. Step off it right away.
+  if (popupUp()) { skipPops++; history.back(); }
 
   return { setup, sync, back, ask, get inside() { return !!cfg && !atMenu(); } };
 })();

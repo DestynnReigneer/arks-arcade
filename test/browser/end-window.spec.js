@@ -210,6 +210,25 @@ test('Brick Breaker: the end window, with Back to setup', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('Space Sharks: a game that is played ends in the window', async ({ page }) => {
+  const problems = watchProblems(page);
+  const guest = await openAsGuest(page, '/sharks.html');
+  await startWith(page, ' ', 'playing');
+  // Shoot until something is hit, then lose the last ship the way the game loses it.
+  await page.keyboard.down(' ');
+  await expect.poll(() => page.evaluate(() => SharksTest.game().score), { timeout: 30000 }).toBeGreaterThan(0);
+  await page.keyboard.up(' ');
+  await page.evaluate(() => {
+    const g = SharksTest.game(), E = SharksTest.engine;
+    g.ships = 1; g.player.twin = false; g.player.inv = 0;
+    g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 });
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
+  await checkCard(page, { saved: new RegExp(`Saved as ${guest} · #\\d+ on the board`) });
+  await expect(card(page)).toContainText(/Cleared 0 stages and took out \d+ sharks?\. \d+% of your shots hit\./);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Tower Defense: Next level is the one extra button, and Back to setup brings the setup back', async ({ page }) => {
   const problems = watchProblems(page);
   await page.addInitScript(() => { try { localStorage.setItem('towers.mode', 'campaign'); } catch { /* none */ } });
@@ -679,19 +698,44 @@ test('Rambler solo: the round\'s results stay on the page under the window', asy
 
 // The card games on one device, played to the end by tapping whatever the turn needs. They have no board,
 // so no score to save and no High scores.
-// inPage: click each button in the page itself, for games whose cards overlap (a click at a spot can land on
-// the card next to the one meant).
+// inPage: look for each button and click it in the page itself, in one step. Both card games use it: the page
+// can't draw itself again between the look and the tap, and where cards overlap, a click at a spot can land on
+// the card next to the one meant.
 async function playCards(page, steps, max = 400, inPage = false) {
   for (let i = 0; i < max && !(await card(page).isVisible()); i++) {
+    // Uh-Oh's gift card opens a picker over the hand and waits for it. A person can't reach the hand
+    // under it, but a click made in the page can: it played a second card, and the gift that was then
+    // picked went out for a card or a turn that was gone (the arcade answered 400 or 409). So the
+    // picker is the caller's to answer before anything else is tapped.
+    if (await page.locator('#giftPick:not(.hidden)').isVisible().catch(() => false)) return;
     let did = false;
-    for (const sel of steps) {
-      const b = page.locator(sel).first();
-      if (await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) {
-        // (force: the deck and the cards wobble, so they're never still enough for a normal click)
-        if (inPage) await b.evaluate(el => el.click()).catch(() => {});
-        else await b.click({ timeout: 2000, force: true }).catch(() => {});
-        did = true;
-        break;
+    if (inPage) {
+      // Looked at and tapped in one go, in the page. Looking at one button after another and tapping in a
+      // step of its own let the page change in between (an answer from the arcade landing): one look mixed
+      // buttons from before and after the answer, and a click made in the page also works on a button that
+      // has just been hidden, which no person can press. Draw went out a second time through that gap, and
+      // the arcade answered 409.
+      did = await page.evaluate(sels => {
+        if (document.querySelector('#giftPick:not(.hidden)')) return false;
+        // A Gift gives away one of your other cards, so as the last card in a hand it can't be played, though
+        // it's lit when it matches: a tap only says "You need another card to give away." A person then
+        // draws. Tapping it again and again is how a game here never ended.
+        const lastGift = el => el.matches('#hand .card') && el.parentElement.children.length === 1 && el.querySelector('.sym').textContent === '🎁';
+        for (const sel of sels) {
+          const el = document.querySelector(sel);
+          if (el && !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && !lastGift(el)) { el.click(); return true; }
+        }
+        return false;
+      }, steps);
+    } else {
+      for (const sel of steps) {
+        const b = page.locator(sel).first();
+        if (await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) {
+          // (force: the deck and the cards wobble, so they're never still enough for a normal click)
+          await b.click({ timeout: 2000, force: true }).catch(() => {});
+          did = true;
+          break;
+        }
       }
     }
     if (!did) await page.waitForTimeout(150);
@@ -709,7 +753,9 @@ test('Dare Devil: a quick game on one device ends in the window, with no High sc
   await nextStep(page);
   await page.locator('#lengthSeg [data-v="quick"]').click();
   await page.locator('#goBtn').click();
-  await playCards(page, ['#calloutOk', '.ab-confirm [data-leave]', '#dctGo', '#doneBtn', '#deckBtn']);
+  // Looked at and tapped in one step in the page, like Uh-Oh below: a look and then a tap could land either
+  // side of the page drawing itself again.
+  await playCards(page, ['#calloutOk', '.ab-confirm [data-leave]', '#dctGo', '#doneBtn', '#deckBtn'], 400, true);
   await checkCard(page, { scores: false });
   await expect(card(page).locator('.ew-title')).toContainText('is the Dare Devil!');
   await card(page).getByRole('button', { name: '▶ Play again' }).click();

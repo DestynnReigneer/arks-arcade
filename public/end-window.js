@@ -118,6 +118,18 @@ window.ArcadeEnd = (() => {
       cfg = { ...opts };
       tab = cfg.scores ? (cfg.scores.tab || (cfg.scores.tabs && cfg.scores.tabs[0] && cfg.scores.tabs[0].id) || null) : null;
       startSave(mine);
+      // A game that ends under the Points chart (points.js) keeps its results until the chart closes, so the
+      // chart keeps its keys and taps; the score is saved meanwhile.
+      if (document.querySelector('.pc-layer')) {
+        const later = e => {
+          if (e.detail && e.detail.open) return;
+          window.removeEventListener('arcade:points', later);
+          if (mine === gen && cfg && !view) open('main', true);
+        };
+        window.addEventListener('arcade:points', later);
+        sync();
+        return;
+      }
       open('main', true);
     };
     if (opts && opts.delay > 0) timer = setTimeout(go, opts.delay); else go();
@@ -390,8 +402,9 @@ window.ArcadeEnd = (() => {
     if (next) next.e.focus({ preventScroll: true });
   }
   const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-  const elsewhere = t => !!(t && t.closest && t.closest('.ab-confirm, .tv-overlay, .tut-overlay, .ah-menu'));
-  const dialogUp = () => !!document.querySelector('.ab-confirm, .tv-overlay, .ah-menu') ||
+  // (.pc-layer is the Points chart, points.js: a game can end under it, and its keys and taps stay its own.)
+  const elsewhere = t => !!(t && t.closest && t.closest('.ab-confirm, .tv-overlay, .tut-overlay, .ah-menu, .pc-layer'));
+  const dialogUp = () => !!document.querySelector('.ab-confirm, .tv-overlay, .ah-menu, .pc-layer') ||
     [...document.querySelectorAll('.tut-overlay')].some(o => !o.classList.contains('hidden') && !o.hidden && o.getClientRects().length);
 
   // Window capture runs before every game's own keys, so nothing reaches the game behind.
@@ -402,7 +415,9 @@ window.ArcadeEnd = (() => {
       if (!cfg || dialogUp() || e.ctrlKey || e.metaKey || e.altKey) return;
       const a = document.activeElement;
       const onPage = a && a !== document.body && !card.contains(a) && a.closest && a.closest('button, a, input, textarea, select, [contenteditable]');
-      if (onPage) return;
+      // (On a TV the highlight is always on some button, and the line along the bottom promises OK brings the
+      // results back, so there it does wherever the highlight is.)
+      if (onPage && !tv()) return;
       const reopen = e.key === 'Enter' || (e.key === ' ' && !tv());
       const steer = !tv() && (DIRS[e.key] || e.key === 'w' || e.key === 'W');
       if (!reopen && !steer) return;
@@ -455,7 +470,7 @@ window.ArcadeEnd = (() => {
         return;
       }
       const t = e.target;
-      if (t && t.closest && (card.contains(t) || t.closest('.ah, .ah-menu, .ah-menu-back, .ab-confirm, .tv-overlay, .tut-overlay, #toast, .fb-root'))) return;
+      if (t && t.closest && (card.contains(t) || t.closest('.ah, .ah-menu, .ah-menu-back, .ab-confirm, .tv-overlay, .tut-overlay, .pc-layer, #toast, .fb-root'))) return;
       e.stopImmediatePropagation();
       if (e.cancelable && type !== 'touchstart') e.preventDefault();
     }, { capture: true, passive: false });

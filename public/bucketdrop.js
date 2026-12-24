@@ -41,9 +41,8 @@
     {
       emoji: '💯', title: 'Points and the jackpot',
       html: `<p>Every ball you catch is <b>10 points</b>, and every 5 in a row adds <b>25 more</b>. A ball that hits a rim or misses rolls off into the gutter and breaks your streak.</p>
-        <p>Catch <b>all 50</b> to win the <b>jackpot</b> on the big screen. It's the whole arcade's jackpot: it starts at 1,000 and grows by 10 every game until somebody wins it.</p>`
+        <p>Catch <b>all 50</b> to win the <b>jackpot</b> on the big screen. It's the whole arcade's jackpot: it starts at 1,000 and grows by 250 every game until somebody wins it.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => { frame.pause(); help.open(); });
-  help.autoOpen();
 })();

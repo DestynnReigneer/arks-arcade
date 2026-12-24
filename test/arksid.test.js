@@ -367,7 +367,38 @@ async function run({ base, root, fake, admin: ADMIN }) {
     const chatPush = fake.pushes.filter(p => p.to === fake.users.sam.id);
     ok('a chat message tells the others who aren\'t looking, as a chat, never with the words', chatPush.length === 1 && chatPush[0].kind === 'chat' &&
       chatPush[0].body === 'Kim sent a chat message in Chess.' && !/ready when/.test(JSON.stringify(chatPush[0])) && !fake.pushes.some(p => p.to === fake.users.kim.id), JSON.stringify(fake.pushes));
+    // urlAsGiven is the address as the game itself wrote it, before the arcade put anything right (arcade/push.js).
+    const both = list => JSON.stringify(list.map(p => [p.urlAsGiven, p.url]));
+    ok('…and tapping it opens that Chess game: Chess gives a path that starts with /', chatPush.length === 1 && chatPush[0].urlAsGiven === `/chess.html?room=${hostRoom.code}` &&
+      chatPush[0].url === chatPush[0].urlAsGiven, both(chatPush));
+    // The game starts and Kim (White) moves while Sam isn't looking: Sam hears it's their move.
+    const samSeat = (await chessCall(`/rooms/${hostRoom.code}/join`, samCC, {})).data;
+    await chessCall(`/rooms/${hostRoom.code}/ready`, samCC, { playerId: samSeat.playerId, token: samSeat.token, ready: true });
+    await chessCall(`/rooms/${hostRoom.code}/start`, kimCC, lobbySeat);
+    fake.pushes.length = 0;
+    const moved = await chessCall(`/rooms/${hostRoom.code}/move`, kimCC, { ...lobbySeat, from: 'e2', to: 'e4' });
+    await settle();
+    const turnPush = fake.pushes.filter(p => p.to === fake.users.sam.id);
+    ok('a Chess move tells the other player it\'s their move, as a turn', moved.status === 200 && turnPush.length === 1 && turnPush[0].kind === 'turn' &&
+      turnPush[0].body === 'Kim moved. Your move!' && turnPush[0].tag === `chess-${hostRoom.code}`, JSON.stringify([moved.status, fake.pushes]));
+    ok('…with an address that opens that game: Chess gives a path that starts with /', turnPush.length === 1 && turnPush[0].urlAsGiven === `/chess.html?room=${hostRoom.code}` &&
+      turnPush[0].url === turnPush[0].urlAsGiven, both(turnPush));
     await chessCall(`/rooms/${hostRoom.code}/leave`, kimCC, lobbySeat);
+
+    // The other games with a lobby chat: Know-It-All, and the two card games.
+    const gameCall = (p, who, body) => fetch(`${base}/api${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': who.token }, body: JSON.stringify(body || {}) })
+      .then(async r => ({ status: r.status, data: await r.json().catch(() => null) }));
+    for (const [game, page, made] of [['trivia', 'trivia', { name: 'Kim', settings: {} }], ['partdeux', 'partdeux', { name: 'Kim', level: 'kids' }], ['daredevil', 'daredevil', { name: 'Kim', level: 'kids' }]]) {
+      const host = (await gameCall(`/${game}/rooms`, kimCC, made)).data || {};
+      await gameCall(`/${game}/rooms/${host.code}/join`, samCC, { name: 'Sam' });
+      fake.pushes.length = 0;
+      const said = await gameCall(`/${game}/rooms/${host.code}/chat`, kimCC, { playerId: host.playerId, token: host.token, text: 'hello there' });
+      await settle();
+      const heard = fake.pushes.filter(p => p.to === fake.users.sam.id);
+      ok(`a chat message in a ${game} lobby opens that lobby: /${page}.html?join=…`, said.status === 200 && heard.length === 1 && heard[0].kind === 'chat' &&
+        heard[0].urlAsGiven === `/${page}.html?join=${host.code}` && heard[0].url === heard[0].urlAsGiven, JSON.stringify([host.code, said.status, fake.pushes]));
+      await gameCall(`/${game}/rooms/${host.code}/leave`, kimCC, { playerId: host.playerId, token: host.token });
+    }
   }
 
   ok('a phone can turn them off again', (await samCB.call('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub('sam').endpoint } })).status === 200 &&
@@ -656,6 +687,21 @@ async function run({ base, root, fake, admin: ADMIN }) {
     ok('…and after ten, even the right PIN waits', after.status === 429);
     ok('…and so does the password header', (await browser().call('/api/admin/version', { headers: { 'X-Admin-Token': ADMIN } })).status === 429);
     ok('a write from another site is refused', (await guesser.call('/api/admin/logout', { method: 'POST', body: {}, headers: { Origin: 'https://evil.example' } })).status === 403);
+  }
+
+  console.log('\n-- every notification opens a page on this arcade --');
+  {
+    // The sign-in service only accepts an address that is a path starting with one "/", 300 characters at the most.
+    // Anything else and the notification reaches nobody. The arcade puts a bare page name right before sending
+    // (arcade/push.js), which would hide a game that writes one, so two things are checked for every notification
+    // and trophy post this whole suite asked for: the address as the game wrote it (`given`), and the one sent (`url`).
+    const rule = /^\/(?![/\\])[^\s]{0,299}$/;
+    const withAddress = fake.addresses.filter(a => a.url !== undefined || a.given !== undefined);
+    const wroteWrong = withAddress.filter(a => typeof a.given !== 'string' || !rule.test(a.given));
+    const sentWrong = withAddress.filter(a => typeof a.url !== 'string' || !rule.test(a.url));
+    ok('the suite sent notifications and trophy posts to check', withAddress.length >= 8, `${withAddress.length} seen`);
+    ok('every game wrote its address as a path that starts with /', wroteWrong.length === 0, JSON.stringify(wroteWrong));
+    ok('…and every address sent is one the sign-in service accepts', sentWrong.length === 0, JSON.stringify(sentWrong));
   }
 
   console.log(`\n  ${pass} passed, ${fail} failed`);

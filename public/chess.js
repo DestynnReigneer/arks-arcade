@@ -108,6 +108,7 @@
     Blip.unlock();
     $('createMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api('/api/chess/rooms', { name: $('hostName').value, color: S.createColor }, profileHeaders());
       enterRoom(r);
     } catch (e) { $('createMsg').textContent = e.message; }
@@ -173,6 +174,7 @@
   async function joinLobby() {
     $('detailsMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api(`/api/chess/rooms/${S.detailsCode}/join`, { name: $('joinName').value }, profileHeaders());
       closeDetails();
       enterRoom(r);
@@ -312,7 +314,8 @@
     $('lobbyCount').textContent = `${snap.seats.length} of ${snap.max || 2} players`;
     if (S.room) ArcadeQR.lobbyButton($('lobbySeats'), 'chess.html', S.room.code);
     LobbyUI.seats($('lobbySeats'), snap.seats, { max: snap.max || 2, canMute: host, onMute: (seat, on) => mute(seat, on),
-      onRemove: seat => roomCall('remove', { seat }).then(applySnap, e => toast(e.message)) });
+      // Remove Player asks the host why first (removal.js); the lobby's own updates show the seat gone.
+      onRemove: seat => ArcadeRemoval.ask({ game: 'chess', ...S.room, seat, name: (snap.seats.find(s => s.id === seat) || {}).name || 'this player' }) });
     $('lobbyHost').classList.toggle('hidden', !host);
     $('lobbyGuest').classList.toggle('hidden', host);
     if (host) {
@@ -356,7 +359,8 @@
     S.es = new EventSource(`/api/chess/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
     S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
     S.es.addEventListener('closed', () => { leaveRoom(); show('setup'); toast('The host closed the lobby.'); });
-    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); toast('The host removed you from the lobby.'); });
+    // The card saying who removed them and why comes from removal.js.
+    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
@@ -737,11 +741,9 @@
 
   // Points for beating the computer: harder levels and quicker wins score
   // more; each suggestion costs a little.
+  // The numbers are the engine's (WIN_POINTS), so the Points chart shows the same ones.
   function winPoints() {
-    const base = { easy: 100, medium: 300, hard: 600 }[S.level];
-    const mult = { easy: 1, medium: 2, hard: 3 }[S.level];
-    const myMoves = Math.ceil(S.moves.length / 2);
-    return Math.max(10, base + Math.max(0, 80 - myMoves) * mult * 2 - S.suggestions * 25 * mult);
+    return E.winPoints(S.level, Math.ceil(S.moves.length / 2), S.suggestions);
   }
 
   // The end of a game: the shared end window (end-window.js). A win against the computer saves its
@@ -937,6 +939,8 @@
   $('scoresBtn').addEventListener('click', () => openScores(S.level));
   $('scoresClose').addEventListener('click', () => $('scoresView').classList.add('hidden'));
   $('helpBtn').addEventListener('click', () => help.open());
+  // The Points chart lights up the level of a game against the computer while it's on the board (points.js).
+  window.arcadePointsColumn = () => (S.mode === 'ai' && S.state && !S.ended && !$('game').classList.contains('hidden') ? LEVEL_NAME[S.level] || null : null);
   Blip.muteButton($('muteBtn'));
 
   // Back: from a game (or its results, or the two-phone lobby) to the setup
@@ -988,5 +992,4 @@
   } else if (roomParam) {
     openRoom(roomParam);
   }
-  help.autoOpen();
 })();

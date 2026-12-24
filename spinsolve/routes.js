@@ -6,7 +6,7 @@
 // every score.
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('../db');
 const comm = require('../arcade/comm');
 const adultPin = require('../arcade/adult-pin');
@@ -70,7 +70,9 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     res.json({
       levels: Object.values(P.LEVELS).map(l => ({ ...l, builtin: P.BUILTIN[l.id].length })),
       adultRequiresPin: adultPin.status().set,
-      packs: allPacks().map(r => rowToPack(r)).filter(p => !p.adult || open)
+      packs: allPacks().map(r => rowToPack(r)).filter(p => !p.adult || open),
+      // The money rules, for the Points chart (points.js), straight from the game.
+      scoring: { wedges: game.WEDGES, vowelCost: game.VOWEL_COST, solveMin: game.SOLVE_MIN, maxStrikes: game.MAX_STRIKES }
     });
   });
 

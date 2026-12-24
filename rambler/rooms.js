@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { sameSecret } = require('../arcade/security');
 const round = require('./round');
 const boards = require('./boards');
 
@@ -263,9 +264,10 @@ function requireRoom(code) {
 }
 
 function authenticate(room, id, suppliedToken) {
-  const key = String(id || '');
+  // Only text counts: anything else a request can carry here (a list, an object) is nobody's seat or token.
+  const key = typeof id === 'string' ? id : '';
   const player = room.players.get(key) || (room.screen && room.screen.id === key ? room.screen : null);
-  if (!player || !suppliedToken || player.token !== String(suppliedToken)) {
+  if (!player || typeof suppliedToken !== 'string' || !sameSecret(suppliedToken, player.token)) {
     throw fail('Not a member of this room.', 403);
   }
   return player;
@@ -510,6 +512,7 @@ function subscribe(code, id, suppliedToken, res) {
   res.write('retry: 2000\n\n');
 
   const client = { playerId: player.id, res };
+  require('../arcade/live-cap').capStreams(room.clients, player.id);   // one seat keeps a few connections; the oldest closes
   room.clients.add(client);
   player.clients++;
 

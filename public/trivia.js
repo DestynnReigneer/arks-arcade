@@ -183,6 +183,7 @@
       if (S.mode.startsWith('tv')) return await hostOnTv(S.mode);
       if (S.mode === 'solo' || S.mode === 'local') return await startLocal();
       if (S.mode === 'host') {
+        if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
         const r = await api('/api/trivia/rooms', { name: $('hostName').value, settings: settings() }, { ...pinHeaders(), ...profileHeaders(), ...deviceHeaders() });
         enterRoom(r);
         return;
@@ -262,6 +263,7 @@
     if (!l) return;
     $('detailsMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api(`/api/trivia/rooms/${l.code}/join`, { name: $('joinName').value }, { ...profileHeaders(), ...deviceHeaders() });
       closeDetails(); enterRoom(r);
     } catch (e) { $('detailsMsg').textContent = e.message; }
@@ -327,10 +329,10 @@
     renderQuestion(q, g.qi, g.questions.length, g.players.length > 1 ? `${owner.name.toUpperCase()}'S QUESTION` : null);
     renderStrip(g.players, owner.id);
     const total = g.settings.seconds * 1000;
-    const started = Date.now();
     g.answered = false;
-    enableAnswers(choice => answerLocal(choice, Date.now() - started, total));
-    runTimer(started + total, total, () => answerLocal(null, total, total));
+    // The time used is what the clock shows, so a wait while How to play or the Points chart was open isn't counted.
+    enableAnswers(choice => answerLocal(choice, total - timerLeft(), total));
+    runTimer(Date.now() + total, total, () => answerLocal(null, total, total), { waits: true });
   }
 
   async function answerLocal(choice, used, total) {
@@ -378,16 +380,24 @@
     if (S.es) S.es.close();
     const { code, playerId, token } = S.room;
     S.es = new EventSource(`/api/trivia/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
-    S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
-    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); toast('The host removed you from the lobby.'); });
+    S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
+    // The card saying who removed them and why comes from removal.js.
+    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/trivia/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); } else again(); }).catch(again);
+        .then(r => { if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
     };
+  }
+
+  // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
+  function reopenLink() {
+    const code = S.skippedLink;
+    S.skippedLink = '';
+    if (code) openFromLink(code);
   }
 
   function leaveRoom() {
@@ -524,9 +534,9 @@
       if (p.mutedChat) tag('🔇');
       // The host can mute someone's chat or take them out of the lobby.
       if (snap.host && !snap.screen && p.device && p.id !== snap.you) {
-        for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat })], ['Remove Player', () => roomPost('remove', { seat: p.id })]]) {
+        for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat })], ['Remove Player', () => ArcadeRemoval.ask({ game: 'trivia', ...S.room, seat: p.id, name: p.name })]]) {
           const b = document.createElement('button');
-          b.className = 'lb-mute';
+          b.className = 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : '');
           b.style.marginLeft = '8px';
           b.textContent = label;
           b.onclick = act;
@@ -646,13 +656,24 @@
 
   let raf = null;
   const thinking = Blip.thinker();
-  function runTimer(endsAt, total, onEnd) {
+  // A question on this device (on your own, or passing it around) waits while How to play or the Points chart is
+  // open, and carries on from where it was (waits). A lobby's clock is everyone's, so it keeps going for the others.
+  let clockEnds = 0, clockAt = 0, clockWaits = false;
+  // While it waits, the question and its answers are hidden: the wait isn't thinking time.
+  const veil = () => Tutorial.veil([$('qText'), $('qPic'), $('answers')], clockWaits && Tutorial.open);
+  const timerLeft = () => Math.max(0, clockEnds - Date.now());
+  function runTimer(endsAt, total, onEnd, { waits = false } = {}) {
     stopTimer();
     const fill = $('qTimerFill');
     let lastSec = null;
     thinking.reset();
+    clockEnds = endsAt; clockAt = Date.now(); clockWaits = waits;
+    veil();
     const tick = () => {
-      const left = Math.max(0, endsAt - Date.now());
+      const now = Date.now();
+      if (waits && help.isOpen) { clockEnds += now - clockAt; clockAt = now; raf = requestAnimationFrame(tick); return; }
+      clockAt = now;
+      const left = Math.max(0, clockEnds - now);
       fill.style.transform = `scaleX(${left / total})`;
       $('qTimerFill').parentElement.classList.toggle('low', left < 5000);
       const sec = Math.ceil(left / 1000);
@@ -661,12 +682,13 @@
       if (Blip.tuneOn) thinking.step(left);
       else if (sec !== lastSec && sec <= 5 && sec > 0) Blip.tone(sec <= 2 ? 1320 : 990, 0.04, { type: 'square', volume: 0.04 });
       lastSec = sec;
-      if (left <= 0) { raf = null; onEnd(); return; }
+      if (left <= 0) { raf = null; clockWaits = false; veil(); onEnd(); return; }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
   }
-  function stopTimer() { if (raf) cancelAnimationFrame(raf); raf = null; }
+  function stopTimer() { if (raf) cancelAnimationFrame(raf); raf = null; clockWaits = false; veil(); }
+  Tutorial.watch(() => veil());
 
   function sound(correct) {
     if (correct) Blip.tune([[660, 0.08], [880, 0.08], [1320, 0.16]], { type: 'triangle' });
@@ -740,7 +762,7 @@
 
   const help = Tutorial.create('trivia', [
     { emoji: '🧠', title: 'The goal', html: `<p>Answer multiple-choice questions. Right answers score points: <b>100</b> easy, <b>200</b> medium, <b>300</b> hard, plus up to half again for answering <b>fast</b>.</p><p>Most points at the end knows it all.</p>` },
-    { emoji: '🎮', title: 'Ways to play', html: `<table>
+    { emoji: '🎮', title: 'Ways to play', html: `<table class="tut-stack">
         <tr><td>🙂 Solo</td><td>Just you. Get on the 🏆 board.</td></tr>
         <tr><td>📱 Multiplayer-Shared device</td><td>Take turns; everyone gets their own questions.</td></tr>
         <tr><td>📱📱 Multiplayer-Multiple devices</td><td>Players use their own devices. The quickest to answer correctly, receives the highest score. Join from 🔎 List Hosted Games.</td></tr>
@@ -851,12 +873,14 @@
   setMode(S.mode);
   renderNames();
   loadConfig();
-  const joinParam = new URLSearchParams(location.search).get('join');
-  if (joinParam) openFromLink(joinParam.toUpperCase().slice(0, 4));
-  try {
-    const saved = JSON.parse(sessionStorage.getItem('trivia.room') || 'null');
-    if (saved && saved.code) { S.room = saved; connect(); }
-  } catch { /* nothing saved */ }
-  // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) help.autoOpen();
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('trivia.room') || 'null'); } catch { /* nothing saved */ }
+  if (!saved || !saved.code) saved = null;
+  // A device that joined through the link and reloads still has ?join=CODE in its address. It's
+  // already in that game, so it goes straight back to its seat with no join card over it.
+  const joinParam = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+  if (joinParam && !(saved && saved.code === joinParam)) openFromLink(joinParam);
+  // If that seat turns out to be gone (the lobby closed, or the host removed this player), the link is opened then.
+  else if (joinParam) S.skippedLink = joinParam;
+  if (saved) { S.room = saved; connect(); }
 })();

@@ -322,6 +322,7 @@
   async function startOnline() {
     $('onlineMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await call('/games', { kind: 'online', seats: S.onlineSeats, dictionary: S.onlineDict });
       if (window.ArcadeStats) ArcadeStats.play();
       showGame(r.game);
@@ -436,6 +437,7 @@
       $('inviteJoin').onclick = async () => {
         if (!me()) { ArcadeProfile.open(); return; }
         try {
+          if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
           const j = await call(`/lobby/${encodeURIComponent(code)}/join`, {});
           showGame(j.game);
         } catch (e) { $('inviteMsg').textContent = e.message; }
@@ -1176,8 +1178,6 @@
     else if (q.get('game')) openGame(q.get('game'));
     else home();
   }).catch(e => toast(e.message, 5000));
-  // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) help.autoOpen();
   if (TV) {
     // Adults' night ended (Back to family, or it ran out): family words at once.
     document.addEventListener('arcadetv:mode', e => {

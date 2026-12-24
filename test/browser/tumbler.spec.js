@@ -16,7 +16,7 @@ test('a countdown, then three pops in Tumbler Rumble', async ({ page, isMobile }
   await openPage(page, '/tumbler.html');
   await page.getByRole('button', { name: /Play as a guest/ }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  // How to play opens by itself the first time.
+  // (How to play used to open by itself on a first visit.)
   const close = page.locator('.tut-x');
   if (await close.isVisible().catch(() => false)) await close.click();
 

@@ -39,14 +39,30 @@
     { name: 'The Gauntlet', note: 'Everything at once: the sliding jackpot, a ramp, beads and a pothole. Clear it and you start over at The Classic.', zone: GOLD, ramp: [4.2, 6.9, 0.5], beads: [8.0], holes: [9.9], gates: zone([[3.2, 5], [7.4, 10], [8.9, 15], [10.4, 20]]) }
   ];
   var BALLS = 8, REFILL2 = 4, SET2 = 5, RAMP_G = 16, HOLE_V = 3, HOLE_COST = 1.0, BACK_G = 6;
+  // The Super Bonus: where it starts, what a ball that misses it adds (from and to), and now and then a boost on top.
+  var JACK0 = 200, GROW = [25, 40], BOOST = [75, 100], BOOST_CHANCE = 0.12;
   var CAMY = 12, CAMB = 12.5, CAML = 8;
   var END = 24, A_UP = 5.5, GATE_COST = 0.3, NOISE = 0.045, TILT = 0.11, Z0 = 8;
   // the fan's gusts: smooth but uneven, so it never settles into an easy rhythm
   function windAt(t, max) { return max * (0.5 + 0.5 * Math.sin(0.9 * t + 2 * Math.sin(0.37 * t))); }
+  // Where a game that started at level `start` (counted from 0) is after `ups` Super Bonuses: its level, whether it
+  // has been around all twenty, the balls its last refill gave, and all the balls it has been handed so far.
+  function reached(start, ups) {
+    var idx = start, lapped = false, last = BALLS, handed = BALLS;
+    for (var i = 0; i < ups; i++) { idx++; if (idx >= LEVELS.length) { idx = 0; lapped = true; } last = lapped || idx >= SET2 ? REFILL2 : BALLS; handed += last; }
+    return { idx: idx, lapped: lapped, last: last, handed: handed };
+  }
+  // The most one ball can win at a gate that isn't the Super Bonus, and the most one ball can add to the jackpot
+  // (GROW, and now and then a BOOST on top). A game kept before 2026-12-21 grew by as little as 5 a ball, and it can
+  // still be picked up, so GROW_KEPT is the least a kept game's jackpot may have grown.
+  var GATE_MAX = Math.max.apply(null, LEVELS.map(function (l) { return Math.max.apply(null, l.gates.map(function (gt) { return gt[1] === 'J' ? 0 : gt[1]; })); }));
+  var GROW_MIN = GROW[0], GROW_MAX = GROW[1] + BOOST[1], GROW_KEPT = 5, SCORE_MAX = 50000;
   function gauss() { var u = 1 - Math.random(), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 
   var g = {
     id: 'launcher', name: 'ARKS Launcher', track: 'electro',
+    // What the Points chart (points.js) reads, so it shows the game's own numbers.
+    scoring: { levels: LEVELS, jackpotStart: JACK0, grow: GROW, boost: BOOST },
     tvHint: 'Hold OK to pull back and let go to launch. On a game controller, A, X, R1 or the right trigger works too, and Start pauses.',
     pad: [['HOLD TO PULL, LET GO TO LAUNCH', 'hold']],
     options: [{ id: 'start', label: 'Start at', def: '0', choices: LEVELS.map(function (l, i) { return [String(i), l.name]; }) }],
@@ -68,7 +84,7 @@
         var neon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, L), CAB.glow(0x2f8bff, 2.4)); neon.position.set(x * 1.27, -0.32, -L / 2 + 1.5); neon.userData.noShadow = true; lane.add(neon);
       });
       var endW = new THREE.Mesh(CAB.rbox(3.6, 1.4, 0.4, 0.12), CAB.shiny(0xc4202e)); endW.position.set(0, 0.5, -END - 0.3); lane.add(endW);
-      this.levelGroup = new THREE.Group(); lane.add(this.levelGroup); this.jackpot = 200; this.buildLevel(0);
+      this.levelGroup = new THREE.Group(); lane.add(this.levelGroup); this.jackpot = JACK0; this.buildLevel(0);
       // the plunger with its spring
       this.plunger = new THREE.Group(); lane.add(this.plunger);
       var rod = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.2, 16), CAB.chrome()); rod.rotation.x = Math.PI / 2; rod.position.z = 1.1; this.plunger.add(rod);
@@ -189,8 +205,8 @@
     retune: function (first) { this.tune = Math.random() < 0.25 && !first ? 0.93 + Math.random() * 0.14 : 0.96 + Math.random() * 0.08; },
     reset: function () {
       if (this.played) this.retune(); this.played = true;
-      var first = +(this.opt.start || 0) || 0; if (this.lvIndex !== first) this.buildLevel(first); this.level = first + 1; this.jackpot = 200; this.jackTex.redraw();
-      this.lapped = false; this.score = 0; this.left = BALLS; this.over = false; this.result = ''; this.s = 0; this.v = 0; this.st = 'ready'; this.pull = 0; this.holding = false; this.passed = -1;
+      var first = +(this.opt.start || 0) || 0; if (this.lvIndex !== first) this.buildLevel(first); this.level = first + 1; this.jackpot = JACK0; this.jackTex.redraw();
+      this.lapped = false; this.ups = 0; this.score = 0; this.left = BALLS; this.over = false; this.result = ''; this.s = 0; this.v = 0; this.st = 'ready'; this.pull = 0; this.holding = false; this.passed = -1;
       this.sparks.clear(); this.pop.clear(); this.jackBulbs.mode = 'chase'; this.place();
     },
     audio: function (ev) {
@@ -214,7 +230,7 @@
     settle: function () {
       var gi = this.passed, val = gi < 0 ? 0 : this.gateObjs[gi].v, at = this.worldAt(this.s, 1.4);
       if (val === 'J') {
-        var won = this.jackpot; this.score += won; this.jackpot = 200;
+        var won = this.jackpot; this.score += won; this.jackpot = JACK0;
         CAB.call('SUPER BONUS!', 'huge', '+' + won + ' points', 2.8); this.jackCam = 2.6; S.fx.boost(); S.fx.fanfare(); S.fx.coins(2.2); CAB.shake(0.3);
         this.levelUp = true;
         this.sparks.burst(at, [0xffd23f, 0x7dff6a, 0xff2ec4, 0xffffff], 160, 8, 6); this.jackBulbs.mode = 'flash'; var jb = this.jackBulbs; setTimeout(function () { jb.mode = 'chase'; }, 3000);
@@ -223,8 +239,8 @@
         if (val) { this.score += val; this.pop.pop(at, '+' + val, '#ffd23f', 0.8); S.fx.land(Math.min(12, gi)); } else { CAB.toast('Too soft', true); S.fx.bonk(); }
         // a real near miss: one gate short of the jackpot, or one gate past it
         if ((gi === this.JI - 1 || gi === this.JI + 1) && Math.random() < 0.6) { setTimeout(function () { S.fx.womp(); }, 250); CAB.call('SO CLOSE!', '', gi === this.JI - 1 ? 'One gate short of the Super Bonus' : 'Just past the Super Bonus', 1.8); }
-        this.jackpot += 5 + Math.floor(Math.random() * 4);
-        if (Math.random() < 0.12) { var boost = 25 + Math.floor(Math.random() * 51); this.jackpot += boost; setTimeout(function () { CAB.toast('Jackpot boost +' + boost); S.fx.sparkle(); }, 1100); }
+        this.jackpot += GROW[0] + Math.floor(Math.random() * (GROW[1] - GROW[0] + 1));
+        if (Math.random() < BOOST_CHANCE) { var boost = BOOST[0] + Math.floor(Math.random() * (BOOST[1] - BOOST[0] + 1)); this.jackpot += boost; setTimeout(function () { CAB.toast('Jackpot boost +' + boost); S.fx.sparkle(); }, 1100); }
       }
       this.jackTex.redraw();
       this.st = 'done'; this.wait = val === 'J' ? 3.0 : 1.6;
@@ -323,12 +339,56 @@
         // After the last level it starts over at The Classic, still with half refills
         var to = this.lvIndex + 1; if (to >= LEVELS.length) { to = 0; this.lapped = true; }
         var refill = this.lapped || to >= SET2 ? REFILL2 : BALLS;
-        this.levelUp = false; this.level++; this.left = refill; this.buildLevel(to); this.jackpot = 200; this.jackTex.redraw();
+        this.levelUp = false; this.level++; this.ups++; this.left = refill; this.buildLevel(to); this.jackpot = JACK0; this.jackTex.redraw();
         var msg = this.lv.name + '. ' + this.lv.note + ' Balls refilled to ' + refill + '.';
         if (to === SET2 && !this.lapped) msg = 'The second set starts here, and a Super Bonus only refills half your balls from now on. ' + msg;
         CAB.call('LEVEL ' + this.level, 'good', msg, 4); S.fx.lap(); this.st = 'ready';
       } else if (this.left <= 0) { this.st = 'done'; this.over = true; this.result = 'Reached level ' + this.level + ' with ' + this.score + ' points.'; CAB.call('GAME OVER', 'good', this.score + ' points', 2.4); }
       else this.st = 'ready';
+    },
+    // ---- a paused game (cab-frame.js keeps it) ----
+    // The game between balls: how many Super Bonuses there have been (with the level it started at, that's the level
+    // it's on), the balls left, the score, the jackpot, and where the sliding jackpot was.
+    snap: function () { return { v: 1, ups: this.ups, left: this.left, score: this.score, jackpot: this.jackpot, zt: this.lv.zone ? this.zt % this.lv.zone[2] : 0 }; },
+    // A game kept while the ball is rolling is kept as if that ball won nothing (the maintainer, 2026-12-19): the
+    // ball is spent and the jackpot grows by the least a ball adds, so nobody launches a bad ball again. Once the
+    // ball has stopped, what's kept is what the next ball starts from (the next level after a Super Bonus). If it
+    // was the last ball, what's kept is a game that ends as soon as it's picked up. Before the first ball there's
+    // nothing to keep.
+    freeze: function () {
+      if (this.over) return null;
+      var d = this.snap();
+      if (this.st === 'roll') d.jackpot += GROW_MIN;
+      else if (this.levelUp) { d.ups++; d.left = reached(+(this.opt.start || 0) || 0, d.ups).last; d.jackpot = 200; d.zt = 0; }
+      return d.ups > 0 || d.left < BALLS ? d : null;
+    },
+    // No balls left: the kept game had already ended (the frame ends it at once instead of holding it).
+    ended: function (d) { return d.left === 0; },
+    // The line under a paused game, and in the Continue row.
+    pausedLine: function (d) {
+      var n = function (n) { return n.toLocaleString('en-US'); };
+      return 'Paused on level ' + n((+(this.opt.start || 0) || 0) + 1 + d.ups) + ' with ' + d.left + (d.left === 1 ? ' ball' : ' balls') + ' left and ' + n(d.score) + (d.score === 1 ? ' point' : ' points');
+    },
+    // Takes only what a real game could be: no more balls than the last refill gave, a jackpot that grew by what the
+    // balls since then could add, and a score no higher than the balls played so far could win (each Super Bonus
+    // pays the jackpot, which starts at 200 and only grows with the balls that missed it).
+    thaw: function (d) {
+      var int = function (n, lo, hi) { return Number.isInteger(n) && n >= lo && n <= hi; };
+      if (!d || typeof d !== 'object' || d.v !== 1 || !int(d.ups, 0, 400)) return false;
+      var start = +(this.opt.start || 0) || 0, r = reached(start, d.ups);
+      if (!int(d.left, 0, r.last) || (d.ups === 0 && d.left === BALLS)) return false;
+      var used = r.last - d.left, plain = r.handed - d.left - d.ups;
+      if (!int(d.jackpot, 200 + GROW_KEPT * used, 200 + GROW_MAX * used)) return false;
+      if (!int(d.score, 200 * d.ups, Math.min(SCORE_MAX, 200 * d.ups + (GATE_MAX + GROW_MAX) * plain))) return false;
+      if (typeof d.zt !== 'number' || !(d.zt >= 0 && d.zt < 1000)) return false;
+      this.reset();
+      if (this.lvIndex !== r.idx) this.buildLevel(r.idx);
+      this.ups = d.ups; this.level = start + 1 + d.ups; this.lapped = r.lapped; this.left = d.left; this.score = d.score; this.jackpot = d.jackpot; this.jackTex.redraw();
+      this.zt = d.zt; this.moveZone();
+      // (its last ball had already stopped: the game ends as soon as it's picked up)
+      if (d.left === 0) { this.st = 'done'; this.wait = 0.4; }
+      this.place();
+      return true;
     },
     // What goes on the board when the run ends.
     final: function () {

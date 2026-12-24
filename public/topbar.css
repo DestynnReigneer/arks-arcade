@@ -112,6 +112,10 @@
 .ah-menu .grid .ic { height: 22px; display: grid; place-items: center; font-size: 20px; color: #00ffc2; }
 .ah-menu .grid .ic svg { width: 22px; height: 22px; }
 .ah-menu .grid small { display: block; color: #00ffc2; font-size: 11.5px; font-weight: 600; }
+/* On and Off, told apart at a glance: Off is gray, and a switch that's on has a lit border. */
+.ah-menu .grid small.off { color: #a99bc0; }
+.ah-menu .grid button[aria-pressed="true"] { border-color: #00ffc2; box-shadow: inset 0 0 0 1px #00ffc2, 0 0 12px rgba(0, 255, 194, .35); }
+.ah-menu .grid button[aria-pressed]:focus-visible { outline: 2px solid #f5eaff; outline-offset: 2px; }
 @media (max-width: 640px) {
   .ah-menu { left: 10px !important; right: 10px; top: auto !important; bottom: max(10px, calc(100dvh - var(--app-h, 100dvh) + 10px)); width: auto; max-width: none; transform: translateY(14px); transform-origin: bottom center; }
   .ah-menu .grab { display: block; }

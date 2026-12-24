@@ -130,6 +130,7 @@ button:disabled { opacity: 0.4; cursor: default; }
   position: fixed; left: 50%; bottom: max(24px, calc(100dvh - var(--app-h, 100dvh) + 24px)); transform: translateX(-50%); z-index: 60;
   background: var(--card-2); border: 1px solid var(--accent); color: var(--text);
   padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: calc(100vw - 32px);
+  pointer-events: none;   /* it only says something: a tap or a finger goes to what's under it */
 }
 /* A phone turned sideways has its buttons along the bottom and down the side, so the
    message shows just under the top bar instead, where it covers nothing you tap. */

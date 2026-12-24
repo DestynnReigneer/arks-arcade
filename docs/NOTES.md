@@ -1,6 +1,6 @@
 # Status and to-dos
 
-Last updated 2026-12-04. Update this file whenever a piece of work lands or
+Last updated 2026-12-22. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
@@ -68,6 +68,1168 @@ The last game without a lobby got one. Built on a branch; it waits for the maint
   game lobby picked; with a solo game kept on the device, the home page's quick menu opens that game first; the
   same live-connection cap and address fingerprint are still to do in Chess and the other lobbies; no test yet
   with a kid's or a teen's device in this lobby.
+
+## Space Sharks: Auto shoot in the menu, and a place for a person's own settings (2026-12-21)
+
+The maintainer asked for the TV's shoot-by-itself as a choice on laptops and phones, with no effect on scores, that a
+person's account remembers.
+
+- **The switch** is "Auto shoot" in the waffle menu on Space Sharks' page, with On or Off under it. It's a button in
+  the game's header (`#autoBtn`) that the menu takes over, like Sudoku's switches, and `no-tv` keeps it off a TV,
+  where the ship always shoots by itself. Opening the menu pauses the game, as it always has.
+- **It only holds the button:** `hold` in the input `sharks.js` hands the game is true while it's on, the same as a
+  finger or Space held down, so the shots, the points and the leaderboard are the same. Nothing is shot on the start
+  screen, in a pause, during the 3, 2, 1 or behind the menu or How to play, since the game isn't stepped then.
+  Shooting yourself still works while it's on.
+- **Where it's kept:** the arcade had no place for a person's settings (the home page's order of games is a table of
+  its own), so there's a small one now: `profile_settings` in the arcade's own database (`arcade/my-settings.js`,
+  `GET` and `PUT /api/my-settings/:name`), one of the choices `CHOICES` lists for each setting (on or off for Auto
+  shoot, 1, 2 or 3 seconds of safe time, and normal, fast or fastest). Whose setting it is comes only from the
+  person's profile token, which counts only on the device it was handed to, so nobody can read or change someone
+  else's. Another game's setting is one more line in that list. The newest choice stays: one sent late says how long ago
+  it was made (`ago`, measured on the device, so a clock there that's set wrong doesn't matter as long as it stays just
+  as wrong), and an older one is left out.
+- **On the page** `public/my-settings.js` (`ArcadeSettings.get`, `load`, `set`) remembers the last answer on the device,
+  so the game starts right away with it, then asks the arcade. A choice the arcade couldn't be told is sent the next
+  time, unless the person chose again on another device after it. One the arcade refuses (400 or 404, say a choice
+  it no longer has) is dropped, and the device takes what the arcade has on that same load. A guest's choice stays on the device, for every guest
+  there.
+- **In every game's menu** (`topbar.js`): pressing an item that keeps the menu open leaves the keyboard on it, Off is
+  gray, and an on/off switch has a lit border while it's on and tells a screen reader so (`aria-pressed`). A paused
+  game's ▶ item reads "Keep going" (it said "Pause" everywhere but Sudoku, Clueless Crosswords and Dino Dash). In
+  Space Sharks, which pauses itself when the menu opens, pressing it did nothing, since the menu closing counted as
+  still open and paused the game again.
+- **Tests:** `test/my-settings.test.js` (kept per person, refused without a token, only the setting's own choices),
+  `token-device.test.js` (two more ways in), `sharks-auto.spec.js` (the menu, a guest's reload, two devices of one
+  person and someone else's, two people taking turns on one device, storage that fails once, the keyboard and Keep
+  going in the menu, no shots while it's paused, counting or covered), and `sharks-options.spec.js` (the two settings
+  in the menu: each press moves on, the keyboard stays, a change mid-game counts after the 3, 2, 1, a paused game
+  takes the current choice, whole at 320 wide, two people on one device) and `tv-games.spec.js` (not on a TV).
+- **Two settings in the menu, beside Auto shoot (the maintainer's ask, 2026-12-22):** "Safe time after a hit"
+  (Easy (3 seconds), Normal (2 seconds), Hard (1 second); Easy to begin with, the maintainer's "Go with 3") and
+  "Game speed" (Normal, Fast, Fastest). They were on the start screen at first, which was a misreading: the maintainer
+  wanted them in the top bar's menu, and the start screen is back to how it was. They're header buttons the menu takes
+  over (`#safeBtn`, `#speedBtn`, `data-stay`, the choice in `data-note`), and each press moves to the next choice the
+  way Sound does, with the menu staying open and the keyboard on it. A screen reader hears the name and the choice.
+  Kept like Auto shoot, as `sharks-safe-time` (1, 2 or 3) and `sharks-speed` ("normal", "fast", "fastest"); the
+  arcade refuses anything else (`CHOICES` in `arcade/my-settings.js`, which keeps a choice as JSON now; a row kept as
+  1 or 0 still reads as on or off).
+  - **A change counts right away.** Opening the menu pauses the game, and when the 3, 2, 1 after it ends the game
+    takes the person's current choice (`takeChoices` in `sharks.js`). A paused game that's picked up again does the
+    same, so `g.safe` and `g.speed` saved with it are only what it had when it was paused. A safe time already running
+    keeps the length it started with. The game on the start screen takes a change at once.
+  - **Speed** (`SPEEDS` in the engine): the game moves on `dt` times the speed, in the same short steps, so the
+    ship, the sharks, the shots and the shooting rate all speed up evenly and nothing passes through anything. The
+    seconds people read stay real (`realOf`): the safe time, blast shots, a frozen shark, an ink cloud, and the safe
+    moment after a new ship comes out. The points don't change, by the maintainer's choice.
+  - **On a TV** they're above Play instead (`#options`, `.seg`, shown only with `html.tv` on the start screen and
+    while a paused game waits). The remote does reach the TV's top bar (Up past the first row, then right to the
+    menu button), but on a TV that menu holds no game settings, only Full screen and Report a problem (`topbar.js`
+    leaves the game's buttons out on a TV, since the game's own header row is on the screen there), and the arrows
+    aren't kept inside it, so they walk out to the page behind. Above Play, the settings show their words big and the
+    arrows go straight to them. The TV doesn't know who's playing until "Who played?" at the end, so its choices are
+    kept for the TV, the way a guest's are kept for a device.
+- **The TV highlight no longer scrolls for nothing** (`tvRevealAt` in `tv.js`, which `tv-play.js` calls too, shared by
+  every TV page; `tvSeen` decides): what it lands on is centered only when some of it can't be seen, meaning its
+  middle or the middle of an edge is off the screen or has something on top of it (the top bar, the TV's name tag
+  along the bottom, or the edge of a list that scrolls on its own). Anything sideways behind the bar along the bottom
+  (`#tvBar`, 30px up) has to end above its top. Centering it anyway moved Space Sharks' page 166px, and the top bar
+  then covered the title, buttons and scores for the whole game. Allowing only for the top bar left Dare Devil's last
+  button under the name tag. Tests: `tv-party.spec.js` walks every TV page down to its last control and checks
+  nothing covers it, Dare Devil's and Chess's last buttons end above `#tvBar`, and `tv-games.spec.js` checks Up to
+  Space Sharks' settings and Down to Play leaves the page unscrolled, and again after Back.
+- **Words:** the maintainer approved all of them on 2026-12-22 ("Auto shoot" with On or Off, the two settings and
+  their choices). How to play doesn't mention them (the maintainer's answer: the menu is enough).
+
+## A Points chart in every game's menu (2026-12-14)
+
+The maintainer asked for a short chart of how scoring works in each game, like a casino's payout chart, opened from
+the top bar's menu (the waffle). The maintainer went through every line on 2026-12-21 and rewrote many of them.
+
+**What changed with that review (2026-12-21):**
+
+- **Rambler's words are worth about twice as much:** 2 points for 3 or 4 letters, then 4, 6, 10, and 20 for 8 or more
+  (`wordPoints` in `rambler/scoring.js`, `pointsFor` in `public/rambler.js`, and the table in How to play; the tests
+  hold all three together). A round's coins come from its score, so `coinsFor` in `rambler/progress.js` now divides
+  by 24 (it was 12) and a round pays about the coins it did. The MEGA WORD banner goes by the word (8 letters or more), not its points. The
+  50 and 100 point milestones are unchanged, so they're easier to reach.
+- **Bucket Drop's jackpot grows by 250 every game** (it was 10). An amount already stored carries on from where it is.
+  It stops growing at 999,250 (`max` in `arcade/cab-jackpot.js`, the owner's call on 2026-12-22), so the winner's
+  750 + 999,250 is exactly the board's 1,000,000 and a win can always be saved. That takes about 4,000 games without a
+  winner, and nothing on the screen says it: the number just stays put. An amount already stored above it reads as
+  999,250. The screen draws an amount of six digits a little narrower.
+- **ARKS Launcher:** a ball that misses the Super Bonus adds 25 to 40 (it was 5 to 8), and a surprise boost adds 75 to
+  100 (it was 25 to 75). A paused game kept before this still comes back (`GROW_KEPT`). The board's limit of 50,000 is unchanged.
+- **Scores already on the boards weren't touched.** Old Rambler and Launcher scores are from the smaller numbers.
+- **In a chart,** a row can be one line across (Brick Breaker's gold bricks), a `note` can sit under a row (Tower
+  Defense's worked example), a heading can say the column names again (`cols`), and a chart can set how wide its labels
+  are (`labelWidth`).
+- **Three lines say the game's rule where the first wording didn't:** solving pays at least $1,000 even with less than
+  that in the round, the others lose only that round's money, and 4 rows count for back-to-back as well as T-spins.
+
+- **`public/points.js` and `points.css`:** one popup for every game. `topbar.js` loads the script and puts
+  **💯 Points** in the menu on a page that has a chart (`ArcadePoints.has()`). The chart is a title, a table and at
+  most one tip line. It scrolls inside itself (a fade at an edge with more to see, no scroll bar), and the page
+  behind doesn't scroll.
+- **Closing:** its ✕, Esc, a tap outside it, and Back (the device's, the browser's and the TV remote's). Opening
+  it adds one step to the browser's history, like the big QR code and the hold menu, and Back uses that step up.
+  The step doesn't carry ArcadeBack's mark, so ArcadeBack never takes the game a screen back for it. Closing it
+  any other way takes the step back off, and only when the step on top is exactly its own. The keys belong to the
+  chart while it's open (the arrows scroll it).
+- **ArcadeBack waits for a popup's step** (`topbar.js`, from the guardian's review): while the step on top is the
+  chart's, the big QR code's or the hold menu's (`arcadePoints`, `qrBig`, `lpMenu`), `sync()` neither adds nor
+  takes away its own entry, and its entry never copies their marks. The 400 ms check catches up once the popup has
+  closed. Before this, a screen that left Chess's setup under the open chart put ArcadeBack's entry on top of the
+  chart's, and ✕ then took ArcadeBack's away, so the next Back threw the player out of the game. The big QR code
+  (`arcade-qr.js`) now only takes its own step back too. The hold menu (`longpress.js`, a kit file) still takes a
+  step back without looking; that's for the kit.
+- **From the play-test:** a tap in the first 400 ms after the chart opens, or the second click of a double click,
+  closes nothing (a double tap on Points used to open and close it at once; a key or the remote's OK always
+  works). The column names of a three-column chart stay at the top while it scrolls (sticky `thead`). The label
+  column takes 55% of a two-column table and 42% of a wider one, so short labels don't break next to long values.
+  The bug-report button waits while the chart is open (`html.pc-lock`). The fade at an edge with more to see is
+  44px, and a sideways phone gets tighter rows. A reload with a popup open leaves the browser on the popup's step:
+  `topbar.js` steps back off it as the page loads, and ArcadeBack takes its own entry up again once it's on top.
+  `fit.spec.js` checks every chart at 360x640, 412x640, 740x360 and 844x390.
+- **A game that ends under the chart** keeps its results until the chart closes (`end-window.js`), and the end
+  window counts `.pc-layer` as a dialog, so the chart's ✕, a tap outside it, Enter and Esc stay the chart's (on a
+  TV too) while results wait in the menu.
+- **The game waits** the way it does for How to play: `Tutorial.cover(on)` (new, in `tutorial.js`) makes every
+  game's `help.isOpen` true while the chart is up, and the `arcade:points` event says when it opens and closes.
+  Exactly what waits (corrected 2026-12-22, after the play-test found clocks running under the chart):
+  - **Snake, Block Drop, Brick Breaker and Tower Defense** stop moving. A game that was moving when the chart opened
+    counts 3, 2, 1 after it closes (`ArcadePaused.count`, the same countdown as carrying on from Pause), so the
+    snake no longer sets off the moment the chart closes and costs a life. A game that wasn't moving (the start
+    screen, Paused, a ball waiting on the paddle) just stays as it was.
+  - **Space Sharks** (2026-12-22) stops the same way and counts 3, 2, 1 with its own countdown after the chart closes.
+    Opening the top bar's menu already pauses it, so closing the chart carries on from that pause with the countdown
+    instead of leaving it on Paused. A game the player paused themselves stays paused.
+  - **The 3D cabinet games** pause on the event (`cab-frame.js`) and stay on Paused after it closes; Resume counts down.
+  - **Clocks that belong to this device wait** and carry on from where they were, for the chart and How to play alike:
+    Wordless's speed bonus (`app.js`), Rambler on your own, passing one device around, and a Marathon run (its
+    server's clock waits too: `POST /api/rambler/marathon/:id/hold`, and the wait isn't counted as time survived),
+    Shuffle Scuffle on your own (`POST /api/scuffle/solo/:id/hold`, which adds the wait to the round's end), and
+    Know-It-All on this device (the time used for the speed bonus is what the clock showed). Spin & Solve's turn
+    clock already waited for How to play, so it waits for the chart too. On the server, a word ends the wait (and a
+    Marathon hint, and picking a Scuffle daily up again), so a page whose release never arrived isn't stuck: when
+    its own clock runs out, Scuffle ends the round (`/stop`) and Marathon finishes the run.
+    While such a clock waits, what's being solved is hidden altogether (`Tutorial.veil` in `tutorial.js`, a
+    `.tut-veiled` class and `inert`, so it isn't drawn, read out or focusable): Know-It-All's question and answers,
+    Wordless's guesses and keyboard, Rambler's and Marathon's letters, word being made and words found, and Shuffle
+    Scuffle's letters, word being made and words found. It's back the moment the clock runs again. `Tutorial.watch`
+    tells a game when How to play or the chart opens or closes. A lobby's view stays as it is.
+  - **A lobby's clock is everyone's,** so in a Rambler, Shuffle Scuffle or Know-It-All lobby it keeps going for the
+    others while one person reads the chart. Words with Family and Chess have no clock.
+- **The focus after closing How to play or the chart** goes back (to the ? button, or the menu button for the chart)
+  only for someone using the keyboard or a remote, told by `:focus-visible` on what had the focus when it opened.
+  After a tap or a click the focus is let go, so the game's next Enter or Space (sending a Wordless guess, starting
+  Snake) doesn't open How to play or the menu again.
+- **The column being played lights up** (2026-12-22): a page can say which column of its chart it's playing with
+  `window.arcadePointsColumn`, and the chart lights that column and dims the others. Tower Defense says the map's
+  difficulty while a map is being played, Snake the speed of the game on the board, and Chess the level of a game
+  against the computer. Nothing lights up on a setup screen.
+- **Also from the 2026-12-22 play-test:** the TV's bar of remote buttons (`#tvBar`) waits while the chart is open
+  (it covered Words with Family's last line); the "more below" fade is worked out again when the card changes size
+  (a `ResizeObserver` on `.pc-body`, for a phone turned with the chart open); a cabinet game's numbers are a size
+  smaller at 380px wide and under, so a six-digit jackpot stays on one line; and Words with Family's "All seven
+  tiles in one turn" has its own heading, Bonus, since it isn't a square.
+- **Bucket Drop no longer loses a real win when the page's jackpot is out of date** (2026-12-22). `/api/cab-jackpot/bucketdrop/played` answers a win with `won`, the amount the server recorded, and the
+  game ends (and saves 750 + `won`) only once that answer is in, instead of adding the number the page was showing,
+  which the board refused if someone else had finished a game since. It waits at most 10 seconds for that answer, then
+  saves the amount it was showing. Each game also asks for the jackpot as it starts.
+- **The numbers come from the games:** the engines' own constants (new names for numbers that were inline:
+  `SnakeEngine.APPLE_POINTS`, `STAR_POINTS`, `STAR_EVERY`; Block Drop's `LINE_POINTS`, `TSPIN_POINTS`, `B2B`,
+  `COMBO_POINTS`, `PERFECT_POINTS` and the drop points; `BricksEngine.POINTS`; `TowersEngine.SCORE`;
+  `ChessEngine.WIN_POINTS` and `winPoints()`, which `chess.js` now calls), a cabinet game's object (`scoring` on
+  Bucket Drop, the Launcher and Big Swing, `allAboard` and `sizes` on the Train Station), `window.WordlessScoring`
+  and Rambler's `pointsFor`, `TriviaRules`, and each game's `/config` (Words with Family, Shuffle Scuffle, Dare
+  Devil's `chickenCost` and `chickenSips`, and Spin & Solve's new `scoring`). Two numbers can't be read by the page and are typed in
+  `TYPED` (Rambler's theme double and Bucket Drop's jackpot step); `test/points.test.js` checks them.
+- **Charts:** Wordless, Rambler, Words with Family, Shuffle Scuffle, Spin & Solve, Know-It-All, Snake, Block Drop,
+  Brick Breaker, Tower Defense, Chess, Dare Devil, Bucket Drop, the Train Station, the Launcher, Big Swing and Space
+  Sharks: 17 games.
+  **No chart:** the Racer, Sudoku and Clueless Crosswords (scored by time), Uh-Oh: Part Deux (no score), Tumbler
+  Rumble and Dino Dash (the score is a count of locks or how far you ran, with nothing else to chart).
+- **Space Sharks' chart** (2026-12-22, after #236 merged) is the one the maintainer reviewed, with every number read
+  from `public/sharks-engine.js` (`KINDS`, `FIN_POINTS`, `BOSS_POINTS`, `bossLevel`, `BONUS_EACH`, `BONUS_COUNT`,
+  `PERFECT`, `COMBO_STEP`, `COMBO_MAX`, `FIRST_EXTRA`, `NEXT_EXTRA`). Old Ironjaw's rows have one value for both
+  columns, so a row shorter than the columns now has its last value take the rest of the width.
+- **Tests:** `test/points.test.js` (every chart built from the real games, page against server where both keep a
+  copy, a Snake apple and a Brick Breaker brick played for real, the live `/config` answers, and the wording rules)
+  and `test/browser/points.spec.js` (Snake paused and Back closing only the chart, Words with Family scrolling at
+  360x640, the ✕, Esc and a tap outside, no Points on Sudoku, Chess's screen changing under the chart both ways,
+  Brick Breaker ending under the chart, Bucket Drop paused and counting down on Resume), and two TV tests in
+  `tv-games.spec.js` (the remote's arrows scroll the chart, OK and Back close it; results wait under it).
+
+## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)
+
+The maintainer picked these on 2026-12-13. Everything is in `public/sharks-engine.js` (its top comment tells the
+whole game again) and drawn in `public/sharks.js`; all of it is our own design, drawn in code. **The maintainer went over
+every line on 2026-12-21** and their words are in; the lines not listed below were approved as they were.
+
+- **The bomb is gone (the maintainer, 2026-12-14).** In a one-button shooter you hold the stick and fire the whole
+  game, and big blasts come from shooting the right thing at the right time, so the bomb button, B, the TV's OK
+  bomb, the controller's Y/L1 bomb, the bomb count and the bomb capsule went. On a TV, OK now acts as Space (it
+  carries on from a pause; the ship already shoots by itself), and Y and L1 shoot like the other buttons. The game
+  takes back the height the bomb row used: its old cap (68% of the window) is gone, so `fitCanvas` alone decides
+  (the room under the score row, above what Chrome's tab row covers). On an upright phone the page's 40px bottom
+  padding goes and the bug-report button waits in the top bar's menu. The game is sized again when anything above
+  it changes height (a `ResizeObserver` on those elements) and when the fonts arrive, since it used to keep a height
+  worked out before the top bar settled, 13px short. At 412x640 it's 467 tall (was 433), at 412x860 with the
+  bottom 136 covered 551 (was 504, and it ends 16px above the tab row); at 390x844 it's as wide as the screen
+  allows already, so it stays 531.
+- **From the wording review (the maintainer, 2026-12-21):**
+  - Nothing pops up when blast shots end. The timer at the bottom right has its name now ("Blast shots", beside the
+    ring), blinks for its last 5 seconds and goes away (`blastTimer` in `sharks.js`: dimmed half of every 0.8
+    seconds, only while the 10 seconds are counting, so not in a pause, between stages or in a swim-by). On a device that asks for
+    less motion it turns white once and holds still. Blast shots are the only power-up with a clock, so no other one
+    had a line like that; "Spread shot lost", "Rapid fire lost" and "Shield popped!" are about being hit and stay.
+  - **The extra ship comes at 10,000 points, then every 20,000** (30,000, 50,000 and on; it was 20,000, then every
+    40,000). Nine ships is still the most, counting the one you fly; one that would be the tenth is skipped, and the next
+    still moves on. The server's limit on a Space Sharks score (9,999,999) didn't need to change. A paused game with
+    the old numbers in it is still taken and gets its next ship by the new ones (`nextExtraAt`).
+  - It's "Tesla Battery" wherever people read it. Losing five ways says "Back to three-way".
+  - The line "you lose the ship, along with the last power-up you caught" said a bit more than the game did. The
+    maintainer answered with the new rule for a hit (below).
+  - A blast shot on Old Ironjaw's armor still bursts, and sharks taken out by lightning, spikes or a burst are paid
+    times the combo and never add to it (both confirmed).
+  - How to play's Specials page is longer now, so on a phone screen up to 700 tall its lines sit closer together.
+- **From the play-test (2026-12-21):**
+  - "Extra ship!" floats up above the ship like "Shield up!". It was a pop-up at the bottom of the page, which covered
+    the ship on a phone and swallowed a finger put down on it. The shared pop-up (`.toast` in `arcade-ui.css`) lets
+    taps through now in every game: they only ever say something, and Rambler's and Tower Defense's already did.
+  - Ink clouds are a lighter violet, and each shark in one has see-through ink and dark drips over it for as long as it
+    can't shoot or dive (`inkedOver`, asking the engine's own `inked`). Shots are drawn on top of it.
+  - The puffer is emerald green with white spines, since orange got lost among the tiger sharks.
+  - **Known and left:** at 320x568, and on a phone turned sideways, the long How to play pages scroll inside their
+    card, with Next below the edge. The card belongs to every game, so changing it is a separate piece of work.
+- **Capsules:** every 15 sharks taken out (`CAPSULE_EVERY`, counting splashed sharks, pups and swim-by sharks), a
+  capsule drops from the 15th and floats down at 70 units a second. The ship catches it by touching it; missed, it
+  falls off the bottom. What's in it is picked by the game's seeded generator with weights spread 3, rapid 3,
+  shield 2, blast 2 (`CAPSULE_WEIGHTS`), leaving out anything already full, counting capsules still falling. With
+  everything full no capsule drops. Each has its own color and a picture drawn in code: gold spread (a fan),
+  green rapid (two arrows up), light blue shield (a ring), orange blast (a burst).
+- **Blast shots:** `g.blast` counts down 10 seconds (`BLAST_TIME`) while a stage is being fought. Every shot that
+  hits a shark (or the boss) bursts there and hits every shark within 40 units (`BLAST_R`: the ones beside and
+  above or below, not the corners). The shots are orange while it lasts, and a ring at the bottom right shows the
+  time left, with its name beside it. In a swim-by the shots stay plain, so every shark counted toward all 36 is
+  one you shot, and the 10 seconds wait: the clock stops and the timer is out of sight until the next stage.
+  Losing a ship doesn't end them.
+- **Specials** (`specialsFor`, `placeSpecials`): the battery from stage 2 (2 and 3 have one), the puffer at 4, the
+  comet at 6, battery and puffer at 7, the squid at 8, then one or two of the four a stage picked by the seeded
+  generator. None in a swim-by or a boss's lineup; on a boss stage the first pup Old Ironjaw calls in carries a
+  battery (`boss.battery`). A battery or a comet goes on a reef, tiger, splitter or armored shark, never a
+  hammerhead; the squid and the puffer take a reef or tiger shark's place, never shoot, and pay 50 in line and 100
+  on the move (`CRITTER_POINTS`). A special goes off whenever its carrier is taken out, by anything.
+  - **Tesla Battery:** `g.zaps` holds each chain: it jumps every 0.07 seconds (`ZAP_GAP`) to the nearest shark on the
+    screen it hasn't hit, 8 jumps at most, at 100, 85, 70, 60, 50, 40, 30 and 20% (`ZAP_POWER`); 2 hits while 70% or
+    more, 1 after. A chain can jump to one of Old Ironjaw's fins once (1 hit, never the mouth).
+  - **Comet:** every shark within 70 units (`FREEZE_R`) freezes for 4 seconds (`e.frozen`): it doesn't move, dive,
+    shoot, ram or hold a beam, and any hit breaks it. One frozen in its place swims back to it after.
+  - **Squid:** an ink cloud (`g.inks`, 56 units, 5 seconds). A shark inside isn't picked to dive and doesn't shoot.
+  - **Puffer:** 8 spikes (`g.spikes`, 320 units a second, one each 45 degrees), each hitting the first shark it
+    reaches for 1.
+  - **Splash kills** (a burst, lightning, a spike: `hit(g, e, how)` with `how` set) pay their normal points times
+    the combo, but only your own shots add to the chain. A splitter taken out by a splash doesn't split.
+  - Each special has a floating label when it goes off, and its own look drawn in code and its own color: an
+    electric-blue battery strapped on a blue-glowing shark, a big white ice comet with a periwinkle tail (drawn over
+    the sharks so its tail shows), a coral squid, a round spiny green puffer, ice blocks, ink blots with a dotted
+    edge, and lightning bolts drawn one jump after another. Blast shots are red-orange, so none of them is the
+    spread shot's gold.
+  - **Floating words** have a dark outline, so they read over ice, sharks of their own color and bursts. A new word
+    is measured at the size it's drawn and moved up off any word it would touch, or down when that would reach the
+    band at the top (the combo at its biggest pulse, the boss's name and bar); words drift up only to that band,
+    and one drifting into a word already stopped there stops under it (`floatTop`, `float` in `sharks.js`).
+- **Spread shot:** three ways, then five (`SPREADS`). **Rapid fire:** `SHOT_GAP` halved and twice as many volleys in
+  the air (4, not 2), since the game's limit on shots in the air would otherwise hide the faster gap. One level.
+- **Shield:** a bubble that takes one hit, a bullet, a shark ramming or a tow beam, then pops with a second of
+  safety.
+- **Getting hit, in order (the maintainer's rule, 2026-12-22: power-ups are the ship's shield):**
+  1. A shield pops, and nothing else is lost (the combo is kept).
+  2. With any power-up, the ship isn't lost. Only the newest one caught goes, one step (`gains` is the order they
+     came in, blast shots included while they last): five ways back to three, three back to the single shot, rapid
+     fire off, or blast shots over. A power-down sound, a ring and a burst in its color, and the words "Spread shot
+     lost", "Back to three-way", "Rapid fire lost" or "Blast shots lost". The ship is then safe and blinking for
+     `g.safe` seconds (picked on the start screen, 3 to begin with).
+  3. With none, the ship goes as before (one of two, or your only one) and the combo starts over.
+  - **While the ship is safe** (after any hit, and when a new ship comes out) it flickers between full and 35% faded
+    instead of disappearing, and a white ring around it runs down with the time left (`safeLook` in `sharks.js`,
+    `p.invFor` in the engine is how long that safe time began with). On a device that asks for less motion it stays
+    faded and still, with the ring. A popped shield gives the same safe time as any other hit (it was 1 second).
+    On #250 the flicker is 3 times a second (it was 4), and two ships get one wide ring around both, like the shield.
+  - **My calls on the open points:** a shark that rams a protected ship is still taken out and paid for, as it is with
+    a shield. A tow beam is a hit like any other: a power-up takes it and the ship stays free (as the shield already
+    did), so a ship is only carried off with nothing to protect it. The combo is kept when a power-up takes the hit,
+    the same as a shield, since the power-up was the shield. Losing a ship used to drop a level too; now a ship is
+    only lost with none left, so that's gone on its own.
+  - A paused game from before this (version 3) still loads: blast shots it has count as the newest power-up, since
+    they only last 10 seconds, and it gets the 3 seconds.
+  - **A simple bot, 100 games each** (it follows the nearest shark, steps away from a shot coming at it and shoots
+    all the time): before, games ran 4.9 minutes on average (median 4.3), reached stage 17.1 on average (best
+    81) and beat Old Ironjaw 115 times in all; after, 6.0 minutes (median 6.1), stage 20.1 (best 93) and 147 times.
+    With a 1-second safe time it's about the same as 3. The score limit (9,999,999) is far off: the best bot game
+    scored about a million.
+  - How to play's line is the maintainer's: "Get hit and you lose the newest power-up you caught, not your ship. No
+    power-ups left? Then the hit takes your ship. A shield pops first, and you keep your power-ups."
+- **The combo:** each shot that hits a shark, or the boss's fins or open mouth, adds one to `chain` (a shot stopped
+  by the boss's armored body neither adds nor breaks it, the maintainer's call; nor do shots that fly past while the
+  boss swims in); ×2 at 10 in a
+  row, ×3 at 20, ×4 at 30 (`comboOf`). A volley leaving the screen with none of its shots hitting starts it over
+  (so a spread's side shots missing don't), and so does losing a ship. Every shark's points (splashed ones too), a
+  fin and the boss are multiplied; the swim-by's bonus isn't. "COMBO ×2" shows top left with a bar toward the next.
+- **The schedule:** swim-bys moved to stages 5, 15, 25 and so on (`isBonus`: `stage % 10 === 5`), and the boss is
+  on 10, 20, 30 and so on (`isBoss`). `fights()` skips both when picking the formation.
+- **Old Ironjaw, the boss:** a giant shark from above with an iron jaw in two riveted plates and two big fins.
+  Its mouth is the only place that hurts it, and only while the jaws are open (more than 60%); the rest of it
+  stops the shot. The fins can be shot off. It has four moves, picked by the seeded generator: an aimed burst from
+  the mouth (jaws open, 3/4/5 shots), fans from each fin it still has (5/6/7 shots, a second fan from level 2), a
+  call for 2/3/4 pups (never more than 6 at once), and a roar with the jaws wide open. It slows down while its jaws
+  are open. Level 1 at stage 10, 2 at 20, 3 from 30 on (`bossLevel`, levelling off like `tune`): health 30/40/50,
+  each fin 12/16/20, shorter rests at each level. Points: 1,000 a fin and 5,000 for the boss, times the level and
+  the combo. A health bar with its name sits at the top.
+- **New sharks:** armored (steel gray, three hits, 100 and 200, plates and cracks that grow with each hit) and
+  splitters (lime green with a seam, one hit, 70 and 140). A splitter that's shot breaks into two pups (small,
+  1.45 times as fast, 30 and 60) that dive at the ship and leave out the bottom, and don't come back. `rowsFor`
+  swaps reef sharks for splitters from stage 3 (2, rising to 6) and tiger sharks for armored ones from stage 6 (2,
+  rising to 6), spread across the columns, levelling off at stage 30.
+- **A paused game:** `freeze`/`thaw` carry all of it (power-ups, blast shots, shield, combo, capsules, the boss, the
+  new kinds, frozen timers, what each shark carries, lightning partway through its jumps, ink clouds, spikes in
+  flight); `thaw` checks every new field: a boss's health and fins are whole numbers no bigger than its level's
+  (`bossStats`) and `battery` is true or false, a shark's kind is a string and its health no more than its kind's,
+  `frozen` is 0 to 4 and `carry` is null, battery or comet, a chain's jump count is a whole number under 8 and the
+  sharks it hit are real ids, and there are no more capsules, chains (4), clouds (8) or spikes (64) than a game can
+  hold. **Fixed on the way:** a ship waiting a long time to come back out let `player.dead` run below -1, and `thaw`
+  refused that game, so a real paused game could be thrown away; it stops at -1 now, and a unit test plays a game
+  that loses ships with a freeze and thaw after every step. `FROZEN` is 3 now; a version 2 game (from before the bomb
+  went) is still taken: its bombs, a bomb waiting and bomb capsules are left behind (`fromV2`). A version 1 game isn't.
+- **Tests:** `test/unit.test.js` ("space sharks": capsules every 15 and their weights, catching and missing, spread
+  and rapid, the shield, dropping a level, blast shots and their 10 seconds, the schedule, the boss's mouth and fins,
+  beating it, armored and splitter sharks, the combo and its reset, freeze and thaw with the new state; then the
+  specials: the pacing, the chain's falloff and damage, a chain frozen partway, the chain on Old Ironjaw's fin once,
+  his battery pup, the comet's reach, frozen one-shot kills, frozen sharks not moving, diving or shooting, ink stopping
+  shots and dives, the puffer's 8 spikes and the first shark they reach, splash kills not adding to the combo, a
+  version 2 game loading, and `thaw` refusing bad values). `sharks-pause.spec.js` checks there's no bomb button and
+  that blast shots and the specials come back after a reload; `tv-games.spec.js` that OK while playing changes nothing.
+  Its `score()` step used to hold Space and wait up to 30 seconds for the ship's own shots to hit, which alone could
+  use up a slow runner's whole 30-second test; it now puts a shot on a shark that's on the screen and waits up to 10.
+- **From the play-test:** the boss's bar starts after the combo (measured at its biggest pulse), floating labels
+  are drawn bigger on a small screen like the banners and stack when they land together, the spread picture is
+  dots flying up in a fan, a long score shrinks to fit its box (`fitIn`), and How to play's Power-ups page is
+  tighter so Back and Next fit 360x640 (`fit.spec.js` checks every page there). The Specials page is tightened the
+  same way.
+- **Known and left:** the end window's line doesn't mention bosses beaten. The capsule picture is the only thing
+  saying which power-up it is (no letter).
+
+## Chess turn and chat notices were missing the leading / in their address (2026-12-20)
+
+A notification carries the address of the page it opens when it's tapped. The sign-in service only accepts a
+path that starts with `/` there, 300 characters at the most, and turns the whole notification down otherwise.
+Chess sent `chess.html?room=...` with no `/` in front, so its "your move" and chat notifications most likely
+reached nobody. Words with Family always sent `/crisscross.html?game=...`, which is why it worked.
+
+- **The addresses that were wrong now start with `/`:** Chess's turn and chat notifications
+  (`chess/rooms.js`), and the lobby chat notifications of Know-It-All (`trivia/rooms.js`) and of the card
+  games, Uh-Oh: Part Deux and Dare Devil (`arcade/party-tables.js`), which had the same mistake. The admins'
+  notifications and the trophy posts already had it right.
+- **A wrong address can't go out quietly anymore** (`arcade/site-path.js`, used by `tell()` and `trophy()` in
+  `arcade/push.js`). A bare page name gets its `/`. Anything that isn't a page on this arcade isn't sent at
+  all: another site as `//host` or `http:`, a backslash, a space, a `..` step or a dot written as `%2e`, a
+  `//` in the page's path, more than 300 characters, or something that isn't text. A notification with no
+  address, or an empty one, goes out without an address. It still never throws, and no game waits for it.
+- **The server's log says so, once.** A refused address gets one line with the address (plain characters
+  only, anything else shown as `?`) and never who it was for. When the sign-in service itself turns a
+  notification or a trophy post down (any answer from 400 to 499), the log gets one line with the answer's
+  number and which call it was. Each different line is written once, and at most 50 of each kind, so a game
+  stuck on one mistake can't fill the log.
+- **What the tests catch.** `tell()` now puts a bare page name right before it is sent, so the address that
+  arrives at the pretend sign-in service looks fine either way. While the tests run (`NODE_ENV=test`, never
+  otherwise) the arcade also sends the address as the game wrote it, `urlAsGiven`, and the pretend service
+  keeps both for every notification and trophy post (`fake.addresses`). `test/arksid.test.js` checks the
+  address as written for a Chess move, a Chess chat message, and a chat message in a Know-It-All, an Uh-Oh
+  and a Dare Devil lobby, and ends by checking every address the whole suite asked for, as written and as
+  sent, against the service's rule (`/^\/(?![/\\])[^\s]{0,299}$/`). Taking the `/` back off any of the four
+  places above fails its own check and that last one. A new game is only caught if the suite makes it send a
+  notification, so a game that gets notifications needs a line there. The unit tests
+  (`test/unit.test.js`, `test/push-address-check.js`) cover what `sitePath()` keeps, fixes and refuses, and
+  what `tell()` and `trophy()` send and log.
+- **Not checked here:** that a notification really arrives on a phone. That needs the real sign-in service,
+  so it wants a try after the next pull: make a Chess move while the other player has the game closed.
+
+## Feedback screenshots opened when the arcade sits in a dot-folder (2026-12-20)
+
+The admin page opens a feedback message's screenshot through `/api/comm/admin/feedback/:id/picture`. The
+route handed Express the picture's full path, and Express won't send a file when any folder on the way to it
+has a name that starts with a dot. So when the arcade's own folder sat inside one (a copy checked out under a
+`.something` folder, for example), every screenshot answered 404, and the test `the admin can open the
+screenshot` failed there and nowhere else.
+
+- **The fix** is `sendPicture()` in `arcade/feedback.js`, which the route in `arcade/comm.js` now calls.
+  Express is given the pictures' folder as the place to look and only the file's name to find in it, so its
+  dot rule looks at the name alone. The name can't lead out of that folder: it comes from the message's own
+  row, was made by the arcade as the message's number plus `.png` or `.jpg`, and `picturePath()` turns away
+  anything that isn't exactly that.
+- **The test** (`test/unit.test.js`, "a feedback screenshot opens wherever the arcade sits") serves a picture
+  through `sendPicture()` from a temporary folder with a `.hidden` part in its path, so it checks this
+  wherever the tests run. Sending the full path, as before, answers 404 there.
+
+## Three of the 3D cabinet games keep a paused game, and two ask before leaving (2026-12-19)
+
+Big Swing, ARKS Launcher and ARKS Train Station follow the same rule as the other games (the next section and
+the ones from 2026-12-07): Back, a reload, the page closing or the game's own Pause keeps the game, it waits
+behind Continue and New game, picking it up counts 3, 2, 1 in the ring at the top of the game, and New game
+asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving them (the last bullet).
+
+- **The frame does it once** (`public/cab-frame.js`, "a paused game"). A game that has `freeze()` and
+  `thaw(data)` is kept through `keeper`, `buttons` and `count` from `public/paused.js`. `freeze()` answers the
+  game as plain data, or null while there's nothing to keep; the frame adds the settings the game is being
+  played with (`opt`), so a game comes back on its own level and look. A kept game waits on the game's own
+  stage (phase `held`), not on the setup, with the bar's Start and Pause put away; New game goes to the setup,
+  or to Start where a game has no setup. Space, Enter and P continue it. No banner from the game shows over a
+  game that's waiting (`CAB.call` does nothing while held), and the Launcher's Power meter is put away there,
+  so the paused line has the width of the stage.
+- **The count is the ring for every cabinet game,** Bucket Drop and the Racer included: carrying on after any
+  pause counts in the small ring at the top of the game, so the field stays in view. A new game's first 3, 2,
+  1 is still the big one in the middle, with GO!.
+- **Back** from a game with something to keep pauses it, keeps it and shows it waiting; Back from there leaves
+  for the arcade. Before anything has happened (no ball played) there's nothing to keep, and Back is the setup
+  or Start as before.
+- **Between balls, and a ball on its way counts as missed (the maintainer, 2026-12-19).** The three games are
+  kept as the game stands between balls: the score, the level, the outs or the balls left, and the train's
+  place on the track. A ball that's still undecided when the game is kept (by Back, a reload or the page
+  closing) counts as missed in the kept game: a strike in Big Swing (an out if it was the third; a ball that
+  was hit and is still rolling is undecided too, and is a strike), a ball spent with nothing scored in the
+  Launcher (the jackpot grows by 25, the least a ball adds) and in the Train Station. A ball that has already
+  stopped counts as it landed: after a Super Bonus or All Aboard the kept game is the next level. The game's
+  own Pause and Resume, with the page staying open, freezes in the middle of the ball and carries on with it.
+- **A game that's over isn't held.** When the ball that counts as missed was the last one, or the third out,
+  the game has ended (`ended(data)` on each game). Back then goes straight to the usual end: the game is put
+  on the stage as kept, ends there, and the end window shows the score, which is saved the usual way. The
+  same happens when such a game is found after a reload or after the page was closed. Nothing stays kept.
+  The page claims the kept copy by its stamp first (`claim()` on the keeper, phase `ending` in the frame), the
+  way picking a game up does: the same ended game open in two tabs, or found on two devices by someone signed
+  in, ends and saves its score in one of them, and the other gets a fresh start.
+- **A kept game belongs to the person who was playing.** Restart while paused, and a kept game that can't be
+  read back, give up that person's copy (`drop()` on the keeper), whoever is picked on the device by then.
+- **What each `thaw` checks.** These games send their own score, so a kept game is only taken when a real game
+  could have got there. The leaderboards' limits (`arcade/scores.js`) are unchanged.
+  - Big Swing: at most two strikes, three outs only with no strikes (the game that has ended), and the runs
+    and the runners together no more than the pitches that weren't strikes or outs (every hit puts one batter
+    on base).
+  - The Launcher: the level is worked out from the level it started at and the Super Bonuses so far, never
+    read. No more balls than the last refill gave, a jackpot between 5 and 140 more for each ball since (a miss adds at least 25 now, and 5 is for games kept before), and a
+    score between 200 for each Super Bonus and what the balls played so far could win.
+  - The Train Station: at most 15 balls, no more cars lit than balls dropped on this level, never every car
+    lit, and a score between what the lit cars and the cleared levels paid and 40 for every ball so far plus
+    250 for each level. Once a level has been cleared, one more car may be lit than balls dropped: a ball
+    dropped while All Aboard is still showing comes down on the next level, so a game where it lit a car
+    there (one car lit, 15 balls) is a real one and is taken.
+- **The paused lines** (the maintainer's, 2026-12-19; `pausedLine(data)` in each game): Big Swing "Paused with
+  4 runs and 2 outs", the Launcher "Paused on level 3 with 5 balls left and 1,400 points", the Train Station
+  "Paused on level 2 with 9 balls left and 320 points". Singulars are "1 run", "1 out", "1 ball left" and "1
+  point". The same line is under the game in the Continue row.
+- **Tests:** `test/cab-keep-check.js` (run by `test/unit.test.js`, outside a browser): a bot plays real games
+  of the three, every kept moment is taken back by a second copy of the game and is the same game there, and
+  the rare moments are set up directly (a level cleared, the last ball on its way, the third out, the ball
+  dropped during All Aboard). `test/browser/pause-cabinets.spec.js`, through `CabTest` (which gained `freeze`,
+  `load`, and `held` and `counting` in `state()`): for each game, nothing kept before the first ball, Back and
+  Continue with the ring, the paused line on the stage and in the kept record, no banner over the waiting
+  game, a ball on its way counted as missed, the game's own pause in the middle of a ball, the last ball
+  missed ending the game at once (by Back and after a reload), two people on one device, a reload, the three
+  answers, another guest's fresh start, what can't be a game, and a phone upright, sideways and small and
+  sideways (740 by 360). `test/continue.test.js` has the three in the Continue row.
+- **Known and left:** the game's random numbers aren't seeded, so the pitch or the gust that comes after a
+  pickup isn't the one that would have come. The balls sitting in the Train Station's cars aren't put back
+  (the cars stay lit). On a TV the New game question has two answers, as in the other games.
+- **Known and left:** in ARKS Racer, Keep playing and the game's own Resume start the car again from a
+  standstill (a car that isn't being driven is stopped, in `update` in `cab-racer.js`; it was so before this
+  work).
+- **Bucket Drop and the Racer can't be paused and kept (the maintainer, 2026-12-19),** like Tumbler Rumble. The
+  frame sets `asks` for a game without `freeze()` (the next section has how `asks` works). Once the game has
+  begun (`begun()`: the first ball dropped in Bucket Drop, the race's clock running in the Racer), Back pauses
+  it, so its clock stops, and asks the leave question. Keep playing counts in the ring and carries on, and
+  Leave goes back to Start or the setup with nothing kept. Before that, and on Start or the end window, Back
+  doesn't ask. On a TV Escape is still the frame's pause, and the remote's Back key asks. Tests: their rows in
+  `test/browser/leave-asks.spec.js`, two in `tv-games.spec.js`, and Bucket Drop's own pause in
+  `pause-cabinets.spec.js`.
+
+## Dino Dash and Tower Defense keep a paused game too, and Tumbler Rumble asks before leaving (2026-12-19)
+
+The same rule as Space Sharks, Snake, Block Drop and Brick Breaker (the sections from 2026-12-07 below): Back, a
+reload, the page closing or the game's own pause freezes the game and keeps it, it waits behind Continue and New
+game, picking it up counts 3, 2, 1 in the ring at the top of the game, and New game asks first. Both use
+`keeper`, `buttons` and `count` from `public/paused.js`, and both are in `GAMES` in `arcade/paused.js`,
+so each is in its owner's Continue row. Back no longer asks whether to leave in either of them.
+
+- **Dino Dash** (`public/dino.js`, `freeze` and `thaw`): the distance run, the dino's height and speed, every
+  cactus and bird with where it is, the gap to the next one, the ground, the clouds, day or night. What comes next
+  is as random as it always was. `thaw` works a cactus's size out from its kind, and takes no distance past
+  what the leaderboard can hold.
+- **Tower Defense** (`freeze` and `thaw` in `public/towers-engine.js`, and the page's own around them in
+  `public/towers.js`): the map and difficulty, gold, lives, the wave and its clock, every tower with its level,
+  cooldown and count, every monster with its health, how far it has walked, its slow and its poison, the monsters
+  still to come, every shot in the air, which side is rushing, the speed, and the Campaign it's part of (its
+  level, the score from the levels before and its row on the leaderboard). The puffs and floating numbers aren't
+  kept. A paused level waits on its own map, not on the setup, and New game goes to the setup. A level with
+  nothing built and no wave isn't kept: Back from it is the setup, as before. A tower built, upgraded or sold
+  while paused is kept too.
+- **What `thaw` checks in Tower Defense.** It takes a score only up to what
+  the waves so far can give (`scoreBy`: every monster of every wave up to this one, and each cleared wave's
+  bonus), gold only up to what the level has handed out, towers only where one can stand, monsters only with
+  the health their wave gives, and the monsters still to come only as the end of this wave's own list. A
+  Campaign's score from earlier levels can't be more than those levels can give (`maxScore`). `maxScore` and
+  the leaderboards' limits are unchanged, and a unit test holds `scoreBy` under `maxScore` on every map.
+- **Tests:** `test/browser/pause-rest.spec.js` (each game: Back, Continue and the count, the game's own pause, a
+  reload, the three answers, another guest's fresh start, what can't be a game; a phone upright and sideways),
+  `test/unit.test.js` ("tower defense: a level stopped partway": frozen at fourteen moments on five maps and
+  played on beside the one that never stopped) and `test/continue.test.js`. `DinoTest` and the new parts of
+  `TowersTest` only exist under `navigator.webdriver`.
+- **The paused lines** (the maintainer's, 2026-12-19, in the pattern of the first four): Dino Dash "Paused with
+  1,240 points", a Tower Defense Campaign "Paused on level 3 with 4,200 points" and Free Play "Paused on wave 4
+  of 30 with 1,200 points" (`pausedLine` in `dino.js` and `towers.js`). The same line is the one under the game
+  in the Continue row.
+- **Tumbler Rumble can't be paused and kept (the maintainer, 2026-12-19).** A run is played in one go. Its
+  page, engine and routes are the same as before this work, and a run the arcade hasn't heard the end of is
+  cleared after a day. Its own short pause (How to play, High scores, the page hidden) works as before.
+- **Back asks first in a game that can't be kept.** `ArcadeBack.setup` takes `asks: true` (`public/topbar.js`):
+  while such a game is busy, Back puts up the arcade's question card (the TV's own card on a TV), the game
+  waits behind it (`pause`), Keep playing carries on (`stay`; Tumbler Rumble's usual short countdown) and
+  Leave goes back to the game's start with nothing kept. Keep playing has the focus, and a second Back while
+  the card is up is the same as Keep playing. With no run going, Back leaves for the arcade without asking.
+  Closing the page can't ask. Every other game is unchanged: Back still never asks there (2026-11-15).
+  The question is the maintainer's (2026-12-19): "Leave this game? You'll lose your progress."
+  (`LEAVE_QUESTION` in `public/topbar.js`), with the card's own Keep playing and Leave.
+- **The question card takes every key while it's up** (`ask` in `public/topbar.js`, which Chess, Shuffle
+  Scuffle, Spin & Solve, Tower Defense and the card games use too): no key reaches the game under it. Enter
+  and Space press the button with the focus, the arrows and Tab move between the two, and Escape is the safe
+  answer. On a TV the arrows, OK and Back stay the TV card's, and every other key stops at the card. The TV's
+  highlight shows on the card's buttons even while the game under it has the arrows (`public/tv-play.css`).
+  Tests: `test/browser/leave-asks.spec.js` (a phone and a laptop) and one in `tv-games.spec.js`.
+- **Tower Defense dims the wave button and the towers while a level waits** behind Continue and New game
+  (`body[data-state="held"]` in `public/towers.html`), and they take no presses there.
+- **The 3D cabinet games** have a section of their own, above: three of the five keep a game now.
+- **Known and left:** In Tower Defense the next random pick (which road a
+  wave takes on a fork, which side rushes) isn't the one the level would have made without the pause, since the
+  game's random numbers were never seeded. On a TV the New game question has two answers, as in the other games.
+## The last three screens that didn't fit (2026-12-19)
+
+The two screens left over from the sideways layouts, and one table in How to play.
+
+- **Shuffle Scuffle's play screen on a phone turned sideways** (`scuffle.css`, and two wrappers in
+  `scuffle.html`, `.sc-main` and `.sc-side`). The page was 547px tall on screens 334 to 390px tall, with Enter
+  ending at 387. Now the round, the clock and the score, the word being spelled, the letters and the four keys
+  are on the left (58% of the width, 62% under 700 wide), and the game's name, how many words there are, the
+  words found, everyone's score in a room and the button that ends the round are beside them. Nothing scrolls
+  at 844x390, 740x360, 844x334, 667x375 or 560x360. The letters are 54px (42px for seven letters on a 560-wide
+  screen) and the keys 48px tall. The rule needs a touch screen at least 560px wide, like the sideways setups,
+  so an upright phone is unchanged.
+- **The two boxes that slide there** (`fitSlides` in `scuffle.js`). The words found and a room's scores each
+  slide inside a box of their own, and a box holding more than it shows has to look it:
+  - Its bottom edge is always 70% of the way down a row, never between two rows, and that edge fades. The page
+    sets each box's height for that every time the round is drawn and when the screen changes size. The first
+    version's boxes could end exactly between rows (140px was four rows of words, and the scores' 74px was two
+    rows), which looked like the whole list.
+  - The edge with more beyond it fades, top or bottom (`.more-t`, `.more-b`), and a box with nothing more has
+    no fade.
+  - In a room the words found keep two rows and the cut one when there's room for that beside one row of scores
+    and its cut one, and one row and the cut one when there isn't. The scores get the rest.
+  - Your own score comes first in the scores there (`order: -1` on `.me`), so it's in view without sliding. The
+    rest stay sorted highest first.
+  - The words found are sorted longest first, so a new short word lands below the others. The box slides to a
+    word once, when it's found (`seen` remembers the round's words), by whole rows, so the bottom edge still
+    cuts a row. Any other drawing puts both boxes back where a finger left them.
+  - Three bugs in that script, found by playing it in a room, fixed 2026-12-19:
+    - **After turning the device the boxes stayed the wrong height until the next tap.** The script fitted
+      them on the window's `resize`, which comes before `topbar.js` hears the visual viewport's `resize` and
+      sets `--app-h`. The column is built from `--app-h`, so the script measured the old screen (going from
+      740x360 to 844x334, the column was still 272px at the window's `resize` and 246px a moment later). Now a
+      `ResizeObserver` on the column, the count line and the round's button fits the boxes once they have
+      their new size, and the window's `resize` waits a frame. Fitting changes only the two boxes, never
+      those three, so it can't set itself off.
+    - **In a room the box didn't reach a new word.** The slide is a smooth one, and the room's own update
+      draws the round again a moment after every word. That drawing read the box part way there and put it
+      back there. A letter tapped during the slide did the same on one device. Now the script remembers where
+      a slide is going (`slide.to`, for 0.8 seconds or until a finger touches the box), and a drawing in the
+      middle of it finishes it.
+    - **A slid box moved back when the round was drawn again.** The script let both boxes go to their full
+      height to measure them, and a box let go loses its place: the words found went from the end to 15px
+      short of it, and the scores went back to the top. Now the room for the two boxes is worked out from
+      the column without letting them go, and each box is put back to the pixel after its height is set.
+    A new round starts both boxes at the top.
+  - The game's name sat 5px onto the count line at 560 wide, because the top bar is 64px tall up to 640 wide
+    and the layout counted 76px. `--bar-h` now says which, and the two parts get those 12px too.
+  - The longest message over the letters (a 16-letter name found the full word first) wraps, and sits clear
+    of the word being spelled at all five sizes, 560 wide included. The fullest-round test now puts it there
+    and checks that nothing on the left sits on the thing under it.
+- **Chess's "Your game's settings"** (after Create a game lobby) on a phone turned sideways (`chess.css`). The
+  page was 590px tall, with Create lobby at 409 to 460 and Back at 468 to 519. Now How Multiplayer works is on
+  the left, your name and Play as are beside it, and Back and Create lobby share the last row, ending at 316.
+  A message about the last try shows under How Multiplayer works. The bug-report button waits in the top bar's
+  menu there, as on the other setups.
+- **Know-It-All's Ways to play table** in How to play (`.tut-stack` in `tutorial.css`, on the table in
+  `trivia.js`). The names never wrap and took 237px. The card is never wider than 440px, so that left what each
+  way means 157px at the most, and 68px on a 360-wide phone, a word to a line (16 lines for the last row). Each
+  row is now a small block at every size, the name over what it means: 282px wide at 360, and 394px from a
+  sideways phone up to a laptop. No word changed.
+- **Tests** (`fit.spec.js`): Shuffle Scuffle's three sideways lines are out of `KNOWN`, and its play check now
+  looks at the clock, the word, every key, the words found and the round's button. New: Shuffle Scuffle's
+  fullest round at five sideways sizes (41 words, then nine players too, with the count line a line longer and
+  with seven letters: nothing scrolls, 40px letters and keys, each box's edge partway down a row, your own score
+  in view), the slide to a new word (once, with the top edge fading, and not on other drawings), Chess's game
+  settings at every size (also with a message, and with a profile), and the Ways to play table at six sizes.
+- **For new tests:** Shuffle Scuffle's setup asks the arcade about today's daily whenever it's drawn, and that
+  shares a limit of 120 in ten minutes with starting a game, so a test that opens the page many times gets
+  "That's a lot of taps in a short time." Open it once and put the cases through the same page.
+- **Known and left:** upright, Shuffle Scuffle's page still scrolls once many words are found (834px on a
+  412x640 phone with 26 words); the letters and keys stay on the screen. On a phone turned sideways the How to
+  play card still scrolls on the Ways to play page, though less (67 to 123px, from 154 to 210): the picture, the
+  title, the dots and the buttons take about 230px of a card that's 302 to 358px tall there, in every game.
+## Small repairs: the join card after a reload, tokens, a count of the games dealt (2026-12-19)
+
+Five small things, none of them with new wording.
+
+- **The join card no longer comes back over a game after a reload.** A device that joined through a link
+  (`page.html?join=CODE`, what a TV's QR code opens) keeps `?join=CODE` in its address. On a reload the page
+  read the link before it looked for the seat it had saved, so the lobby's card ("This game already
+  started...") sat over its own game until Not now, and in the lobby it offered to join a second time. The
+  start-up code of Uh-Oh: Part Deux, Dare Devil, Shuffle Scuffle and Know-It-All now reads the saved seat
+  first and skips the card when the link names the lobby the device is already in. A link to a different
+  lobby still opens its card. Chess already worked this way, Words with Family finds a seat by profile, and
+  Rambler keeps no seat across a reload (as before). Test: `test/browser/join-reload.spec.js`, all four games,
+  in the lobby and in the middle of a game.
+  - **When the saved seat turns out to be gone, the link gets its turn after all.** The lobby may have closed,
+    or the host may have removed the player, while the device was on another page. The page finds out when
+    the room answers 404 or 403 (`connect()` in each page), drops the seat, and then opens the link it
+    skipped at start-up (`reopenLink`, from `S.skippedLink`): a closed lobby gets "This game isn't
+    available." with the rest of that line, and an open one gets its join card, under the card that says who
+    removed them. The skipped link is forgotten as soon as the room answers the seat, so a game that ends
+    later in the same visit gets only the pop-up, as before, and a page with no link never does this. The
+    same spec covers both cases (Shuffle Scuffle has no Remove Player, so only the first there).
+- **A table's and a seat's token are compared in constant time** with `sameSecret` (the kit's compare, through
+  `arcade/security.js`): `arcade/party-tables.js` (both card games), and `authenticate` in Chess, Know-It-All,
+  Shuffle Scuffle and Rambler, and the device key of a Words with Family game on one device. What's accepted
+  didn't change, with one exception: only text counts as a token or a seat's id in the card games, Rambler
+  and Shuffle Scuffle now. Rambler and Shuffle Scuffle used to turn whatever was sent into text first, so a
+  token sent as a one-item list was taken as its text (no page sends one), and an object that can't be
+  turned into text got a server error (500) where a wrong token gets 403. The card games had the same 500
+  for a seat's id. `test/api.test.js` and `test/scuffle.test.js` send six kinds of non-text and expect 403
+  each time. `test/api.test.js` also checks a token one character off, a shortened one, one sent as a list and
+  someone else's are all refused where the real one works, that no reply from a room carries every hand, and
+  that a drawn card is only named to the player on turn.
+- **A table counts the games it has dealt** (`deal` on the table in `arcade/party-tables.js`, kept across a
+  restart and sent with every snapshot of both card games: 0 in a lobby, 1 for the first game, one more for
+  each game after). `applySnap` in `public/partdeux.js` puts the device in nobody's hands when the number
+  changes. Before, a device holding two players that missed the end of one game (its live updates were away)
+  and next heard from the room in the middle of the following game still showed the hand of whoever was
+  looking last. A table saved before this comes back with 1 if it has a game and 0 if it has none, and so does
+  one whose number isn't a number (`test/restart.test.js` writes all three while the arcade is stopped). Dare Devil gets the number too
+  and doesn't need it yet: its page keeps nothing from one game to the next. Tests: `test/api.test.js`
+  (dealing again raises it) and `test/browser/partdeux-deal.spec.js`, which takes a device's live updates
+  away, plays the game out, deals the next and brings them back.
+- **Two test clean-ups.** `rambler-profile.spec.js` closes the two browsers it opens, pass or fail. Dare
+  Devil's end window test looks for a button and taps it in one step in the page, like Uh-Oh's.
+- **For new tests that make lobbies:** each card game lets one visitor make or join 60 tables in ten minutes,
+  and every suite in `npm test` shares one server and so one count. Uh-Oh: Part Deux's is nearly used up by
+  the end of the run (six more made `test/removals.test.js` fail), so the new checks use the tables
+  `test/api.test.js` already makes.
+
+## Tower Defense: the keys on two lines, and a Tesla that gets faster with each upgrade (2026-12-19)
+
+The maintainer's answers to the last two tower lines.
+
+- **The keys under the map** are two lines now, in the maintainer's words: how to pick and place a tower on
+  the first, and cancel, upgrade, sell, the next wave, speed and pause on a line of their own. The word
+  "Keyboard:" is gone from the start.
+- **The Tesla's speed** is 0.9, 1 and 1.2 shots a second at levels 1, 2 and 3 (it was 0.9, 0.95 and 1). Level 2
+  used to be about 5% faster, too little to show once the card rounded it, so two levels read the same. Now
+  the cards read 1 shot/1.1 sec, 1 shot/sec and 1.2 shots/sec, and every "Next level:" line names the speed.
+## Three browser tests that failed now and then (2026-12-19)
+
+Each had a real cause, two of them in the games.
+
+- **Tower Defense: the towers moved down a frame after Play.** The line over the towers (`#buildHow`) is empty
+  until `renderBar()` first writes it, and that only happened on the next animation frame, which pushed the
+  towers down 34px beside the map (16px on a phone). A press that was already on its way landed on the line
+  and not on a tower, so a drag never started. `reset()` in `public/towers.js` now calls `renderBar()` itself.
+  That was the cause of both drag tests in `towers-build.spec.js` failing on a busy machine, and a new test
+  there presses Play and looks at the towers before the next frame.
+- **Uh-Oh: Part Deux on one device never heard about a drawn card that fits.** `snapshot()` in
+  `partdeux/engine.js` only named the drawn card to the player whose turn it is, and a one-device game asks as
+  nobody. So Draw stayed up (a second press got "You already drew. Play it or pass."), Keep it never showed,
+  and every matching card was lit though only the drawn one could be played. A one-device game is now told,
+  as it already gets every hand. Tests: `test/unit.test.js` and `test/browser/partdeux-draw.spec.js`.
+- **The end window's Uh-Oh test** (`playCards` in `end-window.spec.js`) looked for a button and tapped it in
+  two steps, so it could tap a button the page had just hidden; it now does both in one step in the page. It
+  also tapped a lit Gift that was the last card in a hand forever (a Gift needs another card to give away, so
+  the tap only says so); it now draws, as a person would.
+- **Known and left:** a Gift that is the last card in a hand is still lit when it matches the pile, and the
+  line over it still says to play a lit-up card, though it can't be played. Whether it should be lit is the
+  maintainer's call. (Dare Devil's end window test tapped in two steps too; it taps in one now, in the small
+  repairs section at the top.)
+  After a draw that fits, only the drawn card can be played, and a tap on any other card gives the line about
+  not matching the color or number even when that card does match. The line is wording, so it's the
+  maintainer's call too.
+- **From the play-test of those fixes:**
+  - On a short upright phone the map is as tall as the room left under it, and `reset()` fitted it before the
+    lines under it were written, so the first Play drew the towers 14 to 17px low for one frame (the last row
+    partly off the screen). `reset()` fits the map once more after writing them. The Play test runs at
+    412x640, 360x640, 320x568 and 412x860 with Chrome's row of tabs too.
+  - Uh-Oh: Part Deux draws no hand while the "Pass the device" card is up (`covered` in `renderGame()`). The
+    card is see-through, and the last player's hand stayed under it until I'm ready was pressed (in a room on a
+    shared device, the next player's hand was there early). A one-device game isn't kept by the page, so a
+    reload opens the setup.
+  - A drawn card that fits is last in the hand, and a big hand's row slides sideways: the row is slid until
+    that card is whole inside it (the page itself isn't scrolled). Tests for both are in
+    `partdeux-draw.spec.js`.
+- **Three more on the same screen (Uh-Oh: Part Deux's hand-over card):**
+  - The row slides to a drawn card once (`S.slidTo`). Anything new from the room draws the hand again, and
+    that used to slide the row back while its holder was looking through the other cards; now the row is put
+    back where it was left.
+  - Nothing stays open over the hand-over card. A card's sheet can be opened while a move is on its way, and
+    when that move ended the turn the sheet stayed on top. `renderGame()` now puts the sheet away and cancels
+    an open color or Gift picker through its own Cancel, and the sheet and the Gift picker are emptied when
+    they close (`closeSheet`, `closeGift`).
+  - A new game starts with the device in nobody's hands (`applySnap` clears `S.viewer`). In a room, a device
+    holding two players opened the next game on a hand with no hand-over card when the first turn went to
+    whoever pressed I'm ready last.
+  - Tests: `partdeux-draw.spec.js` (the sheet, and the row with a device each) and `tv-party.spec.js` (a
+    device holding two players in a TV's room, through a whole game and into the next).
+  - The same on the way back to the setup: Back with a card's sheet open left the sheet over the setup.
+    `leave()` and the room's removed and moved events now put the sheet and the pickers away too
+    (`closeOpen`), and a closed sheet keeps no card name or rule.
+  - The room test steers the game so the first seat wins: that player then pressed I'm ready last and also
+    gets the next game's first turn, which is the only case the fix is for.
+  - Known and left: a picker open when the hand-over card comes up was not reproduced in a browser (a tap
+    that opens one isn't taken while a move is on its way); the cancel is there in case. (A device that
+    missed the end of a game and came back in the middle of the next kept its last viewer; the table's count
+    of its games fixed that, in the small repairs section at the top.)
+- **The TV's yes-or-no card highlights No at once** (`confirmOnTv` in `public/tv.js`). It used to wait a frame,
+  and a press that had already moved to Yes was sent back to No. The Dare Devil TV test hit that every time
+  under the browser test library 1.65, which is updated in the same change (with express-rate-limit 8.7.6).
+
+## A profile token only counts on the device that is signed in as that person (2026-12-09)
+
+- **The rule:** the arcade hands a profile token to the page that asks who's signed in, and that page holds the
+  sign-in cookie. The token names that sign-in. A token that arrives without the cookie of its own sign-in is
+  taken off the request before any game looks at it, so the request is a guest's, or is turned away where a
+  profile is needed. Nothing is written under a profile by such a request.
+- **Where:** `arcade/token-device.js` (`strip(req)`), run on everything under `/api` right after the body is read
+  (`server.js`), and once more in the feedback route, which reads its own bigger body (`arcade/comm.js`). It
+  takes the token off the `X-Profile-Token` header and off the body wherever it sits, by the token's own shape,
+  so a route added later is covered without doing anything. A seat's token in a room has a different shape and
+  is never touched. `arcade/arksid.js` says which sign-in a request's cookie belongs to.
+- **What stays the same:** an arcade without the sign-in service (nothing is registered, nothing is taken, and
+  the test suite's pretend profiles work as before), a person signed in on two devices (each device has its own
+  token), a TV, two tabs, and signing out and in again. Nobody is signed out by this.
+- **One answer to "is this a token":** `parse()` in `arcade/token-device.js` (three parts, a sign-in's key in
+  the middle). `profiles.verify()` reads a token with it too, so whatever `verify()` could accept, the check
+  recognizes.
+- **The sign-in cookie's 15 days start again while it's in use** (`renewCookie` in `arcade/arksid.js`): every
+  time a page asks who's signed in, and at most once a day when a request carries this device's own token
+  (one that verifies, for a sign-in that hasn't ended). A
+  sign-in lasts 15 days since it was last used, and before this the cookie ran out 15 days after signing in
+  whatever happened; a page left open across that day would have had its token stop counting until a reload.
+  How long the sign-in itself lasts is still the sign-in service's answer.
+- **An adult's pass on a kid's device** (`server.js`): a pass sent in a field called `pin` is known by what it
+  looks like, not by the address it was sent to, so the answer is the same with a slash after the address or
+  capitals in it.
+- **Tests:** `test/unit.test.js` ("a profile token only counts on its own device", with made-up requests) and
+  `test/token-device.test.js`, which gets a sign-in service and an arcade of its own (so limits the other
+  suites used up don't matter) and sends real requests: every game's lobby, joining, scores, paused games, the
+  Continue row, the trophy page, the profile's own settings and feedback (both where the sign-in service keeps
+  it and where the arcade does), each tried with the token on its own device, with no cookie, beside someone
+  else's cookie, on the same person's other device and on a signed-out device. It also checks the cookie's
+  renewal and the adult pass on a kid's device under eight spellings of the address.
+- **For new tests:** a suite that signs in through the pretend sign-in service has to send a token together with
+  the cookies it came with, the way a browser does. `test/token-cookie.js` does that for the suites that make
+  bare fetches.
+## Asking the admin for a ban (2026-12-08)
+
+The second half of the maintainer's preview, built on the removals below.
+
+- **Who can ask, and when:** the second time in a day (the server's own day) that the same host removes the same
+  player, and only a host signed in as an adult (`hostKind` is `adult`). A guest who hosts gets the "again" card
+  with no question. `POST /api/removals` with `ban: true` checks both itself; `POST /api/removals/before` tells the
+  card what to show ("You removed Sam 20 minutes ago for swearing.").
+- **The wait:** a row in `lobby_bans` (`waiting`). Every lobby's create and join call `removals.enter(req, res)`
+  themselves (Rambler, Chess, Know-It-All, Uh-Oh: Part Deux, Dare Devil, Shuffle Scuffle, Words with Family), which
+  answers 403 with the line the player reads. It's a call inside each handler, not a match on the address, because
+  the arcade answers `/api/Chess/rooms/` the same as `/api/chess/rooms`. Games on one device and games played alone
+  never call it. The pages ask first (`ArcadeRemoval.mayEnter()`), so the player gets a card with OK, not a red line.
+- **Who a ban keeps out, said plainly:**
+  - A ban made for a **profile** keeps that profile out on every device, and nobody else: someone signed out on
+    the same device, or signed in as someone else, isn't kept out.
+  - So **a banned profile that signs out can come back as a guest** where the device allows guests. Guest play
+    is only offered on a device no family member owns (or an admin's), which is what limits that.
+  - A ban made for a **guest** keeps that device out while nobody is signed in on it. A guest gets around it by
+    clearing the browser's data, a private window, another browser, or signing in.
+  - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
+- **One ask a day about one player** (the maintainer, 2026-12-08): once any host has asked about a player
+  today, nobody asks again that day, whatever the admin answered and whether it's still waiting or lapsed
+  (`askedToday`). Other hosts can still remove that player. The card says "You already asked the admin about
+  Sam today." or "Another host already asked the admin about Sam today." where the question was. A player who is already
+  waiting or banned gets no second ban on top: the removal is recorded and the host is told which.
+- **One request per player on the admin's page:** a new ask about a player whose 24-hour wait ended takes that
+  same row up again (new host, new removal, the wait starts over), so there are never two waiting for one person.
+- **A ban stands by itself:** the row keeps the host, the lobby, the reason and what was typed for Other, and a
+  removal that a waiting or running ban points at is never swept at 90 days. A ban is kept 90 days from the
+  admin's answer, and one that's still running is never swept. A request the admin never answers goes 90 days after its
+  24-hour wait ended, with its removal and screenshot.
+- **The cleanout and bans:** deleting a removal never ends a ban or a request. The ban row carries its host,
+  lobby and reason, so a request whose removal was deleted still waits under Bans waiting for your review with
+  who, where and why, and without the note, chat log and screenshots. The Delete all removals card says "Bans
+  and requests remain while waiting for your review.", and a single removal's card says "The ban request that came with
+  it remains active." when it has one.
+- **The card agrees with the arcade:** `POST /api/removals/before` refuses a kid's host seat the way the removal
+  does, and only offers a ban the removal would take.
+- **The wait ends by itself after 24 hours** (the maintainer, 2026-12-08; `WAIT_MS`): the player can join lobbies
+  again and gets "You can join lobbies again.", and the request stays under Bans waiting for your review with a
+  line saying so. A ban given later starts at that moment and the player is told. A "Don't ban" that comes after
+  the player was already told they can join again shows them nothing more; one that comes before they looked
+  shows the admin's answer only.
+- **The admin's answer** (`/api/removals/admin/bans`, `.../decide`, `.../end`, all `requireAdmin`): Ban with a
+  length (`5m`, `1h`, `today`, `1w`, `open`), counted from the answer, or Don't ban. "The rest of today" ends at
+  the server's next midnight. Only one ban is waiting or running for a player at a time.
+- **What the player is told** (`ArcadeRemoval.news()`): the card when it happens, the admin's answer, and "You
+  can join lobbies again." once a ban is over, each once (`told` on the ban), on any device for a profile.
+- **A ban follows the profile, and a guest's follows the device** (the `arcade_seat` cookie). A guest gets around
+  it by clearing the browser's data, a private window or another browser.
+- **The admin page** (`public/admin-removals.js`): Bans waiting for your review (only while something waits),
+  Active bans, and the log, which now has the admin's answers as lines of their own.
+- **The notification:** `removals.setNotifier` in `server.js` tells every profile whose account is an admin,
+  through `push.tell` with no kind, so it goes to their devices. It opens `/admin.html#bans`.
+- **Tests:** `test/removals.test.js` (who can ask, every lobby kind refused, only the admin answers, the answer and
+  the end told once, every length), `test/ban-times-check.js` (the words for how long is left, run by
+  `unit.test.js`), `test/browser/ban-request.spec.js` (the whole path in three browsers).
+- **Ending a ban early** is a line in the admin's log ("You ended Sam's ban early.") and on the host's list.
+- **How long is left, in words:** minutes up to an hour, then "until 5:00 PM" for later the same day, "until
+  midnight", "until tomorrow", or the date (`left` and `endsWords`, on the server's clock).
+- **Known and left:** a player already sitting in another lobby when a ban is asked for stays in it. A ban with
+  no end read to the host says "until the admin ends it".
+- **New lines the maintainer hasn't seen:** "a moment ago", "1 hour ago" (how long ago), "until you end it" (the
+  log, for a ban with no end), "Nobody is banned right now.", the waiting card's line for a reason with no "for"
+  ("Dest removed Sam 2 times today. Away or not playing."), and the refusals only a made-up request can get.
+
+## Removing a player, with a reason (2026-12-08)
+
+From the maintainer's second preview, with every line approved. Remove Player used to take someone out at once; now
+the host says why, and the removal is written down.
+
+- **`arcade/removals.js`** holds the rules for every game with Remove Player (Chess, Know-It-All, Uh-Oh: Part Deux,
+  Dare Devil). Each game registers its own `remove(code, playerId, token, seat, made)`, and `POST /api/removals` is
+  the only way in: the games' own `/rooms/:code/remove` routes are gone, so a removal can't skip the reason.
+- **The card** (`public/removal.js`, `ArcadeRemoval.ask`): a reason (eleven, as a list), What happened? when the
+  reason is Other, a note for the admin, an optional screenshot (shrunk in the page, checked like a feedback
+  screenshot on the server). The three red lines are the same on the page and the server.
+- **Who can:** a kid's or a teen's device can't (`adultJoin.kid`); the page hides the button (`html.no-remove`)
+  and the server refuses. Adults and guests can.
+- **The record** (table `removals`): host, player, game, lobby, time, reason, note, the screenshot and the
+  lobby's whole chat (`roomChat.log`), ending with "Dest removed Sam for swearing." Away or not playing reads
+  "because they were away or not playing" ("because you were ..." to the player) and Making room for someone
+  reads "to make room for someone" (the maintainer's words); Other ends the sentence at the name.
+- **Who someone is:** their profile, and their device. A device gets a random key in a cookie the page can't
+  read (`arcade_seat`, set the first time it makes or joins a lobby), kept with its seat (`dev`), because a guest
+  has nothing else. The removed player (by profile on any device, or by device for a guest), the host who made it
+  and the admin can open a removal's chat log and screenshot; nobody else can.
+- **The removed player's card** comes from `ArcadeRemoval.news()` (what they haven't been shown yet), called when
+  the lobby tells the page it was removed and when a page with `removal.js` loads.
+- **The lists:** the admin page's "Removed and banned players" (`public/admin-removals.js`, top of the Arcade tab)
+  and the host's "Players you removed" (in the card that opens from their name).
+- **Kept for 90 days** (`KEEP_MS`).
+- **Screenshots** (the maintainer's answers, 2026-12-08): up to five with one removal. The first goes in with
+  📷 Add a screenshot, the rest with the + beside the last one, and each has its own ✕. The page makes any photo
+  or screen capture small enough by itself (`shrink`), so size is never the person's problem; the arcade takes
+  2 MB each. A guest who hosts adds 15 a day, a signed-in adult host 50.
+  **One function, `pictureWho`, says which of the two a removal is and every identity it counts under** (the
+  profile of the host's seat or of the request, the device, the address), and that one answer both checks the
+  limit and labels the saved row. A host is the adult kind only when the request is signed in as an adult and a
+  profile is known; anything else is the guest kind. A saved row counts under every identity it carries, so an
+  adult's screenshots at an address count toward that address's guests too. `test/picture-limit-check.js` runs
+  all 36 ways a removal can arrive. They're kept in a table of their own, `removal_pictures`, that no list reads: a list
+  carries each removal's screenshot ids (`shots`), and `GET /api/removals/:id/picture/:shot` hands one over.
+  A removal from when there was one screenshot is moved to the table at startup (`moveOldPictures`).
+- **Signed in is who you are here:** on a device signed in through the sign-in service, removals use that
+  account's profile and don't look at a profile token sent beside it (`who`, `signedIn`), for the limit, whose
+  removal it is, the host's list and reading a record. Not signed in, the token says who.
+- **The admin page's "full" line** shows from the moment a removal's screenshots were dropped for lack of room
+  until the store is smaller than it was then (`removals_pictures_dropped`).
+- **Seeing them:** "See the screenshot", or "See the screenshots" for more than one, opens them one under the
+  other, each made to fit the screen, with Close in reach (`openPictures`).
+- **The store is 200 MB.** Past that a removal goes in without its screenshots, the admin page says so in the
+  maintainer's words, and every admin with notifications on is told once each time it fills
+  (`removals_pictures_full` in settings; `removals.setNotifier` in `server.js`).
+- **The admin's cleanout** (`public/admin-cleanout.js`, all `requireAdmin`): Delete this screenshot (under each
+  one in the admin's viewer; the removal stays), Delete this removal (with its screenshots and chat log),
+  Delete all screenshots (the removals stay) and Delete all removals. Each asks first on a card that says what
+  goes and that it can't be undone, with Cancel in focus. Above them, "Screenshots: 42 MB of 200 MB". A removal
+  that's gone leaves the host's list, and the player's chat log and screenshots answer "This removal no
+  longer exists."
+- **From the security review:** the device key is signed with the arcade's own secret (`signDev`), and a lobby's
+  create and join hand it out themselves (`removals.seat(req, res)`), not a path match. A lobby made on a kid's
+  or a teen's device remembers that on its host seat (`kid`), so the seat's token sent from another device
+  still can't remove. A record made for a profile is only the profile's: someone signed out on the same device
+  can't open it.
+- **From the second review and the play-test:** a guest's screenshots are counted by address too (`host_fp`, a
+  fingerprint the way the rate limits count a visitor), since a device's key is new whenever its cookie isn't
+  sent. A wrong admin password sent to a removal's chat log or screenshot counts toward the admin page's pause
+  (`adminSession.wrongHeader`). Every seat remembers whether it's a kid's or a teen's (`kid`, set at join in
+  Chess and Know-It-All too), so a lobby passed on to one when its host leaves can't remove.
+- **The cards** end at `--app-h`, not the bottom of the page, so Chrome's row of tabs never covers a button. A
+  card's last part (`.arm-foot`: the red line and the buttons) stays at its bottom while the rest scrolls under
+  a fade; on a sideways phone the reasons sit in two columns. A second tap on Remove Player while a card is
+  open does nothing. The reasons are one Tab stop and the arrows move through them. The chat log opens at its
+  last line. Mute and Remove Player in the lobby lists are 36px tall.
+- **`removal.js` is on every page with the profile card,** so Players you removed is in the card everywhere.
+- **Tests:** `test/removals.test.js` (every rule, in all four games), a kid host in `tv-party-arksid.test.js`,
+  and `test/browser/remove-player.spec.js`.
+- **New lines the maintainer hasn't seen:** how each reason reads in a sentence ("for being rude", "for cheating"
+  and so on), the list lines for the reasons with no "for" ("Away or not playing.", 'Other: "..."'), "You haven't
+  removed anyone.", "Nobody has been removed from a lobby.", and the refusals only a made-up request can get.
+
+## Tower Defense: eight more towers, and upgrades that say what they give (2026-12-08)
+
+- **Twelve towers.** Sniper, Poison, Flame, Rocket, Gold Mine, Rally Flag, Net and Laser join the first four,
+  whose numbers didn't change (a unit test holds them). Each new one's rule is in `towers-engine.js` beside its
+  numbers:
+  - **Sniper:** one hit on the monster with the most health in reach.
+  - **Poison:** a dart, then damage every second for a few seconds, armor or not, wherever the monster goes
+    (under a bridge and in a tunnel too). It picks a monster that isn't poisoned yet. Poison from several towers
+    doesn't add up on one monster, so Poison alone can't stop an ogre.
+  - **Flame** and **Laser** have no shots: they hurt every frame. Armor takes a share of each second from them
+    (never more than three quarters) instead of a bite out of each hit.
+  - **Rocket:** like the Cannon from far away, with nothing hit inside two squares (a red ring on the map),
+    by its aim or by its blast.
+  - **Gold Mine:** pays once for each wave: when it's cleared, or at the call when the next wave is called
+    while monsters are still on the road (`payMines`). What it paid floats over the mine for a couple of
+    seconds, drawn over the wave's banner and moved above it when it would sit on it. It's priced to earn its cost back in about seven waves, and a
+    game that opens with mines does worse against the same waves, so they don't snowball.
+  - **Rally Flag:** each tower takes the best flag it stands near and no more. It speeds up the Flame and the
+    Laser too. It gives nothing to another flag or a Gold Mine.
+  - **Net:** a flying monster it pulls down stays down, walks at 0.6 of its speed, and goes under a bridge like
+    the rest. One pulled down while it's over a bridge lands on the bridge and stays in reach until it's off it. Towers that can't hit flying monsters lose to them without a Net (a unit test plays it).
+- **Balance** was checked with a bot that plays each mix on nine maps against tougher and tougher monsters.
+  The first four alone hold to about 1.7 times the health; a mix with one of the new towers holds to between
+  1.5 and 1.8 times.
+- **The card's wording is Dest's (2026-12-08):** a tower slower than one shot a second says "1 shot/3.6 sec"
+  (the Cannon too), the Net "1 net every 2 sec", the Laser "Damage 12-50/sec", the Rocket "Can't hit within 2
+  squares of tower", and Poison "Damage: PHY- 2, DOT- 10/sec for 5 sec" (PHY is physical damage and DOT is
+  damage over time; How to play's "More towers" page says so, the card doesn't). The keyboard's line starts
+  "Use 1-9, 0, Q and W to pick a tower, or select the location and the tower you want to place."
+- **The card.** "Reach" where it said Range and "shots/sec" where it said "/sec". Under the numbers, a green
+  line "Next level: ..." lists only the numbers that change (`statBits` in `towers.js` makes both lines, so
+  they can't disagree). Nothing is said at the top level. While the card is open, a white dashed ring shows the
+  reach after the upgrade. The Gold Mine, the Rally Flag and the Net leave "Monsters defeated" out.
+- **Twelve buttons on every screen.** Upright phone: six across, two rows, picture over name over price. An
+  upright tablet: all twelve in one row. Beside the map (a computer, a tablet turned sideways): four across,
+  three rows, and the keyboard's line moved under the map to make the room. A phone turned sideways: four
+  across, three rows. On a phone turned sideways and on the TV, a picked tower's card takes the towers' place
+  until it's put away, as it already covers them on an upright phone.
+- **Upright phones keep 22-pixel squares.** The gold, lives, wave and score stand in a column beside the map on
+  every upright phone up to 960 tall now (it was only the short ones), because two rows of towers take the height
+  that row used. On a short phone (700 tall or less) the towers and the lines around them are smaller too.
+  `fit.spec.js` holds the 22 pixels, and now expects the card in the towers' place on a phone turned sideways.
+- **Keys:** 1 to 9, then 0, Q and W, in the row's order (- and = were already the speed).
+- **How to play** has a "More towers" page that uses each new tower's own line. Every step now opens at the
+  top of the card (`tutorial.js`); a long one on a short screen used to open scrolled down.
+- **A tower picked from the row says what it does** (its own line, word for word) on a strip over one end of
+  the map, `#towerSay`. It takes the end where it covers less of the road, counting the squares by a way in
+  most of all (`sayEnd`), so monsters walking in are never under it; that is usually the castle's end. Taps go
+  through it. With a mouse, a drag or the TV's cursor it also steps away from the square being looked at. It's
+  three lines at the most on a 360-wide phone. A tower you can't pay for yet says it for six seconds. A finger has no hover to read the tip from.
+- **A Rally Flag's help shows.** A helped tower flies a small red pennant at its corner all the time
+  (`t.boost`, worked out when a tower is built, upgraded or sold as well as every step). A picked flag puts a
+  red ring on each tower it helps, and a picked tower puts one on each flag helping it.
+- **The pop-up message shows over the map** in this game (`toast` in `towers.js` places the arcade's own
+  pop-up at 62% of the map's height, under the wave's banner), with taps going through it. At the bottom of the
+  screen it sat on the second row of towers and took their taps.
+- **Round three, from the second play-test.** On the TV the page no longer slides the gold, lives, wave and
+  score under the top bar when the highlight goes to the second row of towers (a scroll listener in
+  `towers.js` puts them back just under the bar). Where a picked tower's card takes the towers' place (a phone
+  turned sideways, a computer window 700 tall or less), the card doesn't open by itself after a build, as on an
+  upright phone. The short upright phone's card has the count beside the name and Upgrade and Sell side by side
+  with a 14-pixel gap. A sideways phone up to 400 tall uses the smaller rows. A computer window 700 tall or
+  less has a shorter map, so the keyboard's line fits under it. Gold Mines side by side stack their numbers. A
+  picked flag's rings are dotted pink, unlike the Rocket's red ring.
+- **Round two, from the play-test (2026-12-08).** A phone turned sideways keeps all twelve towers on the screen
+  under a two-line next-wave list (the short how-to line there, and smaller rows at 370 tall or less). A short
+  computer window (700 tall or less) puts a picked tower's card in the towers' place, and a taller one (up to
+  800) lets the next wave's list step aside while a card is open. On an upright phone 700 tall or less and on
+  an upright tablet, the card puts Upgrade and Sell beside the name so it ends under the wave button. Upgrade
+  and Sell are 44 tall wherever a layout doesn't say otherwise. The stat phrases are in `STAT_WORDS` in
+  `towers.js`, one line each.
+- **Tests:** each tower's rule in `test/unit.test.js` ("the eight newer towers"), and the twelve buttons, the
+  card's two lines and the keys in `towers-build.spec.js`. `TowersTest` gained `game`, `build` and `pick`.
+
+## Space Sharks, a new game (2026-12-07)
+
+The maintainer asked for a space shooter with no last stage and a leaderboard, and picked the name. It's our own
+game: the sharks, the formations, the paths, the music and the look are made here.
+
+- **The rules** are in `public/sharks-engine.js` (its comment at the top tells the whole game): sharks swim in on
+  curves a squad at a time, settle into one of six formations, then dive at the ship and shoot. Reef sharks, tiger
+  sharks, and hammerheads that take two hits. A hammerhead's tow beam carries a ship off; shooting that hammerhead
+  brings it back to fly beside the one you have (two ships, double the shots, and a hit costs one of them). Every
+  fifth stage is a swim-by: 36 sharks, nothing can hurt the ship, and when it's over each one hit pays 100, or
+  7,500 for all 36. An extra ship at 10,000 and every 20,000 after (the maintainer, 2026-12-21; it was 20,000 and 40,000), nine at most. A shark is worth double when
+  it's shot on the move (40 and 80, 60 and 120, 150 and 300). The numbers are the game's own.
+- **No last stage:** `tune(stage)` sets the speeds, how often they dive and how much they shoot, and levels off at
+  stage 30, so stage 300 is stage 30 with a bigger number.
+- **Everything random comes from a seed kept in the game,** so the tests replay a game exactly. One step is never
+  longer than a tenth of a second and is taken in pieces of 1/80 of a second, so a shot can't pass through a shark.
+- **The page** (`public/sharks.js`, `sharks.html`) is built like Brick Breaker's on GameShell: one Classic
+  leaderboard, kept in the shared high-score table (`/api/scores/sharks`, up to 9,999,999), the end window with
+  "Cleared 6 stages and took out 212 sharks. 41% of your shots hit.", How to play in four pages, and music of its own (`sharks` in `blip.js`).
+- **Controls:** a finger or the mouse moves the ship and it shoots while you touch or hold; arrows and Space on a
+  keyboard. **On a TV the ship shoots by itself,** because a remote can't hold an arrow and OK at once; a
+  controller's stick moves and Start pauses.
+- **Listed everywhere a game is listed** (the home card and QR picker, `arcade/home-games.js`, the Comm Center's
+  list, `arcade/switches.js`, `arcade/scores.js`, the trophy page, feedback, the dust sign, the admin's lists).
+- **Tests:** `test/unit.test.js` ("space sharks": the formations, a whole stage, the beam and the rescue, two
+  ships, a swim-by, the last ship, stage 298 into the 300s), `end-window.spec.js` (a played game ends in the window
+  and saves), `tv-games.spec.js` (the remote and a controller) and `fit.spec.js`. `window.SharksTest` only exists
+  when `navigator.webdriver` is true.
+- **From the play-test:** a finger steers from anywhere on the game, the score row or the empty page around
+  them, and only the first finger counts; the game pauses when the top bar's menu or High scores opens; on a
+  small screen the banners and the sharks' teeth are drawn bigger; the beam's warning is brighter and lasts 0.9
+  seconds; sharks have one shot each until stage 5 and don't shoot on the way in until stage 4; nobody dives for
+  a moment after a new ship comes out.
+- **Known and left:** there's one leaderboard and no choice of difficulty.
+
+## A paused game: Back keeps the game you were in (2026-12-07, Space Sharks first)
+
+The maintainer's rule: Back, even by accident, pauses the game you're in and keeps it, picking it up counts
+3, 2, 1 first, and starting a new game warns that the paused one is erased. A paused game isn't a saved game:
+it's the one game you were in the middle of, frozen at that moment, and the frozen copy goes the moment the game
+moves again, so the same moment can't be played twice. One per person per game. Games between people are a
+different thing and aren't part of this.
+
+- **The engine freezes and thaws** (`freeze(g)` and `thaw(data)` in `public/sharks-engine.js`): the whole game as
+  plain data, about 10,000 characters. A shark's path is kept as the few points it curves through and drawn
+  again, and the random generator carries on from where it was, so a thawed game plays on exactly as the one
+  that never stopped (a unit test plays both side by side). `thaw` checks every field and answers null for
+  anything that isn't a game this version froze, since it reads from storage.
+- **`public/paused.js`** (`ArcadePaused.owner`, `keep`, `find`, `take`, `clear`, `askNew`): the copy on the
+  device, kept under whoever was playing (`paused.<game>.p<profile id>`, or `paused.<game>.g:<name>` for a
+  guest), so someone else on the same device isn't handed it. Someone signed in also has it kept with their
+  profile, so it can be picked up on another device. A guest's stays on the device. Its requests go one after
+  another, so a keep and the take right after it arrive in that order.
+- **A paused game is handed out once.** Each frozen copy gets a stamp. Picking the game up (`take`) names the
+  stamp: the first to ask has it, and a second tab or another device gets "This game was picked up somewhere
+  else." and a fresh start screen. The server remembers the last stamp that went (`gone`), so a device still
+  holding that copy drops it and can't hand it back in. A copy frozen with no connection is still that device's
+  to play, and when both the device and the arcade hold one, the newer is the game.
+- **`arcade/paused.js`** (`/api/paused/:game`, table `paused_games`): GET, PUT and DELETE (`?stamp=` for a
+  pickup) for the person asking, known only from their profile token. The server keeps the frozen game as handed
+  over (48,000 bytes at most) and never reads into it; the page's `thaw` is what checks it. `GAMES` in that file
+  lists the games that can be paused this way. A paused game is in its owner's Continue row on the home page
+  ("Paused on stage 6 with 41,200 points"), and ending it there takes it away.
+- **The game belongs to whoever started it** (`mine` in `public/sharks.js`): its kept copy goes under that
+  person even if someone else is picked meanwhile, and a paused game waiting on the start screen steps aside
+  when the person changes (`ArcadeProfile.onChange`).
+- **The page** (`public/sharks.js`): the game is frozen and kept every time it stops partway (P or the pause
+  button, the top bar's menu or High scores opening, Back, the page being hidden or closed, a reload), and the
+  kept copy is cleared when it's picked up, when a new game takes its place, and when the game ends. Back from
+  a game goes to the start screen, which shows the paused game behind "Paused on stage 6 with 41,200 points."
+  with **Continue** and **New game**; Back from there leaves for the arcade. New game asks first (`askNew`):
+  Continue paused game, Start a new game anyway, or Cancel. Picking a game up, from the start screen or from any
+  pause, counts 3, 2, 1 in a ring at the top of the game before anything moves (`counting`). Your own ship can be
+  moved during the count, so you can get it where you want it. With a keyboard, Space, Enter and P continue
+  from the start screen. The Paused line says "Click or press P to keep going." with a mouse and "Tap to keep
+  going." on a touch screen.
+- **A phone turned sideways** (landscape, at least 560px wide and under 500px tall, a touch screen) pauses the game and covers the page
+  with "Turn your device upright to play."; upright again, it counts down and carries on. The maintainer chose
+  that over the narrow strip. `fit.spec.js` skips Space Sharks' sideways sizes for that reason.
+- **How to play doesn't open by itself** here either (the section below covers every game).
+- **Tests:** `unit.test.js` (frozen at six different moments and played on beside the original; things that
+  aren't a game thaw to nothing), `continue.test.js` ("paused games": only the owner, the Continue row, the size
+  limit), `test/browser/sharks-pause.spec.js` (Back, a reload, the countdown, the three answers, a signed-in
+  person's copy, a phone turned sideways).
+- **`thaw` only takes numbers a real game could hold** (positions near the field, a score and a stage with a
+  ceiling, the next extra ship ahead of the score), because what it reads sets how long loops run and how far
+  paths reach, and a shark's kind is looked up with `Object.hasOwn`.
+- **Known and left:** on a TV the New game question has two answers (Start a new game anyway, Cancel), because
+  the TV's card has two buttons, and the TV's big button still reads Play while a paused game waits (it
+  continues it). The phone's or the remote's Back while the New game card is up leaves the page (the game is
+  kept). The top bar's menu calls its pause item Pause while the game is paused. A paused game kept with a profile has no end date.
+  The arcade remembers only the last copy that went, so a device holding an older unsent copy can hand it in
+  again. A guest's copy stays in the device's storage under that guest's name until it's picked up, or for 30 days
+  (the maintainer, 2026-12-07): `find()` clears every guest's older copy, for every game.
+  A guest's paused game isn't in the Continue row (the row is for profiles); it shows when the game is opened. A
+  game paused on a TV belongs to the TV. Snake, Block Drop and Brick Breaker pause this way too (the next section); each other
+  action game needs its own freeze and thaw.
+## Snake, Block Drop and Brick Breaker keep a paused game too (2026-12-07)
+
+The maintainer's order for what pauses next. Each works like Space Sharks: Back, a reload, the page closing or
+the game's own pause freezes the game and keeps it, it waits on the start screen behind Continue and New game,
+picking it up counts 3, 2, 1, and New game asks first. Back no longer asks whether to leave in these three.
+
+- **Three helpers in `public/paused.js`** do what Space Sharks' page does by hand: `keeper(game, page)` (whose
+  game it is, which kept copy is its own, picking it up once, the New game question, stepping aside when
+  someone else is picked), `buttons(msg, …)` (Continue and New game inside the start message) and
+  `count(stage, done)` (the 3, 2, 1 ring at the top of the game, a small element over the stage, so it works
+  on any game). Their looks are in `game-shell.css`. Space Sharks still uses its own copy of this.
+- **Each engine has `freeze(g)` and `thaw(data)`**, and `thaw` answers null for anything that isn't a game it
+  could have been in the middle of. Snake checks the points against the apples and stars eaten and the
+  snake's length against what it ate; Block Drop that the piece fits, no row is full and the level matches
+  the rows cleared; Brick Breaker keeps one character a brick (hits left) and takes only balls that are moving.
+- **Snake and Block Drop:** a paused game comes back in the mode (and speed) it was played in, and the mode
+  buttons hide while it waits. Nothing moves during the count; in Snake a turn made meanwhile is remembered.
+- **Brick Breaker:** a game counts as started from the first launch. A ball in the air waits for the count
+  (the paddle can be moved meanwhile); a ball still on the paddle waits for the launch as always, with no
+  count. Pausing while a level's "cleared" message is up goes to the next level first.
+- `GAMES` in `arcade/paused.js` lists all four, so each is in its owner's Continue row.
+- **Tests:** `unit.test.js` (each engine: a thawed game plays on the same as the one that never stopped, and
+  what isn't a game thaws to nothing), `continue.test.js`, and `test/browser/pause-games.spec.js` (the same
+  two tests for each game). `SnakeTest`, `BlocksTest` and `BricksTest` only exist under `navigator.webdriver`.
+- **Known and left:** the paused lines ("Paused with 12 apples and 240 points", "Paused on level 3 with 4,200
+  points", "Paused with 1:12 left and 4,200 points") are new wording. Dino Dash and Tower Defense
+  keep a game since 2026-12-19, and so do three of the 3D cabinet games (the sections at the top). Tumbler
+  Rumble, Bucket Drop and the Racer can't be kept.
+
+## How to play opens when it's asked for (2026-12-07)
+
+The maintainer: now that the top bar's menu holds How to play, it shouldn't open by itself in any game.
+
+- `Tutorial.create()` in `public/tutorial.js` no longer has `autoOpen()`, and the 22 games that called it on a
+  first visit don't. The "seen" marks it kept on the device (`tutorial.<game>.seen`) aren't read or written anymore.
+- How to play is behind the ? in the top bar on a tablet or a computer, How to play in the ☰ menu on a phone, and
+  the game's own ? on a TV. The home page's hold menu still opens it with `?go=help`.
+- **Tests:** `test/browser/how-to-play.spec.js` opens nine games for the first time: nothing pops up, asking for
+  it opens it, and it stays away after a reload.
+
+## Live updates: a few connections per seat (2026-12-05)
+
+Every game with rooms shares `arcade/live-cap.js`:
+
+- **One seat keeps four live connections** (`capStreams`, called in each game's `subscribe`): a fifth closes the
+  oldest. Chess, Know-It-All, Rambler, Shuffle Scuffle and the card games all had no limit, so one seat could hold
+  any number open, each sent every change.
+- **Opening a stream has a limit** (300 a minute from one visitor, on every `/rooms/:code/events`). A page that
+  lost its connection tries again every two seconds, so several tabs doing that still fit.
+- **Chess keeps a short hash of its host's address in place of the address** (`fingerprint`), counted the way the rate
+  limiter counts a visitor, so a whole IPv6 network shares the ten-games share. A room saved from before is
+  switched over when the arcade starts.
+- **Known and left:** a connection the limit closed isn't told why, so a fifth tab on one seat and the first take
+  turns reconnecting. A line for that tab is new wording.
+- **Tests:** `test/chess.test.js` (six streams on one seat, and the fingerprint). Only Chess is tested; the other
+  games call the same function.
+
+## Tower Defense's leftovers from the play-tests (2026-12-05)
+
+The maintainer picked all four from a list.
+
+- **On a TV, the setup's highlight starts on Continue** when a Campaign is saved (`start` in `TvPlay.setup`; Continue
+  is marked `data-tv-start` in the markup too, ahead of Play, because `tv.js` gives the highlight to the first
+  marked button that's showing), since
+  Continue is the bright button. Without one it starts on Play, as before.
+- **Start over asks first:** with a saved Campaign, the Play button reads Start over, and a tap asks before the
+  save is erased (`ArcadeBack.ask`, Start over or Keep it). On a TV it's the TV's own card.
+- **A tap on a tunnel's roof** says "You can't build on a tunnel." (the maintainer's pick), not that it's the road.
+- **The arcade's question card** (`ArcadeBack.ask` in `topbar.js`) ignores the second click of a double click on
+  its yes button: at some window heights the card's Start over sat exactly where the page's Start over was.
+- **The trophy page's Tower Defense card** shows the three campaigns and then the maps six at a time, under the
+  same three group buttons as Free Play (`GROUPED` in `public/trophies.js`; any game with many leaderboards can
+  be added there). It opens on the group with the leaderboard you're highest on. The card is about half as tall on a phone.
+- **Tests:** the Start over question in `towers-build.spec.js`, and the card's groups in `trophies.spec.js`.
 
 ## Tower Defense: drag a tower onto the map (2026-12-03)
 
@@ -184,8 +1346,6 @@ The maintainer asked for about three times as many maps and for a "layered appro
 - Apply the maintainer's answers to the items above, one PR each.
 - Spin & Solve on multiple devices (nothing built yet).
 - Still not fitted to a sideways phone: Shuffle Scuffle's play screen and Chess's "Your game's settings" screen.
-- A test to steady: `end-window.spec.js`, "Uh-Oh: Part Deux: a game on one device ends in the window", failed
-  once in CI with a 409 from a tap that landed out of turn, and passed on a rerun and four times locally.
 
 ## Setup screens on a phone turned sideways (2026-12-03)
 
@@ -1419,7 +2579,7 @@ emoji 🪣). Built from the approved mockup, including the maintainer's LED jack
 
 - **The jackpot is the arcade's, not the device's.** In the mockup each device kept its own; here
   `arcade/cab-jackpot.js` keeps it in the settings table (`cab_jackpot_bucketdrop`): it starts at 1,000, each finished
-  game adds 10 (`POST /api/cab-jackpot/bucketdrop/played`), and a win (`{ won: true }`) records the amount and starts
+  game adds 250 (10 until 2026-12-21; `POST /api/cab-jackpot/bucketdrop/played`), and a win (`{ won: true }`) records the amount and starts
   it over. The page reads it on load and after every game.
 - **Checking a score:** a perfect game without the jackpot is exactly 750 (50 catches, and catching all 50 means the
   streak never broke, so all ten 25-point bonuses). The board takes up to 750; above that, only 750 plus a jackpot won

@@ -159,4 +159,10 @@ function create(game) {
   return { list, say, note, clear, clearAll, keepOnly };
 }
 
-module.exports = { create, familyFilter, isBlocked, MAX_TEXT, STORE, setNotifier };
+// A room's whole chat as it stands, oldest first, for the record of a removal (arcade/removals.js).
+function log(game, room) {
+  return db.db.prepare('SELECT at, name, text, system FROM room_chat WHERE game = ? AND room = ? ORDER BY id').all(String(game), String(room))
+    .map(r => ({ at: r.at, name: r.name, text: r.text, system: !!r.system }));
+}
+
+module.exports = { create, log, familyFilter, isBlocked, MAX_TEXT, STORE, setNotifier };

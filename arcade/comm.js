@@ -30,7 +30,7 @@ db.db.exec(`CREATE TABLE IF NOT EXISTS comm_feedback_replies (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
 
-const GAMES = ['wordless', 'rambler', 'spinsolve', 'chess', 'dino', 'trivia', 'partdeux', 'daredevil', 'snake', 'bricks', 'blocks', 'towers', 'sudoku', 'scuffle', 'crisscross', 'clueless', 'tumbler', 'bigswing', 'bucketdrop', 'launcher', 'train', 'racer'];
+const GAMES = ['wordless', 'rambler', 'spinsolve', 'chess', 'dino', 'trivia', 'partdeux', 'daredevil', 'snake', 'bricks', 'sharks', 'blocks', 'towers', 'sudoku', 'scuffle', 'crisscross', 'clueless', 'tumbler', 'bigswing', 'bucketdrop', 'launcher', 'train', 'racer'];
 const FEEDBACK_KINDS = ['feature', 'issue', 'message'];
 const STATUSES = ['new', 'pending', 'in-progress', 'completed', 'canceled'];
 // Done ones (Fixed, Won't fix) move to the Archive, for the admin and the sender.
@@ -171,6 +171,8 @@ router.get('/posts', (req, res) => {
 // route reads a bigger body than the rest of the arcade (see server.js).
 router.post('/feedback', express.json({ limit: extras.BODY_LIMIT }), async (req, res, next) => {
   try {
+    // This route read its own body, so the check server.js runs for the rest happens here.
+    require('./token-device').strip(req, res);
     const body = req.body || {};
     const kind = FEEDBACK_KINDS.includes(body.kind) ? body.kind : 'message';
     const message = clean(body.message, 5000);
@@ -336,8 +338,7 @@ function adminRouter(requireAdmin) {
     const row = db.db.prepare('SELECT picture FROM comm_feedback WHERE id = ?').get(Number(req.params.id) || 0);
     const file = row && extras.picturePath(row.picture);
     if (!file) return res.status(404).json({ error: 'No screenshot for that one.' });
-    res.set('X-Content-Type-Options', 'nosniff');
-    res.type(file.endsWith('.png') ? 'png' : 'jpeg').sendFile(file);
+    extras.sendPicture(res, file);
   });
 
   // The thread: replies between the admin and the sender. Opening a new one counts as seeing it.

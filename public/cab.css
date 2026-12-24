@@ -39,6 +39,12 @@
 .cab-over { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; padding: 16px; }
 .cab-big { font: 900 clamp(48px, 10vw, 110px) var(--cab-display); color: var(--cab-gold); text-shadow: 0 0 24px rgba(255,210,63,.55), 0 4px 0 #3a1a00; }
 .cab-msg { font: 800 clamp(18px, 3.4vw, 30px) var(--cab-display); color: var(--cab-text); text-shadow: 0 2px 10px #000; max-width: 28ch; }
+/* A paused game waiting on the stage: Continue and New game under the game's line, over a dimmed stage. */
+.cab-held { pointer-events: auto; }
+.cab-held[hidden] { display: none; }
+.cab-stage.held .cab-over { background: rgba(8, 8, 15, 0.6); }
+/* (the Launcher's Power meter stands where the paused line runs on a wide screen, and there's nothing to pull) */
+.cab-stage.held .cab-smeter { display: none; }
 .cab-toast { position: absolute; left: 50%; top: 10%; transform: translateX(-50%); font: 800 clamp(16px, 3vw, 24px) var(--cab-display); color: var(--cab-teal); text-shadow: 0 0 16px rgba(0,255,194,.6), 0 2px 0 #000; pointer-events: none; white-space: nowrap; }
 .cab-toast.bad { color: var(--cab-pink); text-shadow: 0 0 16px rgba(255,46,196,.6), 0 2px 0 #000; }
 .cab-toast[hidden], .cab-call[hidden], .cab-hint[hidden] { display: none; }
@@ -92,6 +98,13 @@
   /* on a phone the button is big enough to hit without looking at it */
   .cab-pad button { min-height: 110px; padding: 14px 8px; font-size: 20px; }
   .cab-bubble { font-size: 11px; max-width: min(150px, 40%); }
+}
+/* A small phone (360 to 380 wide): the numbers a size smaller, so five of them, a six-digit jackpot included, still
+   fit on one line under the buttons (2026-12-22). */
+@media (max-width: 380px) {
+  html:not(.tv) .cab-hud { gap: 4px 10px; }
+  html:not(.tv) .cab-hud b { font-size: 17px; }
+  html:not(.tv) .cab-hud span { font-size: 11px; letter-spacing: .06em; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cab-call.show { animation: none; }

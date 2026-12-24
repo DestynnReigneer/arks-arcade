@@ -36,6 +36,67 @@ async function run() {
     ok('only the test suite can use it', tryPass({ NODE_ENV: 'test' }) === 'true,false');
   }
 
+  console.log('\n-- the address a notification opens --');
+  {
+    const { sitePath } = require(path.join(ROOT, 'arcade/site-path.js'));
+    ok('a path that starts with / is kept as it is', sitePath('/chess.html?room=ABCD') === '/chess.html?room=ABCD' && sitePath('/admin.html#bans') === '/admin.html#bans');
+    ok('a bare page name gets its /', sitePath('chess.html?room=ABCD') === '/chess.html?room=ABCD' && sitePath('./trivia.html?join=WXYZ') === '/trivia.html?join=WXYZ');
+    const refused = ['//elsewhere.example/x', 'https://elsewhere.example/x', 'http://elsewhere.example', 'javascript:alert(1)', 'JavaScript:alert(1)',
+      '/\\elsewhere.example', '\\\\elsewhere.example\\x', 'chess.html\\x', '/chess.html?room=AB CD', ' /chess.html', '/chess.html\n', '/a\tb',
+      '../admin.html', '/games/../admin.html', './/elsewhere.example', '', null, undefined, 7, {}, Object.create(null), '/' + 'a'.repeat(600)];
+    const got = refused.filter(u => sitePath(u) !== null);
+    ok('another site, a backslash, a space or a climb up is refused', got.length === 0, JSON.stringify(got));
+    const sneaky = ['/a/%2e%2e/b', '/a/%2E%2e/b', '/%2e/x', '/games/.%2E/admin.html', '/.//elsewhere.example', '/a//b', '/chess.html//', 'a//b'];
+    const through = sneaky.filter(u => sitePath(u) !== null);
+    ok('a dot written as %2e, and a // anywhere in the page\'s path, are refused too', through.length === 0, JSON.stringify(through));
+    ok('…but a ?question or #part may hold them', sitePath('/chess.html?back=a//b&v=1%2e2') === '/chess.html?back=a//b&v=1%2e2' && sitePath('/admin.html#a//b') === '/admin.html#a//b');
+    // The sign-in service takes 300 characters in all, the / included.
+    const long = n => '/' + 'a'.repeat(n - 1);
+    ok('a path of 300 characters is kept, and one of 301 is refused', sitePath(long(300)) === long(300) && sitePath(long(301)) === null);
+    ok('…counted after a bare name got its /', sitePath('a'.repeat(299)) === long(300) && sitePath('a'.repeat(300)) === null);
+    const serviceRule = /^\/(?![/\\])[^\s]{0,299}$/;
+    const kept = ['/chess.html?room=ABCD', 'chess.html?room=ABCD', './trivia.html?join=WXYZ', long(300), 'a'.repeat(299), '/'].map(sitePath);
+    ok('everything it lets through is something the sign-in service accepts', kept.every(u => typeof u === 'string' && serviceRule.test(u)), JSON.stringify(kept.map(u => String(u).slice(0, 40))));
+
+    // push.js itself: what it sends, what it keeps to itself and what it writes to the server log, checked in its
+    // own process with stand-ins for the database and the sign-in service (test/push-address-check.js).
+    let checks = [], why = '';
+    try {
+      const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/push-address-check.js')],
+        { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+      checks = JSON.parse(out.trim().split('\n').pop());
+    } catch (e) { why = String(e.stderr || e.message).slice(0, 400); }
+    ok('the checks on what a notification sends ran', checks.length >= 15, why);
+    for (const [label, passed, details] of checks) ok(label, passed, details);
+  }
+
+  console.log('\n-- a feedback screenshot opens wherever the arcade sits --');
+  {
+    // Express refuses to send a file when a folder on the way to it starts with a dot. The arcade can sit inside
+    // such a folder, so the picture is served here from one, through the same helper the admin page's route uses.
+    const os = require('node:os'), fsx = require('node:fs'), http = require('node:http');
+    const { sendPicture } = require(path.join(ROOT, 'arcade/feedback.js'));
+    const top = fsx.mkdtempSync(path.join(os.tmpdir(), 'arcade-shot-'));
+    const dir = path.join(top, '.hidden', 'data', 'feedback');
+    fsx.mkdirSync(dir, { recursive: true });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    fsx.writeFileSync(path.join(dir, '7.png'), png);
+    fsx.writeFileSync(path.join(dir, '8.jpg'), png);
+    const app = require('express')();
+    app.get('/picture/:name', (req, res) => sendPicture(res, path.join(dir, req.params.name)));
+    const server = http.createServer(app);
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    const at = `http://127.0.0.1:${server.address().port}/picture/`;
+    const shot = await fetch(at + '7.png'), bytes = Buffer.from(await shot.arrayBuffer());
+    ok('a screenshot is sent from a folder whose path has a part that starts with a dot', shot.status === 200 && bytes.equals(png), `status ${shot.status}`);
+    ok('…as a picture the browser won\'t guess at', shot.headers.get('content-type') === 'image/png' && shot.headers.get('x-content-type-options') === 'nosniff');
+    const jpg = await fetch(at + '8.jpg');
+    ok('…and a .jpg one as a JPEG', jpg.status === 200 && jpg.headers.get('content-type') === 'image/jpeg', `status ${jpg.status}`);
+    ok('one that isn\'t there is a 404', (await fetch(at + '9.png')).status === 404);
+    await new Promise(r => server.close(r));
+    try { fsx.rmSync(top, { recursive: true, force: true }); } catch { /* the system clears its temp folder */ }
+  }
+
   console.log('\n-- dice and board shape --');
   ok('4x4 rolls 16 tiles', dice.rollBoard(4).length === 16);
   ok('5x5 rolls 25 tiles', dice.rollBoard(5).length === 25);
@@ -93,11 +154,11 @@ async function run() {
   ok('the adult list is larger than the kids list', dictionary.stats.adult > dictionary.stats.kids);
 
   console.log('\n-- scoring --');
-  ok('3 and 4 letters score 1', scoring.wordPoints('CAT', 4) === 1 && scoring.wordPoints('CATS', 4) === 1);
-  ok('5 scores 2', scoring.wordPoints('CATER', 4) === 2);
-  ok('6 scores 3', scoring.wordPoints('CATERS', 4) === 3);
-  ok('7 scores 5', scoring.wordPoints('CATERER', 4) === 5);
-  ok('8+ scores 11', scoring.wordPoints('CATERERS', 4) === 11);
+  ok('3 and 4 letters score 2', scoring.wordPoints('CAT', 4) === 2 && scoring.wordPoints('CATS', 4) === 2 && scoring.wordPoints('CATS', 5) === 2);
+  ok('5 scores 4', scoring.wordPoints('CATER', 4) === 4);
+  ok('6 scores 6', scoring.wordPoints('CATERS', 4) === 6);
+  ok('7 scores 10', scoring.wordPoints('CATERER', 4) === 10);
+  ok('8+ scores 20', scoring.wordPoints('CATERERS', 4) === 20 && scoring.wordPoints('CATERERSS', 4) === 20);
   ok('a 3-letter word scores nothing on 5x5', scoring.wordPoints('CAT', 5) === 0);
 
   console.log('\n-- duplicate cancellation --');
@@ -111,7 +172,7 @@ async function run() {
     ]
   });
   ok('a word two players found is canceled', r.canceled.includes('BBB'), JSON.stringify(r.canceled));
-  ok('both are left on 1 point', r.results[0].score === 1 && r.results[1].score === 1);
+  ok('both are left on 2 points', r.results[0].score === 2 && r.results[1].score === 2);
   ok('a tie shares rank 1', r.results.filter(p => p.rank === 1).length === 2);
   ok('the player with nothing ranks last', r.results[2].rank === 3);
 
@@ -490,6 +551,21 @@ async function run() {
     } catch (e) { pdProblem = 'game ' + n + ': ' + e.message; }
   }
   ok('200 random games all end with a winner and no lost cards', pdDone === 200, pdProblem);
+  // A drawn card that fits can be played or kept, and the page has to be told which card it is: that puts
+  // Keep it on the screen, takes Draw off and lights only that card. A game on one device asks as nobody
+  // (it gets every hand), and used to be told nothing.
+  {
+    let g = null, who = null;
+    for (let n = 0; n < 500 && !(g && g.drew); n++) {
+      g = PD.createGame({ players: [{ id: 'p0', name: 'P0' }, { id: 'p1', name: 'P1' }] });
+      who = g.players[g.turn].id;
+      PD.draw(g, who);
+    }
+    const other = g.players.find(p => p.id !== who).id;
+    ok('a drawn card that fits is told to a game on one device', !!g.drew && PD.snapshot(g, null, { allHands: true }).drew === g.drew);
+    ok('…and to the player who drew it, but not to another player or a TV',
+      PD.snapshot(g, who).drew === g.drew && PD.snapshot(g, other).drew === null && PD.snapshot(g, null).drew === null);
+  }
   // A table is written to the database as text after every move and read back after a
   // restart, so a game has to survive that at any moment: here, after every single move.
   let pdKept = 0, pdKeptProblem = '';
@@ -639,6 +715,767 @@ async function run() {
     if (cells.size === r.snake.length && r.snake.every(p => p.x >= 0 && p.y >= 0 && p.x < 12 && p.y < 12)) filled++;
   }
   ok('50 random games never overlap the snake or leave the board', filled === 50);
+
+  console.log('\n-- space sharks --');
+  {
+  const SH = require(path.join(ROOT, 'public/sharks-engine.js'));
+  ok('every formation is 9 wide with a hammerhead in it', SH.FORMATIONS.every(f => f.rows.every(r => r.length === SH.COLS && /^[.HTR]+$/.test(r)) && f.rows.join('').includes('H')));
+  ok('stages 5, 15, 25 are swim-bys, and the formations take turns around them', SH.isBonus(5) && SH.isBonus(15) && SH.isBonus(25) && !SH.isBonus(10) && !SH.isBonus(4) && SH.stageName(1) === SH.FORMATIONS[0].name && SH.stageName(6) === SH.FORMATIONS[4].name && SH.stageName(5) === 'Swim-by');
+  ok('stages 10, 20, 30 are the boss, and no other stage is', [10, 20, 30, 40, 300].every(SH.isBoss) && ![5, 9, 11, 15, 25].some(SH.isBoss) && SH.stageName(10) === SH.BOSS_NAME && SH.stageName(11) === SH.FORMATIONS[(11 - 1 - 1 - 1) % SH.FORMATIONS.length].name);
+  ok('the stages stop getting harder at 30 and never run out', JSON.stringify(SH.tune(30)) === JSON.stringify(SH.tune(3000)) && SH.tune(1).swim < SH.tune(30).swim);
+  // A simple player: follows the nearest shark and shoots all the time.
+  const sharkBot = (g, secs, opts = {}) => {
+    const seen = {};
+    for (let t = 0; t < secs && g.phase !== 'over' && !(opts.until && seen[opts.until]); t += 1 / 60) {
+      const live = SH.alive(g).filter(e => e.state !== 'wait');
+      const tx = live.length ? live.reduce((a, b) => (Math.abs(a.x - g.player.x) < Math.abs(b.x - g.player.x) ? a : b)).x : g.boss ? g.boss.x : SH.W / 2;
+      SH.step(g, 1 / 60, { move: opts.still || Math.abs(tx - g.player.x) < 3 ? 0 : Math.sign(tx - g.player.x), hold: !opts.quiet });
+      for (const ev of g.events) seen[ev.t] = (seen[ev.t] || 0) + 1;
+    }
+    return seen;
+  };
+  const twinA = SH.create({ seed: 7 }), twinB = SH.create({ seed: 7 });
+  sharkBot(twinA, 40); sharkBot(twinB, 40);
+  ok('the same seed and the same moves play the same game', twinA.score === twinB.score && twinA.score > 0 && twinA.shots === twinB.shots && twinA.stage === twinB.stage);
+  const lineUp = SH.create({ seed: 3 });
+  lineUp.player.inv = 999;
+  sharkBot(lineUp, 30, { quiet: true, still: true });
+  const school = SH.alive(lineUp);
+  ok('with nobody shooting, every shark of stage 1 swims in', school.length === SH.FORMATIONS[0].rows.join('').replace(/\./g, '').length && lineUp.phase === 'attack');
+  ok('and none of them is ever off the sides', school.every(e => e.x > 0 && e.x < SH.W));
+  const clearIt = SH.create({ seed: 11 });
+  clearIt.player.inv = 9999;
+  const cleared = sharkBot(clearIt, 240, { until: 'cleared' });
+  ok('shooting them all clears the stage', cleared.cleared === 1 && clearIt.kills === school.length && SH.hitRate(clearIt) > 0 && SH.hitRate(clearIt) <= 100);
+  sharkBot(clearIt, 3, { quiet: true });
+  ok('and the next stage starts', clearIt.stage === 2);
+  // one shark, placed by hand
+  // (One step is never longer than a tenth of a second, so time passes in a loop.)
+  const pass = (g, secs, input = {}) => { for (let t = 0; t < secs - 1e-9; t += 0.05) SH.step(g, 0.05, input); };
+  const lone = (kind, stage = 1, withReef = false) => {
+    const g = SH.create({ seed: 5, stage });
+    pass(g, 0.2);
+    const e = g.enemies.find(x => x.kind === kind), reef = g.enemies.find(x => x.kind === 'reef' && x !== e);
+    g.enemies = withReef ? [e, reef] : [e];
+    g.phase = 'attack'; g.attackAt = g.time; g.bullets = []; g.pshots = []; g.diveT = 9999;
+    for (const x of g.enemies) x.state = 'slot';
+    SH.step(g, 0.001, {});
+    return { g, e };
+  };
+  const fast = lone('reef');
+  fast.g.player.x = fast.e.x;
+  SH.step(fast.g, 0.001, { move: 0, fire: true });
+  for (let i = 0; i < 12 && fast.e.state !== 'dead'; i++) SH.step(fast.g, 0.1, {});
+  ok('a shot cannot pass through a shark, even in big steps', fast.e.state === 'dead' && fast.g.score === SH.KINDS.reef.slot && fast.g.hits === 1 && fast.g.shots === 1);
+  const tough = lone('hammer');
+  tough.g.pshots.push({ x: tough.e.x, y: tough.e.y });
+  SH.step(tough.g, 0.001, {});
+  const afterOne = tough.e.state;
+  tough.g.pshots.push({ x: tough.e.x, y: tough.e.y });
+  SH.step(tough.g, 0.001, {});
+  ok('every kind is worth double on the move', Object.values(SH.KINDS).every(k => k.moving === k.slot * 2));
+  ok('a hammerhead takes two hits', afterOne === 'slot' && tough.e.hp === 0 && tough.e.state === 'dead');
+  const extra = lone('reef');
+  extra.g.score = SH.FIRST_EXTRA - 10;
+  extra.g.pshots.push({ x: extra.e.x, y: extra.e.y });
+  SH.step(extra.g, 0.001, {});
+  ok('10,000 points is an extra ship, and the next one is 20,000 later', SH.FIRST_EXTRA === 10000 && SH.NEXT_EXTRA === 20000 && extra.g.ships === 4 && extra.g.nextExtra === 30000);
+  const nine = lone('reef');
+  Object.assign(nine.g, { score: 29990, nextExtra: 30000, ships: 9 });
+  nine.g.pshots.push({ x: nine.e.x, y: nine.e.y });
+  SH.step(nine.g, 0.001, {});
+  ok('nine ships is the most you can hold, and the next one still moves on', nine.g.ships === 9 && nine.g.nextExtra === 50000);
+  ok('the next extra ship for any score: 10,000, 30,000, 50,000 and on', [[0, 10000], [9999, 10000], [10000, 30000], [29999, 30000], [30000, 50000], [1234567, 1250000]].every(([s, at]) => SH.nextExtraAt(s) === at));
+  // the tow beam
+  const tow = lone('hammer', 2, true);
+  Object.assign(tow.e, { x: tow.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
+  pass(tow.g, SH.BEAM_WARM - 0.1);
+  const warm = tow.g.player.alive;
+  const towSafe = lone('hammer', 2, true);
+  towSafe.g.gains = ['rapid'];
+  Object.assign(towSafe.e, { x: towSafe.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
+  pass(towSafe.g, SH.BEAM_WARM + 0.2);
+  ok('a power-up takes a tow beam too, and the ship stays free', towSafe.g.player.alive && towSafe.g.ships === 3 && !towSafe.g.haul && towSafe.g.gains.length === 0 && towSafe.e.state !== 'haul');
+  pass(tow.g, 0.3);
+  ok('a beam warms up first, then takes a ship that stays under it', warm && !tow.g.player.alive && tow.g.ships === 2 && tow.e.state === 'haul');
+  for (let i = 0; i < 60 && tow.g.captive == null; i++) SH.step(tow.g, 0.1, {});
+  for (let i = 0; i < 80 && !tow.g.player.alive; i++) SH.step(tow.g, 0.1, {});
+  ok('the hammerhead keeps it, and the next ship comes out', tow.g.captive === tow.e.id && tow.e.captive && tow.g.player.alive && !tow.g.player.twin);
+  tow.e.hp = 1;
+  tow.g.pshots.push({ x: tow.e.x, y: tow.e.y });
+  SH.step(tow.g, 0.001, {});
+  for (let i = 0; i < 40 && !tow.g.player.twin; i++) SH.step(tow.g, 0.1, {});
+  ok('shooting that hammerhead brings it back to fly beside the other one', tow.g.player.twin && tow.g.captive == null && tow.g.ships === 2 && SH.fleet(tow.g).length === 2);
+  tow.g.player.inv = 0;
+  SH.step(tow.g, 0.001, { fire: true });
+  ok('two ships shoot two shots', tow.g.pshots.length === 2);
+  tow.g.bullets.push({ x: SH.fleet(tow.g)[0], y: SH.SHIP_Y, vx: 0, vy: 1 });
+  SH.step(tow.g, 0.001, {});
+  ok('a hit on one of two ships costs that ship and no more', !tow.g.player.twin && tow.g.player.alive && tow.g.ships === 2);
+  const dodge = lone('hammer', 2);
+  Object.assign(dodge.e, { x: 60, y: SH.BEAM_Y, state: 'beam', t: 0 });
+  dodge.g.player.x = 300;
+  pass(dodge.g, 2);
+  ok('a ship that stays out of the beam is left alone', dodge.g.player.alive && dodge.g.ships === 3 && dodge.g.captive == null);
+  // a swim-by
+  const swim = SH.create({ seed: 9, stage: 5 });
+  const quiet = sharkBot(swim, 60, { quiet: true, until: 'tally' });
+  ok('a swim-by has 36 sharks and nothing in it can hurt the ship', swim.bonus && swim.enemies.length === 36 && SH.BONUS_COUNT === 36 && quiet.tally === 1 && swim.ships === 3 && swim.player.alive && swim.lastBonus === 0 && !quiet.bullet);
+  const swim2 = SH.create({ seed: 9, stage: 5 });
+  sharkBot(swim2, 60, { until: 'tally' });
+  ok('and pays 100 a shark when it is over, or 7,500 for all 36', SH.PERFECT === 7500 && swim2.bonusHits > 0 && swim2.lastBonus === (swim2.bonusHits === SH.BONUS_COUNT ? SH.PERFECT : swim2.bonusHits * 100) && swim2.score === swim2.lastBonus);
+  // the end
+  const last = lone('reef');
+  last.g.ships = 1;
+  last.g.bullets.push({ x: last.g.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
+  const ended = {};
+  for (let i = 0; i < 40 && last.g.phase !== 'over'; i++) { SH.step(last.g, 0.1, {}); for (const ev of last.g.events) ended[ev.t] = 1; }
+  const scoreAtEnd = last.g.score;
+  pass(last.g, 1, { fire: true, hold: true });
+  ok('losing the last ship ends the game, and nothing moves after that', ended.died && ended.over && last.g.phase === 'over' && last.g.ships === 0 && last.g.score === scoreAtEnd && !last.g.events.length);
+  const far = SH.create({ seed: 4, stage: 298 });
+  far.player.inv = 9999;
+  const farSeen = sharkBot(far, 400);
+  ok('stage 298 plays on into the 300s', far.stage >= 300 && farSeen.cleared >= 2 && farSeen.tally >= 1);
+  // A paused game: frozen to plain data at awkward moments (sharks diving, a beam open, a swim-by going by), sent
+  // through JSON, thawed, and played on beside the game that never stopped. Both must stay the same game.
+  const sameGame = (x, y) => x.score === y.score && x.stage === y.stage && x.ships === y.ships && x.shots === y.shots && x.kills === y.kills &&
+    x.phase === y.phase && x.player.x === y.player.x && x.bullets.length === y.bullets.length &&
+    JSON.stringify(SH.alive(x).map(e => [e.id, e.state, e.x, e.y])) === JSON.stringify(SH.alive(y).map(e => [e.id, e.state, e.x, e.y]));
+  let frozenBytes = 0, thawedSame = true;
+  for (const [seed, stage, secs] of [[7, 1, 6], [7, 1, 25], [3, 4, 40], [9, 5, 8], [5, 12, 55], [2, 31, 30], [4, 10, 12], [6, 20, 25]]) {
+    const live = SH.create({ seed, stage });
+    live.player.inv = 9999;
+    sharkBot(live, secs);
+    const text = JSON.stringify(SH.freeze(live));
+    frozenBytes = Math.max(frozenBytes, text.length);
+    const back = SH.thaw(JSON.parse(text));
+    if (!back) { thawedSame = false; break; }
+    back.player.inv = live.player.inv;
+    sharkBot(live, 30); sharkBot(back, 30);
+    if (!sameGame(live, back) || live.score === 0) thawedSame = false;
+  }
+  ok('a frozen game thaws into the same game and plays on the same way', thawedSame);
+  ok('a frozen game is small enough to send in one go (under 40,000 characters)', frozenBytes > 0 && frozenBytes < 40000);
+  const beamG = lone('hammer', 2);
+  const frozenBeam = (() => {
+    for (let t = 0; t < 60; t += 0.05) {
+      SH.step(beamG.g, 0.05, {});
+      if (beamG.g.haul || beamG.g.captive != null) return SH.thaw(JSON.parse(JSON.stringify(SH.freeze(beamG.g))));
+    }
+    return null;
+  })();
+  ok('a game frozen while a ship is being carried off thaws with it still in the beam', !beamG.g.haul && beamG.g.captive == null ? true : !!frozenBeam && (!!frozenBeam.haul || frozenBeam.captive != null));
+  const good = SH.freeze(SH.create({ seed: 1 }));
+  const apart = SH.thaw({ ...good, score: 25000, nextExtra: 60000 });
+  ok('a game kept from when extra ships came further apart is still taken, and gets its next one at 30,000', !!apart && apart.nextExtra === 30000);
+  const spoiled = [null, 'x', {}, { ...good, v: 99 }, { ...good, score: -5 }, { ...good, score: 1.5 }, { ...good, ships: 400 }, { ...good, phase: 'nonsense' }, { ...good, phase: 'over' },
+    { ...good, player: null }, { ...good, enemies: 'many' }, { ...good, enemies: [{ kind: 'whale' }] }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[1, 'a']] })) },
+    { ...good, captive: 9999 }, { ...good, haul: { id: 9999, x: 1, t: 0, dur: 1 } }, { ...good, seed: 'abc' },
+    // numbers no real game holds: they would set how long a loop runs or how far a path reaches
+    { ...good, score: 1e300 }, { ...good, score: 5000000, nextExtra: 25000 }, { ...good, nextExtra: 1e9 }, { ...good, stage: 1e12 }, { ...good, time: 1e300 },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[0, 0], [30000000, 0]] })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[-1e308, 0], [1e308, 0]] })) },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, x: 1e9 })) }, { ...good, bullets: [{ x: 1e300, y: 0, vx: 0, vy: 1 }] },
+    ...['constructor', '__proto__', 'toString', 'hasOwnProperty'].map(kind => ({ ...good, enemies: good.enemies.map(e => ({ ...e, kind })) })),
+    // a place in the formation far off the field would make a dive millions of points long
+    { ...good, enemies: good.enemies.map(e => ({ ...e, row: 1e6 })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, col: -1e6 })) },
+    { ...good, enemies: good.enemies.map(e => ({ ...e, shots: 1e5 })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, delay: 1e6 })) },
+    { ...good, player: { ...good.player, inv: 1e6 } }, { ...good, bullets: [{ x: 10, y: 10, vx: 1e6, vy: 1 }] }, { ...good, attackAt: 'soon' }];
+  ok('anything that is not a frozen game thaws to nothing instead of a broken one', !!SH.thaw(good) && spoiled.every(d => SH.thaw(d) === null));
+
+  // ---- power-ups, the boss, the new sharks and the combo (2026-12-13) ----
+  // A stage with every shark sitting in its place, nobody diving, the ship safe unless a test says otherwise.
+  // (A battery or a comet in the lineup is taken off unless the test asks for it, so one shot is one shark.)
+  const parked = (stage, seed = 5, keep = false) => {
+    const g = SH.create({ seed, stage });
+    pass(g, 0.2);
+    g.phase = 'attack'; g.attackAt = g.time; g.bullets = []; g.pshots = []; g.diveT = 9999;
+    for (const x of g.enemies) { x.state = 'slot'; if (!keep) x.carry = null; }
+    SH.step(g, 0.001, {});
+    return g;
+  };
+  const shotAt = (g, e) => { g.pshots.push({ x: e.x, y: e.y, vx: 0, vy: 540, vol: g.nextVol++ }); SH.step(g, 0.001, {}); };
+  // capsules
+  const caps = parked(1);
+  caps.player.x = 20;
+  const first14 = SH.alive(caps).filter(e => e.kind !== 'hammer').slice(0, 15);
+  first14.slice(0, 14).forEach(e => shotAt(caps, e));
+  const none = caps.capsules.length;
+  shotAt(caps, first14[14]);
+  ok('a capsule drops every 15 sharks, from the 15th', SH.CAPSULE_EVERY === 15 && none === 0 && caps.capsules.length === 1 && Math.abs(caps.capsules[0].x - first14[14].x) < 1 && caps.toCapsule === 15);
+  const fallY = caps.capsules[0].y;
+  pass(caps, 1);
+  const fell = caps.capsules.length && caps.capsules[0].y > fallY + 50;
+  pass(caps, 12);
+  ok('it floats down, and falls off the bottom when the ship misses it', fell && caps.capsules.length === 0 && caps.gains.length === 0 && caps.blast === 0 && !caps.shield);
+  const pickG = SH.create({ seed: 21 });
+  const picks = {};
+  for (let i = 0; i < 400; i++) { const k = SH.pickCapsule(pickG); picks[k] = (picks[k] || 0) + 1; }
+  ok('an empty ship can get any of the four, and there is no bomb anymore', ['spread', 'rapid', 'shield', 'blast'].every(k => picks[k] > 30) && !picks.bomb && !('bomb' in SH.CAPSULE_WEIGHTS));
+  Object.assign(pickG, { shield: true, blast: 4 });
+  const usefulOnly = Array.from({ length: 300 }, () => SH.pickCapsule(pickG));
+  ok('no shield capsule while a shield is up, and no blast shots while they are on', usefulOnly.every(k => k === 'spread' || k === 'rapid'));
+  Object.assign(pickG, { gains: ['spread', 'spread', 'rapid'] });
+  ok('with everything full, no capsule at all', SH.pickCapsule(pickG) === null);
+  pickG.capsules = []; pickG.gains = ['spread']; pickG.shield = false; pickG.blast = 0;
+  pickG.capsules = [{ x: 9, y: 9, kind: 'spread' }];
+  ok('a capsule still falling counts too (one spread level left, already on its way)', Array.from({ length: 200 }, () => SH.pickCapsule(pickG)).every(k => k !== 'spread'));
+  const catcher = parked(1);
+  catcher.capsules.push({ x: catcher.player.x, y: SH.SHIP_Y - 30, kind: 'shield' });
+  const caught = {};
+  for (let i = 0; i < 20; i++) { SH.step(catcher, 0.05, {}); for (const ev of catcher.events) caught[ev.t] = ev; }
+  ok('the ship catches a capsule by touching it', catcher.shield && caught.power && caught.power.kind === 'shield' && catcher.capsules.length === 0);
+  // spread shot and rapid fire
+  const volley = (gains, twin = false) => {
+    const g = parked(1);
+    g.enemies = []; g.gains = gains.slice(); g.player.twin = twin; g.player.x = 100;
+    SH.step(g, 0.001, { fire: true });
+    return g;
+  };
+  const one = volley([]), three = volley(['spread']), five = volley(['spread', 'spread']), ten = volley(['spread', 'spread'], true);
+  ok('spread shot: one shot, then three ways, then five (and twice that with two ships)', one.pshots.length === 1 && three.pshots.length === 3 && five.pshots.length === 5 && ten.pshots.length === 10 &&
+    three.pshots.some(s => s.vx < 0) && three.pshots.some(s => s.vx > 0) && SH.spreadOf(five) === 2);
+  const rate = gains => {
+    const g = parked(1);
+    const e = SH.alive(g)[0];
+    g.enemies = [e]; e.x = 10; g.player.x = 330; g.player.inv = 999; g.gains = gains;
+    for (let t = 0; t < 2; t += 1 / 60) SH.step(g, 1 / 60, { hold: true });
+    return g.shots;
+  };
+  const slow = rate([]), quick = rate(['rapid']);
+  const coolG = volley(['rapid']);
+  ok('rapid fire: shots come twice as often', Math.abs(coolG.player.cool - SH.SHOT_GAP / 2) < 1e-9 && quick >= slow * 1.6);
+  // the shield and dropping a level
+  const shielded = parked(1);
+  Object.assign(shielded, { shield: true, gains: ['spread', 'rapid'], chain: 14 });
+  shielded.bullets.push({ x: shielded.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
+  SH.step(shielded, 0.001, {});
+  ok('a shield takes one hit instead of the ship, then pops, and nothing else is lost', !shielded.shield && shielded.player.alive && shielded.ships === 3 && shielded.gains.length === 2 && shielded.chain === 14 && shielded.player.inv > 2.99 && shielded.player.invFor === 3);
+  const shieldSafe = SH.create({ seed: 5, safe: 2 });
+  shieldSafe.shield = true;
+  shieldSafe.bullets.push({ x: shieldSafe.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 });
+  SH.step(shieldSafe, 0.001, {});
+  ok('…and keeps the ship safe for the game\'s safe time, like any other hit', !shieldSafe.shield && shieldSafe.player.inv > 1.99 && shieldSafe.player.inv <= 2 && shieldSafe.player.invFor === 2);
+  // Power-ups take a hit instead of the ship, newest first, one step at a time.
+  const shoot = (g, at = g.player.x) => { g.player.inv = 0; g.bullets.push({ x: at, y: SH.SHIP_Y, vx: 0, vy: 1 }); SH.step(g, 0.001, {}); return g.events.find(e => e.t === 'down'); };
+  const knocked = parked(1);
+  Object.assign(knocked, { gains: ['spread', 'rapid', 'spread', 'blast'], blast: 7, chain: 25 });
+  const seen = [];
+  for (let i = 0; i < 4; i++) { const d = shoot(knocked); seen.push(`${d && d.lost}:${knocked.gains.join('+')}`); }
+  ok('each hit takes only the newest power-up, one step, and never the ship',
+    seen.join(' ') === 'blast:spread+rapid+spread spread:spread+rapid rapid:spread spread:' && knocked.ships === 3 && knocked.player.alive && knocked.blast === 0, seen.join(' '));
+  ok('and the combo is kept, as with a shield', knocked.chain === 25);
+  shoot(knocked);
+  ok('with none left, the hit takes the ship and starts the combo over', !knocked.player.alive && knocked.ships === 2 && knocked.chain === 0);
+  // Every mix of power-ups, in every order: one hit takes the last one caught.
+  const hitMixes = [];
+  const grow = (list) => {
+    if (list.length) hitMixes.push(list);
+    if (list.filter(k => k === 'spread').length < 2) grow([...list, 'spread']);
+    for (const k of ['rapid', 'blast']) if (!list.includes(k)) grow([...list, k]);
+  };
+  grow([]);
+  let hitMixOk = hitMixes.length > 20;
+  for (const list of hitMixes) {
+    for (const shield of [false, true]) {
+      const g = parked(1);
+      Object.assign(g, { gains: list.slice(), blast: list.includes('blast') ? 5 : 0, shield, chain: 12 });
+      const d = shoot(g);
+      const want = shield ? list.join() : list.slice(0, -1).join();
+      if (g.gains.join() !== want || !g.player.alive || g.ships !== 3 || g.chain !== 12) hitMixOk = false;
+      if (shield ? (d || g.shield) : (!d || d.lost !== list[list.length - 1])) hitMixOk = false;
+      if ((g.blast > 0) !== g.gains.includes('blast')) hitMixOk = false;
+    }
+  }
+  ok(`every mix of power-ups (${hitMixes.length}), with and without a shield: the shield pops first and keeps them all, or the newest one goes`, hitMixOk);
+  // The safe time: the ship can't be hit for exactly that long after.
+  const safeFor = safe => {
+    const g = SH.create({ seed: 5, stage: 1, safe });
+    pass(g, 0.2);
+    g.phase = 'attack'; g.attackAt = g.time; g.bullets = []; g.pshots = []; g.diveT = 9999;
+    for (const x of g.enemies) { x.state = 'slot'; x.carry = null; }
+    g.gains = ['spread', 'rapid'];
+    shoot(g);
+    let t = 0;
+    while (t < 6 && g.gains.length === 1) { g.bullets.push({ x: g.player.x, y: SH.SHIP_Y, vx: 0, vy: 1 }); SH.step(g, 0.05, {}); t += 0.05; }
+    return { t, safe: g.safe };
+  };
+  const safes = [1, 2, 3].map(safeFor), plain = safeFor(undefined), odd = safeFor(7);
+  ok('the ship is safe for 1, 2 or 3 seconds after a power-up takes a hit, 3 unless the game was started with another',
+    safes.every((r, i) => r.safe === i + 1 && Math.abs(r.t - (i + 1)) < 0.1) && plain.safe === 3 && odd.safe === 3, JSON.stringify(safes));
+  const twinHit = parked(1);
+  Object.assign(twinHit.player, { twin: true });
+  twinHit.gains = ['rapid'];
+  shoot(twinHit, SH.fleet(twinHit)[0]);
+  ok('two ships with a power-up: the power-up goes, and both ships stay', twinHit.player.twin && twinHit.player.alive && twinHit.gains.length === 0);
+  shoot(twinHit, SH.fleet(twinHit)[0]);
+  ok('then a hit takes one of the two', !twinHit.player.twin && twinHit.player.alive);
+  // A shark diving into a ship with a power-up: the shark is taken out, and the power-up goes.
+  const rammed = parked(1);
+  rammed.gains = ['spread'];
+  rammed.diveT = 0;
+  let ramEvents = [];
+  for (let i = 0; i < 1200 && !ramEvents.some(e => e.t === 'down'); i++) {
+    const diver = SH.alive(rammed).find(e => e.state === 'dive');
+    rammed.bullets = [];
+    SH.step(rammed, 1 / 60, diver ? { x: diver.x } : {});
+    ramEvents = rammed.events;
+  }
+  const rammer = ramEvents.find(e => e.t === 'kill');
+  ok('a shark that rams a ship with a power-up is taken out, and only the power-up is lost', !!rammer && rammed.player.alive && rammed.ships === 3 && rammed.gains.length === 0 && rammed.player.inv > 2.9);
+  // Blast shots running out leave the order.
+  const runOut = parked(1);
+  Object.assign(runOut, { gains: ['blast', 'rapid'], blast: 0.2 });
+  runOut.player.inv = 999;
+  pass(runOut, 0.5);
+  ok('blast shots that run out leave the order of power-ups', runOut.blast === 0 && runOut.gains.join() === 'rapid');
+  const again = parked(1);
+  Object.assign(again, { gains: ['blast', 'rapid'], blast: 4 });
+  again.capsules.push({ x: again.player.x, y: SH.SHIP_Y, kind: 'blast' });
+  again.player.inv = 999;
+  SH.step(again, 0.001, {});
+  ok('blast shots caught again are the newest', again.gains.join() === 'rapid,blast' && again.blast === SH.BLAST_TIME);
+  // Game speed: everything moves that much faster, and what's given in seconds stays real seconds.
+  const atSpeed = speed => {
+    const g = parked(4);
+    g.speed = speed;
+    const [fz] = SH.alive(g);
+    fz.frozen = 3;
+    Object.assign(g, { gains: ['blast'], blast: 6 });
+    g.inks.push({ x: 300, y: 60, t: 4 });
+    g.player.inv = 2;
+    const t0 = g.time, x0 = g.player.x;
+    for (let i = 0; i < 20; i++) SH.step(g, 0.05, { move: i < 6 ? -1 : 0 });   // one real second (steering for 0.3)
+    return { game: g.time - t0, moved: x0 - g.player.x, blast: g.blast, inv: g.player.inv, frozen: fz.frozen, ink: g.inks[0] && g.inks[0].t };
+  };
+  const sp = [1, 1.25, 1.5].map(atSpeed);
+  ok('at each speed a real second moves the game on 1, 1.25 or 1.5 seconds, and the ship that much farther',
+    sp.every((r, i) => Math.abs(r.game - [1, 1.25, 1.5][i]) < 1e-6) && Math.abs(sp[2].moved / sp[0].moved - 1.5) < 0.02 && Math.abs(sp[1].moved / sp[0].moved - 1.25) < 0.02, JSON.stringify(sp.map(r => [r.game, r.moved])));
+  ok('…while blast shots, the safe time, a frozen shark and an ink cloud count real seconds at every speed',
+    sp.every(r => Math.abs(r.blast - 5) < 1e-6 && Math.abs(r.inv - 1) < 1e-6 && Math.abs(r.frozen - 2) < 1e-6 && Math.abs(r.ink - 3) < 1e-6), JSON.stringify(sp));
+  // The whole game the same, only faster: a fast game stepped a real 1/60 of a second at a time plays exactly like a
+  // normal one stepped 1.25/60 or 1.5/60 (the shots, how often they're fired, the sharks, the score).
+  const evenly = speed => {
+    const quick = SH.create({ seed: 21, speed }), slow = SH.create({ seed: 21 });
+    for (const g of [quick, slow]) g.player.inv = 9999;
+    for (let i = 0; i < 60 * 40; i++) {
+      for (const [g, dt] of [[quick, 1 / 60], [slow, speed / 60]]) {
+        const live = SH.alive(g).filter(e => e.state !== 'wait');
+        const tx = live.length ? live.reduce((a, b) => (Math.abs(a.x - g.player.x) < Math.abs(b.x - g.player.x) ? a : b)).x : SH.W / 2;
+        SH.step(g, dt, { move: Math.abs(tx - g.player.x) < 3 ? 0 : Math.sign(tx - g.player.x), hold: true });
+      }
+    }
+    return sameGame(quick, slow) && quick.shots === slow.shots && quick.shots > 50 && Math.abs(quick.time - slow.time) < 1e-6;
+  };
+  ok('and everything speeds up evenly, the shooting included: a fast game is a normal one played faster', evenly(1.25) && evenly(1.5));
+  // Nothing passes through anything at any speed: a shot fired at a shark at any distance hits it, a shot at the
+  // ship hits it, and a shark diving through the ship's row rams it.
+  let solid = true;
+  for (const speed of [1, 1.25, 1.5]) {
+    for (let d = 20; d <= 400; d += 7) {
+      const g = parked(1);
+      g.speed = speed;
+      const e = SH.alive(g)[0], hp = e.hp;
+      g.enemies = [e];
+      g.pshots.push({ x: e.x, y: e.y + d, vx: 0, vy: 540, vol: g.nextVol++ });
+      for (let i = 0; i < 60 && e.hp === hp; i++) SH.step(g, 1 / 30, {});
+      if (e.hp === hp) solid = false;
+      const s = parked(1);
+      s.speed = speed;
+      s.bullets.push({ x: s.player.x, y: SH.SHIP_Y - d, vx: 0, vy: 420 });
+      for (let i = 0; i < 90 && s.ships === 3; i++) SH.step(s, 1 / 30, {});
+      if (s.ships !== 2) solid = false;
+    }
+  }
+  ok('nothing passes through anything at any speed: shots always reach the shark or the ship in their way', solid);
+  const plainSpeed = SH.create({ seed: 9 }), normal = SH.create({ seed: 9, speed: 1 }), oddSpeed = SH.create({ seed: 9, speed: 3 });
+  sharkBot(plainSpeed, 30); sharkBot(normal, 30);
+  ok('normal is the speed a game always had, and anything else starts at normal', plainSpeed.speed === 1 && sameGame(plainSpeed, normal) && oddSpeed.speed === 1);
+  const fastG = SH.create({ seed: 9, speed: 1.5, safe: 1 });
+  sharkBot(fastG, 8);
+  const fastBack = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(fastG))));
+  ok('a paused game keeps the speed and safe time it was started with', !!fastBack && fastBack.speed === 1.5 && fastBack.safe === 1 && !SH.thaw({ ...SH.freeze(fastG), speed: 2 }) && !SH.thaw({ ...SH.freeze(fastG), speed: 'fast' }));
+  const noSpeed = SH.freeze(fastG);
+  delete noSpeed.speed;
+  ok('…and one paused before there were speeds plays at normal', SH.thaw(noSpeed).speed === 1);
+  // blast shots
+  const at = (g, row, col) => SH.alive(g).find(e => e.row === row && e.col === col);
+  const blastG = parked(1);
+  blastG.player.x = 20;
+  blastG.capsules.push({ x: blastG.player.x, y: SH.SHIP_Y, kind: 'blast' });
+  SH.step(blastG, 0.001, {});
+  const gotBlast = blastG.blast === SH.BLAST_TIME;
+  const mid = at(blastG, 4, 4), sides = [at(blastG, 4, 3), at(blastG, 4, 5), at(blastG, 3, 4)], corners = [at(blastG, 3, 3), at(blastG, 3, 5)];
+  shotAt(blastG, mid);
+  const blastKills = blastG.events.filter(ev => ev.t === 'kill');
+  ok('blast shots: the shark hit and the sharks right next to it go, the ones on the corners stay', gotBlast && SH.BLAST_TIME === 10 && mid.state === 'dead' && sides.every(e => e.state === 'dead') && corners.every(e => e.state === 'slot') &&
+    blastKills.filter(ev => ev.splash).length === 3 && blastKills.filter(ev => !ev.splash).length === 1);
+  ok('the sharks the burst took out pay as normal, but only the shot that hit adds to the combo', blastG.score === 4 * SH.KINDS.reef.slot && blastG.chain === 1 && blastG.kills === 4 && blastG.hits === 1);
+  const blastEnd = {};
+  for (let t = 0; t < 9.9; t += 0.05) { SH.step(blastG, 0.05, {}); for (const ev of blastG.events) blastEnd[ev.t] = 1; }
+  const stillOn = blastG.blast > 0;
+  for (let t = 0; t < 0.2; t += 0.05) { SH.step(blastG, 0.05, {}); for (const ev of blastG.events) blastEnd[ev.t] = 1; }
+  const plainShot = at(blastG, 4, 7), plainSide = at(blastG, 4, 8);
+  shotAt(blastG, plainShot);
+  ok('they last 10 seconds, then the shots are plain again', stillOn && blastG.blast === 0 && !blastEnd.blastEnd && plainShot.state === 'dead' && plainSide.state === 'slot');
+  const blastSwim = SH.create({ seed: 9, stage: 5 });
+  blastSwim.blast = SH.BLAST_TIME;
+  const swimSeen = sharkBot(blastSwim, 60, { until: 'tally' });
+  ok("in a swim-by the shots stay plain, so every shark counted toward all 36 was shot", swimSeen.tally === 1 && !swimSeen.blast && blastSwim.bonusHits > 0);
+  ok('and their 10 seconds wait for the next stage', blastSwim.blast === SH.BLAST_TIME && !SH.blastRunning(blastSwim));
+  const midSwim = SH.create({ seed: 9, stage: 5 });
+  midSwim.blast = 6.5; midSwim.gains = ['blast'];
+  sharkBot(midSwim, 6);
+  const swimBack = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(midSwim))));
+  ok('a game paused in a swim-by loads with the same time left on them', midSwim.phase === 'bonus' && !!swimBack && swimBack.bonus && swimBack.blast === 6.5);
+  swimBack.player.inv = 9999;
+  for (let t = 0; t < 60 && !(swimBack.stage === 6 && SH.blastRunning(swimBack)); t += 0.05) SH.step(swimBack, 0.05, {});
+  const heldTo = swimBack.blast;
+  for (let t = 0; t < 1; t += 0.05) SH.step(swimBack, 0.05, {});
+  ok('and it counts down again once stage 6 is under way', swimBack.stage === 6 && heldTo > 6.4 && swimBack.blast < heldTo - 0.9, `${heldTo} ${swimBack.blast}`);
+  // the boss
+  const bossAt = (stage, seed = 8) => {
+    const g = SH.create({ seed, stage });
+    g.player.inv = 9999;
+    for (let i = 0; i < 200 && (!g.boss || g.boss.mode === 'enter'); i++) SH.step(g, 0.05, {});
+    return g;
+  };
+  const b10 = bossAt(10), b20 = bossAt(20), b30 = bossAt(30), b40 = bossAt(40);
+  ok('the boss stage is the boss alone, and it gets tougher at 20 and 30, then stops', b10.boss && b10.enemies.length === 0 && b10.boss.max < b20.boss.max && b20.boss.max < b30.boss.max && b30.boss.max === b40.boss.max && b10.boss.finMax < b30.boss.finMax);
+  const mouth = g => ({ x: g.boss.x, y: g.boss.y + SH.BOSS.mouthDY });
+  const jawShut = bossAt(10);
+  jawShut.boss.mode = 'fan'; jawShut.boss.mt = 0; jawShut.boss.jaw = 0;
+  jawShut.pshots.push({ x: mouth(jawShut).x, y: mouth(jawShut).y + 6, vx: 0, vy: 540, vol: jawShut.nextVol++ });
+  SH.step(jawShut, 0.001, {});
+  const shutHp = jawShut.boss.hp;
+  jawShut.boss.mode = 'roar'; jawShut.boss.mt = 0; jawShut.boss.jaw = 1;
+  jawShut.pshots.push({ x: mouth(jawShut).x, y: mouth(jawShut).y + 6, vx: 0, vy: 540, vol: jawShut.nextVol++ });
+  SH.step(jawShut, 0.001, {});
+  ok('its mouth only takes damage while the jaws are open', shutHp === jawShut.boss.max && jawShut.boss.hp === jawShut.boss.max - 1 && jawShut.hits === 2);
+  const finG = bossAt(10);
+  finG.boss.fins[0] = 1;
+  finG.boss.mode = 'rest'; finG.boss.cd = 99;
+  const finScore = finG.score;
+  finG.pshots.push({ x: finG.boss.x - SH.BOSS.finDX, y: finG.boss.y + SH.BOSS.finDY, vx: 0, vy: 540, vol: finG.nextVol++ });
+  SH.step(finG, 0.001, {});
+  ok('a fin can be shot off, for big points', finG.boss.fins[0] === 0 && finG.score - finScore === SH.FIN_POINTS);
+  const fight = bossAt(10);
+  const fightSeen = sharkBot(fight, 240, { until: 'cleared' });
+  ok('it shoots aimed bursts and fans, and calls in small sharks', fightSeen.bullet > 5 && fightSeen.call >= 1);
+  ok('beating the boss pays big and clears the stage', fightSeen.bossDown === 1 && fightSeen.cleared === 1 && !fight.boss && fight.bosses === 1 && fight.score >= SH.BOSS_POINTS);
+  sharkBot(fight, 3, { quiet: true });
+  ok('and the next stage starts', fight.stage === 11);
+  // the new sharks
+  const kindsOf = stage => SH.rowsFor(stage).join('');
+  const count = (stage, ch) => (kindsOf(stage).match(new RegExp(ch, 'g')) || []).length;
+  ok('splitters come in from stage 3 and armored sharks from stage 6, more of them later, not on stage 1', !/[AS]/.test(kindsOf(1) + kindsOf(2)) && /S/.test(kindsOf(3)) && !/A/.test(kindsOf(3)) && /A/.test(kindsOf(6)) &&
+    count(30, 'S') > count(3, 'S') && count(30, 'A') > count(6, 'A') && count(130, 'S') === count(30, 'S'));
+  ok('every kind is worth double on the move, the new ones too', ['armor', 'split', 'pup'].every(k => SH.KINDS[k].moving === SH.KINDS[k].slot * 2));
+  const armored = parked(6);
+  const plate = SH.alive(armored).find(e => e.kind === 'armor');
+  shotAt(armored, plate); shotAt(armored, plate);
+  const after2 = plate.state;
+  shotAt(armored, plate);
+  ok('an armored shark takes three hits', SH.KINDS.armor.hp === 3 && after2 === 'slot' && plate.state === 'dead' && armored.score === SH.KINDS.armor.slot);
+  const splitG = parked(3);
+  const splitter = SH.alive(splitG).find(e => e.kind === 'split');
+  splitG.player.x = 20;
+  shotAt(splitG, splitter);
+  const pups = splitG.enemies.filter(e => e.kind === 'pup');
+  ok('a splitter splits into two small sharks when shot', splitter.state === 'dead' && pups.length === 2 && pups.every(e => e.state === 'dive' && e.r < SH.KINDS.reef.r));
+  splitG.player.inv = 9999;
+  pass(splitG, 4);
+  ok('they dive fast and leave out the bottom, worth nothing if missed', splitG.enemies.filter(e => e.kind === 'pup').length === 0 && splitG.score === SH.KINDS.split.slot);
+  // the combo
+  ok('the combo goes x2 at 10 hits in a row, x3 at 20, x4 at 30, and no higher', [0, 9, 10, 19, 20, 30, 99].map(SH.comboOf).join() === '1,1,2,2,3,4,4');
+  const comboG = parked(1);
+  comboG.chain = 9;
+  const reef = SH.alive(comboG).find(e => e.kind === 'reef');
+  shotAt(comboG, reef);
+  ok('points are multiplied once the combo is up', comboG.chain === 10 && comboG.score === SH.KINDS.reef.slot * 2);
+  comboG.enemies = [];
+  comboG.phase = 'attack';
+  comboG.pshots.push({ x: 200, y: 20, vx: 0, vy: 540, vol: comboG.nextVol++ });
+  SH.step(comboG, 0.1, {});
+  ok('a shot that leaves the top without hitting starts it over', comboG.chain === 0);
+  const fanG = parked(1);
+  fanG.gains = ['spread', 'spread']; fanG.chain = 5;
+  const target = SH.alive(fanG).find(e => e.row === 4 && e.col === 4);
+  fanG.player.x = target.x;
+  SH.step(fanG, 0.001, { fire: true });
+  for (let i = 0; i < 30 && fanG.pshots.length; i++) SH.step(fanG, 0.05, {});
+  ok('with a spread shot, one hit in the fan keeps the combo going', fanG.chain >= 6);
+  // freeze and thaw with all of it
+  const full = SH.create({ seed: 12, stage: 10 });
+  full.player.inv = 9999;
+  sharkBot(full, 14);
+  Object.assign(full, { gains: ['rapid', 'blast', 'spread'], shield: true, blast: 6, chain: 17, safe: 1 });
+  full.capsules.push({ x: 100, y: 200, kind: 'blast' });
+  const back = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(full))));
+  const keptAll = !!back && back.gains.join() === 'rapid,blast,spread' && back.safe === 1 && back.shield && back.blast === 6 && back.chain === 17 && back.capsules.length === full.capsules.length &&
+    !!back.boss && back.boss.hp === full.boss.hp && back.boss.mode === full.boss.mode && back.toCapsule === full.toCapsule;
+  back.player.inv = full.player.inv;
+  sharkBot(full, 20); sharkBot(back, 20);
+  ok('a frozen game keeps its power-ups, combo, capsules and boss, and plays on the same way', keptAll && sameGame(full, back) && full.chain === back.chain && JSON.stringify(full.boss) === JSON.stringify(back.boss) && full.blast === back.blast);
+  const gb = SH.freeze(full);
+  const gbb = SH.freeze(bossAt(10));
+  const v3 = SH.thaw({ ...gb, v: 3, gains: ['spread', 'rapid'], blast: 6, safe: undefined });
+  const v3plain = SH.thaw({ ...gb, v: 3, gains: ['rapid'], blast: 0, safe: undefined });
+  const noInvFor = SH.freeze(full);
+  noInvFor.player = { ...noInvFor.player, inv: 1.5 };
+  delete noInvFor.player.invFor;
+  const longSafe = SH.freeze(full);
+  longSafe.player = { ...longSafe.player, inv: 9999, invFor: 9999 };
+  const capped = SH.thaw(longSafe);
+  ok('a saved ship is never safe for longer than a game can make it', SH.MOST_SAFE === 3 && capped.player.inv === 3 && capped.player.invFor === 3);
+  ok('a game saved before the safe time was shown loads with what is left taken as all of it', SH.thaw(noInvFor).player.invFor === 1.5 && SH.thaw({ ...gb, player: { ...gb.player, inv: 2, invFor: 3 } }).player.invFor === 3);
+  ok('a game paused before power-ups took hits still loads: its blast shots count as the newest, with the usual safe time',
+    !!v3 && v3.gains.join() === 'spread,rapid,blast' && v3.safe === 3 && !!v3plain && v3plain.gains.join() === 'rapid' && v3plain.safe === 3);
+  const fixedUp = SH.thaw({ ...gb, gains: ['blast', 'rapid'], blast: 0 });
+  ok('blast shots without time left are left out of the order when a game loads', !!fixedUp && fixedUp.gains.join() === 'rapid');
+  const badNew = [{ ...gb, v: 1 }, { ...gb, v: 5 }, { ...gb, safe: 4 }, { ...gb, safe: '3' }, { ...gb, gains: ['blast', 'blast', 'rapid'], blast: 6 }, { ...gb, gains: ['blast', 'spread', 'spread', 'rapid', 'spread'], blast: 6 }, { ...gb, blast: 99 }, { ...gb, blast: -1 }, { ...gb, blast: 'on' }, { ...gb, gains: ['laser'] }, { ...gb, gains: ['spread', 'spread', 'spread'] }, { ...gb, shield: 'yes' },
+    { ...gb, capsules: [{ x: 1, y: 1, kind: 'gold' }] }, { ...gb, toCapsule: 0 }, { ...gb, chain: -1 },
+    { ...gb, stage: 11, boss: { ...SH.create({ seed: 1, stage: 10 }).boss } }, { ...gb, boss: { ...(gb.boss || {}), hp: 1e9 } }, { ...gb, boss: { ...(gb.boss || {}), mode: 'dance' } },
+    { ...gb, pshots: [{ x: 1, y: 1, vx: 0, vy: 1, vol: 1e12 }] },
+    // a boss with more health or bigger fins than its level has, or health and fins in pieces
+    { ...gbb, boss: { ...gbb.boss, max: gbb.boss.max + 50, hp: gbb.boss.max + 50 } }, { ...gbb, boss: { ...gbb.boss, finMax: 999, fins: [999, 999] } },
+    { ...gbb, boss: { ...gbb.boss, hp: 3.5 } }, { ...gbb, boss: { ...gbb.boss, fins: [1.5, 2] } },
+    // a kind that isn't a string, and a reef shark with an armored shark's health
+    { ...gb, stage: 11, boss: null, enemies: [{ ...SH.freeze(parked(3)).enemies.find(e => e.kind === 'split'), kind: ['split'] }] },
+    { ...gb, stage: 11, boss: null, enemies: [{ ...SH.freeze(parked(3)).enemies.find(e => e.kind === 'reef'), hp: 3 }] },
+    { ...gb, capsules: Array.from({ length: SH.MAX_SPREAD + 4 }, () => ({ x: 1, y: 1, kind: 'shield' })) }, { ...gb, capsules: [{ x: 1, y: 1, kind: 'bomb' }] }];
+  ok('the good copies of those two still thaw (the test checks the right thing)', !!SH.thaw({ ...gb, stage: 11, boss: null, enemies: [SH.freeze(parked(3)).enemies.find(e => e.kind === 'split')] }) &&
+    !!SH.thaw({ ...gb, stage: 11, boss: null, enemies: [SH.freeze(parked(3)).enemies.find(e => e.kind === 'reef')] }));
+  ok('and thaws to nothing when any of that is not something a game could hold', !!SH.thaw(gb) && !!SH.thaw(gbb) && badNew.every(d => SH.thaw(d) === null));
+  // A real game, ships lost and all, frozen and thawed after every step: every copy is taken back.
+  {
+    // (Seed 36 has a ship that waits a long time to come back out, which once made the frozen copy unreadable.)
+    let g = SH.create({ seed: 36 }), refused = 0, steps = 0, lost = 0;
+    for (let t = 0; t < 120 && g.phase !== 'over'; t += 1 / 30, steps++) {
+      const live = SH.alive(g).filter(e => e.state !== 'wait');
+      const tx = live.length ? live[steps % live.length].x : SH.W / 2;
+      SH.step(g, 1 / 30, { move: Math.sign(tx - g.player.x), hold: true });
+      for (const ev of g.events) if (ev.t === 'died') lost++;
+      if (g.phase === 'over') break;
+      const back = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(g))));
+      if (!back) { refused++; continue; }
+      g = back;
+    }
+    ok('a game that loses ships is taken back after every single step, with nothing refused', lost >= 1 && steps > 100 && refused === 0, `lost ${lost}, steps ${steps}, refused ${refused}`);
+  }
+  // The boss and the combo: fins and the open mouth build it, the body neither builds nor breaks it.
+  const bodyG = bossAt(10);
+  Object.assign(bodyG.boss, { mode: 'rest', cd: 99, jaw: 0 });
+  bodyG.chain = 7;
+  bodyG.pshots.push({ x: bodyG.boss.x, y: bodyG.boss.y, vx: 0, vy: 540, vol: bodyG.nextVol });
+  bodyG.pshots.push({ x: 4, y: 0, vx: 0, vy: 540, vol: bodyG.nextVol++ });   // its volley's other shot, flying off the top
+  for (let i = 0; i < 5; i++) SH.step(bodyG, 0.02, {});
+  const afterBody = bodyG.chain;
+  bodyG.pshots.push({ x: bodyG.boss.x + SH.BOSS.finDX, y: bodyG.boss.y + SH.BOSS.finDY, vx: 0, vy: 540, vol: bodyG.nextVol++ });
+  SH.step(bodyG, 0.001, {});
+  ok("a shot stopped by the boss's body neither builds the combo nor breaks it; a fin builds it", afterBody === 7 && bodyG.chain === 8 && bodyG.pshots.length === 0);
+  const entry = SH.create({ seed: 8, stage: 10 });
+  entry.chain = 12; entry.player.inv = 9999;
+  for (let i = 0; i < 400 && entry.boss.mode === 'enter'; i++) SH.step(entry, 0.02, { hold: true, x: SH.W / 2 });
+  ok("shots fired while the boss swims in don't break the combo", entry.boss.mode !== 'enter' && entry.chain === 12 && entry.shots > 0);
+  // ---- the specials (2026-12-14) ----
+  // The pacing: each comes in by itself first, then one or two of them a stage, none in a swim-by or a boss's lineup.
+  const fixed = s => SH.specialsFor(s, () => 0.3).join();
+  let mixOk = true;
+  const mixSeen = new Set();
+  for (let s = 9; s <= 80; s++) {
+    let seed = s * 7;
+    const rng = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    const got = SH.specialsFor(s, rng);
+    if (SH.isBonus(s) || SH.isBoss(s)) { if (got.length) mixOk = false; continue; }
+    if (got.length < 1 || got.length > 2 || new Set(got).size !== got.length || !got.every(k => SH.SPECIALS.includes(k))) mixOk = false;
+    got.forEach(k => mixSeen.add(k));
+  }
+  ok('the specials come in one at a time: battery at 2, puffer at 4, comet at 6, squid at 8', fixed(1) === '' && fixed(2) === 'battery' && fixed(3) === 'battery' && fixed(4) === 'puffer' && fixed(6) === 'comet' && fixed(7) === 'battery,puffer' && fixed(8) === 'squid');
+  ok('then one or two of the four a stage, and never in a swim-by or a boss stage', mixOk && mixSeen.size === 4 && [5, 15, 25, 10, 20, 30].every(s => fixed(s) === ''));
+  const lineup = s => SH.create({ seed: 5, stage: s }).enemies;
+  const carriers2 = lineup(2).filter(e => e.carry);
+  ok('a stage-2 lineup has one shark with a battery (never a hammerhead), stage 4 has a puffer in it, stage 1 has nothing', carriers2.length === 1 && carriers2[0].carry === 'battery' && carriers2[0].kind !== 'hammer' &&
+    lineup(4).filter(e => e.kind === 'puffer').length === 1 && !lineup(1).some(e => e.carry || e.kind === 'puffer' || e.kind === 'squid') && !lineup(5).some(e => e.carry || e.kind === 'puffer' || e.kind === 'squid'));
+  ok('the squid and the puffer pay 50 in line, 100 on the move, and never shoot', SH.KINDS.squid.slot === 50 && SH.KINDS.puffer.slot === 50 && SH.KINDS.squid.moving === 100 && SH.CRITTER_POINTS === 50);
+
+  // The Tesla Battery: a row of nine, the carrier on the left end, eight of one kind beside it.
+  const chainRow = kind => {
+    const g = parked(1);
+    const row = SH.alive(g).filter(e => e.row === 3).sort((a, b) => a.col - b.col);
+    g.enemies = row;
+    row.forEach((e, i) => { if (i) Object.assign(e, { kind, hp: SH.KINDS[kind].hp, r: SH.KINDS[kind].r }); });
+    row[0].carry = 'battery';
+    return { g, row };
+  };
+  const runChain = g => {
+    const zaps = [];
+    for (let t = 0; t < 1.5; t += 0.01) { SH.step(g, 0.01, {}); for (const ev of g.events) if (ev.t === 'zap') zaps.push({ ...ev, at: g.time }); }
+    return zaps;
+  };
+  const hammers = chainRow('hammer');
+  shotAt(hammers.g, hammers.row[0]);
+  const firstStep = hammers.g.zaps.length === 1 && hammers.row.slice(1).every(e => e.hp === 2);
+  const hz = runChain(hammers.g);
+  ok('the battery bursts when its shark is shot, and the lightning jumps 8 times, one after another', firstStep && hz.length === 8 && hz.every((z, i) => !i || z.at - hz[i - 1].at >= SH.ZAP_GAP - 0.011) && hz.every((z, i) => !i || (z.x1 === hz[i - 1].x2 && z.y1 === hz[i - 1].y2)));
+  ok('each jump is weaker: 100, 85, 70, 60, 50, 40, 30, 20%', hz.map(z => z.power).join() === '100,85,70,60,50,40,30,20');
+  ok('hammerheads die on jumps 1 to 3 and are cracked after', hammers.row.slice(1, 4).every(e => e.state === 'dead') && hammers.row.slice(4).every(e => e.state === 'slot' && e.hp === 1));
+  ok('the chain pays for what it takes out, and only the shot on the carrier builds the combo', hammers.g.score === SH.KINDS.reef.slot + 3 * SH.KINDS.hammer.slot && hammers.g.chain === 1 && hammers.g.hits === 1);
+  const plates = chainRow('armor');
+  shotAt(plates.g, plates.row[0]); runChain(plates.g);
+  ok('armored sharks lose 2 on the strong jumps, 1 after', plates.row.slice(1, 4).every(e => e.hp === 1) && plates.row.slice(4).every(e => e.hp === 2));
+  const reefs = chainRow('split');
+  shotAt(reefs.g, reefs.row[0]); runChain(reefs.g);
+  ok('reef sharks, tigers and splitters die on any jump, and a splitter taken out by lightning does not split', reefs.row.every(e => e.state === 'dead') && !reefs.g.enemies.some(e => e.kind === 'pup'));
+  // A chain frozen and thawed partway through jumps on the same way.
+  const mid1 = chainRow('hammer');
+  shotAt(mid1.g, mid1.row[0]);
+  for (let i = 0; i < 15; i++) SH.step(mid1.g, 0.01, {});
+  const midThaw = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(mid1.g))));
+  const inFlight = !!midThaw && midThaw.zaps.length === 1 && midThaw.zaps[0].n > 0 && midThaw.zaps[0].n < 8;
+  runChain(mid1.g); runChain(midThaw);
+  ok('a chain frozen in the middle of its jumps finishes the same way after a thaw', inFlight && JSON.stringify(mid1.g.enemies.map(e => [e.id, e.hp, e.state])) === JSON.stringify(midThaw.enemies.map(e => [e.id, e.hp, e.state])) && mid1.g.score === midThaw.score);
+  // Old Ironjaw takes one hit to a fin from a chain, never the mouth, and only once.
+  const bz = bossAt(10);
+  Object.assign(bz.boss, { mode: 'rest', cd: 99, jaw: 0 });
+  const escorts = SH.alive(parked(1)).filter(e => e.row === 3 && e.col >= 2 && e.col <= 6).sort((a, b) => a.col - b.col);
+  escorts.forEach(e => { e.id = bz.nextId++; });
+  escorts[2].carry = 'battery';
+  bz.enemies = escorts;
+  SH.step(bz, 0.001, {});   // (so they take their places in this game's formation first)
+  const finsBefore = bz.boss.fins[0] + bz.boss.fins[1];
+  shotAt(bz, escorts[2]);
+  const bzZaps = runChain(bz);
+  const finJumps = bzZaps.filter(z => !escorts.some(e => e.x === z.x2 && e.y === z.y2));
+  ok("the lightning hits one of Old Ironjaw's fins once, for 1, and never its mouth", !!bz.boss && bz.boss.fins[0] + bz.boss.fins[1] === finsBefore - 1 && bz.boss.hp === bz.boss.max && finJumps.length === 1 && bzZaps.length === 5);
+  // On a boss stage, the first pup it calls in carries a battery, and no other.
+  const bossPups = bossAt(10), carried = new Set();
+  let called = 0;
+  for (let t = 0; t < 60; t += 0.05) {
+    SH.step(bossPups, 0.05, {});
+    for (const ev of bossPups.events) if (ev.t === 'call') called++;
+    for (const e of bossPups.enemies) if (e.carry === 'battery') carried.add(e.id);
+    if (!bossPups.boss) break;
+  }
+  ok("Old Ironjaw's first called pup carries a battery, and only that one", called >= 2 && carried.size === 1 && bossPups.boss && bossPups.boss.battery === true);
+
+  // The frozen comet.
+  const comet = parked(6, 5, true);
+  const ice = SH.alive(comet).find(e => e.carry === 'comet');
+  ice.hp = 1;
+  const nearIce = SH.alive(comet).filter(e => e !== ice && Math.hypot(e.x - ice.x, e.y - ice.y) < SH.FREEZE_R);
+  const farIce = SH.alive(comet).filter(e => e !== ice && Math.hypot(e.x - ice.x, e.y - ice.y) >= SH.FREEZE_R + 2);
+  shotAt(comet, ice);
+  ok('the comet freezes the sharks around it for 4 seconds, and only those', SH.FREEZE_TIME === 4 && nearIce.length >= 2 && nearIce.every(e => e.frozen === SH.FREEZE_TIME) && farIce.length > 0 && farIce.every(e => !e.frozen));
+  const brittle = parked(6);
+  const plateE = SH.alive(brittle).find(e => e.kind === 'armor'), hammerE = SH.alive(brittle).find(e => e.kind === 'hammer');
+  plateE.frozen = 3; hammerE.frozen = 3;
+  shotAt(brittle, plateE); shotAt(brittle, hammerE);
+  ok('one shot breaks a frozen shark, armored and hammerhead too', plateE.state === 'dead' && hammerE.state === 'dead' && brittle.score === SH.KINDS.armor.slot + SH.KINDS.hammer.slot && brittle.chain === 2);
+  const still = parked(2);
+  still.player.inv = 9999;
+  for (const e of still.enemies) e.frozen = SH.FREEZE_TIME;
+  const spots = JSON.stringify(SH.alive(still).map(e => [e.x, e.y]));
+  still.diveT = 0;
+  pass(still, 3);
+  const stayed = JSON.stringify(SH.alive(still).map(e => [e.x, e.y])) === spots && SH.alive(still).every(e => e.state === 'slot') && still.bullets.length === 0;
+  pass(still, 4);
+  ok('frozen sharks in line stay put, and nobody dives while they are all frozen; after the ice melts they move again', stayed && SH.alive(still).some(e => e.state !== 'slot'));
+  // A diving shark frozen mid-dive stops where it is and doesn't shoot.
+  const diver = (frozen, inkIt) => {
+    const g = parked(2);
+    g.player.inv = 9999; g.diveT = 0;
+    for (let i = 0; i < 200 && !g.enemies.some(e => e.state === 'dive'); i++) SH.step(g, 0.01, {});
+    g.diveT = 9999;
+    const e = g.enemies.find(x => x.state === 'dive');
+    for (const o of g.enemies) if (o !== e) o.state = 'dead';
+    Object.assign(e, { shots: 3, nextShotY: 0, frozen });
+    g.bullets = [];
+    if (inkIt) g.inks.push({ x: e.x, y: e.y, t: SH.INK_TIME });
+    const was = [e.x, e.y];
+    pass(g, 0.1);
+    return { g, e, was };
+  };
+  const coldDiver = diver(2, false), warmDiver = diver(0, false);
+  ok('a frozen diving shark stops where it is and shoots nothing (one that is not frozen shoots)', coldDiver.e.x === coldDiver.was[0] && coldDiver.e.y === coldDiver.was[1] && coldDiver.g.bullets.length === 0 && warmDiver.g.bullets.length >= 1);
+
+  // The ink squid.
+  const squidG = parked(8, 5, true);
+  const squid = SH.alive(squidG).find(e => e.kind === 'squid');
+  shotAt(squidG, squid);
+  ok('shooting the squid leaves an ink cloud where it was, for 5 seconds, and pays 50', squidG.inks.length === 1 && squidG.inks[0].t === SH.INK_TIME && Math.abs(squidG.inks[0].x - squid.x) < 1 && squidG.score === SH.CRITTER_POINTS && squidG.chain === 1);
+  const inkDiver = diver(0, true);
+  ok('a shark in the ink cloud shoots nothing', inkDiver.g.bullets.length === 0);
+  const inkLine = parked(2);
+  const inkE = SH.alive(inkLine).find(e => e.kind === 'reef');
+  inkLine.enemies = [inkE];
+  inkLine.inks.push({ x: inkE.x, y: inkE.y, t: SH.INK_TIME });
+  inkLine.diveT = 0; inkLine.player.inv = 9999;
+  pass(inkLine, 4.5);
+  const keptIn = inkE.state === 'slot';
+  pass(inkLine, 3);
+  ok("a shark in the ink cloud can't dive, and dives again once the cloud is gone", keptIn && inkLine.inks.length === 0 && inkE.state !== 'slot');
+
+  // The spiny puffer.
+  const puffG = parked(4, 5, true);
+  const puffer = SH.alive(puffG).find(e => e.kind === 'puffer');
+  puffG.enemies = [puffer];
+  shotAt(puffG, puffer);
+  const dirs = new Set(puffG.spikes.map(k => ((Math.round(Math.atan2(k.vy, k.vx) / (Math.PI / 4)) % 8) + 8) % 8));
+  const from = { x: puffer.x, y: puffer.y };
+  SH.step(puffG, 0.05, {});
+  const radial = puffG.spikes.length === 8 && puffG.spikes.every(k => Math.abs(Math.hypot(k.x - from.x, k.y - from.y) - SH.SPIKE_SPEED * 0.05) < 4);
+  ok('shooting the puffer sends 8 spikes out in 8 directions, and pays 50', dirs.size === 8 && puffG.spikes.every(k => Math.abs(Math.hypot(k.vx, k.vy) - SH.SPIKE_SPEED) < 1e-6) && radial && puffG.score === SH.CRITTER_POINTS);
+  const spikeRow = parked(1);
+  const sr = SH.alive(spikeRow).filter(e => e.row === 3 && e.col >= 2 && e.col <= 4).sort((a, b) => a.col - b.col);
+  Object.assign(sr[0], { kind: 'puffer', hp: 1, r: SH.KINDS.puffer.r });
+  spikeRow.enemies = sr;
+  shotAt(spikeRow, sr[0]);
+  pass(spikeRow, 2);
+  ok('each spike hits the first shark it reaches, and no more', sr[1].state === 'dead' && sr[2].state === 'slot' && spikeRow.spikes.length === 0 && spikeRow.score === SH.CRITTER_POINTS + SH.KINDS.reef.slot && spikeRow.chain === 1);
+
+  // Freeze and thaw with the specials going off.
+  const busy = parked(4, 5, true);
+  const [b1, b2] = SH.alive(busy);
+  b1.frozen = 2.5; b2.carry = 'comet';
+  busy.zaps.push({ x: 100, y: 100, n: 2, wait: 0.03, hit: [b1.id], boss: false });
+  busy.inks.push({ x: 120, y: 140, t: 3 });
+  busy.spikes.push({ x: 100, y: 300, vx: SH.SPIKE_SPEED, vy: 0 });
+  const fb = JSON.parse(JSON.stringify(SH.freeze(busy)));
+  const busyBack = SH.thaw(fb);
+  ok('a frozen game keeps frozen timers, what sharks carry, lightning in progress, ink clouds and spikes in flight', !!busyBack && fb.v === 4 && busyBack.zaps[0].n === 2 && busyBack.inks[0].t === 3 && busyBack.spikes.length === 1 &&
+    busyBack.enemies.find(e => e.id === b1.id).frozen === 2.5 && busyBack.enemies.find(e => e.id === b2.id).carry === 'comet');
+  const zp = fb.zaps[0];
+  const withEnemy = patch => ({ ...fb, enemies: fb.enemies.map((e, j) => (j === 0 ? { ...e, ...patch } : e)) });
+  const badSpecial = [
+    { ...fb, zaps: 'x' }, { ...fb, zaps: Array.from({ length: 5 }, () => zp) }, { ...fb, zaps: [{ ...zp, n: 8 }] }, { ...fb, zaps: [{ ...zp, n: 1.5 }] }, { ...fb, zaps: [{ ...zp, wait: 5 }] },
+    { ...fb, zaps: [{ ...zp, hit: 'x' }] }, { ...fb, zaps: [{ ...zp, hit: [fb.nextId + 5] }] }, { ...fb, zaps: [{ ...zp, hit: Array.from({ length: 20 }, () => 1) }] }, { ...fb, zaps: [{ ...zp, boss: 'no' }] }, { ...fb, zaps: [{ ...zp, x: 1e9 }] },
+    { ...fb, inks: [{ x: 1, y: 1, t: 99 }] }, { ...fb, inks: [{ x: null, y: 1, t: 1 }] }, { ...fb, inks: Array.from({ length: 9 }, () => ({ x: 1, y: 1, t: 1 })) },
+    { ...fb, zaps: [{ ...zp, wait: -0.5 }] }, { ...fb, zaps: [{ ...zp, wait: SH.ZAP_GAP + 0.01 }] }, { ...fb, zaps: [{ ...zp, hit: [] }] },
+    { ...fb, inks: [{ x: 1, y: 1, t: -0.5 }] }, { ...fb, spikes: [{ x: 1, y: 1, vx: 0, vy: 0 }] }, { ...fb, spikes: [{ x: 1, y: 1, vx: 100, vy: 0 }] },
+    { ...fb, spikes: [{ x: 1, y: 1, vx: 5000, vy: 0 }] }, { ...fb, spikes: [{ x: 1, y: 1e7, vx: 0, vy: 0 }] }, { ...fb, spikes: Array.from({ length: 65 }, () => ({ x: 1, y: 1, vx: 0, vy: 0 })) },
+    withEnemy({ frozen: 99 }), withEnemy({ frozen: -1 }), withEnemy({ frozen: 'ice' }), withEnemy({ carry: 'bomb' }), withEnemy({ carry: 7 }), withEnemy({ carry: '__proto__' }),
+    { ...gbb, boss: { ...gbb.boss, battery: 'yes' } }, { ...gbb, boss: (({ battery, ...rest }) => rest)(gbb.boss) }, { ...fb, blast: undefined }];
+  ok('and thaws to nothing when any of those is not something a game could hold', badSpecial.every(d => SH.thaw(d) === null) && !!SH.thaw(gbb));
+
+  // A game saved before the bomb went (version 2) still loads, with its bombs left behind.
+  const old = parked(2, 5, true);
+  old.chain = 4; old.gains = ['spread'];
+  old.capsules.push({ x: 50, y: 60, kind: 'shield' });
+  const f3 = JSON.parse(JSON.stringify(SH.freeze(old)));
+  const v2 = { ...f3, v: 2, bombs: 2, bombWait: true, capsules: [...f3.capsules, { x: 80, y: 90, kind: 'bomb' }], enemies: f3.enemies.map(({ carry, frozen, ...e }) => e) };
+  delete v2.blast; delete v2.zaps; delete v2.inks; delete v2.spikes;
+  const fromOld = SH.thaw(v2);
+  const oldOk = !!fromOld && !('bombs' in fromOld) && !('bombWait' in fromOld) && fromOld.blast === 0 && fromOld.capsules.map(c => c.kind).join() === 'shield' &&
+    fromOld.enemies.every(e => e.carry === null && e.frozen === 0) && fromOld.score === old.score && fromOld.chain === 4 && fromOld.gains.join() === 'spread';
+  fromOld && (fromOld.player.inv = 9999);
+  const oldSeen = fromOld ? sharkBot(fromOld, 20) : {};
+  ok('a version 2 game (with bombs) loads into the current version without its bombs and plays on', oldOk && oldSeen.shot > 0 && SH.freeze(fromOld).v === 4);
+  const v2Boss = { ...gbb, v: 2, bombs: 3, bombWait: false, boss: (({ battery, ...rest }) => rest)(gbb.boss), enemies: [] };
+  delete v2Boss.blast; delete v2Boss.zaps; delete v2Boss.inks; delete v2Boss.spikes;
+  const oldBoss = SH.thaw(v2Boss);
+  ok("a version 2 boss fight loads too, and its first called pup will still carry a battery", !!oldBoss && oldBoss.boss.battery === false && !SH.thaw({ ...v2Boss, v: 1 }));
+  }
 
   console.log('\n-- brick breaker --');
   const BR = require(path.join(ROOT, 'public/bricks-engine.js'));
@@ -938,6 +1775,308 @@ async function run() {
   });
   ok('a sensible player can win every map on Medium', results.every(r => r.endsWith(':won')), results.join(' '));
 
+  console.log('\n-- tower defense: the eight newer towers --');
+  {
+    // Wiggle Creek Meadow with a wave that never ends, monsters that stand still where they're put, and gold for anything.
+    const arena = () => { const g = TD.create({ map: 'creek' }); g.gold = 99999; g.wave = 1; g.phase = 'wave'; g.spawnQueue = ['slime']; g.spawnTimer = 99999; return g; };
+    const put = (g, type, d, hp = 500) => { const p = TD.pointAt(g, d); const e = { id: 900 + g.enemies.length, type, hp, maxHp: hp, d, road: 0, face: 1, slowFor: 99999, slow: 1, under: false, x: p.x, y: p.y }; g.enemies.push(e); return e; };
+    const run = (g, seconds, each) => { for (let i = 0; i < Math.round(seconds * 40); i++) { TD.step(g, 1 / 40); if (each) each(g); } };
+    const first = ['archer', 'cannon', 'frost', 'tesla'];
+    ok('twelve towers, the first four first, each with three levels and a price', Object.keys(TD.TOWERS).length === 12 && Object.keys(TD.TOWERS).slice(0, 4).join() === first.join()
+      && Object.values(TD.TOWERS).every(t => t.levels.length === 3 && t.levels.every(l => l.cost > 0) && t.label && t.emoji && t.blurb));
+    // The Tesla's speed went up at levels 2 and 3 on 2026-12-19, so each upgrade shows on its card as faster.
+    ok('the first four towers have the numbers they were given', JSON.stringify(first.map(t => TD.TOWERS[t].levels)) ===
+      '[[{"cost":50,"range":2.6,"damage":9,"rate":1.6},{"cost":60,"range":2.9,"damage":15,"rate":1.8},{"cost":110,"range":3.2,"damage":26,"rate":2.1}],'
+      + '[{"cost":80,"range":2.3,"damage":24,"rate":0.6,"splash":0.9},{"cost":90,"range":2.5,"damage":40,"rate":0.65,"splash":1},{"cost":160,"range":2.7,"damage":72,"rate":0.7,"splash":1.15}],'
+      + '[{"cost":65,"range":2.2,"damage":3,"rate":1,"slow":0.4},{"cost":70,"range":2.4,"damage":5,"rate":1,"slow":0.5},{"cost":120,"range":2.7,"damage":8,"rate":1,"slow":0.6}],'
+      + '[{"cost":120,"range":2.4,"damage":20,"rate":0.9,"chain":3},{"cost":120,"range":2.6,"damage":32,"rate":1,"chain":4},{"cost":200,"range":2.8,"damage":50,"rate":1.2,"chain":5}]]');
+
+    // Sniper: one big hit on the monster with the most health, a long way off, flying or not.
+    {
+      const g = arena(), s = TD.TOWERS.sniper.levels[0];
+      TD.build(g, 'sniper', 2, 1);
+      const weak = put(g, 'slime', 2, 100), strong = put(g, 'knight', 5.5, 500);
+      TD.step(g, 0.05);
+      ok('the Sniper hits the monster with the most health, armor and all', strong.hp === 500 - (s.damage - TD.ENEMIES.knight.armor) && weak.hp === 100, `${strong.hp} ${weak.hp}`);
+      run(g, 1);
+      ok('…and is slow to reload', strong.hp === 500 - (s.damage - TD.ENEMIES.knight.armor) && weak.hp === 100);
+      const g2 = arena();
+      TD.build(g2, 'sniper', 2, 1);
+      const bat = put(g2, 'bat', 5.5, 300), far = put(g2, 'slime', 12, 300);
+      TD.step(g2, 0.05);
+      ok('…hits a flying monster, and nothing past its reach', bat.hp === 300 - s.damage && far.hp === 300);
+    }
+    // Poison: one monster at a time, and the poison goes on after the monster is out of reach.
+    {
+      const g = arena(), s = TD.TOWERS.poison.levels[0];
+      const t = TD.build(g, 'poison', 2, 1);
+      const a = put(g, 'knight', 2, 5000), b = put(g, 'bat', 2.6, 5000);
+      run(g, 0.5);
+      ok('Poison poisons one monster with a shot', (a.poisonFor > 0) !== (b.poisonFor > 0));
+      run(g, 1.2);
+      ok('…then one that isn\'t poisoned yet, a flying one too', a.poisonFor > 0 && b.poisonFor > 0 && a.poison === s.poison);
+      TD.sell(g, t.id);
+      const before = a.hp, left = a.poisonFor;
+      run(g, 1);
+      ok('…and the poison keeps hurting after the tower can\'t reach, armor or not', Math.abs((before - a.hp) - s.poison * Math.min(1, left)) < 0.01, String(before - a.hp));
+      run(g, s.lasts + 1);
+      const after = a.hp;
+      run(g, 1);
+      ok('…until it wears off', a.poisonFor === 0 && a.hp === after);
+      const g2 = arena();
+      TD.build(g2, 'poison', 2, 1); TD.build(g2, 'poison', 1, 1); TD.build(g2, 'poison', 1, 3);
+      const one = put(g2, 'slime', 2, 100000);
+      run(g2, 3);
+      const h = one.hp;
+      run(g2, 1);
+      ok('three Poison towers on one monster poison it no harder than one (their shots still land)', one.poison === s.poison && h - one.hp < s.poison + 3 * 1.2 * s.damage + 0.01, String(h - one.hp));
+      const g3 = arena();
+      const killer = TD.build(g3, 'poison', 2, 1);
+      put(g3, 'slime', 2, 20);
+      const gold = g3.gold;
+      run(g3, 4);
+      ok('a monster the poison finishes pays its gold and counts for that tower', g3.enemies.length === 0 && g3.gold === gold + TD.ENEMIES.slime.reward && killer.kills === 1 && g3.kills === 1);
+    }
+    // Flame: everything walking near it burns, all the time; armor takes a share; flying monsters don't burn.
+    {
+      const g = arena(), s = TD.TOWERS.flame.levels[0];
+      TD.build(g, 'flame', 2, 1);
+      const slime = put(g, 'slime', 2.4, 5000), slime2 = put(g, 'slime', 3, 5000), knight = put(g, 'knight', 2.7, 5000), bat = put(g, 'bat', 2.5, 5000), far = put(g, 'slime', 6, 5000);
+      run(g, 2);
+      ok('the Flame burns every walking monster near it', Math.abs((5000 - slime.hp) - s.burn * 2) < 0.01 && Math.abs((5000 - slime2.hp) - s.burn * 2) < 0.01, String(5000 - slime.hp));
+      ok('…a knight\'s armor takes some of it', 5000 - knight.hp < s.burn * 2 && 5000 - knight.hp >= s.burn * 2 * 0.25);
+      ok('…and it can\'t hit a flying monster, or one out of reach', bat.hp === 5000 && far.hp === 5000);
+    }
+    // Rocket: far away only, a blast, never a flying monster.
+    {
+      const g = arena(), s = TD.TOWERS.rocket.levels[0];
+      const t = TD.build(g, 'rocket', 2, 4);
+      // The road's first stretch runs along row 2, and then comes down column 3, right beside the tower.
+      const c = { x: 2.5, y: 4.5 };
+      const close = put(g, 'slime', 6.2, 500);
+      const farA = put(g, 'slime', 1.2, 500), farB = put(g, 'slime', 1.9, 500), bat = put(g, 'bat', 1.5, 500);
+      const dist = e => Math.hypot(e.x - c.x, e.y - c.y);
+      close.d = [...Array(200)].map((_, i) => i * 0.1).find(d => { const p = TD.pointAt(g, d); return Math.hypot(p.x - c.x, p.y - c.y) < s.near - 0.2; });
+      Object.assign(close, TD.pointAt(g, close.d));
+      run(g, 2.5);
+      ok('the Rocket\'s blast hits a group far across the map', dist(farA) > s.near && dist(farA) <= TD.reach(t) && farA.hp < 500 && farB.hp < 500, `${farA.hp} ${farB.hp}`);
+      ok('…but nothing close to it, and no flying monster', dist(close) < s.near && close.hp === 500 && bat.hp === 500);
+      const g2 = arena();
+      TD.build(g2, 'rocket', 2, 4);
+      const only = put(g2, 'slime', close.d, 500);
+      run(g2, 5);
+      ok('a Rocket with only a close monster in sight never fires', only.hp === 500 && g2.shots.length === 0);
+    }
+    // Gold Mine: pays when a wave is cleared, and reaches nothing.
+    {
+      const g = arena();
+      const m = TD.build(g, 'goldmine', 0, 8), m2 = TD.build(g, 'goldmine', 7, 0);
+      put(g, 'slime', 2, 500);
+      run(g, 2);
+      ok('a Gold Mine doesn\'t shoot and has no reach, on higher ground too', g.enemies[0].hp === 500 && TD.reach(m) === 0 && m2.high && TD.reach(m2) === 0);
+      g.enemies = []; g.spawnQueue = [];
+      const gold = g.gold;
+      TD.step(g, 0.05);
+      const pays = TD.TOWERS.goldmine.levels[0].pays;
+      ok('each Gold Mine pays when the wave is cleared', g.gold === gold + (20 + g.wave * 3) + pays * 2 && g.events.includes('mines:' + pays * 2), String(g.gold - gold));
+      {
+        // Calling the next wave while monsters are still on the road pays the mines for the wave cut short.
+        const g2 = arena();
+        TD.build(g2, 'goldmine', 0, 8);
+        put(g2, 'slime', 2, 500);
+        g2.phase = 'wave'; g2.wave = Math.max(1, g2.wave); g2.spawnQueue = [];
+        const before = g2.gold, early = TD.earlyBonus(g2);
+        g2.events = [];
+        const called = TD.startWave(g2);
+        ok('a Gold Mine pays for a wave that is cut short by calling the next one', called && g2.gold === before + early + pays && g2.events.includes('mines:' + pays), `${g2.gold - before} of ${early + pays}`);
+      }
+      TD.upgrade(g, m.id);
+      TD.startWave(g); g.spawnQueue = []; g.enemies = [];
+      const gold2 = g.gold;
+      TD.step(g, 0.05);
+      ok('…and more once it\'s upgraded', g.gold === gold2 + (20 + g.wave * 3) + pays + TD.TOWERS.goldmine.levels[1].pays);
+      const price = TD.TOWERS.goldmine.levels[0].cost;
+      ok('a Gold Mine takes at least six waves to earn back what it cost', price / pays >= 6 && price / pays <= 9);
+    }
+    // Rally Flag: the towers near it shoot faster; two flags don't add up.
+    {
+      const shots = flags => {
+        const g = arena();
+        const a = TD.build(g, 'archer', 2, 1);
+        for (const [x, y, ups] of flags) { const f = TD.build(g, 'flag', x, y); for (let i = 0; i < ups; i++) TD.upgrade(g, f.id); }
+        put(g, 'slime', 2, 1e9);
+        let n = 0;
+        run(g, 20, g => { n += g.events.filter(e => e === 'arrow').length; });
+        return { n, boost: a.boost, g };
+      };
+      const plain = shots([]), one = shots([[1, 1, 0]]), two = shots([[1, 1, 0], [2, 0, 0]]), better = shots([[1, 1, 0], [2, 0, 1]]), away = shots([[9, 9, 0]]);
+      const b = TD.TOWERS.flag.levels;
+      ok('a tower near a Rally Flag shoots faster', plain.boost === 0 && one.boost === b[0].boost && Math.abs(one.n / plain.n - (1 + b[0].boost)) < 0.05, `${plain.n} ${one.n}`);
+      ok('two Rally Flags over one tower count as one, the better one', two.boost === b[0].boost && two.n === one.n && better.boost === b[1].boost);
+      ok('a Rally Flag far away does nothing', away.boost === 0 && away.n === plain.n);
+      ok('a Rally Flag doesn\'t shoot, and gives nothing to another flag or a Gold Mine', two.g.towers.filter(t => t.type === 'flag').every(t => t.boost === 0 && t.kills === 0)
+        && (() => { const g = arena(); const m = TD.build(g, 'goldmine', 2, 1); TD.build(g, 'flag', 1, 1); TD.step(g, 0.05); return m.boost === 0; })());
+      const burn = n => { const g = arena(); TD.build(g, 'flame', 2, 1); if (n) TD.build(g, 'flag', 1, 1); const e = put(g, 'slime', 2.4, 5000); run(g, 2); return 5000 - e.hp; };
+      ok('…and it makes a Flame burn harder', Math.abs(burn(1) / burn(0) - (1 + b[0].boost)) < 0.001);
+    }
+    // Net: pulls a flying monster down for good, so every tower can hit it.
+    {
+      const g = arena();
+      TD.build(g, 'cannon', 2, 1);
+      const bat = put(g, 'bat', 2, 5000), slime = put(g, 'slime', 30, 500);
+      run(g, 3);
+      ok('a Cannon can\'t hit a flying monster', bat.hp === 5000 && TD.flies(bat));
+      const net = TD.build(g, 'net', 1, 1);
+      run(g, 3);
+      ok('a Net pulls it down to the road, and then the Cannon can', bat.grounded === true && !TD.flies(bat) && bat.hp < 5000);
+      TD.sell(g, net.id);
+      run(g, 30);
+      ok('…and it stays down', bat.grounded === true && slime.hp === 500);
+      const g2 = arena();
+      const n2 = TD.build(g2, 'net', 1, 1);
+      put(g2, 'slime', 2, 500);
+      run(g2, 3);
+      ok('a Net leaves walking monsters alone', g2.enemies[0].hp === 500 && !g2.enemies[0].grounded && n2.kills === 0);
+      // A pulled-down monster walks, slower than it flew.
+      const g3 = arena();
+      TD.build(g3, 'net', 1, 1);
+      const down = put(g3, 'bat', 2, 5000), up = put(g3, 'bat', 30, 5000);
+      down.slow = 0; down.slowFor = 0; up.slow = 0; up.slowFor = 0;
+      const d0 = down.d, u0 = up.d;
+      run(g3, 2);
+      ok('a monster in a net walks slower than it flew', down.grounded && !up.grounded && (down.d - d0) < (up.d - u0) * 0.75);
+    }
+    // A bat netted while it's over a bridge lands on the bridge; one netted before it walks under like the rest.
+    {
+      const fair = () => { const g = TD.create({ map: 'fair' }); g.gold = 99999; g.wave = 1; g.phase = 'wave'; g.spawnQueue = ['slime']; g.spawnTimer = 99999; return g; };
+      const g = fair(), span = g.map.routes[0].under[0], mid = (span[0] + span[1]) / 2;
+      const at = TD.pointAt(g, mid);
+      const spot = [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dy]) => [Math.floor(at.x) + dx, Math.floor(at.y) + dy]).find(([x, y]) => TD.canBuild(g, x, y));
+      TD.build(g, 'net', spot[0], spot[1]);
+      TD.build(g, 'archer', ...[[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dy]) => [Math.floor(at.x) + dx, Math.floor(at.y) + dy]).find(([x, y]) => TD.canBuild(g, x, y)));
+      const bat = { id: 950, type: 'bat', hp: 5000, maxHp: 5000, d: mid, road: 0, face: 1, slowFor: 99999, slow: 1, under: false, x: at.x, y: at.y };
+      const walker = { ...bat, id: 951, type: 'slime' };
+      g.enemies.push(bat, walker);
+      run(g, 4);
+      ok('a bat netted over a bridge lands on top of it, where towers still hit it', bat.grounded && bat.over === true && bat.under === false && bat.hp < 5000, `${bat.over} ${bat.under} ${bat.hp}`);
+      ok('…while a walking monster under the same bridge is safe', walker.under === true && walker.hp === 5000);
+      // Once it's off the bridge it's an ordinary walking monster again.
+      bat.slow = 0; bat.slowFor = 0;
+      run(g, 3);
+      ok('…and it is an ordinary walking monster once it is off the bridge', bat.d > span[1] && bat.over === false && bat.under === false);
+      const g2 = fair();
+      const early = { ...bat, id: 952, hp: 5000, grounded: true, over: false, slow: 0, slowFor: 0, d: span[0] - 0.3 };
+      Object.assign(early, TD.pointAt(g2, early.d));
+      g2.enemies.push(early);
+      let hid = false;
+      run(g2, 1.2, () => { if (early.under) hid = true; });
+      ok('a bat netted before the bridge walks under it like the rest', hid);
+    }
+    // A rocket's blast leaves alone what is too close to its own tower.
+    {
+      const g = arena(), s = TD.TOWERS.rocket.levels[0];
+      TD.build(g, 'rocket', 2, 4);
+      const c = { x: 2.5, y: 4.5 };
+      // Two monsters side by side on the road down column 3: one just outside the ring, one just inside it.
+      // (Past the tower, where the road is still going straight down.)
+      const ds = [...Array(400)].map((_, i) => i * 0.05).map(d => [d, TD.pointAt(g, d)]).filter(([, p]) => Math.abs(p.x - 3.5) < 0.01 && p.y > c.y).map(([d, p]) => [d, Math.hypot(p.x - c.x, p.y - c.y)]);
+      const inD = ds.find(([, far]) => far >= s.near - 0.2 && far <= s.near - 0.05)[0];
+      const outD = ds.find(([, far]) => far >= s.near + 0.05 && far <= s.near + 0.2)[0];
+      const outside = put(g, 'slime', outD, 500), inside = put(g, 'slime', inD, 500);
+      const gap = Math.hypot(outside.x - inside.x, outside.y - inside.y);
+      run(g, 2.5);
+      ok('a rocket\'s blast hits the monster it was aimed at', gap < s.splash && outside.hp < 500, `${gap} ${outside.hp}`);
+      ok('…and leaves the one beside it that is too close to the Rocket', inside.hp === 500);
+    }
+    // A Rally Flag's help shows at once, before any wave is going.
+    {
+      const g = TD.create({ map: 'creek' });
+      g.gold = 99999;
+      const a = TD.build(g, 'archer', 2, 1), f = TD.build(g, 'flag', 1, 1);
+      ok('a tower is marked as helped the moment a Rally Flag is built beside it', a.boost === TD.TOWERS.flag.levels[0].boost);
+      TD.upgrade(g, f.id);
+      ok('…the mark follows the flag\'s upgrade', a.boost === TD.TOWERS.flag.levels[1].boost);
+      TD.sell(g, f.id);
+      ok('…and goes when the flag is sold', a.boost === 0);
+    }
+    // Laser: stays on one monster and hurts more the longer it does.
+    {
+      const g = arena(), s = TD.TOWERS.laser.levels[0];
+      const t = TD.build(g, 'laser', 2, 1);
+      const e = put(g, 'bat', 2, 1e6);
+      run(g, 1);
+      const first = 1e6 - e.hp;
+      run(g, TD.LASER_WARM);
+      const mid = e.hp;
+      run(g, 1);
+      const later = mid - e.hp;
+      ok('the Laser hurts more the longer it stays on one monster, a flying one too', first > s.beam && first < (s.beam + s.peak) / 2 && Math.abs(later - s.peak) < 0.01, `${first} ${later}`);
+      const other = put(g, 'slime', 2.5, 1e6);
+      run(g, 1);
+      ok('…and stays on that one', other.hp === 1e6 && t.lock === e.id);
+      e.hp = 0.001;
+      run(g, 0.5);
+      const start = 1e6 - other.hp;
+      ok('…and starts over on the next', t.lock === other.id && start > 0 && start < s.peak * 0.5 * 0.6, String(start));
+    }
+    // The upgrade ring: every tower that reaches reaches farther at the next level.
+    ok('every tower with a reach reaches farther after each upgrade', Object.keys(TD.TOWERS).every(type => type === 'goldmine' || [0, 1].every(l => TD.reachAt(type, l + 1, false) > TD.reachAt(type, l, false))));
+    ok('higher ground adds to a level\'s reach', TD.reachAt('sniper', 1, true) === TD.TOWERS.sniper.levels[1].range + TD.HIGH_REACH);
+
+    // With any one of the newer towers in a sensible player's mix, the same simple bot still wins six maps on Medium
+    // (maps it wins with room to spare; on the tightest ones it only just wins with the first four).
+    const cover = (g, type, x, y) => {
+      const s = TD.TOWERS[type].levels[0], r = (s.range || 2.4) + (TD.isHigh(g, x, y) ? TD.HIGH_REACH : 0);
+      return g.map.squares.reduce((n, p) => n + p.filter(([px, py]) => { const d = Math.hypot(px - x, py - y); return d <= r && d >= (s.near || 0); }).length, 0);
+    };
+    const play = (map, plan) => {
+      let k0 = 11;
+      const g = TD.create({ map, level: 'medium', rand: () => ((k0 = (k0 * 1103515245 + 12345) % 2147483648) / 2147483648) });
+      const sorted = {};
+      const spotFor = type => {
+        if (!sorted[type]) {
+          const all = [];
+          for (let y = 0; y < g.map.rows; y++) for (let x = 0; x < g.map.cols; x++) if (TD.canBuild(g, x, y)) all.push({ x, y, c: cover(g, type === 'goldmine' || type === 'flag' ? 'archer' : type, x, y) });
+          sorted[type] = all.sort((a, b) => (type === 'goldmine' ? a.c - b.c : b.c - a.c));
+        }
+        return sorted[type].find(p => TD.canBuild(g, p.x, p.y));
+      };
+      let k = 0;
+      for (let i = 0; i < 15 * 5000 && g.phase !== 'won' && g.phase !== 'lost'; i++) {
+        if (i % 15 === 0) for (let guard = 0; guard < 20; guard++) {
+          if (g.towers.length >= 6) {
+            const up = g.towers.filter(t => TD.upgradeCost(t) != null).sort((a, b) => TD.upgradeCost(a) - TD.upgradeCost(b))[0];
+            if (up && g.gold >= TD.upgradeCost(up) && (g.towers.length >= 10 || k % 2)) { TD.upgrade(g, up.id); continue; }
+          }
+          const type = plan[k % plan.length], spot = spotFor(type);
+          if (!spot || g.gold < TD.TOWERS[type].levels[0].cost) break;
+          TD.build(g, type, spot.x, spot.y); k++;
+        }
+        TD.step(g, 1 / 15);
+      }
+      return g.phase;
+    };
+    const six = ['snail', 'creek', 'fair', 'lava', 'harbor', 'town'];
+    const mixes = {
+      sniper: ['archer', 'sniper', 'frost', 'cannon', 'sniper', 'tesla', 'cannon', 'frost', 'sniper'],
+      poison: ['archer', 'poison', 'frost', 'cannon', 'poison', 'tesla', 'cannon', 'frost', 'poison'],
+      flame: ['archer', 'flame', 'frost', 'cannon', 'flame', 'tesla', 'cannon', 'frost', 'flame'],
+      rocket: ['archer', 'rocket', 'frost', 'cannon', 'rocket', 'tesla', 'cannon', 'frost', 'rocket'],
+      laser: ['archer', 'laser', 'frost', 'cannon', 'laser', 'tesla', 'cannon', 'frost', 'laser'],
+      goldmine: ['archer', 'goldmine', 'archer', 'frost', 'cannon', 'archer', 'tesla', 'cannon', 'frost', 'tesla'],
+      flag: ['archer', 'archer', 'frost', 'cannon', 'flag', 'archer', 'tesla', 'cannon', 'frost', 'tesla'],
+      net: ['archer', 'archer', 'frost', 'cannon', 'net', 'archer', 'tesla', 'cannon', 'frost', 'tesla']
+    };
+    const lost = [];
+    for (const [name, plan] of Object.entries(mixes)) for (const map of six) if (play(map, plan) !== 'won') lost.push(`${name}:${map}`);
+    ok('with any one of the newer towers in the mix, a sensible player still wins on Medium', lost.length === 0, lost.join(' '));
+    const ground = six.map(map => play(map, ['cannon', 'rocket', 'cannon', 'flame']));
+    const netted = six.map(map => play(map, ['cannon', 'rocket', 'net', 'cannon', 'flame', 'cannon', 'rocket', 'cannon', 'flame']));
+    ok('towers that can\'t hit flying monsters lose to them, and win with a Net', ground.every(r => r === 'lost') && netted.filter(r => r === 'won').length >= 5, `${ground.join()} / ${netted.join()}`);
+    const mines = six.map(map => play(map, ['goldmine']));
+    ok('Gold Mines alone defend nothing', mines.every(r => r === 'lost'));
+  }
+
   console.log('\n-- feedback limit --');
   {
     const { createBurstLimit } = require('../kit/burst-limit');
@@ -1068,6 +2207,300 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
   }
+  console.log('\n-- a profile token only counts on its own device --');
+  {
+    // arcade/token-device.js takes a profile token off a request unless it names the sign-in this request's
+    // cookie belongs to. Checked here with made-up requests; test/token-device.test.js sends real ones.
+    const TD = require(path.join(ROOT, 'arcade/token-device.js'));
+    // profiles.verify() reads a token with this file's parse(), so there is one answer to "is this a token".
+    const verifySource = require('node:fs').readFileSync(path.join(ROOT, 'arcade/profiles.js'), 'utf8');
+    ok('reading a token and checking its device share one parser', verifySource.includes("require('./token-device').parse(token)") && !/split\('\.'\)/.test(verifySource));
+    const mine = 'ab'.repeat(12), other = 'cd'.repeat(12), sig = 'S'.repeat(43);
+    const tok = key => `0123456789abcdef.${key}.${sig}`;
+    const seatToken = 'f'.repeat(48);
+    const req = (key, extra = {}) => ({ headers: { 'x-profile-token': tok(key), cookie: 'arcade_me=x' }, body: { token: tok(key), profileToken: tok(key), playerId: 'p1', deep: { list: [tok(key), 'hello', { again: tok(key) }] }, ...extra } });
+    TD.use(null);
+    const off = req(other);
+    ok('without the sign-in service nothing is taken off a request', TD.strip(off) === 0 && off.headers['x-profile-token'] === tok(other) && off.body.token === tok(other));
+    TD.use(() => mine);
+    const own = req(mine);
+    ok('a token that names this device\'s sign-in is left where it is, header and body', TD.strip(own) === 0 && own.headers['x-profile-token'] === tok(mine) &&
+      own.body.token === tok(mine) && own.body.profileToken === tok(mine) && own.body.deep.list[2].again === tok(mine));
+    const copied = req(other);
+    ok('one that names another sign-in is taken off, wherever it sits', TD.strip(copied) === 5 && !('x-profile-token' in copied.headers) && !('token' in copied.body) &&
+      !('profileToken' in copied.body) && copied.body.deep.list[0] === '' && !('again' in copied.body.deep.list[2]), JSON.stringify(copied));
+    ok('…and the rest of the request stays', copied.body.playerId === 'p1' && copied.body.deep.list[1] === 'hello' && copied.headers.cookie === 'arcade_me=x');
+    TD.use(() => null);
+    const signedOut = req(mine);
+    ok('with no sign-in cookie every profile token is taken off', TD.strip(signedOut) === 5 && !('token' in signedOut.body));
+    const seat = { headers: {}, body: { playerId: 'p1', token: seatToken, name: 'a.b.c', word: `x.${mine}` } };
+    ok('a seat\'s token and other text are never touched', TD.strip(seat) === 0 && seat.body.token === seatToken && seat.body.name === 'a.b.c' && seat.body.word === `x.${mine}`);
+    let asked = 0;
+    TD.use(() => { asked++; return mine; });
+    TD.strip({ headers: {}, body: { name: 'Sam', score: 3 } });
+    TD.strip(req(mine));
+    ok('the sign-in is only looked up for a request that carries a token, and once', asked === 1);
+    TD.use(() => { throw new Error('no database'); });
+    const broken = req(mine);
+    ok('if the sign-in can\'t be looked up, the token doesn\'t count', TD.strip(broken) === 5);
+    let deep = { token: tok(other) };
+    for (let i = 0; i < 20000; i++) deep = { in: deep };
+    TD.use(() => mine);
+    ok('a very deep body is walked without running out of stack', TD.strip({ headers: {}, body: deep }) === 1);
+    ok('text that isn\'t a token has no sign-in key', [null, 7, '', 'a.b', `a.${mine}`, `a.${mine.toUpperCase()}.${sig}`, `a.${mine}.`, `.${mine}.${sig}`, `a.${mine}.${sig}.x`, 'x'.repeat(300)].every(v => TD.keyIn(v) === null) && TD.keyIn(tok(mine)) === mine);
+    // Anything with three parts and a sign-in's key in the middle is taken for a token, whatever the other parts hold.
+    const odd = [`a b.${other}.x`, `id/with+signs.${other}.${'s'.repeat(300)}`, `é.${other}.=`];
+    ok('a token is known by its three parts and its key, whatever else it holds', odd.every(v => TD.keyIn(v) === other && TD.parse(v).key === other));
+    const hidden = { headers: {}, body: { a: [[odd[0]]], b: { c: odd[1] }, d: odd[2] } };
+    ok('…and every one of them is taken off a request it doesn\'t belong on', TD.strip(hidden) === 3 && hidden.body.a[0][0] === '' && !('c' in hidden.body.b) && !('d' in hidden.body));
+    const said = [];
+    TD.use(() => mine, (q, r, token) => { said.push(token); });
+    TD.strip(req(mine), {}); TD.strip(req(other), {}); TD.strip({ headers: {}, body: {} }, {});
+    ok('a request with this device\'s own token says so once, with the token, and no other request does', said.length === 1 && said[0] === tok(mine));
+    TD.use(null);
+    // The sign-in cookie's 15 days starting again, with the clock moved by hand (its own process and database).
+    {
+      const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/cookie-renew-check.js')],
+        { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-renew.db' }, encoding: 'utf8' });
+      for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
+    }
+    TD.use(null);
+  }
+  // A clock that waits for the chart: a word ends the wait (scuffle/solo.js, rambler/marathon.js), in its own process.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/clock-hold-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-hold.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
+  }
+  // Where Bucket Drop's jackpot stops growing (arcade/cab-jackpot.js), in its own process and database too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/jackpot-cap-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-jackpot.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
+  }
+  // How long a ban lasts and how much is left, in words (arcade/removals.js), in its own process too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/ban-times-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed);
+  }
+  // Removals' screenshots store (arcade/removals.js): old rows, and telling the admins when it fills, in its own process too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/removal-store-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('removals: ' + label, passed);
+  }
+  // The day's screenshot limit, over every way a removal can arrive (test/picture-limit-check.js).
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/picture-limit-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed);
+  }
+  console.log('\n-- the 3D ball games: a kept game is taken back --');
+  // A bot plays Big Swing, ARKS Launcher and ARKS Train Station and has every kept moment taken back
+  // (test/cab-keep-check.js, in its own process: it loads three.js).
+  {
+    // (what it writes to its error stream is noise from three.js while it passes, and is shown when it fails)
+    const run = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'test/cab-keep-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 });
+    let checks = null;
+    try { checks = run.status === 0 ? JSON.parse(run.stdout.trim().split('\n').pop()) : null; } catch { checks = null; }
+    if (!checks) { console.error(run.stderr || String(run.error || '')); ok('the 3D ball games: test/cab-keep-check.js ran to the end', false); }
+    else for (const [label, passed] of checks) ok(label, passed);
+  }
+  console.log('\n-- tower defense: a level stopped partway --');
+  {
+    // The engine freezes a level to plain data and thaws it again (public/paused.js keeps the copy). A thawed
+    // level is the level that was frozen, it plays on the same as the one that never stopped, and anything that
+    // isn't a level in progress thaws to nothing.
+    const T = require(path.join(ROOT, 'public/towers-engine.js'));
+    const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const round = v => JSON.parse(JSON.stringify(v));
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const TYPES = ['archer', 'poison', 'archer', 'laser', 'net', 'cannon', 'frost', 'tesla', 'sniper', 'flame', 'rocket', 'goldmine', 'flag'];
+    // A player who only looks at the game in front of them: builds the next kind of tower on the free square
+    // nearest the road when there's gold for it, upgrades now and then, and calls a wave early sometimes.
+    const spots = g => {
+      const out = [];
+      for (let y = 0; y < T.ROWS; y++) for (let x = 0; x < T.COLS; x++) if (T.canBuild(g, x, y)) {
+        let near = 99;
+        for (const sq of g.map.squares.flat()) near = Math.min(near, Math.abs(sq[0] - x) + Math.abs(sq[1] - y));
+        out.push({ x, y, near });
+      }
+      return out.sort((p, q) => p.near - q.near || p.y - q.y || p.x - q.x);
+    };
+    const act = (g, tick) => {
+      if (g.phase === 'won' || g.phase === 'lost') return;
+      if (tick % 15 === 0) {
+        const type = TYPES[g.towers.length % TYPES.length], spot = spots(g)[0];
+        if (spot && g.gold >= T.TOWERS[type].levels[0].cost) T.build(g, type, spot.x, spot.y);
+        const up = g.towers.find(t => T.upgradeCost(t) != null && g.gold >= T.upgradeCost(t) + 150);
+        if (up) T.upgrade(g, up.id);
+      }
+      if (tick % 200 === 199 && T.canCall(g)) T.startWave(g);
+    };
+    const play = (g, from, n) => { for (let i = from; i < from + n; i++) { act(g, i); T.step(g, 1 / 30); } };
+    let allSame = true, allOn = true, seen = { shots: 0, enemies: 0, build: 0, queue: 0, poison: 0, heat: 0, grounded: 0 }, why = '';
+    for (const [map, level, stops] of [['snail', 'easy', [600, 1500, 3900, 4200, 'break']], ['fork', 'easy', [900, 1200, 2700]], ['lava', 'easy', [1200, 2100]], ['fair', 'easy', [2700, 4200]], ['mine', 'easy', [3000, 4500]]]) {
+      for (let stop of stops) {
+        const g = T.create({ map, level, rand: seeded(11) });
+        // ('break' stops in the break after wave 3, between waves.)
+        if (stop === 'break') { stop = 0; while (stop < 3000 && !(g.phase === 'build' && g.wave === 3)) { act(g, stop); T.step(g, 1 / 30); stop++; } } else play(g, 0, stop);
+        if (g.phase === 'won' || g.phase === 'lost') { why += ` ${map}@${stop} ended`; allOn = false; continue; }
+        const frozen = round(T.freeze(g));
+        const t = T.thaw(frozen, { rand: seeded(77) });
+        g.rand = seeded(77);
+        // (Making a level asks for a random number or two, so both carry on from the same place.)
+        if (t) t.rand = seeded(77);
+        if (!t || !same(T.freeze(t), frozen)) { allSame = false; why += ` ${map}@${stop} thawed differently`; continue; }
+        seen.shots += frozen.shots.length; seen.enemies += frozen.enemies.length; seen.queue += frozen.spawnQueue.length; seen.build += frozen.phase === 'build' ? 1 : 0;
+        seen.poison += frozen.enemies.filter(e => e[13] > 0).length; seen.heat += frozen.towers.filter(x => x[8] > 0).length; seen.grounded += frozen.enemies.filter(e => e[9]).length;
+        // (What a step works out for itself came back too: where each monster stands, what each tower cost, its flag.)
+        const derived = x => JSON.stringify([x.towers.map(w => [w.spent, w.high, w.boost]), x.enemies.map(e => [e.x, e.y, !!e.inside])]);
+        if (derived(t) !== derived(g)) { allSame = false; why += ` ${map}@${stop} derived`; }
+        play(g, stop, 900); play(t, stop, 900);
+        if (!same(T.freeze(t), T.freeze(g)) || t.phase !== g.phase || t.lives !== g.lives) { allSame = false; why += ` ${map}@${stop} played on differently`; }
+        if (!(t.time > frozen.time)) { allSame = false; why += ` ${map}@${stop} stood still`; }
+      }
+    }
+    ok('towers: a thawed level is the level that was frozen, and plays on the same as the one that never stopped', allSame && allOn, why);
+    ok('towers: …with shots in the air, monsters on the road and still to come, poison, a warm laser, a netted bat, and a break between waves',
+      Object.values(seen).every(n => n > 0), JSON.stringify(seen));
+
+    const g = T.create({ map: 'snail', level: 'easy', rand: seeded(11) });
+    play(g, 0, 2700);
+    const fz = round(T.freeze(g));
+    const not = d => T.thaw(d) === null;
+    const put = (list, i, j, v) => list.map((row, n) => (n === i ? row.map((x, m) => (m === j ? v : x)) : row));
+    ok('towers: the level used for the next checks is in the middle of a wave', fz.phase === 'wave' && fz.enemies.length > 0 && fz.towers.length > 3 && T.thaw(fz) !== null && fz.score > 0);
+    ok('towers: what isn\'t a level thaws to nothing', [null, 'hello', [], {}, { ...fz, v: 2 }, { ...fz, map: 'constructor' }, { ...fz, map: ['snail'] }, { ...fz, level: '__proto__' },
+      { ...fz, level: 'impossible' }, { ...fz, phase: 'won' }, { ...fz, phase: 'lost' }, { ...fz, wave: 99 }, { ...fz, wave: 1.5 }, { ...fz, lives: 0 }, { ...fz, lives: 999 },
+      { ...fz, towers: 'many' }, { ...fz, enemies: null }, { ...fz, shots: {} }, { ...fz, spawnQueue: 'ogre' }, { ...fz, time: 1e300 }, { ...fz, countdown: 5 }, { ...fz, rush: 1 }, { ...fz, nextRoute: 1 }].every(not));
+    ok('towers: a score the waves so far couldn\'t have given thaws to nothing', not({ ...fz, score: T.scoreBy('snail', 'easy', fz.wave, false) + 1 }) && not({ ...fz, score: T.maxScore('snail', 'easy') }) &&
+      not({ ...fz, score: -5 }) && not({ ...fz, score: 12.5 }) && not({ ...fz, kills: 100000 }) && T.thaw({ ...fz, score: T.scoreBy('snail', 'easy', fz.wave, false) }) !== null);
+    ok('towers: the ceiling at each wave is under the map\'s own, which the leaderboard holds scores to', (() => {
+      for (const id of Object.keys(T.MAPS)) for (const lv of Object.keys(T.DIFFICULTY)) {
+        const waves = T.MAPS[id].waves;
+        for (let n = 0; n <= waves; n++) if (T.scoreBy(id, lv, n, true) >= T.maxScore(id, lv) || T.scoreBy(id, lv, n, false) > T.scoreBy(id, lv, n, true)) return false;
+        if (T.maxScore(id, lv) > 250000) return false;
+      }
+      return true;
+    })());
+    ok('towers: a Campaign\'s score from the levels before is counted in, and only that much', T.thaw({ ...fz, score: fz.score + 4000 }, { carry: 4000 }) !== null &&
+      not({ ...fz, score: fz.score + 4000 }) && T.thaw(fz, { carry: fz.score + 1 }) === null && T.thaw(fz, { carry: -1 }) === null && T.thaw(fz, { carry: 'lots' }) === null);
+    ok('towers: more gold than the level has handed out thaws to nothing', not({ ...fz, gold: 1e6 }) && not({ ...fz, gold: -1 }) && not({ ...fz, gold: '500' }));
+    ok('towers: towers that couldn\'t stand there thaw to nothing', not({ ...fz, towers: put(fz.towers, 0, 1, 'deathray') }) && not({ ...fz, towers: put(fz.towers, 0, 1, 'constructor') }) &&
+      not({ ...fz, towers: put(fz.towers, 0, 4, 7) }) && not({ ...fz, towers: put(put(fz.towers, 0, 2, g.map.squares[0][3][0]), 0, 3, g.map.squares[0][3][1]) }) &&
+      not({ ...fz, towers: put(put(fz.towers, 1, 2, fz.towers[0][2]), 1, 3, fz.towers[0][3]) }) && not({ ...fz, towers: put(fz.towers, 1, 0, fz.towers[0][0]) }) &&
+      not({ ...fz, towers: put(fz.towers, 0, 2, 40) }) && not({ ...fz, towers: [...fz.towers, [1, 2, 3]] }) && not({ ...fz, towers: put(fz.towers, 0, 5, 900) }));
+    ok('towers: monsters that couldn\'t be on the road thaw to nothing', not({ ...fz, enemies: put(fz.enemies, 0, 1, 'dragon') }) && not({ ...fz, enemies: put(fz.enemies, 0, 2, 1e9) }) &&
+      not({ ...fz, enemies: put(fz.enemies, 0, 3, 1e9) }) && not({ ...fz, enemies: put(fz.enemies, 0, 2, 0) }) && not({ ...fz, enemies: put(fz.enemies, 0, 4, 9999) }) &&
+      not({ ...fz, enemies: put(fz.enemies, 0, 5, 3) }) && not({ ...fz, enemies: put(fz.enemies, 0, 8, 5) }) && not({ ...fz, enemies: Array.from({ length: 5000 }, () => fz.enemies[0]) }) &&
+      not({ ...fz, spawnQueue: ['ogre', 'ogre', 'ogre'] }) && not({ ...fz, spawnQueue: Array.from({ length: 500 }, () => 'slime') }) && not({ ...fz, phase: 'build', countdown: 3 }) && T.thaw({ ...fz, phase: 'build', countdown: 3, enemies: [], spawnQueue: [] }) !== null);
+    ok('towers: a shot nothing could have fired thaws to nothing', not({ ...fz, shots: [['arrow', 1, 1, 1, 1, 1, 1, 1e6, 0, 0]] }) && not({ ...fz, shots: [['beam', 1, 1, 1, 1, 1, 1, 5, 0, 0]] }) &&
+      not({ ...fz, shots: [['ball', 1, 1, 1, 1, 1, 1, 5, 1, 1, 40, 0]] }) && not({ ...fz, shots: [['arrow', 1, 1, 1e9, 1, 1, 1, 5, 0, 0]] }) && not({ ...fz, shots: [['arrow']] }) && not({ ...fz, shots: ['arrow'] }));
+    const fresh = T.create({ map: 'fork', level: 'hard', rand: seeded(4) });
+    T.build(fresh, 'archer', spots(fresh)[0].x, spots(fresh)[0].y);
+    const early = round(T.freeze(fresh));
+    ok('towers: a level with one tower and its first wave still counting down thaws too', (() => { const t = T.thaw(early); return !!t && t.wave === 0 && t.countdown === T.FIRST_BREAK && t.towers.length === 1 && same(T.freeze(t), early); })());
+  }
+
+  console.log('\n-- a paused game in Snake, Block Drop and Brick Breaker --');
+  {
+    // Each engine freezes a game to plain data and thaws it again (public/paused.js keeps the copy). A thawed
+    // game is the game that was frozen, and anything that isn't one thaws to nothing.
+    const SN = require(path.join(ROOT, 'public/snake-engine.js'));
+    const BD = require(path.join(ROOT, 'public/blocks-engine.js'));
+    const BR = require(path.join(ROOT, 'public/bricks-engine.js'));
+    const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const round = v => JSON.parse(JSON.stringify(v));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    // Snake: frozen partway, then both the original and the thawed copy play the same turns.
+    {
+      const rand = seeded(5), g = SN.create({ cols: 24, rows: 24, mode: 'wrap', speed: 'fast', rand });
+      const toward = game => { const h = game.snake[0], f = game.gold || game.food; return f.x > h.x ? 'right' : f.x < h.x ? 'left' : f.y > h.y ? 'down' : 'up'; };
+      for (let i = 0; i < 400 && g.apples < 12; i++) { SN.turn(g, toward(g)); SN.step(g); }
+      const frozen = round(SN.freeze(g)), t = SN.thaw(frozen, { cols: 24, rows: 24, rand: seeded(9) });
+      g.rand = seeded(9);
+      ok('snake: a thawed game is the game that was frozen', !!t && g.apples >= 10 && same(SN.freeze(t), frozen) && !t.over);
+      for (let i = 0; i < 300; i++) { for (const game of [g, t]) { SN.turn(game, toward(game)); SN.step(game); } }
+      ok('snake: …and plays on the same as the one that never stopped', same(SN.freeze(t), SN.freeze(g)) && t.score > frozen.score);
+      const bad = [null, 'hello', [], {}, { ...frozen, v: 2 }, { ...frozen, cols: 20 }, { ...frozen, mode: 'constructor' }, { ...frozen, speed: '__proto__' },
+        { ...frozen, dir: 'toString' }, { ...frozen, mode: ['wrap'] }, { ...frozen, speed: ['fast'] }, { ...frozen, dir: [frozen.dir] }, { ...frozen, score: frozen.score + 10 }, { ...frozen, apples: frozen.apples + 1 }, { ...frozen, golds: 99 },
+        { ...frozen, snake: frozen.snake.slice(0, 2) }, { ...frozen, snake: frozen.snake.map(() => frozen.snake[0]) }, { ...frozen, snake: [[0, 0], [5, 5], [9, 9]] },
+        { ...frozen, snake: frozen.snake.map(c => [c[0] + 1e6, c[1]]) }, { ...frozen, food: frozen.snake[0] }, { ...frozen, food: [1.5, 2] }, { ...frozen, food: null, gold: null },
+        { ...frozen, gold: [0, 0, 9999] }, { ...frozen, queue: ['up', 'down', 'up', 'down'] }, { ...frozen, queue: ['sideways'] }, { ...frozen, grow: -1 }, { ...frozen, ticks: 1e300 }];
+      ok('snake: what isn\'t a game thaws to nothing', bad.every(b => SN.thaw(b, { cols: 24, rows: 24 }) === null) && SN.thaw(frozen) === null);
+    }
+
+    // Block Drop: the same moves on the original and on the thawed copy.
+    {
+      const g = BD.create({ mode: 'marathon', rand: seeded(3) });
+      const play = (game, rand, n) => {
+        for (let i = 0; i < n && !game.over; i++) {
+          const r = rand();
+          if (r < 0.15) BD.move(game, -1); else if (r < 0.3) BD.move(game, 1); else if (r < 0.4) BD.rotate(game, 1); else if (r < 0.45) BD.hardDrop(game); else if (r < 0.47) BD.hold(game);
+          if (!game.over) BD.update(game, 0.03, { soft: r > 0.8 });
+        }
+      };
+      play(g, seeded(21), 250);
+      const frozen = round(BD.freeze(g)), t = BD.thaw(frozen, { rand: seeded(8) });
+      g.rand = seeded(8);
+      ok('block drop: a thawed game is the game that was frozen', !!t && !g.over && g.score > 0 && same(BD.freeze(t), frozen));
+      play(g, seeded(33), 60); play(t, seeded(33), 60);
+      ok('block drop: …and plays on the same as the one that never stopped', same(BD.freeze(t), BD.freeze(g)));
+      const full = frozen.board.slice(0, -1).concat('IIIIIIIIII');
+      const bad = [null, 7, {}, { ...frozen, v: 0 }, { ...frozen, mode: 'hasOwnProperty' }, { ...frozen, board: frozen.board.slice(1) }, { ...frozen, board: frozen.board.map(r => r + '.') },
+        { ...frozen, board: frozen.board.map(r => r.replace('.', 'Q')) }, { ...frozen, board: full }, { ...frozen, queue: 'IIQ' }, { ...frozen, queue: '' }, { ...frozen, bag: 'II' },
+        { ...frozen, hold: 'W' }, { ...frozen, piece: ['I', 0, 500, 0] }, { ...frozen, piece: ['I', 9, 3, 0] }, { ...frozen, piece: [frozen.piece[0], frozen.piece[1], frozen.piece[2], 21] },
+        { ...frozen, level: 40 }, { ...frozen, startLevel: 15 }, { ...frozen, score: 1e12 }, { ...frozen, score: 1.5 }, { ...frozen, tetrises: 1e6 }, { ...frozen, gravity: 1e9 },
+        { ...frozen, lockTimer: -1 }, { ...frozen, time: 'soon' }, { ...frozen, mode: 'rush', time: BD.RUSH_SECONDS + 1 }, { ...frozen, canHold: 'yes' }];
+      ok('block drop: what isn\'t a game thaws to nothing', bad.every(b => BD.thaw(b) === null));
+      let never = true;
+      for (let level = 2; level <= 3000; level++) if (!(BD.fallSeconds(level) <= BD.fallSeconds(level - 1)) || !(BD.fallSeconds(level) > 0)) never = false;
+      ok('block drop: pieces never fall slower at a later level', never && BD.fallSeconds(100001) === 0.012);
+    }
+
+    // Brick Breaker: with a ball in the air, with one waiting on the paddle, and with power-ups going.
+    {
+      const follow = (game, n) => { for (let i = 0; i < n && game.phase !== 'over'; i++) { if (game.phase === 'cleared') BR.nextLevel(game); else BR.step(game, 1 / 120, { x: game.balls[0] ? game.balls[0].x + 3 : 180, launch: true }); } };
+      const g = BR.create({ rand: seeded(4), level: 3 });
+      ok('brick breaker: a ball waiting on the paddle thaws waiting', (() => { const t = BR.thaw(round(BR.freeze(g))); return !!t && t.phase === 'serve' && t.balls.length === 1 && t.balls[0].stuck; })());
+      follow(g, 1500);
+      BR.applyPower(g, 'multi'); BR.applyPower(g, 'fire'); BR.applyPower(g, 'wide');
+      follow(g, 200);
+      const frozen = round(BR.freeze(g)), t = BR.thaw(frozen, { rand: seeded(6) });
+      g.rand = seeded(6);
+      ok('brick breaker: a thawed game is the game that was frozen', !!t && g.phase === 'play' && g.score > 0 && g.balls.length > 1 && same(BR.freeze(t), frozen));
+      follow(g, 2500); follow(t, 2500);
+      ok('brick breaker: …and plays on the same as the one that never stopped', same(BR.freeze(t), BR.freeze(g)) && g.score > frozen.score);
+      const ball = frozen.balls[0];
+      const bad = [null, 'x', {}, { ...frozen, v: 3 }, { ...frozen, phase: 'cleared' }, { ...frozen, phase: 'over' }, { ...frozen, level: -1 }, { ...frozen, level: 1e9 }, { ...frozen, lives: 0 },
+        { ...frozen, lives: 99 }, { ...frozen, score: 1e9 }, { ...frozen, cleared: frozen.level + 1 }, { ...frozen, paddle: [1e6, 64] }, { ...frozen, paddle: [180, 5000] },
+        { ...frozen, bricks: frozen.bricks + '1' }, { ...frozen, bricks: frozen.bricks.replace(/[1-3]/g, '0') }, { ...frozen, bricks: frozen.bricks.replace(/[0-3]/, '9') },
+        { ...frozen, bricks: frozen.bricks.replace(/[0-3]/, '#') }, { ...frozen, balls: [] }, { ...frozen, balls: [[ball[0], ball[1], 0, 0]] }, { ...frozen, balls: [[ball[0], ball[1], 300, 0]] },
+        { ...frozen, balls: [[ball[0], ball[1], 1e6, -1e6]] }, { ...frozen, balls: [[-5000, 100, 200, -200]] }, { ...frozen, balls: Array.from({ length: 5000 }, () => ball) },
+        { ...frozen, drops: [[10, 10, 'constructor']] }, { ...frozen, drops: [[10, 1e9, 'wide']] }, { ...frozen, effects: [1e6, 0, 0] }, { ...frozen, effects: 'none' }, { ...frozen, time: -1 }];
+      ok('brick breaker: what isn\'t a game thaws to nothing', bad.every(b => BR.thaw(b) === null));
+      // Every moment of real play thaws, Three balls included (a split ball can be going almost sideways).
+      let moments = 0, refused = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const rand = seeded(seed * 97), game = BR.create({ rand, level: seed });
+        for (let i = 0; i < 6000 && game.phase !== 'over'; i++) {
+          if (game.phase === 'cleared') { BR.nextLevel(game); continue; }
+          BR.step(game, 1 / 120, { x: game.balls[0] ? game.balls[0].x + (rand() - 0.5) * 40 : 180, launch: true });
+          if (i % 400 === 399 && game.phase === 'play' && game.balls.length < 60) BR.applyPower(game, 'multi');
+          if (game.phase !== 'serve' && game.phase !== 'play') continue;
+          moments++;
+          const f = round(BR.freeze(game)), back = BR.thaw(f);
+          if (!back || !same(BR.freeze(back), f)) refused++;
+        }
+      }
+      ok('brick breaker: every moment of a played game thaws', moments > 20000 && refused === 0, `${refused} of ${moments}`);
+    }
+  }
+
   console.log(`\n  ${pass} passed, ${fail} failed`);
   return { pass, fail };
 }

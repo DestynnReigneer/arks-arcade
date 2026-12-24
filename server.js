@@ -8,7 +8,7 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const db = require('./db');
 const dictionary = require('./rambler/dictionary');
 const wordlessHints = require('./arcade/wordless-hints');
@@ -32,19 +32,32 @@ app.use(security.writesFromHere);
 // Feedback can carry a screenshot, so its route reads its own body with a
 // bigger limit (arcade/comm.js). Everything else stays small.
 const smallJson = express.json({ limit: '200kb' });
-app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/comm/feedback' ? next() : smallJson(req, res, next)));
+// Removing a player can carry one too (arcade/removals.js).
+app.use((req, res, next) => (req.method === 'POST' && (req.path === '/api/comm/feedback' || req.path === '/api/removals') ? next() : smallJson(req, res, next)));
+// Every device gets a key of its own, so a guest's seat in a lobby can be told from another guest's.
+const removals = require('./arcade/removals');
+app.use('/api', removals.deviceKey);
+// A profile token only counts on the device that is signed in as that person: one
+// that arrives without its own sign-in's cookie is taken off the request here,
+// before any game looks at it (arcade/token-device.js). Feedback and removals read
+// their own bodies, so their routes do the same after reading them.
+app.use('/api', require('./arcade/token-device').middleware);
 // A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15),
 // whatever adult pass it sends: a pass anyone can get as a guest is no gate on its
 // own. So a request from such a device has its pass taken away here, before any
 // game looks at it, wherever it carries it (arcade/adult-join.js says who's a kid).
+// (A pass in a field called `pin` is known by what it looks like, "ap…" or "ag…" and a dot, not by
+// which address it was sent to, so the answer is the same however the address is spelled. The
+// admin page's recovery PIN travels in a `pin` field too, and is six digits.)
+const isAdultPass = v => v != null && /^a[pg]\./.test(String(v));
 app.use('/api', async (req, res, next) => {
   const body = req.body && typeof req.body === 'object' ? req.body : null;
-  const carries = req.get('X-Adult-Pin') || (body && (body.adultPin || (body.pin && /\/(unlock|adult-check)$/.test(req.path))));
+  const carries = req.get('X-Adult-Pin') || (body && (body.adultPin || isAdultPass(body.pin)));
   if (!carries) return next();
   try {
     if (await require('./arcade/adult-join').kid(req)) {
       delete req.headers['x-adult-pin'];
-      if (body) { delete body.adultPin; if (/\/(unlock|adult-check)$/.test(req.path)) delete body.pin; }
+      if (body) { delete body.adultPin; if (isAdultPass(body.pin)) delete body.pin; }
     }
   } catch { /* the games still check the pass itself */ }
   next();
@@ -123,6 +136,14 @@ if (arks) {
   require('./chess/rooms').setNotifier(push.tell);
   // Contract v16: chat messages to people who aren't looking, and new #1s for Discord's #trophies.
   require('./arcade/room-chat').setNotifier(push.tell);
+  // Something the admins should know (a ban waiting for review, the screenshots store filling up): every admin who
+  // turned notifications on is told.
+  removals.setNotifier(({ body, url, tag }) => {
+    const name = String(process.env.ARCADE_NAME || '').trim().slice(0, 30) || 'The arcade';
+    const admins = require('./db').db.prepare(`SELECT p.id FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
+      WHERE a.role = 'admin' AND p.status = 'approved'`).all();
+    for (const a of admins) push.tell(a.id, { title: name, body, url, tag });
+  });
   require('./arcade/comm').setTrophyNotifier(push.trophy);
 } else {
   app.get('/api/arksid/me', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));
@@ -209,6 +230,10 @@ app.use('/api/clueless', require('./clueless/routes')({ requireAdmin }));
 app.use('/api/tumbler', require('./tumbler/routes').router);
 // The home page's Continue row: the games the person asking has in progress.
 app.use('/api/continue', require('./arcade/continue').router);
+// A paused game, kept with the profile of the person who paused it.
+app.use('/api/paused', require('./arcade/paused').router);
+// A person's own settings in the games (Space Sharks' Auto shoot), kept with their profile.
+app.use('/api/my-settings', require('./arcade/my-settings').router);
 // The trophy page: every leaderboard, with the asker's own place on each.
 app.use('/api/trophies', require('./arcade/trophies').router);
 // Taking a single score off any game's board, and putting it back (the admin
@@ -263,6 +288,9 @@ comm.setFeedbackNotify(notifyText);
 comm.setAdminCheck(async req => require('./arcade/admin-session').isAdminNow(req));
 app.use('/api/comm/admin', comm.adminRouter(requireAdmin));
 app.use('/api/comm', comm.router);
+// A host removing a player from a lobby, with a reason (arcade/removals.js).
+app.use('/api/removals', removals.routes({ requireAdmin, isAdminNow: adminSession.isAdminNow }));
+removals.start();
 
 // The arcade's name for the hub page, from ARCADE_NAME in .env. With ARKS ID
 // on, a game can also be turned off from its admin console, for everyone or

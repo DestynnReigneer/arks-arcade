@@ -99,7 +99,7 @@ async function run({ base, root }) {
   });
   const me = scored.data.results[0];
   const expect = real.reduce((a, w) =>
-    a + (w.length <= 4 ? 1 : w.length === 5 ? 2 : w.length === 6 ? 3 : w.length === 7 ? 5 : 11), 0);
+    a + (w.length <= 4 ? 2 : w.length === 5 ? 4 : w.length === 6 ? 6 : w.length === 7 ? 10 : 20), 0);
   ok(`score matches the table (${me.score} == ${expect})`, me.score === expect);
   ok('the junk word counts as submitted but not valid', me.wordCount === real.length);
   // The results board lights up a word's tiles, so each one must spell it.
@@ -172,7 +172,7 @@ async function run({ base, root }) {
   // board's eviction rule rather than the dice.
   const beforeTop = (await api('/arcade?board=4')).data.entries;
   const needed = beforeTop.length === 10 ? beforeTop[9].score : 0;
-  const pointsOf = w => (w.length <= 4 ? 1 : w.length === 5 ? 2 : w.length === 6 ? 3 : w.length === 7 ? 5 : 11);
+  const pointsOf = w => (w.length <= 4 ? 2 : w.length === 5 ? 4 : w.length === 6 ? 6 : w.length === 7 ? 10 : 20);
 
   let bigBoard = null;
   let many = [];
@@ -575,8 +575,8 @@ async function run({ base, root }) {
       players: [{ id: 'p0', name: 'T', words: [themedHit.word] }]
     });
     const row = scored.data.results[0].words[0];
-    const plain = themedHit.word.length <= 4 ? 1 : themedHit.word.length === 5 ? 2
-      : themedHit.word.length === 6 ? 3 : themedHit.word.length === 7 ? 5 : 11;
+    const plain = themedHit.word.length <= 4 ? 2 : themedHit.word.length === 5 ? 4
+      : themedHit.word.length === 6 ? 6 : themedHit.word.length === 7 ? 10 : 20;
     ok('and scores double (3: finding one is an event)', row.points === plain * 2,
       `${row.points} vs ${plain} doubled`);
     ok('the result marks it as themed', row.themed === true);
@@ -644,6 +644,19 @@ async function run({ base, root }) {
   ok('a wrong token is refused',
     (await api(`/rooms/${host.code}/start`, 'POST', { playerId: g.playerId, token: 'nope' })).status === 403);
   ok('a guest cannot start the round', (await api(`/rooms/${host.code}/start`, 'POST', g)).status === 403);
+  // A token or a seat that isn't text is refused like any wrong one, not answered with a server error.
+  const odd = [{ toString: 1 }, { length: 3 }, [g.token], 7, true, null];
+  const oddTokens = [];
+  for (const token of odd) oddTokens.push((await api(`/rooms/${host.code}/start`, 'POST', { playerId: g.playerId, token })).status);
+  ok('a token that isn\'t text is refused, whatever it is', oddTokens.every(st => st === 403), oddTokens.join());
+  const oddSeats = [];
+  // (Sent bare: this file's api() looks a profile up by the seat a request names.)
+  for (const playerId of odd) {
+    oddSeats.push((await fetch(`${API}/rooms/${host.code}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playerId, token: g.token }) })).status);
+  }
+  ok('…and so is a seat that isn\'t text', oddSeats.every(st => st === 403), oddSeats.join());
+  ok('…and the same in the address', (await api(`/rooms/${host.code}?playerId=${g.playerId}&token[toString]=1`)).status === 403 &&
+    (await api(`/rooms/${host.code}?playerId[toString]=1&token=${g.token}`)).status === 403);
 
   // List Hosted Games: the lobby is found in a list, and nobody types a code.
   const hostedNow = async () => (await api('/lobbies')).data.lobbies;
@@ -1360,6 +1373,70 @@ async function run({ base, root }) {
   await party('partdeux', `/rooms/${pdRoom.code}/start`, 'POST', { playerId: pdRoom.playerId, token: pdRoom.token });
   const pdSnap = (await party('partdeux', `/rooms/${pdRoom.code}?playerId=${pdGuest.playerId}&token=${pdGuest.token}`)).data;
   ok('Uh-Oh: each phone sees only its own hand', pdSnap.game.hand.length === 7 && pdSnap.game.hands === undefined && pdSnap.game.drinking === true);
+  // A table counts the games it has dealt, and says so with every reply.
+  {
+    const key = { 'X-Table-Token': pdLocal.data.token };
+    ok('Uh-Oh: a one-device game is its table\'s first', pdLocal.data.deal === 1 && pdDraw.data.deal === 1, JSON.stringify(pdLocal.data.deal));
+    const again = await party('partdeux', `/local/${pdLocal.data.id}/rematch`, 'POST', null, key);
+    ok('Uh-Oh: dealing again makes it 2', again.status === 200 && again.data.deal === 2, JSON.stringify(again.data.deal));
+    ok('Uh-Oh: …and again, 3, and asking for the game says the same', (await party('partdeux', `/local/${pdLocal.data.id}/rematch`, 'POST', null, key)).data.deal === 3 &&
+      (await party('partdeux', `/local/${pdLocal.data.id}`, 'GET', null, key)).data.deal === 3);
+    ok('Uh-Oh: a room\'s first game is 1, for everyone in it', pdSnap.deal === 1 &&
+      (await party('partdeux', `/rooms/${pdRoom.code}?playerId=${pdRoom.playerId}&token=${pdRoom.token}`)).data.deal === 1);
+  }
+  // Tokens are checked whole. "near" is the same length as the real one, with only its last character different.
+  {
+    const near = t => t.slice(0, -1) + (t.endsWith('0') ? '1' : '0');
+    const key = t => ({ 'X-Table-Token': t });
+    const local = `/local/${pdLocal.data.id}`;
+    ok('Uh-Oh: a one-device game opens with its own token', (await party('partdeux', local, 'GET', null, key(pdLocal.data.token))).status === 200);
+    ok('Uh-Oh: …and not with one that\'s a character off', near(pdLocal.data.token).length === pdLocal.data.token.length &&
+      (await party('partdeux', local, 'GET', null, key(near(pdLocal.data.token)))).status === 403);
+    ok('Uh-Oh: …or the start of it, or nothing', (await party('partdeux', local, 'GET', null, key(pdLocal.data.token.slice(0, 20)))).status === 403 &&
+      (await party('partdeux', local)).status === 403);
+    ok('Uh-Oh: a move with a token that\'s a character off is refused',
+      (await party('partdeux', `${local}/act`, 'POST', { action: 'pass', as: pdTurn }, key(near(pdLocal.data.token)))).status === 403);
+    const room = `/rooms/${pdRoom.code}`;
+    const hostSeat = { playerId: pdRoom.playerId, token: pdRoom.token };
+    const guestSeat = { playerId: pdGuest.playerId, token: pdGuest.token };
+    const off = { playerId: pdGuest.playerId, token: near(pdGuest.token) };
+    const look = who => party('partdeux', `${room}?playerId=${who.playerId}&token=${encodeURIComponent(who.token)}`);
+    ok('Uh-Oh: a seat\'s token that\'s a character off can\'t move, chat or look in the room',
+      (await party('partdeux', `${room}/act`, 'POST', { ...off, action: 'draw' })).status === 403 &&
+      (await party('partdeux', `${room}/chat`, 'POST', { ...off, text: 'hi' })).status === 403 &&
+      (await look(off)).status === 403);
+    ok('Uh-Oh: …nor can the token sent as a list, or someone else\'s token',
+      (await party('partdeux', `${room}/act`, 'POST', { playerId: pdGuest.playerId, token: [pdGuest.token], action: 'draw' })).status === 403 &&
+      (await party('partdeux', `${room}/act`, 'POST', { playerId: pdGuest.playerId, token: pdRoom.token, action: 'draw' })).status === 403);
+    const oddUhOh = [];
+    for (const odd of [{ toString: 1 }, 7, null]) {
+      oddUhOh.push((await party('partdeux', `${room}/act`, 'POST', { playerId: pdGuest.playerId, token: odd, action: 'draw' })).status);
+      oddUhOh.push((await party('partdeux', `${room}/act`, 'POST', { playerId: odd, token: pdGuest.token, action: 'draw' })).status);
+    }
+    ok('Uh-Oh: a token or a seat that isn\'t text is refused, not answered with a server error', oddUhOh.every(st => st === 403), oddUhOh.join());
+    ok('Uh-Oh: the real one can', (await look(guestSeat)).status === 200 && (await party('partdeux', `${room}/chat`, 'POST', { ...guestSeat, text: 'hi' })).status === 200);
+    // Whoever's turn it is draws until a drawn card fits: the turn stays theirs, and the game remembers the card.
+    const seats = { [pdRoom.playerId]: hostSeat, [pdGuest.playerId]: guestSeat };
+    const replies = [];
+    let held = null;
+    for (let i = 0; i < 80 && !held; i++) {
+      const now = (await look(hostSeat)).data;
+      replies.push(now);
+      const turn = seats[now.game.turn];
+      const drawn = await party('partdeux', `${room}/act`, 'POST', { ...turn, action: 'draw' });
+      replies.push(drawn.data);
+      if (drawn.status === 200 && drawn.data.game.drew) held = { turn, other: turn === hostSeat ? guestSeat : hostSeat, mine: drawn.data };
+    }
+    ok('Uh-Oh: a drawn card that fits is named to the player who drew it', !!held && held.mine.game.hand.some(c => c.id === held.mine.game.drew));
+    if (held) {
+      const theirs = (await look(held.other)).data;
+      replies.push(theirs);
+      ok('Uh-Oh: …and not to the player who isn\'t on turn', theirs.game.drew === null && theirs.game.turn === held.turn.playerId, JSON.stringify(theirs.game.drew));
+      ok('Uh-Oh: …who gets their own hand and nobody else\'s', theirs.game.hand.length === theirs.game.players.find(p => p.id === held.other.playerId).cards &&
+        !theirs.game.hand.some(c => c.id === held.mine.game.drew));
+    }
+    ok('Uh-Oh: no reply from a room carries every hand', replies.length > 2 && replies.every(r => r && r.game && !('hands' in r.game) && !('hands' in r)), `${replies.length} replies`);
+  }
 
   const ddLocal = await party('daredevil', '/local', 'POST', { names: ['Ann', 'Bo', 'Cy'], level: 'kids', options: { length: 'quick' } });
   ok('Dare Devil: a one-phone game starts with a 15-card deck', ddLocal.status === 201 && ddLocal.data.game.total === 15);

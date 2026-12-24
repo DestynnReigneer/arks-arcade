@@ -57,6 +57,10 @@
 
   const LINE_POINTS = [0, 100, 300, 500, 800];
   const TSPIN_POINTS = [400, 800, 1200, 1600];
+  // The rest of the scoring, in one place (the Points chart reads these too): a 4-row clear or T-spin right after
+  // another is worth half again, each clear in a row adds COMBO_POINTS per step of the combo, an empty well adds
+  // PERFECT_POINTS (all three times the level), and dropping a piece pays per row.
+  const B2B = 1.5, COMBO_POINTS = 50, PERFECT_POINTS = 2000, HARD_DROP_POINTS = 2, SOFT_DROP_POINTS = 1;
 
   function emptyBoard() { return Array.from({ length: ROWS }, () => new Array(COLS).fill(null)); }
 
@@ -160,7 +164,7 @@
     const dist = to - g.piece.y;
     if (dist > 0) g.lastMoveRotate = false;
     g.piece = { ...g.piece, y: to };
-    g.score += dist * 2;
+    g.score += dist * HARD_DROP_POINTS;
     g.events.push('harddrop');
     lock(g);
     return dist;
@@ -173,7 +177,7 @@
     if (!fits(g, down)) return false;
     g.piece = down;
     g.lastMoveRotate = false;
-    g.score += 1;
+    g.score += SOFT_DROP_POINTS;
     if (down.y > g.lowest) { g.lowest = down.y; g.lockResets = 0; }
     g.lockTimer = 0;
     g.gravity = 0;
@@ -209,7 +213,7 @@
   // Seconds per row at each level (the usual curve: about a second at level
   // 1, a blink by level 15).
   function fallSeconds(level) {
-    return Math.max(0.012, Math.pow(0.8 - (level - 1) * 0.007, level - 1));
+    return Math.max(0.012, Math.pow(Math.max(0, 0.8 - (level - 1) * 0.007), level - 1));
   }
 
   function lock(g) {
@@ -232,13 +236,13 @@
     else points = LINE_POINTS[n] * level;
     if (n) {
       const special = n === 4 || tspin;
-      if (special && g.b2b) { points = Math.round(points * 1.5); g.events.push('b2b'); }
+      if (special && g.b2b) { points = Math.round(points * B2B); g.events.push('b2b'); }
       g.b2b = special;
       g.combo++;
-      if (g.combo > 0) points += 50 * g.combo * level;
+      if (g.combo > 0) points += COMBO_POINTS * g.combo * level;
       if (n === 4) { g.tetrises++; g.events.push('four'); }
       g.events.push('clear:' + n);
-      if (g.board.every(row => row.every(c => !c))) { points += 2000 * level; g.events.push('perfect'); }
+      if (g.board.every(row => row.every(c => !c))) { points += PERFECT_POINTS * level; g.events.push('perfect'); }
     } else g.combo = -1;
     g.score += points;
     g.lastPoints = points;
@@ -264,7 +268,7 @@
       if (fits(g, down)) {
         g.piece = down;
         g.lastMoveRotate = false;
-        if (soft) g.score += 1;
+        if (soft) g.score += SOFT_DROP_POINTS;
         if (down.y > g.lowest) { g.lowest = down.y; g.lockResets = 0; }
         g.lockTimer = 0;
       } else { g.gravity = 0; break; }
@@ -276,8 +280,55 @@
     return g;
   }
 
+  // ---- a paused game -------------------------------------------------------------------
+  // freeze() is the game as plain data, and thaw() makes a game of it again, or answers null for anything
+  // that isn't a game this engine could have been in the middle of (the copy on a device can be edited).
+  function freeze(g) {
+    return {
+      v: 1, mode: g.mode, board: g.board.map(row => row.map(c => c || '.').join('')),
+      bag: g.bag.join(''), queue: g.queue.join(''), piece: [g.piece.type, g.piece.rot, g.piece.x, g.piece.y],
+      hold: g.hold, canHold: g.canHold, score: g.score, lines: g.lines, level: g.level, startLevel: g.startLevel,
+      combo: g.combo, b2b: g.b2b, tetrises: g.tetrises, tspins: g.tspins,
+      gravity: g.gravity, lockTimer: g.lockTimer, lockResets: g.lockResets, lowest: g.lowest,
+      lastMoveRotate: g.lastMoveRotate, time: g.time
+    };
+  }
+  function thaw(d, { rand = Math.random } = {}) {
+    try {
+      const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+      const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+      const types = s => typeof s === 'string' && [...s].every(c => TYPES.includes(c));
+      if (!d || d.v !== 1 || typeof d.mode !== 'string' || !Object.hasOwn(MODES, d.mode)) return null;
+      if (!Array.isArray(d.board) || d.board.length !== ROWS) return null;
+      if (!d.board.every(row => typeof row === 'string' && row.length === COLS && [...row].every(c => c === '.' || TYPES.includes(c)))) return null;
+      // A full row would have been cleared, and nothing rests in the two hidden rows of a game still going.
+      if (d.board.some(row => !row.includes('.'))) return null;
+      if (!types(d.bag) || d.bag.length > 7 || new Set(d.bag).size !== d.bag.length) return null;
+      if (!types(d.queue) || d.queue.length < 7 || d.queue.length > 14) return null;
+      if (d.hold !== null && !(typeof d.hold === 'string' && TYPES.includes(d.hold))) return null;
+      if (typeof d.canHold !== 'boolean' || typeof d.b2b !== 'boolean' || typeof d.lastMoveRotate !== 'boolean') return null;
+      const p = d.piece;
+      if (!Array.isArray(p) || typeof p[0] !== 'string' || !TYPES.includes(p[0]) || !whole(p[1], 0, 3) || !whole(p[2], -3, COLS) || !whole(p[3], -3, ROWS)) return null;
+      if (!whole(d.score, 0, 99999999) || !whole(d.lines, 0, 1e6) || d.startLevel !== 1 || d.level !== 1 + Math.floor(d.lines / 10)) return null;
+      if (!whole(d.combo, -1, 1e6) || !whole(d.tetrises, 0, Math.floor(d.lines / 4)) || !whole(d.tspins, 0, 1e6)) return null;
+      if (!num(d.gravity, 0, 2) || !num(d.lockTimer, 0, LOCK_DELAY + 0.2) || !whole(d.lockResets, 0, MAX_LOCK_RESETS) || !whole(d.lowest, -3, ROWS)) return null;
+      if (!num(d.time, 0, 1e7) || (d.mode === 'rush' && d.time >= RUSH_SECONDS)) return null;
+      const g = {
+        mode: d.mode, rand,
+        board: d.board.map(row => [...row].map(c => (c === '.' ? null : c))), bag: [...d.bag], queue: [...d.queue],
+        piece: { type: p[0], rot: p[1], x: p[2], y: p[3] }, hold: d.hold, canHold: d.canHold,
+        score: d.score, lines: d.lines, level: d.level, startLevel: 1,
+        combo: d.combo, b2b: d.b2b, tetrises: d.tetrises, tspins: d.tspins,
+        gravity: d.gravity, lockTimer: d.lockTimer, lockResets: d.lockResets, lowest: d.lowest, lastMoveRotate: d.lastMoveRotate,
+        time: d.time, over: false, events: [], cleared: []
+      };
+      return fits(g, g.piece) ? g : null;
+    } catch { return null; }
+  }
+
   return {
-    COLS, ROWS, HIDDEN, MODES, COLORS, TYPES, ROTATIONS, SHAPES, RUSH_SECONDS, LOCK_DELAY,
+    COLS, ROWS, HIDDEN, MODES, COLORS, TYPES, ROTATIONS, SHAPES, RUSH_SECONDS, LOCK_DELAY, freeze, thaw,
+    LINE_POINTS, TSPIN_POINTS, B2B, COMBO_POINTS, PERFECT_POINTS, HARD_DROP_POINTS, SOFT_DROP_POINTS,
     create, move, rotate, hardDrop, softStep, hold, SOFT_SECONDS, update, ghostY, cellsOf, fits, fallSeconds, spawn
   };
 });

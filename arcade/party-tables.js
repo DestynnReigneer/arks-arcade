@@ -27,6 +27,9 @@
 //     levels: { [id]: { adult } }       which levels are adult
 
 const crypto = require('node:crypto');
+// A table's or a seat's token is compared in constant time, whatever was sent (kit/security.js).
+const { sameSecret } = require('./security');
+const sameToken = (given, real) => typeof given === 'string' && sameSecret(given, real);
 const adultJoin = require('./adult-join');
 // A seat saved before kids were marked (2026-11-15) has no kid field. One that
 // also had no adult's sign-in may be a kid's, so it counts as one.
@@ -69,7 +72,15 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     if (tables.size >= MAX_TABLES) throw fail('Too many games running. Try again later.', 503);
   }
 
-  const newGame = (players, t) => engine.createGame({ players, level: t.level, drinking: t.drinking && isAdult(t.level), ...t.options });
+  // t.deal counts the games dealt at this table. It goes out with every snapshot, so a page that missed one
+  // game's end and next hears from the table in the middle of the following game can tell it's a new game.
+  const newGame = (players, t) => {
+    const game = engine.createGame({ players, level: t.level, drinking: t.drinking && isAdult(t.level), ...t.options });
+    t.deal = (t.deal || 0) + 1;
+    return game;
+  };
+  // A table saved before the count was kept: its game, if it has one, is its first.
+  const dealOf = data => (Number.isSafeInteger(data.deal) && data.deal >= 0 ? data.deal : data.game ? 1 : 0);
 
   // ---- one phone ---------------------------------------------------------------------
 
@@ -92,15 +103,16 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   // seats' tokens and every hand, so it never leaves the server.
   function pack(t) {
     if (t.kind === 'local') {
-      return { id: t.id, kind: 'local', token: t.token, names: t.names, level: t.level, drinking: t.drinking, options: t.options, lastActivity: t.lastActivity, game: t.game };
+      return { id: t.id, kind: 'local', token: t.token, names: t.names, level: t.level, drinking: t.drinking, options: t.options, lastActivity: t.lastActivity, game: t.game, deal: t.deal || 0 };
     }
     return {
       id: t.id, kind: 'room', level: t.level, drinking: t.drinking, options: t.options,
       players: [...t.players.values()].map(p => ({
-        id: p.id, token: p.token || null, name: p.name, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid
+        id: p.id, token: p.token || null, name: p.name, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
+        dev: p.dev || null
       })),
-      hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name } : null,
-      game: t.game, lastActivity: t.lastActivity, muted: [...t.muted]
+      hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name, kid: !!t.screen.kid } : null,
+      game: t.game, deal: t.deal || 0, lastActivity: t.lastActivity, muted: [...t.muted]
     };
   }
   const keep = t => saved.saveSoon(t.id, () => (tables.get(t.id) === t ? pack(t) : null));
@@ -116,19 +128,20 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
         if (data.kind === 'local' && typeof data.token === 'string' && Array.isArray(data.names) && data.game) {
           t = {
             id: code, kind: 'local', token: data.token, names: data.names.map((n, i) => cleanName(n, `Player ${i + 1}`)),
-            level: levelOf(data.level), drinking: !!data.drinking, options: cleanOptions(data.options || {}), lastActivity, game: data.game
+            level: levelOf(data.level), drinking: !!data.drinking, options: cleanOptions(data.options || {}), lastActivity, game: data.game, deal: dealOf(data)
           };
         } else if (data.kind === 'room' && Array.isArray(data.players) && (data.players.length || data.screen)) {
           t = {
             id: code, kind: 'room', level: levelOf(data.level), drinking: !!data.drinking, options: cleanOptions(data.options || {}),
             players: new Map(), hostId: data.hostId,
-            screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true } : null,
-            game: data.game || null, clients: new Set(), lastActivity, muted: new Set(Array.isArray(data.muted) ? data.muted : [])
+            screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid } : null,
+            game: data.game || null, deal: dealOf(data), clients: new Set(), lastActivity, muted: new Set(Array.isArray(data.muted) ? data.muted : [])
           };
           for (const p of data.players) {
             t.players.set(String(p.id), {
               id: String(p.id), token: p.token ? String(p.token) : null, name: cleanName(p.name, 'Player'), clients: 0,
-              owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: oldKid(p)
+              owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: oldKid(p),
+              dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null
             });
           }
           if (!member(t, t.hostId)) t.hostId = t.screen ? t.screen.id : ([...t.players.values()].find(x => x.token) || {}).id || null;
@@ -149,11 +162,11 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   function local(id, token) {
     const t = tables.get(String(id || ''));
     if (!t || t.kind !== 'local') throw fail('That game has ended.', 404);
-    if (t.token !== token) throw fail('Not your game.', 403);
+    if (!sameToken(token, t.token)) throw fail('Not your game.', 403);
     return t;
   }
 
-  const localSnapshot = t => ({ id: t.id, kind: 'local', level: t.level, drinking: t.drinking, options: t.options, game: engine.snapshot(t.game, null, { allHands: true }) });
+  const localSnapshot = t => ({ id: t.id, kind: 'local', level: t.level, drinking: t.drinking, options: t.options, deal: t.deal || 0, game: engine.snapshot(t.game, null, { allHands: true }) });
 
   function actLocal(id, token, body) {
     const t = local(id, token);
@@ -183,8 +196,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   // Seats (more players on one phone) have no token, so they never sign in.
   const member = (t, id) => t.players.get(id) || (t.screen && t.screen.id === id ? t.screen : null);
   function authenticate(t, playerId, token) {
-    const p = member(t, String(playerId || ''));
-    if (!p || !p.token || p.token !== token) throw fail('You are not in this game.', 403);
+    const p = member(t, typeof playerId === 'string' ? playerId : '');
+    if (!p || !p.token || !sameToken(token, p.token)) throw fail('You are not in this game.', 403);
     return p;
   }
   // The players a device plays for: itself (unless it's the screen) and its seats.
@@ -206,7 +219,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
 
   // screen: this device (a TV) hosts and shows the game, and doesn't play.
   // profile: the host's { id, name }.
-  function createRoom({ name, level, drinking, options, screen = false, profile = null }) {
+  // kid: the lobby is being made on a kid's or a teen's device (arcade/adult-join.js), which its host seat remembers.
+  function createRoom({ name, level, drinking, options, screen = false, profile = null, kid = false }) {
     roomForMore();
     const lv = levelOf(level);
     const t = {
@@ -216,12 +230,13 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     };
     tables.set(t.id, t);
     if (screen) {
-      t.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true };
+      t.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true, kid: !!kid };
       t.hostId = t.screen.id;
       saved.saveNow(t.id, pack(t));
       return { table: t, player: t.screen };
     }
     const host = addPlayer(t, name || 'Host', null, profile);
+    host.kid = !!kid;
     host.ready = true;
     t.hostId = host.id;
     saved.saveNow(t.id, pack(t));
@@ -251,15 +266,17 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   }
 
   // kid: this device is a kid's or a teen's (arcade/adult-join.js), so it leaves if the game turns adult.
-  function joinRoom(code, name, profile = null, kid = false) {
+  // dev: the key of the device joining (arcade/removals.js), kept with the seat.
+  function joinRoom(code, name, profile = null, kid = false, dev = null) {
     const t = room(code);
     // One seat per profile: joining again (another device, or after a reload) gets the same seat back.
     const mine = profile && [...t.players.values()].find(p => p.token && p.profileId === profile.id);
-    if (mine) { mine.kid = !!kid; touch(t); return { table: t, player: mine }; }
+    if (mine) { mine.kid = !!kid; if (dev) mine.dev = dev; touch(t); return { table: t, player: mine }; }
     if (t.game && t.game.phase !== 'over') throw fail('That game has already started. Wait for the next one.', 409);
     if (t.players.size >= maxPlayers) throw fail(`That game is full (${maxPlayers} players).`, 409);
     const p = addPlayer(t, name, null, profile);
     p.kid = !!kid;
+    p.dev = dev || null;
     chat.note(t.id, `${p.name} joined`);
     touch(t);
     return { table: t, player: p };
@@ -278,7 +295,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const t = room(code);
     const p = authenticate(t, playerId, token);
     chat.say(t.id, { seat: p.id, name: p.screen ? 'TV' : p.name, muted: t.muted.has(p.id), family: !isAdult(t.level),
-      tell: { to: [...t.players.values()].filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: title, url: `${game}.html?join=${t.id}` } }, text);
+      tell: { to: [...t.players.values()].filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: title, url: `/${game}.html?join=${t.id}` } }, text);
     touch(t);
   }
   const hostOnly = (t, p) => { if (p.id !== t.hostId) throw fail('Only the host can do that.', 403); };
@@ -290,18 +307,21 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     if (on) t.muted.add(x.id); else t.muted.delete(x.id);
     touch(t);
   }
-  // The host taking someone (and the players on their phone) out of the lobby.
-  function remove(code, playerId, token, target) {
+  // The host taking someone (and the players on their phone) out of the lobby. Only through
+  // arcade/removals.js, which has checked the host's reason and note: made() writes the record.
+  function remove(code, playerId, token, target, made) {
     const t = room(code);
-    hostOnly(t, authenticate(t, playerId, token));
+    const h = authenticate(t, playerId, token);
+    hostOnly(t, h);
     if (playing(t)) throw fail('The game has already started.', 409);
     const x = t.players.get(String(target || ''));
     if (!x || !x.token || x.id === t.hostId) throw fail('Choose someone else in the game.');
+    const done = made ? made({ host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null }, room: t.id }) : null;
     for (const id of controlled(t, x)) t.players.delete(id);
     t.muted.delete(x.id);
     for (const c of t.clients) {
       if (c.playerId !== x.id) continue;
-      try { c.res.write('event: removed\ndata: {}\n\n'); c.res.end(); } catch { /* gone */ }
+      try { c.res.write(`event: removed\ndata: ${JSON.stringify(done ? { removal: done.id } : {})}\n\n`); c.res.end(); } catch { /* gone */ }
     }
     chat.note(t.id, `${x.name} was removed.`);
     touch(t);
@@ -406,7 +426,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const owner = p => (p.owner ? member(t, p.owner) : null);
     const host = member(t, t.hostId);
     return {
-      code: t.id, kind: 'room', level: t.level, drinking: t.drinking, options: t.options,
+      code: t.id, kind: 'room', level: t.level, drinking: t.drinking, options: t.options, deal: t.deal || 0,
       you: viewerId, youAreHost: t.hostId === viewerId,
       // screen: a TV hosts this room; isScreen: you're that TV. mine: the
       // players this phone plays for; as: whose hand this snapshot shows.
@@ -435,6 +455,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write('retry: 2000\n\n');
     const client = { playerId: p.id, res };
+    require('./live-cap').capStreams(t.clients, p.id);   // one seat keeps a few connections; the oldest closes
     t.clients.add(client);
     p.clients++;
     const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);
@@ -468,6 +489,17 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     }
     return out;
   }
+
+  // Who a seat is, for the host asking (arcade/removals.js).
+  function find(code, playerId, token, target) {
+    const t = room(code);
+    const h = authenticate(t, playerId, token);
+    hostOnly(t, h);
+    const x = t.players.get(String(target || ''));
+    if (!x || !x.token || x.id === t.hostId) throw fail('Choose someone else in the game.');
+    return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null } };
+  }
+  require('./removals').register(game, { title, find, remove });
 
   function sweep() {
     const cutoff = Date.now() - TTL_MS;

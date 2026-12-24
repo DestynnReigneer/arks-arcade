@@ -27,6 +27,31 @@ test('the trophy on the home page opens the trophy page', async ({ page }) => {
   await expect(page.locator('h1')).toContainText('TROPHY');
 });
 
+test('Tower Defense\'s card shows its campaigns, and its maps six at a time', async ({ page }) => {
+  await openPage(page, '/trophies.html');
+  await asGuest(page);
+  const card = page.locator('.tr-game[data-game="towers"]');
+  await expect(card).toBeVisible();
+  // Three campaigns and one group of six maps, not all 21 leaderboards in one list.
+  await expect(card.locator('.tr-board')).toHaveCount(9);
+  for (const id of ['campaign', 'campaign2', 'campaign3', 'snail', 'lava']) await expect(card.locator(`.tr-board[data-board="${id}"]`)).toBeVisible();
+  const groups = card.locator('.tr-groups button');
+  await expect(groups).toHaveText(['Maps 1-6', 'Maps 7-12', 'Maps 13-18']);
+  await expect(groups.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await groups.nth(2).click();
+  await expect(card.locator('.tr-board')).toHaveCount(9);
+  await expect(card.locator('.tr-board[data-board="campaign"]')).toBeVisible();
+  await expect(card.locator('.tr-board[data-board="snail"]')).toHaveCount(0);
+  await expect(card.locator('.tr-groups button').nth(2)).toHaveAttribute('aria-pressed', 'true');
+  // Every map is in exactly one group.
+  const seen = new Set();
+  for (let i = 0; i < 3; i++) {
+    await card.locator('.tr-groups button').nth(i).click();
+    for (const id of await card.locator('.tr-board').evaluateAll(rows => rows.map(r => r.dataset.board))) seen.add(id);
+  }
+  expect(seen.size).toBe(21);
+});
+
 test('every game has a card, and boards open, adult ones included', async ({ page }) => {
   await openPage(page, '/trophies.html');
   await asGuest(page);

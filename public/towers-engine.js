@@ -429,11 +429,94 @@
       label: 'Tesla', emoji: '⚡', color: '#c86bff', blurb: 'Lightning jumps from monster to monster, flying monsters included.',
       levels: [
         { cost: 120, range: 2.4, damage: 20, rate: 0.9, chain: 3 },
-        { cost: 120, range: 2.6, damage: 32, rate: 0.95, chain: 4 },
-        { cost: 200, range: 2.8, damage: 50, rate: 1, chain: 5 }
+        { cost: 120, range: 2.6, damage: 32, rate: 1, chain: 4 },
+        { cost: 200, range: 2.8, damage: 50, rate: 1.2, chain: 5 }
+      ]
+    },
+    // One shot at the monster with the most health in reach.
+    sniper: {
+      label: 'Sniper', emoji: '🎯', color: '#ffd23f', blurb: 'One big hit on a monster far away, but slow to reload; can hit the flying monsters too.',
+      levels: [
+        { cost: 120, range: 4.2, damage: 50, rate: 0.28 },
+        { cost: 120, range: 4.6, damage: 85, rate: 0.3 },
+        { cost: 200, range: 5, damage: 140, rate: 0.32 }
+      ]
+    },
+    // A dart that leaves poison behind: `poison` damage a second for `lasts` seconds, armor or not,
+    // and it goes on working under a bridge or in a tunnel. It picks a monster that isn't poisoned yet.
+    poison: {
+      label: 'Poison', emoji: '🧪', color: '#9be564', blurb: 'Poisons one monster at a time, and the poison keeps hurting it after it gets away; can hit the flying monsters too.',
+      levels: [
+        { cost: 60, range: 2.6, damage: 2, rate: 1, poison: 10, lasts: 5 },
+        { cost: 65, range: 2.8, damage: 3, rate: 1.1, poison: 17, lasts: 5.5 },
+        { cost: 115, range: 3.1, damage: 4, rate: 1.2, poison: 27, lasts: 6 }
+      ]
+    },
+    // No shots: `burn` damage a second to every walking monster in reach, all the time.
+    flame: {
+      label: 'Flame', emoji: '🔥', color: '#ff6b3d', blurb: 'A steady flame that burns every monster near it, but can\'t hit the flying monsters.',
+      levels: [
+        { cost: 90, range: 1.6, burn: 26 },
+        { cost: 95, range: 1.75, burn: 42 },
+        { cost: 165, range: 1.9, burn: 68 }
+      ]
+    },
+    // Like the Cannon from far away; nothing closer than `near` squares can be hit.
+    rocket: {
+      label: 'Rocket', emoji: '🚀', color: '#ff5c8a', blurb: 'Big blasts that hit a group of monsters far across the map, but can\'t hit anything close to it or the flying monsters.',
+      levels: [
+        { cost: 150, range: 5, near: 2, damage: 32, rate: 0.3, splash: 1.1 },
+        { cost: 150, range: 5.5, near: 2, damage: 52, rate: 0.32, splash: 1.2 },
+        { cost: 240, range: 6, near: 2, damage: 88, rate: 0.35, splash: 1.3 }
+      ]
+    },
+    // Pays `pays` gold each time a wave is cleared. Priced to earn its cost back in about seven waves.
+    goldmine: {
+      label: 'Gold Mine', emoji: '🪙', color: '#ffc72c', blurb: 'Doesn\'t shoot, but pays you gold after every wave.',
+      levels: [
+        { cost: 100, range: 0, pays: 15 },
+        { cost: 90, range: 0, pays: 25 },
+        { cost: 130, range: 0, pays: 36 }
+      ]
+    },
+    // Towers in reach work `boost` faster. Two flags over one tower don't add up: the better one counts.
+    flag: {
+      label: 'Rally Flag', emoji: '🚩', color: '#ff4d6d', blurb: 'Doesn\'t shoot, but the towers near it shoot faster.',
+      levels: [
+        { cost: 80, range: 1.8, boost: 0.2 },
+        { cost: 90, range: 2.1, boost: 0.3 },
+        { cost: 150, range: 2.4, boost: 0.4 }
+      ]
+    },
+    // Pulls one flying monster down at a time. It walks from then on, for the rest of its way, slower than it flew.
+    net: {
+      label: 'Net', emoji: '🕸️', color: '#cfd8e3', blurb: 'Pulls flying monsters down to the road, so every tower can hit them.',
+      levels: [
+        { cost: 50, range: 2.6, rate: 0.5 },
+        { cost: 50, range: 3, rate: 0.65 },
+        { cost: 90, range: 3.4, rate: 0.8 }
+      ]
+    },
+    // A beam that stays on one monster: `beam` damage a second at first, growing to `peak` over
+    // LASER_WARM seconds, and back to `beam` when it has to pick another.
+    laser: {
+      label: 'Laser', emoji: '🔦', color: '#7df9ff', blurb: 'A beam that hurts more the longer it stays on one monster; can hit the flying monsters too.',
+      levels: [
+        { cost: 130, range: 2.5, beam: 12, peak: 50 },
+        { cost: 130, range: 2.7, beam: 19, peak: 80 },
+        { cost: 210, range: 3, beam: 30, peak: 125 }
       ]
     }
   };
+  const LASER_WARM = 3;
+  // A flying monster a Net pulled down walks, and walking is this much slower than flying.
+  const NETTED = 0.6;
+  // The towers that can't hit a flying monster.
+  const GROUND_ONLY = { cannon: true, rocket: true, flame: true };
+
+  // The points (the Points chart reads these too), all times the difficulty's `points`: a monster pays its gold
+  // reward times perGold, a cleared wave perWave times its number, and a win `win` plus perLife for each life kept.
+  const SCORE = { perGold: 10, perWave: 100, win: 5000, perLife: 100 };
 
   const ENEMIES = {
     slime: { label: 'Slime', emoji: '🟢', hp: 30, speed: 1.0, reward: 5, size: 0.32 },
@@ -633,8 +716,9 @@
     const cost = def.levels[0].cost;
     if (g.gold < cost) throw fail(`Not enough gold: ${def.label} costs ${cost}.`);
     g.gold -= cost;
-    const t = { id: g.nextId++, type, x, y, level: 0, spent: cost, cooldown: 0, kills: 0, aim: -Math.PI / 2, high: isHigh(g, x, y) };
+    const t = { id: g.nextId++, type, x, y, level: 0, spent: cost, cooldown: 0, kills: 0, aim: -Math.PI / 2, high: isHigh(g, x, y), boost: 0 };
     g.towers.push(t);
+    rally(g);
     g.events.push('build');
     armFirstWave(g);
     return t;
@@ -642,7 +726,13 @@
 
   const stats = t => TOWERS[t.type].levels[t.level];
   // How far a tower reaches, counting raised ground.
-  const reach = t => stats(t).range + (t.high ? HIGH_REACH : 0);
+  const reachAt = (type, level, high) => {
+    const range = TOWERS[type].levels[level].range;
+    return range ? range + (high ? HIGH_REACH : 0) : 0;
+  };
+  const reach = t => reachAt(t.type, t.level, t.high);
+  // A flying monster a Net has pulled down walks like the rest.
+  const flies = e => !!ENEMIES[e.type].flying && !e.grounded;
   const upgradeCost = t => (t.level + 1 < TOWERS[t.type].levels.length ? TOWERS[t.type].levels[t.level + 1].cost : null);
   const sellValue = t => Math.floor(t.spent * 0.7);
 
@@ -655,6 +745,7 @@
     g.gold -= cost;
     t.spent += cost;
     t.level++;
+    rally(g);
     g.events.push('upgrade');
     return t;
   }
@@ -665,6 +756,7 @@
     const t = g.towers[i];
     g.gold += sellValue(t);
     g.towers.splice(i, 1);
+    rally(g);
     g.events.push('sell');
     return sellValue(t);
   }
@@ -681,10 +773,22 @@
     return Math.round(max * Math.max(0, Math.min(1, (g.countdown || 0) / BREAK)));
   }
 
+  // Every Gold Mine pays once for each wave: when the road is cleared, or, when the next wave is called
+  // while monsters are still on the road, at that call (that wave never gets a clear of its own).
+  function payMines(g) {
+    const paid = g.towers.reduce((n, t) => n + (stats(t).pays || 0), 0);
+    if (!paid) return;
+    g.gold += paid;
+    g.events.push('mines:' + paid);
+    // (These numbers stay up longer than a monster's, and the page draws them over the wave's banner.)
+    for (const t of g.towers) if (stats(t).pays) g.fx.push({ kind: 'pop', x: t.x + 0.5, y: t.y + 0.5, t: 2.4, life: 2.4, reward: stats(t).pays });
+  }
+
   function startWave(g) {
     if (!canCall(g)) return false;
     const bonus = earlyBonus(g);
     if (bonus > 0) { g.gold += bonus; g.events.push('early:' + bonus); }
+    if (g.phase === 'wave' && g.wave > 0) payMines(g);
     g.wave++;
     g.spawnQueue = waveList(g.wave);
     g.spawnTimer = 0;
@@ -715,15 +819,20 @@
     g.enemies.push(e);
   }
 
+  // Armor takes its bite out of every hit. A flame or a beam is one long hit, so armor takes
+  // a share of each second instead (never more than three quarters).
   function damage(g, e, amount, tower) {
+    hurt(g, e, Math.max(1, amount - (ENEMIES[e.type].armor || 0)), tower);
+  }
+  const seared = (e, perSecond) => Math.max(perSecond * 0.25, perSecond - (ENEMIES[e.type].armor || 0) * 2);
+  function hurt(g, e, amount, tower, quiet) {
     if (e.hp <= 0) return;
-    const armor = ENEMIES[e.type].armor || 0;
-    e.hp -= Math.max(1, amount - armor);
-    e.hurt = 0.12;
+    e.hp -= amount;
+    if (!quiet) e.hurt = 0.12;
     if (e.hp <= 0) {
       const def = ENEMIES[e.type];
       g.gold += def.reward;
-      g.score += Math.round(def.reward * 10 * g.points);
+      g.score += Math.round(def.reward * SCORE.perGold * g.points);
       g.kills++;
       if (tower) tower.kills++;
       g.fx.push({ kind: 'pop', x: e.x, y: e.y, t: 0.5, reward: def.reward });
@@ -736,14 +845,34 @@
   function fire(g, t) {
     const s = stats(t), range = reach(t);
     const c = { x: t.x + 0.5, y: t.y + 0.5 };
-    const inRange = g.enemies.filter(e => reachable(g, e) && dist(c, e) <= range && !(t.type === 'cannon' && ENEMIES[e.type].flying));
+    const inRange = g.enemies.filter(e => reachable(g, e) && dist(c, e) <= range && !(GROUND_ONLY[t.type] && flies(e))
+      && !(s.near && dist(c, e) < s.near) && !(t.type === 'net' && !flies(e)));
     if (!inRange.length) return false;
-    // Aim at whoever is closest to the castle.
+    // Aim at whoever is closest to the castle. (The Sniper: the one with the most health.
+    // Poison: one that isn't poisoned yet, if there is one.)
     const left = e => g.map.routes[e.road].total - e.d;
     inRange.sort((a, b) => left(a) - left(b));
+    if (t.type === 'sniper') inRange.sort((a, b) => b.hp - a.hp);
+    if (t.type === 'poison') inRange.sort((a, b) => (a.poisonFor > 0) - (b.poisonFor > 0));
     const target = inRange[0];
     t.aim = Math.atan2(target.y - c.y, target.x - c.x);
-    if (t.type === 'archer') {
+    if (t.type === 'sniper') {
+      damage(g, target, s.damage, t);
+      g.fx.push({ kind: 'shot', from: c, x: target.x, y: target.y, t: 0.18 });
+      g.events.push('snipe');
+    } else if (t.type === 'poison') {
+      g.shots.push({ kind: 'dart', from: c, x: c.x, y: c.y, target: target.id, speed: 8, damage: s.damage, poison: s.poison, lasts: s.lasts, tower: t.id });
+      g.events.push('dart');
+    } else if (t.type === 'rocket') {
+      g.shots.push({ kind: 'rocket', from: c, x: c.x, y: c.y, tx: target.x, ty: target.y, target: target.id, speed: 7, damage: s.damage, splash: s.splash, near: s.near, tower: t.id });
+      g.events.push('rocket');
+    } else if (t.type === 'net') {
+      target.grounded = true;
+      // Pulled down while over a bridge, it lands on the bridge, not under it.
+      if (underBridge(g, target)) target.over = true;
+      g.fx.push({ kind: 'net', from: c, x: target.x, y: target.y, t: 0.45 });
+      g.events.push('net');
+    } else if (t.type === 'archer') {
       g.shots.push({ kind: 'arrow', from: c, x: c.x, y: c.y, target: target.id, speed: 9, damage: s.damage, tower: t.id });
       g.events.push('arrow');
     } else if (t.type === 'cannon') {
@@ -774,6 +903,44 @@
       g.events.push('zap');
     }
     return true;
+  }
+
+  // The Flame: everything walking in its reach burns, all the time.
+  function burn(g, t, dt) {
+    const c = { x: t.x + 0.5, y: t.y + 0.5 }, s = stats(t), range = reach(t);
+    t.lit = false;
+    for (const e of g.enemies) {
+      if (!reachable(g, e) || flies(e) || dist(c, e) > range) continue;
+      hurt(g, e, seared(e, s.burn) * (1 + t.boost) * dt, t, true);
+      t.lit = true;
+    }
+  }
+  // The Laser: it stays on one monster for as long as it can reach it, and warms up as it does.
+  function beam(g, t, dt) {
+    const c = { x: t.x + 0.5, y: t.y + 0.5 }, s = stats(t), range = reach(t);
+    const ok = e => reachable(g, e) && dist(c, e) <= range;
+    let target = g.enemies.find(e => e.id === t.lock && ok(e));
+    if (!target) {
+      const left = e => g.map.routes[e.road].total - e.d;
+      target = g.enemies.filter(ok).sort((a, b) => left(a) - left(b))[0];
+      t.heat = 0;
+      t.lock = target ? target.id : null;
+    }
+    if (!target) { t.on = null; return; }
+    t.heat = Math.min(LASER_WARM, (t.heat || 0) + dt * (1 + t.boost));
+    const now = s.beam + (s.peak - s.beam) * (t.heat / LASER_WARM);
+    t.aim = Math.atan2(target.y - c.y, target.x - c.x);
+    t.on = { x: target.x, y: target.y, k: t.heat / LASER_WARM };
+    hurt(g, target, seared(target, now) * (1 + t.boost) * dt, t, true);
+  }
+  // Rally Flags: each tower gets the best flag in whose reach it stands, and no more than that one.
+  function rally(g) {
+    const flags = g.towers.filter(t => t.type === 'flag');
+    for (const t of g.towers) {
+      t.boost = 0;
+      if (t.type === 'flag' || t.type === 'goldmine') continue;
+      for (const f of flags) if (Math.hypot(f.x - t.x, f.y - t.y) <= reach(f)) t.boost = Math.max(t.boost, stats(f).boost);
+    }
   }
 
   // A map with two ways: now and then one side starts rushing, then the other,
@@ -824,17 +991,26 @@
     for (const e of g.enemies) {
       const def = ENEMIES[e.type];
       const end = g.map.routes[e.road].total;
+      // Poison works wherever the monster is, under a bridge and in a tunnel too.
+      if (e.poisonFor > 0) {
+        hurt(g, e, e.poison * Math.min(dt, e.poisonFor), g.towers.find(t => t.id === e.poisoner), true);
+        e.poisonFor -= dt;
+        if (e.poisonFor <= 0) { e.poisonFor = 0; e.poison = 0; }
+        if (e.hp <= 0) continue;
+      }
       if (e.slowFor > 0) { e.slowFor -= dt; if (e.slowFor <= 0) e.slow = 0; }
       if (e.hurt > 0) e.hurt -= dt;
       e.rush = rushing(g, e);
-      e.d += def.speed * (1 - e.slow) * (e.rush ? RUSH : 1) * dt;
+      e.d += def.speed * (e.grounded ? NETTED : 1) * (1 - e.slow) * (e.rush ? RUSH : 1) * dt;
       const p = pointAt(g, e.d, e.road);
       if (Math.abs(p.x - e.x) > 1e-4) e.face = p.x > e.x ? 1 : -1;
       e.x = p.x; e.y = p.y;
       // Bats fly over the bridge, so they're never under it.
       // Nothing flies over a tunnel, so a bat inside one is as safe as the rest.
       e.inside = inTunnel(g, e);
-      e.under = e.inside || (!def.flying && underBridge(g, e));
+      const span = underBridge(g, e);
+      if (!span) e.over = false;
+      e.under = e.inside || (!flies(e) && !e.over && span);
       if (e.d >= end && e.hp > 0) {
         e.hp = 0;
         e.leaked = true;
@@ -846,26 +1022,37 @@
     }
 
     // Towers shoot.
+    rally(g);
     for (const t of g.towers) {
-      t.cooldown -= dt;
+      if (t.type === 'flame') { burn(g, t, dt); continue; }
+      if (t.type === 'laser') { beam(g, t, dt); continue; }
+      if (!stats(t).rate) continue;
+      t.cooldown -= dt * (1 + t.boost);
       if (t.cooldown <= 0 && fire(g, t)) t.cooldown = 1 / stats(t).rate;
     }
 
     // Arrows and cannonballs fly.
     for (const s of g.shots) {
       const target = g.enemies.find(e => e.id === s.target && e.hp > 0);
-      if (s.kind === 'arrow') {
+      if (s.kind === 'arrow' || s.kind === 'dart') {
         // A monster that slips under the bridge is gone from the arrow's sight.
         if (!target || target.under) { s.done = true; continue; }
         const d = dist(s, target), stepLen = s.speed * dt;
-        if (d <= stepLen + 0.1) { damage(g, target, s.damage, g.towers.find(t => t.id === s.tower)); s.done = true; }
+        if (d <= stepLen + 0.1) {
+          damage(g, target, s.damage, g.towers.find(t => t.id === s.tower));
+          // The stronger poison stays; the same or a better one starts its time over.
+          if (s.poison && target.hp > 0 && s.poison >= (target.poison || 0)) { target.poison = s.poison; target.poisonFor = s.lasts; target.poisoner = s.tower; }
+          s.done = true;
+        }
         else { s.x += (target.x - s.x) / d * stepLen; s.y += (target.y - s.y) / d * stepLen; }
       } else {
         if (target && !target.under) { s.tx = target.x; s.ty = target.y; }
         const d = Math.hypot(s.tx - s.x, s.ty - s.y), stepLen = s.speed * dt;
         if (d <= stepLen + 0.05) {
           const tower = g.towers.find(t => t.id === s.tower);
-          for (const e of g.enemies) if (reachable(g, e) && !ENEMIES[e.type].flying && Math.hypot(e.x - s.tx, e.y - s.ty) <= s.splash) damage(g, e, s.damage, tower);
+          // A rocket's blast leaves alone whatever is too close to its own tower, like its aim does.
+          const close = e => s.near && Math.hypot(e.x - s.from.x, e.y - s.from.y) < s.near;
+          for (const e of g.enemies) if (reachable(g, e) && !flies(e) && !close(e) && Math.hypot(e.x - s.tx, e.y - s.ty) <= s.splash) damage(g, e, s.damage, tower);
           g.fx.push({ kind: 'boom', x: s.tx, y: s.ty, r: s.splash, t: 0.35 });
           g.events.push('boom');
           s.done = true;
@@ -884,10 +1071,11 @@
     if (!g.spawnQueue.length && !g.enemies.length && g.phase === 'wave') {
       const bonus = 20 + g.wave * 3;
       g.gold += bonus;
-      g.score += Math.round(100 * g.wave * g.points);
+      g.score += Math.round(SCORE.perWave * g.wave * g.points);
       g.events.push('wave-clear:' + bonus);
+      payMines(g);
       if (g.wave >= g.waves) {
-        g.score += Math.round((5000 + g.lives * 100) * g.points);
+        g.score += Math.round((SCORE.win + g.lives * SCORE.perLife) * g.points);
         g.phase = 'won';
         g.events.push('won');
       } else {
@@ -905,15 +1093,167 @@
     const def = MAPS[map], p = DIFFICULTY[level].points;
     let s = 0;
     for (let n = 1; n <= def.waves; n++) {
-      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * 10 * p);
-      s += Math.round(100 * n * p);
+      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * SCORE.perGold * p);
+      s += Math.round(SCORE.perWave * n * p);
     }
-    return s + Math.round((5000 + DIFFICULTY[level].lives * 100) * p);
+    return s + Math.round((SCORE.win + DIFFICULTY[level].lives * SCORE.perLife) * p);
+  }
+
+  // ---- a level stopped partway (public/paused.js keeps the copy) ----------------------------------
+  // freeze(g) is the level as plain data: the map and difficulty by name, the gold, lives, wave and clocks,
+  // every tower, every monster on the road and every shot in the air. What a step works out again by itself
+  // (where a monster stands from how far it has walked, what a tower has cost, which flag helps it) isn't
+  // kept, and neither are the puffs and floating numbers, which are only looks.
+  function freeze(g) {
+    return {
+      v: 1, map: g.map.id, level: g.level, gold: g.gold, lives: g.lives, wave: g.wave, phase: g.phase, countdown: g.countdown,
+      spawnQueue: g.spawnQueue.slice(), spawnTimer: g.spawnTimer, spawned: g.spawned,
+      score: g.score, kills: g.kills, leaked: g.leaked, time: g.time, nextId: g.nextId,
+      nextRoute: g.nextRoute, waveRoute: g.waveRoute, rush: g.rush, rushClock: g.rushClock,
+      towers: g.towers.map(t => [t.id, t.type, t.x, t.y, t.level, t.cooldown, t.kills, t.aim, t.heat || 0, t.lock == null ? 0 : t.lock]),
+      enemies: g.enemies.map(e => [e.id, e.type, e.hp, e.maxHp, e.d, e.road, e.face, e.slowFor, e.slow, e.grounded ? 1 : 0, e.over ? 1 : 0,
+        e.under ? 1 : 0, ...(e.poisonFor > 0 ? [e.poison, e.poisonFor, e.poisoner || 0] : [0, 0, 0])]),
+      shots: g.shots.map(q => (q.kind === 'arrow' || q.kind === 'dart'
+        ? [q.kind, q.from.x, q.from.y, q.x, q.y, q.target, q.tower, q.damage, q.poison || 0, q.lasts || 0]
+        : [q.kind, q.from.x, q.from.y, q.x, q.y, q.target, q.tower, q.damage, q.tx, q.ty, q.splash, q.near || 0]))
+    };
+  }
+
+  // The most a level can have given by the time its wave n is the one on the road: every monster of the waves
+  // so far, and the clear bonus of each wave before it (or of this one too, once it's cleared).
+  function scoreBy(map, level, wave, cleared) {
+    const p = DIFFICULTY[level].points;
+    let s = 0;
+    for (let n = 1; n <= wave; n++) {
+      for (const type of waveList(n)) s += Math.round(ENEMIES[type].reward * SCORE.perGold * p);
+      if (n < wave || cleared) s += Math.round(SCORE.perWave * n * p);
+    }
+    return s;
+  }
+  // The most gold a level can have handed out by then: what it starts with, every monster, every wave's clear
+  // and early-call bonus, and a Gold Mine on every square for every wave. Gold on hand plus what the standing
+  // towers cost can never be more.
+  function goldBy(map, level, wave) {
+    const def = MAPS[map];
+    const pays = Math.max(...Object.values(TOWERS).flatMap(t => t.levels.map(l => l.pays || 0)));
+    let s = Math.round(def.gold * DIFFICULTY[level].gold / 5) * 5;
+    for (let n = 1; n <= wave; n++) {
+      for (const type of waveList(n)) s += ENEMIES[type].reward;
+      s += 20 + n * 3 + 10 + n * 2 + COLS * ROWS * pays;
+    }
+    return s;
+  }
+  const BIGGEST = (() => {
+    const all = Object.values(TOWERS).flatMap(t => t.levels);
+    const top = k => Math.max(...all.map(l => l[k] || 0));
+    return { damage: top('damage'), splash: top('splash'), near: top('near'), poison: top('poison'), lasts: top('lasts'), wait: Math.max(...all.map(l => (l.rate ? 1 / l.rate : 0))) };
+  })();
+
+  // thaw(data) is the level again, or null for anything that isn't a level this version could have been in the
+  // middle of. It reads from storage, so every field is checked: names are looked up as the game's own, numbers
+  // have to be ones a real level could hold, the monsters still to come have to be the end of this wave's list,
+  // and the score can't be more than the waves so far could have given (carry: a Campaign's score from the
+  // levels before, which the page checks the same way).
+  function thaw(d, { carry = 0, rand = Math.random } = {}) {
+    try { return read(d, carry, rand); } catch { return null; }
+  }
+  function read(d, carry, rand) {
+    const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+    const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+    const bit = v => v === 0 || v === 1;
+    if (!d || typeof d !== 'object' || d.v !== 1) return null;
+    if (typeof d.map !== 'string' || !Object.hasOwn(MAPS, d.map) || typeof d.level !== 'string' || !Object.hasOwn(DIFFICULTY, d.level)) return null;
+    const g = create({ map: d.map, level: d.level, rand });
+    const two = g.map.routes.length > 1;
+    if (!int(d.wave, 0, g.waves) || (d.phase !== 'build' && d.phase !== 'wave') || (d.phase === 'wave' && d.wave < 1)) return null;
+    if (!(d.countdown === null || num(d.countdown, 0, d.wave === 0 ? FIRST_BREAK : BREAK)) || (d.phase === 'wave' && d.countdown !== null)) return null;
+    if (!int(d.lives, 1, g.startLives) || !int(d.leaked, 0, 100000) || !num(d.time, 0, 1e7) || !int(d.nextId, 1, 1e7)) return null;
+    if (!num(d.gold, 0, 1e7) || !num(d.spawnTimer, -1, 1) || !int(d.spawned, 0, 100000)) return null;
+    if (!bit(d.nextRoute) || !bit(d.waveRoute) || !(d.rush === null || bit(d.rush)) || !num(d.rushClock, -1, 20)) return null;
+    if (!two && (d.nextRoute || d.waveRoute || d.rush !== null)) return null;
+    // The monsters still to come are the end of this wave's list.
+    if (!Array.isArray(d.spawnQueue) || !Array.isArray(d.towers) || !Array.isArray(d.enemies) || !Array.isArray(d.shots)) return null;
+    const list = d.wave ? waveList(d.wave) : [];
+    if (d.spawnQueue.length > list.length || (d.phase === 'build' && d.spawnQueue.length)) return null;
+    const rest = list.slice(list.length - d.spawnQueue.length);
+    if (d.spawnQueue.some((type, i) => type !== rest[i])) return null;
+    // Between waves the road is empty (a last shot can still be in the air).
+    if (d.phase === 'build' && d.enemies.length) return null;
+    let came = 0;
+    for (let n = 1; n <= d.wave; n++) came += waveList(n).length;
+    if (d.enemies.length > came - d.spawnQueue.length || !int(d.kills, 0, came) || d.towers.length > COLS * ROWS || d.shots.length > 600) return null;
+    if (!num(carry, 0, 1e7) || !int(d.score, carry, carry + scoreBy(d.map, d.level, d.wave, d.phase === 'build'))) return null;
+
+    const ids = new Set(), at = new Set();
+    let spent = 0;
+    for (const row of d.towers) {
+      if (!Array.isArray(row) || row.length !== 10) return null;
+      const [id, type, x, y, level, cooldown, kills, aim, heat, lock] = row;
+      if (typeof type !== 'string' || !Object.hasOwn(TOWERS, type) || !int(id, 1, d.nextId - 1) || ids.has(id)) return null;
+      if (!int(x, 0, COLS - 1) || !int(y, 0, ROWS - 1) || !isSpot(g.map, x, y) || at.has(x + ',' + y)) return null;
+      if (!int(level, 0, TOWERS[type].levels.length - 1) || !num(cooldown, -1e7, BIGGEST.wait) || !int(kills, 0, came) || !num(aim, -4, 4)) return null;
+      if (!num(heat, 0, LASER_WARM) || !int(lock, 0, d.nextId - 1)) return null;
+      ids.add(id); at.add(x + ',' + y);
+      const cost = TOWERS[type].levels.slice(0, level + 1).reduce((n, l) => n + l.cost, 0);
+      spent += cost;
+      const t = { id, type, x, y, level, spent: cost, cooldown, kills, aim, high: isHigh(g, x, y), boost: 0 };
+      if (type === 'laser') { t.heat = heat; t.lock = lock || null; t.on = null; }
+      g.towers.push(t);
+    }
+    if (d.gold + spent > goldBy(d.map, d.level, d.wave)) return null;
+
+    const top = d.wave ? hpScale(g, d.wave) : 0;
+    for (const row of d.enemies) {
+      if (!Array.isArray(row) || row.length !== 15) return null;
+      const [id, type, hp, maxHp, dist, road, face, slowFor, slow, grounded, over, under, poison, poisonFor, poisoner] = row;
+      if (typeof type !== 'string' || !Object.hasOwn(ENEMIES, type) || !int(id, 1, d.nextId - 1) || ids.has(id)) return null;
+      if (!int(road, 0, g.map.routes.length - 1) || !num(dist, 0, g.map.routes[road].total)) return null;
+      if (!int(maxHp, 1, Math.round(ENEMIES[type].hp * top)) || !num(hp, 0, maxHp) || hp <= 0) return null;
+      if ((face !== 1 && face !== -1) || !num(slowFor, -0.2, 2) || !num(slow, 0, 0.9) || !bit(grounded) || !bit(over) || !bit(under)) return null;
+      if (!num(poison, 0, BIGGEST.poison) || !num(poisonFor, 0, BIGGEST.lasts) || !int(poisoner, 0, d.nextId - 1)) return null;
+      if (grounded && !ENEMIES[type].flying) return null;
+      ids.add(id);
+      const e = { id, type, hp, maxHp, d: dist, road, face, slowFor, slow, under: !!under, ...along(g.map.routes[road], dist) };
+      if (grounded) e.grounded = true;
+      if (over) e.over = true;
+      if (poisonFor > 0) { e.poison = poison; e.poisonFor = poisonFor; e.poisoner = poisoner; }
+      e.inside = inTunnel(g, e);
+      g.enemies.push(e);
+    }
+
+    const on = (x, y) => num(x, -2, COLS + 2) && num(y, -2, ROWS + 2);
+    for (const row of d.shots) {
+      if (!Array.isArray(row)) return null;
+      const [kind, fx, fy, x, y, target, tower, hit] = row;
+      if (!on(fx, fy) || !on(x, y) || !int(target, 1, d.nextId - 1) || !int(tower, 1, d.nextId - 1) || !num(hit, 0, BIGGEST.damage)) return null;
+      if ((kind === 'arrow' || kind === 'dart') && row.length === 10) {
+        const [poison, lasts] = row.slice(8);
+        if (!num(poison, 0, BIGGEST.poison) || !num(lasts, 0, BIGGEST.lasts) || (kind === 'arrow' && (poison || lasts))) return null;
+        const q = { kind, from: { x: fx, y: fy }, x, y, target, speed: kind === 'arrow' ? 9 : 8, damage: hit, tower };
+        if (kind === 'dart') { q.poison = poison; q.lasts = lasts; }
+        g.shots.push(q);
+      } else if ((kind === 'ball' || kind === 'rocket') && row.length === 12) {
+        const [tx, ty, splash, near] = row.slice(8);
+        if (!on(tx, ty) || !num(splash, 0, BIGGEST.splash) || !num(near, 0, BIGGEST.near) || (kind === 'ball' && near)) return null;
+        const q = { kind, from: { x: fx, y: fy }, x, y, tx, ty, target, speed: kind === 'ball' ? 5 : 7, damage: hit, splash, tower };
+        if (kind === 'rocket') q.near = near;
+        g.shots.push(q);
+      } else return null;
+    }
+
+    Object.assign(g, {
+      gold: d.gold, lives: d.lives, wave: d.wave, phase: d.phase, countdown: d.countdown, spawnQueue: d.spawnQueue.slice(),
+      spawnTimer: d.spawnTimer, spawned: d.spawned, score: d.score, kills: d.kills, leaked: d.leaked, time: d.time, nextId: d.nextId,
+      nextRoute: d.nextRoute, waveRoute: d.waveRoute, rush: d.rush, rushClock: two ? d.rushClock : 0
+    });
+    rally(g);
+    return g;
   }
 
   return {
-    COLS, ROWS, WAVES, BREAK, FIRST_BREAK, HIGH_REACH, RUSH, DIFFICULTY, MAPS, CAMPAIGN, CAMPAIGNS, TOWERS, ENEMIES, isSpot,
+    freeze, thaw, scoreBy,
+    COLS, ROWS, WAVES, BREAK, FIRST_BREAK, HIGH_REACH, RUSH, DIFFICULTY, MAPS, CAMPAIGN, CAMPAIGNS, TOWERS, ENEMIES, SCORE, isSpot,
     create, parseMap, canBuild, build, upgrade, sell, startWave, canCall, earlyBonus, armFirstWave, step,
-    stats, reach, upgradeCost, sellValue, towerAt, tileAt, isHigh, waveList, pointAt, maxScore
+    stats, reach, reachAt, flies, LASER_WARM, GROUND_ONLY, upgradeCost, sellValue, towerAt, tileAt, isHigh, waveList, pointAt, maxScore
   };
 });

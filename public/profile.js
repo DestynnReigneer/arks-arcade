@@ -344,7 +344,7 @@ const ArcadeProfile = (() => {
     if (me.signedIn && cur && cur.arksid) {
       c.innerHTML = '<h2>Who&#39;s playing?</h2><div class="apf-grid"></div><p data-who></p>' +
         '<div class="apf-row"><a class="apf-btn" data-account>⚙️ Change my avatar</a><button class="apf-btn" data-out>Sign out</button></div>' +
-        '<div class="apf-row"><button class="apf-btn" data-myfb>📬 My feedback</button></div>' +
+        '<div class="apf-row"><button class="apf-btn" data-myfb>📬 My feedback</button>' + (window.ArcadeRemoval ? '<button class="apf-btn" data-removed>🚪 Players you removed</button>' : '') + '</div>' +
         '<div data-notify></div>' +
         closeRow();
       const tile = document.createElement('div');
@@ -360,6 +360,7 @@ const ArcadeProfile = (() => {
       c.querySelector('[data-account]').onclick = e => { e.preventDefault(); openAccount(); };
       c.querySelector('[data-out]').onclick = signOut;
       c.querySelector('[data-myfb]').onclick = () => showMyFeedback('open');
+      if (c.querySelector('[data-removed]')) c.querySelector('[data-removed]').onclick = () => { close(get()); ArcadeRemoval.hosted(); };
       notifySwitch(c.querySelector('[data-notify]'));
       wireClose(c);
       return;
@@ -552,7 +553,10 @@ const ArcadeProfile = (() => {
     const back = Id.on || canClose() ? '<button class="apf-btn" data-back>Back</button>' : '';
     c.innerHTML = '<h2>Playing as a guest</h2><p>Type a name, or leave it blank to be "Guest" with a number. Then pick an avatar for fun.</p><input maxlength="16" placeholder="Your name (optional)"><label>Avatar</label><div data-av></div><div class="apf-msg"></div>' +
       '<div class="apf-row">' + back + '<button class="apf-btn apf-main" data-ok>Play</button></div>' +
-      (Id.on ? '<p class="apf-sub" data-join-note></p><div class="apf-row"><button class="apf-btn" data-join>✨ Make an account with these</button></div>' : '');
+      (Id.on ? '<p class="apf-sub" data-join-note></p><div class="apf-row"><button class="apf-btn" data-join>✨ Make an account with these</button></div>' : '') +
+      // A guest who hosts can remove players too, so their list is here.
+      (window.ArcadeRemoval && was && was.guest ? '<div class="apf-row"><button class="apf-btn" data-removed>🚪 Players you removed</button></div>' : '');
+    if (c.querySelector('[data-removed]')) c.querySelector('[data-removed]').onclick = () => { close(get()); ArcadeRemoval.hosted(); };
     const input = c.querySelector('input');
     if (was && was.guest && !/^Guest\b/.test(was.name)) input.value = was.name;
     avatarPicker(c.querySelector('[data-av]'), chosen);

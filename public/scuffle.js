@@ -195,6 +195,7 @@
       if (S.mode === 'tvphones') {
         // The TV hosts as its screen.
         if (window.ArcadeStats) ArcadeStats.play();
+        if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
         enterRoom(await api('/api/scuffle/rooms', {
           name: (ArcadeTV.state.tv && ArcadeTV.state.tv.name) || 'TV', screen: true,
           settings: { rounds: S.rounds, seconds: S.seconds, dictionary: S.dict }
@@ -202,6 +203,7 @@
         return;
       }
       if (S.mode === 'host') {
+        if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
         const r = await api('/api/scuffle/rooms', {
           name: $('hostName').value || myName(),
           settings: { rounds: S.rounds, seconds: S.seconds, dictionary: S.dict }
@@ -272,6 +274,7 @@
     if (!l) return;
     $('detailsMsg').textContent = '';
     try {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const r = await api(`/api/scuffle/rooms/${l.code}/join`, { name: token() ? myName() : $('joinName').value || myName() });
       closeDetails(); enterRoom(r);
     } catch (e) { $('detailsMsg').textContent = e.message; }
@@ -319,7 +322,13 @@
       endCheck = null;
       try {
         const st = await api(`/api/scuffle/solo/${S.solo.gameId}`);
-        if (st.phase === 'playing') { soloTimeUp(); return; }
+        if (st.phase === 'playing') {
+          // The server's clock is still waiting (the page's release never got there), but this page's clock, which
+          // waited for exactly as long as the chart was open, has run out: the round ends here.
+          if (st.round && st.round.held && !help.isOpen) applySolo(await soloApi('/stop'));
+          else soloTimeUp();
+          return;
+        }
         applySolo(st);
       } catch (e) { toast(e.message); }
     }, 1700);
@@ -428,7 +437,7 @@
     const q = `playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(tk)}`;
     S.es = new EventSource(`/api/scuffle/rooms/${code}/events?${q}`);
     S.fresh = true;
-    S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
+    S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => {
       leaveRoom();
@@ -442,9 +451,16 @@
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/scuffle/rooms/${code}?${q}`).then(r => {
-        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); toast('That game has ended.'); } else again();
+        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); toast('That game has ended.'); reopenLink(); } else again();
       }).catch(again);
     };
+  }
+
+  // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
+  function reopenLink() {
+    const code = S.skippedLink;
+    S.skippedLink = '';
+    if (code) openFromLink(code);
   }
 
   function leaveRoom() {
@@ -621,15 +637,26 @@
       guess.appendChild(s);
     }
     const list = $('found');
+    // Where the two boxes that slide on a sideways phone were left, to put them back after drawing them again.
+    // A slide to a new word that's still on its way counts as already there.
+    // A new round starts both at the top.
+    if (seen.key !== S.roundKey) slide.to = null;
+    const slidTo = seen.key !== S.roundKey ? [0, 0] : [slide.to !== null ? slide.to : list.scrollTop, $('strip').scrollTop];
     list.innerHTML = '';
     const sorted = S.found.slice().sort((a, b) => b.word.length - a.word.length || a.word.localeCompare(b.word));
+    // A word found since the last time this round was drawn (never on the round's first drawing).
+    const known = seen.key === S.roundKey ? seen.words : null;
+    let fresh = null;
     for (const f of sorted) {
       const li = document.createElement('li');
       li.className = f.word.length === S.letters.length ? 'full' : '';
       li.textContent = f.word;
       if (f.points) li.insertAdjacentHTML('beforeend', `<small>+${f.points}</small>`);
       list.appendChild(li);
+      if (known && !known.has(f.word)) fresh = li;
     }
+    seen.key = S.roundKey;
+    seen.words = new Set(S.found.map(f => f.word));
     if (!sorted.length) list.innerHTML = '<li class="empty">Words you find show up here.</li>';
     const gotFull = S.found.some(f => f.word.length === S.letters.length);
     const count = S.room ? S.snap.round.wordCount : S.solo.round.wordCount;
@@ -663,8 +690,114 @@
       $('doneBtn').disabled = false;
       $('doneBtn').textContent = 'End this round now';
     }
+    fitSlides(fresh, slidTo);
     tick();
   }
+
+  // ---- a phone turned sideways: the two boxes that slide ---------------------------------------
+  // Beside the letters, the words found and a room's scores each slide inside a box of their own (scuffle.css). A
+  // box holding more than it shows has to look it, so its bottom edge is set partway down a row, never between
+  // two rows, and an edge with more beyond it fades (.more-t and .more-b). The words found are sorted longest
+  // first, so a new short word lands out of sight: the box slides to a new word once, when it's found. Any other
+  // drawing leaves both boxes where a finger left them.
+  const seen = { key: null, words: new Set() };
+  // Where the words found are sliding to, while they slide (null otherwise). Drawing the round again in the
+  // middle of a slide finishes it; a finger on the box takes over.
+  const slide = { to: null, timer: 0 };
+  const CUT = 0.7;   // how much of the cut row shows
+  function rowsOf(box) {
+    const top = box.getBoundingClientRect().top - box.scrollTop;
+    const rows = [];
+    // In the order they're on the screen (your own score is moved to the front there, not in the page).
+    const cells = [...box.children].map(li => li.getBoundingClientRect()).filter(r => r.height).sort((a, b) => a.top - b.top);
+    for (const r of cells) {
+      const last = rows[rows.length - 1];
+      if (last && Math.abs(last.top - (r.top - top)) < 2) last.h = Math.max(last.h, r.height);
+      else rows.push({ top: r.top - top, h: r.height });
+    }
+    return rows;
+  }
+  // The tallest a box can be within `room` with its edge partway down a row; null when every row fits whole.
+  function cutHeight(rows, room) {
+    if (!rows.length || rows[rows.length - 1].top + rows[rows.length - 1].h <= room + 0.5) return null;
+    let j = Math.min(1, rows.length - 1);
+    for (let i = 1; i < rows.length; i++) if (rows[i].top + rows[i].h * CUT <= room) j = i;
+    return Math.round(rows[j].top + rows[j].h * CUT);
+  }
+  function markEdges(box) {
+    const max = box.scrollHeight - box.clientHeight;
+    box.classList.toggle('more-t', max > 1 && box.scrollTop > 1);
+    box.classList.toggle('more-b', max > 1 && box.scrollTop < max - 1);
+  }
+  // `at` is where each box was before the round was drawn again (the words found, then the scores); without it
+  // they stay where they are.
+  function fitSlides(fresh, at) {
+    const found = $('found'), strip = $('strip'), side = found.parentNode;
+    // Only where the boxes slide (a phone turned sideways). Anywhere else the page is as it was.
+    if (getComputedStyle(found).overflowY === 'visible' || $('play').classList.contains('hidden')) {
+      found.style.maxHeight = strip.style.maxHeight = '';
+      for (const box of [found, strip]) box.classList.remove('more-t', 'more-b');
+      return;
+    }
+    at = at || [slide.to !== null ? slide.to : found.scrollTop, strip.scrollTop];
+    // The room for the two boxes is worked out from the column, not by letting them go to see how tall they'd
+    // be: a box let go for a moment loses its place.
+    const css = getComputedStyle(side), gap = parseFloat(css.rowGap) || 0;
+    const shown = [...side.children].filter(el => el.offsetHeight);
+    let room = side.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - gap * (shown.length - 1);
+    for (const el of shown) if (el !== found && el !== strip) room -= el.offsetHeight;
+    const words = rowsOf(found);
+    if (shown.includes(strip)) {
+      // The words found keep two rows and the cut one when there's room for that beside one row of scores and
+      // its cut one, and one row and the cut one when there isn't. The scores get the rest.
+      const h = words.length ? words[0].h : 27, pitch = h + (parseFloat(getComputedStyle(found).rowGap) || 0);
+      const scores = rowsOf(strip);
+      const least = scores.length > 1 ? scores[1].top + scores[1].h * CUT : 0;
+      const keep = room - (2 * pitch + h * CUT) >= least ? 2 * pitch + h * CUT : pitch + h * CUT;
+      const tall = cutHeight(scores, room - keep);
+      strip.style.maxHeight = tall === null ? '' : `${tall}px`;
+      room -= tall === null ? (scores.length ? scores[scores.length - 1].top + scores[scores.length - 1].h : 0) : tall;
+    } else strip.style.maxHeight = '';
+    const tall = cutHeight(words, room);
+    found.style.maxHeight = tall === null ? '' : `${tall}px`;
+    found.scrollTop = at[0];
+    strip.scrollTop = at[1];
+    // Slide to a word that was just found, when it isn't whole inside the box. The box moves by whole rows, so
+    // its bottom edge is still partway down one.
+    if (fresh && words.length > 1 && found.scrollHeight > found.clientHeight + 1) {
+      const r = fresh.getBoundingClientRect(), b = found.getBoundingClientRect();
+      const pitch = words[1].top - words[0].top;
+      const row = Math.round((r.top - b.top + found.scrollTop - words[0].top) / pitch);
+      const whole = Math.max(1, Math.floor((found.clientHeight + pitch - words[0].h) / pitch));   // rows that fit whole
+      const below = found.scrollTop < found.scrollHeight - found.clientHeight - 1;
+      let to = null;
+      if (r.top < b.top - 0.5) to = row * pitch;
+      else if (r.bottom > b.bottom - (below ? 8 : -0.5)) to = (row - whole + 1) * pitch;   // under the fade counts as out of sight
+      if (to !== null) {
+        to = Math.max(0, Math.min(to, found.scrollHeight - found.clientHeight));
+        const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        slide.to = to;
+        clearTimeout(slide.timer);
+        slide.timer = setTimeout(() => { slide.to = null; }, 800);
+        found.scrollTo({ top: to, behavior: calm ? 'auto' : 'smooth' });
+      }
+    }
+    markEdges(found);
+    markEdges(strip);
+  }
+  for (const id of ['found', 'strip']) $(id).addEventListener('scroll', () => markEdges($(id)), { passive: true });
+  // A finger (or a wheel) on the words found takes over from a slide that's on its way.
+  for (const ev of ['touchstart', 'pointerdown', 'wheel']) $('found').addEventListener(ev, () => { slide.to = null; }, { passive: true });
+  // When the screen turns or changes size, the boxes are fitted once the column beside the letters has its new
+  // size. The window's own resize comes first, before the top bar has said how tall the screen is now
+  // (--app-h), so fitting there measured the old screen. Fitting changes only the two boxes, never the column,
+  // the count line or the round's button, so this can't set itself off.
+  const refit = () => { if (!$('play').classList.contains('hidden')) fitSlides(null); };
+  if (window.ResizeObserver) {
+    const watch = new ResizeObserver(refit);
+    for (const el of [$('found').parentNode, $('goal'), $('doneBtn')]) watch.observe(el);
+  }
+  addEventListener('resize', () => requestAnimationFrame(refit));
 
   function tap(i) {
     if (!playing() || S.guess.includes(i) || S.busy) return;
@@ -756,8 +889,26 @@
 
   // ---- the clock ---------------------------------------------------------------------------
   let lastSec = null;
+  // How to play or the Points chart over a game on your own: the round's clock waits (the server's too, so the
+  // time they were open is added back) and carries on from where it was. A lobby's clock keeps going for the others.
+  let holding = false, heldTick = 0;
+  function holdSolo(on) {
+    const id = S.solo.gameId;
+    soloApi('/hold', { on }).then(st => {
+      if (on || !S.solo || S.solo.gameId !== id || !st.round || st.index !== S.solo.index) return;
+      S.solo.round.endsAt = st.round.endsAt;
+      S.skew = st.serverNow - Date.now();
+    }).catch(() => { /* the next word ends the server's wait, and so does the round running out here (soloTimeUp) */ });
+  }
+  // While it waits, the letters, the word being made and the words found are hidden: the wait isn't thinking time.
+  const veil = () => Tutorial.veil([$('guess'), $('tiles'), $('found')], Tutorial.open && !S.room && !!S.solo && playing());
+  Tutorial.watch(() => veil());
   function tick() {
-    if (!playing()) return;
+    veil();
+    if (!playing()) { holding = false; return; }
+    const hold = !S.room && help.isOpen;
+    if (hold !== holding) { holding = hold; heldTick = Date.now(); holdSolo(hold); }
+    if (holding) { const t = Date.now(); S.solo.round.endsAt += t - heldTick; heldTick = t; return; }
     const endsAt = S.room ? S.snap.endsAt : S.solo.round.endsAt;
     const left = Math.max(0, endsAt - now());
     const sec = Math.ceil(left / 1000);
@@ -956,12 +1107,14 @@
       if (S.details && !$('detailsView').classList.contains('hidden')) openDetails(S.details);
     });
   }
-  const joinParam = new URLSearchParams(location.search).get('join');
-  if (joinParam && !TV) openFromLink(joinParam.toUpperCase().slice(0, 4));
-  try {
-    const saved = JSON.parse(sessionStorage.getItem('scuffle.room') || 'null');
-    if (saved && saved.code) { S.room = saved; connect(); }
-  } catch { /* nothing saved */ }
-  // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) help.autoOpen();
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('scuffle.room') || 'null'); } catch { /* nothing saved */ }
+  if (!saved || !saved.code) saved = null;
+  // A device that joined through the link and reloads still has ?join=CODE in its address. It's
+  // already in that game, so it goes straight back to its seat with no join card over it.
+  const joinParam = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+  if (joinParam && !TV && !(saved && saved.code === joinParam)) openFromLink(joinParam);
+  // If that seat turns out to be gone (the lobby closed), the link is opened then.
+  else if (joinParam && !TV) S.skippedLink = joinParam;
+  if (saved) { S.room = saved; connect(); }
 })();

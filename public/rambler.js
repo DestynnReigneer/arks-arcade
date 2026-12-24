@@ -94,11 +94,11 @@ async function api(path, { method = 'GET', body, headers: more } = {}) {
 function pointsFor(word, size) {
   const n = word.length;
   if (n < (size >= 5 ? 4 : 3)) return 0;
-  if (n <= 4) return 1;
-  if (n === 5) return 2;
-  if (n === 6) return 3;
-  if (n === 7) return 5;
-  return 11;
+  if (n <= 4) return 2;
+  if (n === 5) return 4;
+  if (n === 6) return 6;
+  if (n === 7) return 10;
+  return 20;
 }
 
 function plural(n, noun) {
@@ -373,12 +373,30 @@ function pushRoomWords() {
 
 // ------------------------------------------------------------------- clock
 
-function startClock(endsAt, onDone) {
+// How to play or the Points chart is over the game. A clock this device keeps (on your own, or passing one device
+// around, and a Marathon run) waits while either is open and carries on from where it was; a lobby's clock is
+// everyone's, so it keeps going for the others.
+const covered = () => !!(window.ramblerTutorial && window.ramblerTutorial.isOpen);
+// While such a clock waits, the letters, the word being made and the words found are hidden: the wait isn't
+// thinking time. A lobby's view stays as it is.
+function veilClock() {
+  const open = typeof Tutorial !== 'undefined' && Tutorial.open;
+  Tutorial.veil([$('board'), $('traceBar'), $('typeRow'), $('foundChips')], open && !!S.ticker && !!S.clockWaits);
+  Tutorial.veil([$('maraBoard'), $('maraTrace'), $('maraInput'), $('maraChips')], open && !!M.id && !M.over && !!M.ticker);
+}
+if (typeof Tutorial !== 'undefined' && Tutorial.watch) Tutorial.watch(() => veilClock());
+
+function startClock(endsAt, onDone, { waits = false } = {}) {
   S.endsAt = endsAt;
+  S.clockWaits = waits;
   clearInterval(S.ticker);
   const total = Math.max(1, endsAt - (Date.now() + S.clockSkew));
+  let at = Date.now();
 
   const tick = () => {
+    const now = Date.now();
+    if (waits && covered()) { S.endsAt += now - at; at = now; return; }
+    at = now;
     const left = S.endsAt - (Date.now() + S.clockSkew);
     $('clock').textContent = mmss(left);
     const frac = Math.max(0, Math.min(1, left / total));
@@ -392,16 +410,20 @@ function startClock(endsAt, onDone) {
     if (left <= 0) {
       clearInterval(S.ticker);
       S.ticker = null;
+      veilClock();
       if (onDone) onDone();
     }
   };
   tick();
   S.ticker = setInterval(tick, 250);
+  veilClock();
 }
 
 function stopClock() {
   clearInterval(S.ticker);
   S.ticker = null;
+  S.clockWaits = false;
+  veilClock();
 }
 
 // ------------------------------------------------------------ single device
@@ -441,7 +463,7 @@ function beginTurn() {
   $('doneBtn').textContent = "I'm done";
 
   screen('play');
-  startClock(Date.now() + S.duration * 1000, endTurn);
+  startClock(Date.now() + S.duration * 1000, endTurn, { waits: true });
 }
 
 function endTurn() {
@@ -957,6 +979,7 @@ async function startMarathon() {
     method: 'POST',
     body: { profile: S.profile, difficulty: S.difficulty, adultPin: S.adultPin }
   });
+  M.holding = false; M.at = 0;
   applyMarathon(data, { first: true });
   screen('marathon');
   viceOn(true);
@@ -1032,8 +1055,23 @@ function renderMaraFound() {
   chips($('maraChips'), [...M.found].reverse().map(f => ({ word: f.word, points: f.points, themed: f.themed })));
 }
 
+// The run's clock is the server's: it's told when How to play or the Points chart opens and closes, and waits too.
+function holdMarathon(on) {
+  const id = M.id;
+  api(`/marathon/${id}/hold`, { method: 'POST', body: { on } }).then(d => {
+    if (on || M.id !== id || !d || !Number.isFinite(d.endsAt)) return;
+    M.endsAt = d.endsAt;
+    S.clockSkew = d.serverNow - Date.now();
+  }).catch(() => { /* the next word or hint ends the server's wait, and the run running out here ends the run (endMarathon) */ });
+}
+
 function marathonTick() {
   if (!M.id) return;
+  const now = Date.now();
+  const hold = covered() && !M.over;
+  if (hold !== !!M.holding) { M.holding = hold; holdMarathon(hold); }
+  if (hold) { M.endsAt += M.at ? now - M.at : 0; M.at = now; return; }
+  M.at = now;
   const left = M.endsAt - (Date.now() + S.clockSkew);
   $('maraClock').textContent = mmss(left);
 
@@ -1088,13 +1126,14 @@ async function marathonWord(raw) {
     $('maraGauge').classList.add('gain');
 
     applyMarathon(r, { grew });
+    const mega = word.length >= 8 && r.points > 0;
 
     // Both can happen at once. Queue the second rather than dropping it --
     // an eight-letter word that also grows the grid deserves both.
     if (grew) {
       celebrateGrowth(grew);
-      if (r.points >= 11) setTimeout(() => megaWord(word), 1700);
-    } else if (r.points >= 11) {
+      if (mega) setTimeout(() => megaWord(word), 1700);
+    } else if (mega) {
       megaWord(word);
     }
   } catch (e) {
@@ -1118,7 +1157,7 @@ function celebrateGrowth(grew) {
   Fx.burst({ count: 70, coins: 0 });
 }
 
-// Eleven points. Rare enough that a screen-filler still means something.
+// Eight letters or more. Rare enough that a screen-filler still means something.
 function megaWord(word) {
   Sound.fanfare();
   Fx.banner('MEGA WORD', word, { tone: 'gold', ms: 2200 });
@@ -1141,6 +1180,7 @@ async function marathonHint() {
 async function endMarathon() {
   clearInterval(M.ticker);
   M.ticker = null;
+  veilClock();
   Sound.stopRiser();
   Sound.stopHeartbeat();
   M.risingFrom = 0;
@@ -1944,6 +1984,7 @@ async function startPressed() {
 
     if (S.mode === 'room' && TV) {
       // The TV hosts as its screen.
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const data = await api('/rooms', {
         method: 'POST',
         body: {
@@ -1957,6 +1998,7 @@ async function startPressed() {
     }
 
     if (S.mode === 'room') {
+      if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
       const data = await api('/rooms', {
         method: 'POST',
         body: {
@@ -2076,6 +2118,7 @@ async function joinHosted() {
   if (!l) return;
   say($('hostedMsg'), '');
   try {
+    if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
     const data = await api(`/rooms/${l.code}/join`, {
       method: 'POST',
       body: { name: S.player ? S.player.name : $('hostedName').value || guestName() }
@@ -2281,8 +2324,6 @@ function bind() {
   // so the very first tap anywhere is what wakes the audio engine.
   document.addEventListener('pointerdown', () => Sound.arm(), { once: true });
   $('helpBtn').onclick = () => window.ramblerTutorial.open();
-  // On a TV, How to play waits for the ? button instead of opening by itself.
-  if (!TV) window.ramblerTutorial.autoOpen();
   // No touch on a TV: the remote's first press wakes the sound instead.
   document.addEventListener('keydown', () => Sound.arm(), { once: true });
   if (TV) {

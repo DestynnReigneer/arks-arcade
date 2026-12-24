@@ -27,6 +27,8 @@
     SPEED_BONUS_MAX: 300,
     SPEED_BONUS_PER_SEC: 3
   };
+  // The Points chart in the top bar's menu (points.js) shows these.
+  window.WordlessScoring = SCORING;
 
   function computeScoreClient({ won, guesses, hintsUsed, elapsedMs }) {
     if (!won) return 0;
@@ -575,6 +577,21 @@
     handleKey(e.key);
   });
 
+  // The speed bonus's clock waits while How to play or the Points chart is open: the time they're up is added to
+  // the start, so it carries on from where it was when they close.
+  let coveredAt = 0;
+  setInterval(() => {
+    const now = Date.now();
+    if (!gameOver && startTime && window.wordlessTutorial && window.wordlessTutorial.isOpen) startTime += coveredAt ? now - coveredAt : 0;
+    coveredAt = now;
+  }, 200);
+  // While it waits, the guesses (and the keyboard's colors) are hidden: the wait isn't thinking time.
+  if (typeof Tutorial !== 'undefined' && Tutorial.watch) {
+    Tutorial.watch(open => Tutorial.veil([document.getElementById('board'), document.getElementById('keyboard')], open && !gameOver && !!startTime));
+  }
+  // For the browser tests: how long the speed bonus has counted so far.
+  if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0) };
+
   newGameBtn.addEventListener('click', newGame);
   hintBtn.addEventListener('click', useHint);
   difficultyBtn.addEventListener('click', openDifficulty);
@@ -765,8 +782,6 @@
     // Ask before the first game; picking one starts it. First-timers see how
     // to play on top of it, and land on the difficulty question after.
     openDifficulty();
-    // On a TV, How to play waits for the ? button instead of opening by itself.
-    if (!TV) window.wordlessTutorial.autoOpen();
     if (TV) {
       // Adults' night ended (Back to family, or it ran out): family themes at once.
       document.addEventListener('arcadetv:mode', async e => {

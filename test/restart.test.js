@@ -131,6 +131,8 @@ async function run({ base, root, restart }) {
     for (const game of ['partdeux', 'daredevil']) {
       const tableGood = room(game, cards[game].host.code);
       for (const [code, change] of Object.entries(damagedRooms.cards)) putRoom.run(game, code, JSON.stringify({ ...tableGood, id: code, ...change }), Date.now());
+      // Tables saved before a table counted its games (no deal), with a game and without one, and one whose count isn't a number.
+      for (const [end, change] of Object.entries(oldTables)) putRoom.run(game, oldCode(game, end), JSON.stringify({ ...tableGood, id: oldCode(game, end), ...change }), Date.now());
     }
     db.close();
   };
@@ -142,6 +144,9 @@ async function run({ base, root, restart }) {
     solo: { [hex('1')]: { played: [null] }, [hex('2')]: { rounds: 7 }, [hex('3')]: { played: [{ found: [5] }] } },
     cards: { ZZZA: { players: [null] }, ZZZB: { kind: 'neither' }, ZZZC: { hostId: 'nobody', players: [{ id: 'x', name: 'Z' }] } }
   };
+  const oldTables = { A: { deal: undefined }, B: { deal: undefined, game: null }, C: { deal: 'x' } };
+  // (A code means one table across both card games, so each game's copies get their own.)
+  const oldCode = (game, end) => `${game === 'partdeux' ? 'OLP' : 'OLD'}${end}`;
   const roomRows = () => {
     const db = new DatabaseSync(path.join(root, 'data', 'test.db'));
     try { return db.prepare('SELECT game, code FROM saved_rooms').all().map(r => `${r.game}:${r.code}`); } finally { db.close(); }
@@ -369,6 +374,12 @@ async function run({ base, root, restart }) {
       JSON.stringify(afterLocal.data).slice(0, 200));
     ok(`${name}: the wrong token still isn't let in`, (await api(c.at(`local/${c.local.id}`), 'GET', null, { 'X-Table-Token': 'nope' })).status === 403 &&
       (await api(c.at(`rooms/${c.host.code}?playerId=${c.pal.playerId}&token=nope`))).status === 403);
+    // The host's seat is the same in the copies made while the arcade was stopped.
+    const dealOf = async code => (await api(c.at(`rooms/${code}?playerId=${c.host.playerId}&token=${c.host.token}`))).data.deal;
+    const deals = [await dealOf(oldCode(game, 'A')), await dealOf(oldCode(game, 'B')), await dealOf(oldCode(game, 'C')), afterHost.deal];
+    ok(`${name}: a table saved before games were counted comes back on its first game, or on none if it had none`,
+      JSON.stringify(deals) === '[1,0,1,1]', JSON.stringify(deals));
+    for (const end of Object.keys(oldTables)) for (const who of [c.host, c.pal]) await api(c.at(`rooms/${oldCode(game, end)}/leave`), 'POST', seat(who));
     ok(`${name}: the room is still in List Hosted Games, as a game that's going`,
       (await api(c.at('lobbies'))).data.lobbies.some(l => l.code === c.host.code && l.status === 'playing' && l.count === 2));
   }

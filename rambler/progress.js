@@ -129,7 +129,7 @@ function catalog() {
 // Earned slowly on purpose. A hint costs 2 on Normal, and a decent round pays
 // about 4 — so a hint is a real decision, not a default.
 function coinsFor({ score, wordCount, streak, daily }) {
-  let coins = Math.floor(score / 12);
+  let coins = Math.floor(score / 24);     // (12 before words were worth twice as much, 2026-12-21)
   if (wordCount >= 10) coins += 1;
   if (daily) coins += 2;
   if (streak >= 3) coins += 1;

@@ -13,6 +13,7 @@
 // time left on its clock all come back, and the pages carry on by themselves.
 
 const crypto = require('node:crypto');
+const { sameSecret } = require('../arcade/security');
 const game = require('./game');
 const adultJoin = require('../arcade/adult-join');
 // A seat saved before kids were marked (2026-11-15) has no kid field. One that
@@ -141,8 +142,9 @@ function room(code) {
 // A device in the room: a player, or the screen.
 const member = (r, id) => r.players.find(x => x.id === id) || (r.screen && r.screen.id === id ? r.screen : null);
 function authenticate(r, playerId, token) {
-  const p = member(r, String(playerId || ''));
-  if (!p || !token || p.token !== String(token)) throw fail('You are not in this game.', 403);
+  // Only text counts: anything else a request can carry here (a list, an object) is nobody's seat or token.
+  const p = member(r, typeof playerId === 'string' ? playerId : '');
+  if (!p || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
   return p;
 }
 const requireHost = (r, p) => { if (r.hostId !== p.id) throw fail('Only the host can do that.', 403); };
@@ -338,6 +340,7 @@ function subscribe(code, playerId, token, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 2000\n\n');
   const client = { playerId: p.id, res };
+  require('../arcade/live-cap').capStreams(r.clients, p.id);   // one seat keeps a few connections; the oldest closes
   r.clients.add(client);
   p.clients++;
   const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);

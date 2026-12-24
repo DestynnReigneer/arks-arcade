@@ -2,7 +2,7 @@
 
 // The games played on the TV itself (public/tv-play.js), at 1920 by 1080 with
 // the ARKS TV app's user agent: the cabinet game (Tumbler Rumble) and the classics (Snake, Dino Dash, Block Drop, Brick
-// Breaker, Tower Defense, Sudoku, Chess). Each one is opened, started and
+// Breaker, Space Sharks, Tower Defense, Sudoku, Chess). Each one is opened, started and
 // played a little with only the remote's arrows and OK (arrow keys and
 // Enter), and a pretend game controller (navigator.getGamepads, the way the
 // TV app's controller reaches the page) presses the buttons that aren't the
@@ -62,7 +62,7 @@ test.beforeAll(async ({ browser }, info) => {
 });
 test.use({ storageState: async ({}, use) => use(signedInTv || undefined) });
 
-// Opens a game on the TV. How to play opens by itself the first time; it's
+// Opens a game on the TV. If How to play is showing, it's
 // closed with the arrows and OK.
 async function openTv(page, path) {
   await quietFonts(page);
@@ -231,6 +231,145 @@ test('Tumbler Rumble with the remote and a controller', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// A run can't be paused and kept for later, so the remote's Back asks first, on the TV's own card, with the
+// highlight on Keep playing.
+// Is the TV's highlight (a ring around what has the focus) drawn on this?
+const highlighted = locator => locator.evaluate(el => { const c = getComputedStyle(el); return el === document.activeElement && c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2; });
+
+test('Tumbler Rumble on the TV: Back in the middle of a run asks first', async ({ page }) => {
+  const problems = await openTv(page, '/tumbler.html');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => !!window.TumblerTest)).toBe(true);
+  const mode = () => page.evaluate(() => window.TumblerTest.state().mode);
+  // (during the run's own 3, 2, 1, so no lock is due yet)
+  await page.keyboard.press('Escape');
+  const card = page.locator('.tv-confirm');
+  await expect(card).toBeVisible();
+  await expect(card.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
+  await expect(card.locator('.tv-btn')).toHaveText(['Keep playing', 'Leave']);
+  await expect(card.locator('.tv-btn').first()).toBeFocused();
+  expect(await mode()).toBe('paused');
+  // The highlight shows on the card, though the run under it still has the arrows.
+  expect(await highlighted(card.locator('.tv-btn').first())).toBe(true);
+  // A key that isn't the remote's (Space is this game's own key) is the card's while it's up: the run stays
+  // paused under it.
+  await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true })));
+  await page.keyboard.press('p');
+  await page.waitForTimeout(300);
+  await expect(card).toBeVisible();
+  expect(await mode()).toBe('paused');
+  if (process.env.LEAVE_SHOTS) await page.screenshot({ path: `${process.env.LEAVE_SHOTS}/leave-tumbler-tv.png` });
+  // OK on Keep playing: the run counts down and carries on.
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  expect(await mode()).toBe('resuming');
+  // Back again, then over to Leave: the run is given up and the start is back.
+  await page.keyboard.press('Escape');
+  await expect(card).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.tv-btn').nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.body.dataset.state)).toBe('ready');
+  expect(new URL(page.url()).pathname).toBe('/tumbler.html');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// Bucket Drop can't be paused and kept either: the remote's Back asks first once a ball has dropped, and its
+// 30-second clock waits behind the question.
+test('Bucket Drop on the TV: Back in the middle of a game asks first', async ({ page }) => {
+  const problems = await openTv(page, '/bucketdrop.html');
+  await expect(page.locator('.cab-stage canvas')).toHaveCount(1);
+  await page.locator('.cab-go').click();
+  await page.evaluate(() => {
+    const g = CabTest.game;
+    CabTest.manual(true); CabTest.tick(3.5);
+    for (let i = 0; i < 3; i++) { g.press(); CabTest.step(0.5); }
+    CabTest.step(1.5); CabTest.tick(0); CabTest.manual(false);
+  });
+  // (Escape is this game's pause, so the remote's Back comes as the Back key a TV sends)
+  const remoteBack = () => page.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true })); });
+  const facts = () => page.evaluate(() => { const g = CabTest.game; return { score: g.score, balls: g.left, clock: g.time, phase: CabTest.state().phase }; });
+  await remoteBack();
+  const card = page.locator('.tv-confirm');
+  await expect(card).toBeVisible();
+  await expect(card.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
+  await expect(card.locator('.tv-btn')).toHaveText(['Keep playing', 'Leave']);
+  await expect(card.locator('.tv-btn').first()).toBeFocused();
+  const was = await facts();
+  expect(was.phase).toBe('paused');
+  expect(await highlighted(card.locator('.tv-btn').first())).toBe(true);
+  // A key that isn't the remote's (P is this game's pause and resume) is the card's while it's up.
+  await page.keyboard.press('p');
+  await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true })));
+  await expect(card).toBeVisible();
+  // (Escape is this game's pause and resume too: with the card up it does nothing)
+  await page.keyboard.press('Escape');
+  await expect(card).toBeVisible();
+  expect((await facts()).phase).toBe('paused');
+  await page.waitForTimeout(1000);
+  expect(await facts()).toEqual(was);
+  if (process.env.LEAVE_SHOTS) await page.screenshot({ path: `${process.env.LEAVE_SHOTS}/leave-bucketdrop-tv.png` });
+  // OK on Keep playing: the ring counts and the game carries on with what it had.
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  expect(await page.evaluate(() => CabTest.state().counting)).toBe(true);
+  await expect.poll(async () => (await facts()).clock, { timeout: 8000 }).toBeLessThan(was.clock);
+  expect((await facts()).score).toBeGreaterThanOrEqual(was.score);
+  // Back again, then over to Leave: the game is given up and its Start is back.
+  await remoteBack();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.tv-btn').nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => CabTest.state().phase)).toBe('idle');
+  expect(new URL(page.url()).pathname).toBe('/bucketdrop.html');
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.')).length)).toBe(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The Racer can't be paused and kept either: once the race's clock is running, the remote's Back asks first.
+test('ARKS Racer on the TV: Back in the middle of a race asks first', async ({ page }) => {
+  const problems = await openTv(page, '/racer.html');
+  await expect(page.locator('.cab-stage canvas')).toHaveCount(1);
+  await page.locator('.cab-go').click();
+  await page.evaluate(() => { CabTest.manual(true); CabTest.tick(3.5); CabTest.step(1); CabTest.tick(0); CabTest.manual(false); });
+  const remoteBack = () => page.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true })); });
+  const facts = () => page.evaluate(() => { const g = CabTest.game; return { lap: g.lap, raced: g.total, clock: g.time, phase: CabTest.state().phase }; });
+  await remoteBack();
+  const card = page.locator('.tv-confirm');
+  await expect(card).toBeVisible();
+  await expect(card.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
+  await expect(card.locator('.tv-btn')).toHaveText(['Keep playing', 'Leave']);
+  await expect(card.locator('.tv-btn').first()).toBeFocused();
+  expect(await highlighted(card.locator('.tv-btn').first())).toBe(true);
+  const was = await facts();
+  expect(was.phase).toBe('paused');
+  await page.keyboard.press('p');
+  await page.waitForTimeout(700);
+  await expect(card).toBeVisible();
+  expect(await facts()).toEqual(was);
+  if (process.env.LEAVE_SHOTS) await page.screenshot({ path: `${process.env.LEAVE_SHOTS}/leave-racer-tv.png` });
+  // OK on Keep playing: the ring counts and the race carries on from where it was.
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  expect(await page.evaluate(() => CabTest.state().counting)).toBe(true);
+  await expect.poll(async () => (await facts()).raced, { timeout: 8000 }).toBeGreaterThan(was.raced);
+  // Back again, then over to Leave: the race is given up and the setup is back.
+  await remoteBack();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.tv-btn').nth(1)).toBeFocused();
+  expect(await highlighted(card.locator('.tv-btn').nth(1))).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => CabTest.state().phase)).toBe('idle');
+  expect(await page.evaluate(() => CabTest.state().setup)).toBe(true);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.')).length)).toBe(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Snake with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/snake.html');
   await expectTvLayout(page);
@@ -334,9 +473,75 @@ test('Brick Breaker with the remote and a controller', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('Space Sharks with the remote and a controller', async ({ page }) => {
+  const problems = await openTv(page, '/sharks.html');
+  await expectTvLayout(page);
+  await expect(page.locator('.tv-go')).toBeFocused();
+  // The safe time and the game speed are above Play here (the TV's top bar menu holds no game settings), picked with
+  // the arrows and OK, and kept for the next time.
+  await press(page, '#safeSeg button:nth-child(3)');
+  await press(page, '#speedSeg button:nth-child(2)');
+  await expect(page.locator('#safeSeg button:nth-child(3)')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#speedSeg button:nth-child(2)')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => SharksTest.state())).toBe('ready');
+  // Up to the settings and back down to Play leaves the page where it was: everything is on the screen already, and
+  // scrolling would put the top bar over the title and the scores for the whole game.
+  await arrowTo(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#speedSeg button:nth-child(2)')).toHaveAttribute('aria-pressed', 'true');
+  // OK on Play starts it, with what was picked, the arrows move the ship, and it shoots by itself.
+  await press(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+  expect(await page.evaluate(() => ({ safe: SharksTest.game().safe, speed: SharksTest.game().speed }))).toEqual({ safe: 1, speed: 1.25 });
+  await expect(page.locator('#options')).toBeHidden();
+  // (Back to the usual, for whoever uses this TV next in the tests.)
+  await page.evaluate(() => { ArcadeSettings.set('sharks-safe-time', 3); ArcadeSettings.set('sharks-speed', 'normal'); });
+  const before = await page.evaluate(() => SharksTest.game().player.x);
+  await page.keyboard.down('ArrowLeft');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('ArrowLeft');
+  expect(await page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(before);
+  await expect.poll(() => page.evaluate(() => SharksTest.game().shots), { timeout: 15000 }).toBeGreaterThan(0);
+  // (So the Auto shoot switch isn't on a TV, and the two settings aren't in its header either.)
+  for (const id of ['#autoBtn', '#safeBtn', '#speedBtn']) await expect(page.locator(id)).toBeHidden();
+  // OK while playing changes nothing (the ship already shoots by itself, and there's no bomb anymore).
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => SharksTest.state())).toBe('playing');
+  // The controller's Start pauses, and OK carries on.
+  await plugInPad(page);
+  await padPress(page, 9);
+  await expect(page.locator('#stageMsg')).toContainText('Paused');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#stageMsg')).toBeHidden();
+  // Back keeps the game waiting on the start screen, with the settings (it takes them when it's picked up again),
+  // and walking up and down there still leaves the page unscrolled.
+  await page.goBack();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'held');
+  await expect(page.locator('#options')).toBeVisible();
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown']) await page.keyboard.press(key);
+  await arrowTo(page, '.tv-go');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Tower Defense with the remote and a controller', async ({ page }) => {
   const problems = await openTv(page, '/towers.html');
   // The setup comes first, with the highlight on Play.
+  await expect(page.locator('#playBtn')).toBeFocused({ timeout: 10000 });
+  // With a saved Campaign the highlight starts on Continue, the bright button, on a later visit too.
+  await page.evaluate(() => {
+    const w = ArcadeKit.boardWho();
+    const who = !w ? '' : w.profileToken ? 'p:' + (ArcadeProfile.get() || {}).id : 'g:' + (w.guestId || '') + ':' + String(w.name || '').toLowerCase();
+    localStorage.setItem('towers.campaign', JSON.stringify({ step: 2, score: 1200, kills: 10, who }));
+  });
+  await page.reload();
+  await expect(page.locator('#continueBtn')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#continueBtn')).toBeFocused({ timeout: 10000 });
+  await page.evaluate(() => localStorage.removeItem('towers.campaign'));
+  await page.reload();
   await expect(page.locator('#playBtn')).toBeFocused({ timeout: 10000 });
   await page.keyboard.press('Enter');
   await expectTvLayout(page);
@@ -355,6 +560,20 @@ test('Tower Defense with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#gold')).not.toHaveText('190');
   // Back on the map afterwards.
   await expect(page.locator('#stage')).toBeFocused();
+  // The highlight on the last tower of the second row: the gold, lives, wave and score stay under the top bar,
+  // and the towers and the tips under them are still on the screen.
+  await page.evaluate(() => { const g = TowersTest.game(); const f = TowersTest.free(); TowersTest.pick(f.x, f.y); void g; });
+  await expect(page.locator('#buildRow button.can').first()).toBeVisible();
+  await page.locator('#buildRow button', { hasText: 'Laser' }).evaluate(el => { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center', inline: 'nearest' }); });
+  await page.waitForTimeout(300);
+  const where = await page.evaluate(() => {
+    const r = s => document.querySelector(s).getBoundingClientRect();
+    return { bar: r('.ah-bar').bottom, hud: r('#hud').top, laser: r('#buildRow button:last-child').bottom, h: innerHeight };
+  });
+  expect(where.hud).toBeGreaterThanOrEqual(where.bar);
+  expect(where.laser).toBeLessThanOrEqual(where.h);
+  await page.evaluate(() => { const p = TowersTest.state().picked; if (p) TowersTest.pick(p.x, p.y); });
+  await page.locator('#stage').focus();
   // A controller's X calls the first wave now.
   await plugInPad(page);
   const played = activity(page);
@@ -433,12 +652,21 @@ test('Back on the remote goes one screen back in Snake', async ({ page }) => {
   await press(page, '.tv-go');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   await page.goBack();
-  // Back goes straight to the game's menu: no card asks whether to leave.
+  // Back goes straight to the game's menu: no card asks whether to leave, and the game is paused and kept there.
   await expect(page.locator('.tv-confirm')).toHaveCount(0);
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'held');
   await expect(page.locator('.tv-go')).toBeVisible();
   await page.goBack();
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Chess\'s Start button ends above the TV\'s bar along the bottom once the highlight reaches it', async ({ page }) => {
+  const problems = await openTv(page, '/chess.html');
+  await arrowTo(page, '#goBtn');
+  await page.waitForTimeout(400);
+  const ends = await page.evaluate(() => ({ bottom: document.getElementById('goBtn').getBoundingClientRect().bottom, bar: document.getElementById('tvBar').getBoundingClientRect().top }));
+  expect(ends.bottom).toBeLessThanOrEqual(ends.bar);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
@@ -449,5 +677,141 @@ test('a Back or Escape key on the TV goes back to Chess\'s setup', async ({ page
   await page.keyboard.press('Escape');
   await expect(page.locator('#setup')).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/chess.html');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The Points chart (points.js) with the remote: the menu's Points opens it, the arrows scroll it, and OK (on its ✕)
+// or Back closes it, taking its history step with it.
+async function openChartTv(page) {
+  await press(page, '.ah-waffle');
+  const item = page.locator('.ah-menu button', { hasText: 'Points' });
+  await expect(item).toBeVisible();
+  await item.evaluate(b => { b.id = 'pointsItem'; });
+  await press(page, '#pointsItem');
+  await expect(page.locator('.pc-layer')).toBeVisible();
+  await expect(page.locator('.pc-x')).toBeFocused();
+}
+
+// After the chart closes, the remote's highlight is on a button or link the page shows, never lost on the page itself.
+const highlightOnPage = page => page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && a !== document.body && a.matches('button, a, [tabindex]') && !a.closest('.pc-layer') && a.getClientRects().length > 0;
+  });
+test('the Points chart with the remote: arrows scroll it, OK and Back close it', async ({ page }) => {
+  // A 720p TV, so Tower Defense's chart runs past the screen and scrolls.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const problems = await openTv(page, '/towers.html');
+  const steps = await page.evaluate(() => history.length);
+  await openChartTv(page);
+  const body = page.locator('.pc-body');
+  const sizes = await body.evaluate(b => ({ s: b.scrollHeight, c: b.clientHeight }));
+  expect(sizes.s).toBeGreaterThan(sizes.c);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => body.evaluate(b => b.scrollTop)).toBeGreaterThan(0);
+  // The highlight stays on ✕ while the arrows scroll.
+  await expect(page.locator('.pc-x')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!(history.state && history.state.arcadePoints))).toBe(false);
+  // The remote's highlight lands on something on the page it can press (the TV puts it on the game's own button).
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
+
+  await openChartTv(page);
+  await page.goBack();
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
+  expect(new URL(page.url()).pathname).toBe('/towers.html');
+  expect(await page.evaluate(() => history.length)).toBeLessThanOrEqual(steps + 1);
+  expect(await page.evaluate(() => !!(history.state && history.state.arcadePoints))).toBe(false);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The TV's bar of remote buttons along the bottom would cover the chart's last line (Words with Family's runs to
+// the bottom of the screen), so it waits while the chart is open, and comes back when it closes.
+test('the Points chart fits the TV: the remote bar waits, and nothing covers the last line', async ({ page }) => {
+  // Words with Family isn't played on the TV itself (no tv-play), so it opens without openTv's check for that.
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  await page.goto('/crisscross.html');
+  await page.waitForLoadState('networkidle');
+  const bar = page.locator('#tvBar');
+  await expect(bar).toContainText('Playroom TV', { timeout: 10000 });
+  if (await page.locator('.tut-overlay:not([hidden])').isVisible().catch(() => false)) await press(page, '.tut-x');
+  const hadBar = await bar.isVisible();
+  expect(hadBar).toBe(true);
+  await openChartTv(page);
+  await expect(page.locator('.pc-title')).toHaveText('Words with Family points');
+  await expect(bar).toBeHidden();
+  await page.keyboard.press('End');
+  await page.waitForTimeout(300);
+  // The tip, the chart's last line, is what the page shows at its middle: nothing lies over it.
+  const onTop = await page.locator('.pc-tip').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+    return { inside: r.bottom <= innerHeight + 1, mine: !!hit && (hit === el || el.contains(hit)) };
+  });
+  expect(onTop).toEqual({ inside: true, mine: true });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  if (hadBar) await expect(bar).toBeVisible();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Space Sharks on the TV: its Points chart fits, and a game under it counts 3, 2, 1 after OK', async ({ page }) => {
+  const problems = await openTv(page, '/sharks.html');
+  await openChartTv(page);
+  await expect(page.locator('.pc-title')).toHaveText('Space Sharks points');
+  await expect(page.locator('#tvBar')).toBeHidden();
+  await page.keyboard.press('End');
+  await page.waitForTimeout(300);
+  const onTop = await page.locator('.pc-tip').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+    return { inside: r.bottom <= innerHeight + 1, mine: !!hit && (hit === el || el.contains(hit)) };
+  });
+  expect(onTop).toEqual({ inside: true, mine: true });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect.poll(() => highlightOnPage(page)).toBe(true);
+
+  // Play, then the chart comes up over the game (the way the menu's item opens it): nothing moves, and OK closes it
+  // to the 3, 2, 1.
+  await press(page, '.tv-go');
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+  await page.evaluate(() => { SharksTest.game().player.inv = 9999; window.ArcadePoints.open(); });
+  await expect(page.locator('.pc-x')).toBeFocused();
+  const shots = () => page.evaluate(() => SharksTest.game().shots);
+  const before = await shots();
+  await page.waitForTimeout(700);
+  expect(await shots()).toBe(before);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  expect(await page.evaluate(() => SharksTest.state())).toBe('counting');
+  await expect.poll(() => page.evaluate(() => SharksTest.state()), { timeout: 6000 }).toBe('playing');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Brick Breaker on the TV: results wait under the Points chart, and OK closes the chart, not the results', async ({ page }) => {
+  const problems = await openTv(page, '/bricks.html');
+  const card = page.locator('.ew-layer');
+  await openChartTv(page);
+  await page.evaluate(() => window.ShellTest.over({ score: 0 }));
+  await page.waitForTimeout(400);
+  await expect(card).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await expect(card).toBeVisible();
+  // Put the results away: they wait, and the line along the bottom says OK brings them back.
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  // While results wait, OK anywhere brings them back on a TV (the line along the bottom says so), so the chart is
+  // opened here the way the menu's item opens it. With it open, OK closes the chart and leaves the results waiting.
+  await page.evaluate(() => window.ArcadePoints.open());
+  await expect(page.locator('.pc-x')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pc-layer')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(card).toBeHidden();
   expect(problems, problems.join('\n')).toEqual([]);
 });
