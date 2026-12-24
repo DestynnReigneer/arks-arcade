@@ -287,6 +287,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     try { rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res); } catch (e) { next(e); }
   });
   if (process.env.NODE_ENV === 'test') {
+    router.post('/test/sweep', wrap(req => { rooms.sweep(Date.now() + (Number(b(req).ms) || 0)); return { ok: true }; }));
     router.post('/test/hurry/:code', wrap(req => rooms.hurry(req.params.code, b(req).what)));
     router.get('/test/room-answer/:code', (req, res, next) => {
       try { const g = game.get(rooms.room(req.params.code).gameId); res.json({ answer: g.puzzle.answer, ...(req.query.id ? { id: g.id } : {}) }); } catch (e) { next(e); }

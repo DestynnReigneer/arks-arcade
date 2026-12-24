@@ -255,6 +255,8 @@ test('Spin & Solve: Back leaves a game at once, and Continue brings a signed-in 
   await expect(host.locator('#game')).toBeVisible({ timeout: 15000 });
   await expect(host.locator('#playerList li.now .pn')).toHaveText('Milo');
   await expect(host.locator('#spinBtn')).toBeDisabled();
+  // Milo became the host when they left, and still is: the one coming back is told.
+  await expect(host.locator('#toast')).toHaveText('Milo is the host now.');
   await expect(joiner.locator('#toast')).toHaveText(`${name} is back in the game.`);
   await expect(joiner.locator('#playerList li.out')).toHaveCount(0);
 
@@ -288,7 +290,7 @@ test('Spin & Solve: the host removes a player from a game, with a reason', async
   const [host, joiner] = await Promise.all(ctxs.map(c => c.newPage()));
   const hostProblems = await asGuest(host, '/spinsolve.html');
   const joinProblems = await asGuest(joiner, '/spinsolve.html');
-  await startGame(host, joiner, 'Sam');
+  const code = await startGame(host, joiner, 'Sam');
 
   await host.locator('#playerList .p-remove').click();
   const card = host.getByRole('dialog', { name: 'Remove Milo?' });
@@ -309,6 +311,7 @@ test('Spin & Solve: the host removes a player from a game, with a reason', async
   await shot(joiner, 'removed-card');
   await told.getByRole('button', { name: 'OK' }).click();
   await expect(joiner.locator('#setup')).toBeVisible();
+  await hurry(joiner, code, 'close');
 
   expect(hostProblems).toEqual([]);
   expect(joinProblems).toEqual([]);
@@ -349,7 +352,7 @@ async function pair(browser, { secs = 30 } = {}) {
   await asGuest(host, '/spinsolve.html');
   await asGuest(joiner, '/spinsolve.html');
   const code = await startGame(host, joiner, 'Sam', secs);
-  return { host, joiner, code, ctxs, close: () => Promise.all(ctxs.map(c => c.close())) };
+  return { host, joiner, code, ctxs, close: async () => { await hurry(joiner, code, 'close'); await Promise.all(ctxs.map(c => c.close())); } };
 }
 
 test('Spin & Solve: the host\'s tab closes on their turn, and the game goes on', async ({ browser }) => {
@@ -360,6 +363,7 @@ test('Spin & Solve: the host\'s tab closes on their turn, and the game goes on',
   // Their device has been gone for a minute: Milo hosts, and can take Sam out of the game to go on.
   await hurry(g.joiner, g.code, 'host');
   await expect(g.joiner.locator('#toast')).toHaveText('You\'re the host now.');
+  await expect(g.joiner.locator('#turnLine')).toHaveText('Sam is away. Tap the ✕ on their tile to go on without them.');
   await shot(g.joiner, 'away');
   await g.joiner.getByRole('button', { name: 'Remove Sam' }).click();
   const card = g.joiner.getByRole('dialog', { name: 'Remove Sam?' });
@@ -428,6 +432,8 @@ test('Spin & Solve: a wrong answer is shown to the others, and the host leaving 
   }
   const card = g.joiner.locator('.ew-card');
   await expect(card).toContainText('Waiting for Sam to go back to the lobby…', { timeout: 15000 });
+  // The round behind the results is the last one, not one more.
+  for (const p of [g.host, g.joiner]) await expect(p.locator('#roundLabel')).toContainText('Round 3 of 3');
   // Put away, the results leave nothing lit behind them.
   await g.joiner.locator('.ew-x').click();
   for (const b of ['#spinBtn', '#vowelBtn', '#solveBtn']) await expect(g.joiner.locator(b)).toBeDisabled();
@@ -457,4 +463,42 @@ test('Spin & Solve: Back with How to play or the answer box open closes that, an
   await expect(g.host.locator('#playerList li.out')).toHaveCount(0);
   await expect(g.joiner.locator('#playerList li.out')).toHaveCount(0);
   await g.close();
+});
+
+test('Spin & Solve: the host leaving on someone else\'s turn is one message, and a device that\'s gone says Away in the lobby', async ({ browser }) => {
+  test.slow();
+  const g = await pair(browser, { secs: 0 });
+  // Sam's try is wrong, so it's Milo's turn. Then Sam leaves.
+  await g.host.locator('#solveBtn').click();
+  await g.host.locator('#solveInput').fill('zz');
+  await g.host.locator('#solveOk').click();
+  await expect(g.joiner.locator('#spinBtn')).toBeEnabled({ timeout: 15000 });
+  await g.host.goBack();
+  await expect(g.joiner.locator('#toast')).toHaveText('Sam left the game. You\'re the host now.');
+  await expect(g.joiner.locator('#turnLine')).toHaveText('Sam guessed "ZZ". Your turn!');
+  await expect(g.joiner.locator('#spinBtn')).toBeEnabled();
+  await g.close();
+
+  const ctxs = await Promise.all([browser.newContext(), browser.newContext()]);
+  const [host, joiner] = await Promise.all(ctxs.map(c => c.newPage()));
+  await asGuest(host, '/spinsolve.html');
+  await asGuest(joiner, '/spinsolve.html');
+  await host.locator('#modeSeg [data-mode="host"]').click();
+  await host.locator('#hostName').fill('Sam');
+  await nextStep(host);
+  await host.locator('#goBtn').click();
+  await expect(host.locator('#lobby')).toBeVisible();
+  const code = await host.evaluate(() => JSON.parse(sessionStorage.getItem('spin.room')).code);
+  await openPage(joiner, `/spinsolve.html?join=${code}`);
+  await joiner.locator('#joinName').fill('Milo');
+  await joiner.locator('#joinBtn').click();
+  await expect(joiner.locator('#readyBtn')).toBeVisible();
+  await host.close();
+  const sam = joiner.locator('#lobbySeats .lb-seat', { hasText: 'Sam' });
+  await expect(sam.locator('.lb-tag')).toHaveText('AWAY');
+  await hurry(joiner, code, 'host');
+  await expect(joiner.locator('#lobbyTitle')).toHaveText('Your Spin & Solve lobby');
+  await expect(sam.locator('.lb-tag')).toHaveText('AWAY');
+  await hurry(joiner, code, 'close');
+  await Promise.all(ctxs.map(c => c.close()));
 });

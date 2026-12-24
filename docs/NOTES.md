@@ -36,6 +36,8 @@ The last game without a lobby got one.
 - **The host's device goes away:** after a minute (`HOST_GONE_MS`, `watchHost`) the next player who's there is the
   host, someone who can remove players first. Everyone is told who it is, and the old host doesn't get it back by
   coming back. A player whose device isn't there has Away on their tile. No other lobby passes the host on yet.
+  When a player leaves and that changes the host, both are one message; someone coming back who isn't the host anymore
+  is told who is (`lostHost`). While it's the turn of someone who's away, the host's line says how to go on.
 - **Leaving, and coming back:** Back leaves at once, with no question. Someone who leaves a game, or is removed by
   the host, sits out (`game.sitOut`, `out` in the game's view): their place and total stay, dimmed, and the turn
   skips them. A player with a profile keeps their seat (`left` on the seat in `rooms.js`) and is told where to find
@@ -87,7 +89,12 @@ The last game without a lobby got one.
   the game. The clock under the wheel is out of sight until something is running, with its place kept.
 - **Who's who:** your own tile says You, and the line under the wheel says "Your turn!" on that device only. A second
   Milo is Milo 2. The host's Remove Player is a ✕ in the corner of a tile, so the tiles keep their height, and a
-  phone's tiles show the total too. A wrong answer is shown to the others, starred out like the chat in a family game.
+  phone's tiles show the total too. A wrong answer is shown to the others, starred out like the chat in a family game and cut with
+  an … at 40 letters; a muted player's isn't shown.
+- **Small screens:** a puzzle of four lines takes the room of three (`.puzzle-board.four`), so the letters called so far
+  stay on the screen. If the game still doesn't fit, it scrolls and the buttons stay at the bottom (`fitGame`,
+  `#game.scrolls`).
+- **A room on its results with nobody there** is cleared after an hour, any other after a quiet day.
 - **The first level is called Family** in this game, as in Know-It-All and Dare Devil. Only the label changed: the id
   is still `kids`, and scores already on the leaderboard keep the word they were saved with.
 - **Known and left:** the host can't change the settings from inside the lobby; a TV can't host one (the TV keeps

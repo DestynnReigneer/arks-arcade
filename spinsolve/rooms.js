@@ -25,6 +25,7 @@ const rooms = new Map();
 const MAX_ROOMS = 300;
 const MAX_PLAYERS = game.MAX_PLAYERS;
 const TTL_MS = 24 * 60 * 60 * 1000;   // a room nobody has touched for a day is closed
+const OVER_TTL_MS = 60 * 60 * 1000;   // one that's on its results, with nobody there, after an hour
 const PER_ADDRESS = 10;               // lobbies and games one address can host at once
 const SWEEP_MS = 10 * 60 * 1000;
 const HEARTBEAT_MS = 25000;
@@ -59,7 +60,7 @@ function makeCode() {
 function pack(r) {
   return {
     code: r.code, phase: r.phase, hostId: r.hostId, settings: r.settings, lastActivity: r.lastActivity, ip: r.ip,
-    players: r.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId, ready: p.ready, kid: !!p.kid, dev: p.dev || null, left: !!p.left })),
+    players: r.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId, ready: p.ready, kid: !!p.kid, dev: p.dev || null, left: !!p.left, lostHost: !!p.lostHost })),
     muted: [...r.muted], order: r.order, gameId: r.gameId, seq: r.seq, final: r.final, clock: r.clock
   };
 }
@@ -90,7 +91,7 @@ function restore() {
     const r = {
       code, phase: data.phase, hostId: data.hostId, settings: cleanSettings(data.settings), lastActivity: Number(data.lastActivity) || Date.now(), ip: isText(data.ip) ? data.ip : '',
       players: data.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
-        dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, left: !!p.left, clients: 0 })),
+        dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, left: !!p.left, lostHost: !!p.lostHost, clients: 0 })),
       muted: new Set(Array.isArray(data.muted) ? data.muted : []), order: Array.isArray(data.order) ? data.order.filter(isText) : [],
       gameId: isText(data.gameId) ? data.gameId : null, seq: Number.isInteger(data.seq) ? data.seq : 0, final: data.final || null,
       clients: new Set(), timer: null, clock: null, hostTimer: null, hostAway: 0
@@ -392,6 +393,7 @@ function watchHost(r) {
   const next = nextHost(r);
   if (!next) return;
   h.ready = false;
+  h.lostHost = true;
   r.hostId = next.id;
   r.hostAway = 0;
   chat.note(r.code, `${next.name} is the host now`);
@@ -446,9 +448,11 @@ function act(code, playerId, token, body = {}) {
   if (kind !== 'next' && g.cur !== seat) throw fail('It is not your turn.', 409);
   const by = kind === 'next' ? seat : g.cur;
   const result = MOVES[kind](g, body);
-  // The others see what a wrong try was, starred out like the chat in a family game.
-  const tried = kind === 'solve' && !result.correct ? String(body.guess).replace(/[^\p{L}\p{N}' &-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).toUpperCase() : '';
-  const move = publish(r, g, kind, by, tried ? { ...result, guess: r.settings.adult ? tried : roomChat.familyFilter(tried) } : result, typeof body.nonce === 'string' ? body.nonce.slice(0, 40) : '');
+  // The others see what a wrong try was, starred out like the chat in a family game. A muted player's isn't passed on.
+  let tried = kind === 'solve' && !result.correct && !r.muted.has(p.id) ? String(body.guess).slice(0, 200).replace(/[^\p{L}\p{N}' &-]+/gu, ' ').replace(/\s+/g, ' ').trim().toUpperCase() : '';
+  if (!r.settings.adult) tried = roomChat.familyFilter(tried);
+  if (tried.length > 40) tried = `${tried.slice(0, 39).trim()}…`;
+  const move = publish(r, g, kind, by, tried ? { ...result, guess: tried } : result, typeof body.nonce === 'string' ? body.nonce.slice(0, 40) : '');
   return { ...result, seq: move.seq, room: snapshot(r, p.id), state: viewOf(g) };
 }
 
@@ -480,7 +484,11 @@ function sitOut(r, p, note, { removed = false, keep = false } = {}) {
   const wasHere = !p.left;
   if (keep) p.left = true; else unseat(r, p);
   if (!r.players.length || (!g && !here(r).length)) { drop(r); return; }
-  if (!here(r).some(x => x.id === r.hostId)) { r.hostId = (nextHost(r) || here(r)[0] || r.players[0]).id; r.hostAway = 0; }
+  if (!here(r).some(x => x.id === r.hostId)) {
+    r.hostId = (nextHost(r) || here(r)[0] || r.players[0]).id;
+    r.hostAway = 0;
+    p.lostHost = p.id !== r.hostId;   // told who the host is when they come back
+  }
   saveNow(r);
   if (wasHere) {
     chat.note(r.code, note);
@@ -578,6 +586,8 @@ function snapshot(r, viewerId) {
     chat: chat.list(r.code, viewerId),
     you: me ? r.order.indexOf(me.id) : -1,
     clock: clockView(r),
+    // This player was the host, and someone else is now: their page says so when it opens.
+    lostHost: !!me && !!me.lostHost && me.id !== r.hostId,
     game: g ? viewOf(g) : r.final
   };
 }
@@ -600,6 +610,7 @@ function subscribe(code, playerId, token, res) {
   watchHost(r);
   const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);
   broadcast(r);
+  p.lostHost = false;
   const close = () => {
     clearInterval(heartbeat);
     if (r.clients.delete(client)) {
@@ -641,7 +652,7 @@ function mine(profile) {
 
 function sweep(now = Date.now()) {
   for (const r of [...rooms.values()]) {
-    if (now - r.lastActivity >= TTL_MS) drop(r);
+    if (now - r.lastActivity >= (r.phase === 'over' && !r.clients.size ? OVER_TTL_MS : TTL_MS)) drop(r);
     // A game that was swept from under its room (nobody moved for a day): the room goes with it.
     else if (r.phase === 'playing' && !game.games.has(r.gameId)) drop(r);
   }
@@ -649,9 +660,10 @@ function sweep(now = Date.now()) {
 const sweeper = setInterval(sweep, SWEEP_MS);
 if (typeof sweeper.unref === 'function') sweeper.unref();
 
-// Only for the test suite: moves a room's times up, so a test doesn't have to wait them out.
+// Only for the test suite: moves a room's times up, so a test doesn't have to wait them out, or closes it.
 function hurry(code, what) {
   const r = room(code);
+  if (what === 'close') drop(r);   // one address has ten rooms at once, so a test that's done takes its own away
   if (what === 'host') { r.hostAway = r.hostAway ? Date.now() - HOST_GONE_MS : 0; watchHost(r); }
   if (what === 'clock' && r.clock && r.clock.ends) { r.clock.ends = Date.now() - CLOCK_GRACE_MS; armClock(r); }
   return { ok: true };

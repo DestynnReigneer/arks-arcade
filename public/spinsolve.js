@@ -60,7 +60,7 @@
     mode: 'solo', names: [typeof ArcadeProfile !== 'undefined' && !TV ? ArcadeProfile.name() : '', ''], rounds: 3, players: [], cur: 0, round: 0, puzzle: null,
     used: new Set(), strikes: 0, wedge: null, busy: false, rotation: 0, run: null, state: null,
     config: null, level: 'kids', pack: 'all', banter: null,
-    room: null, snap: null, clk: null, ownMove: null, hostWas: '', endFor: '', seq: 0, moves: [], showing: false, playing: false, acting: 0, nonce: '', own: null, es: null, findTimer: null, detailsCode: '', lobbyChat: null,
+    room: null, snap: null, clk: null, ownMove: null, hostWas: '', line: '', endFor: '', seq: 0, moves: [], showing: false, playing: false, acting: 0, nonce: '', own: null, es: null, findTimer: null, detailsCode: '', lobbyChat: null,
     turnSecs: 45, timeLeft: 0, clock: null, idleSince: 0, jokedThisTurn: false, heckledThisRound: false, heckling: false,
     pin: TV ? '' : (() => { try { return sessionStorage.getItem('spin.adultPin') || ''; } catch { return ''; } })(),
     adultOk: !TV && (() => { try { return sessionStorage.getItem('spin.adultOk') === 'yes'; } catch { return false; } })()
@@ -471,6 +471,7 @@
     board.style.setProperty('--cols', COLS);
     board.innerHTML = '';
     const rows = lines(S.puzzle.board);
+    board.classList.toggle('four', rows.length > 3);   // four lines take the room of three
     // Where each row starts in the answer, so a tile knows its place (data-pos)
     // when the server says which places a letter is in.
     const starts = [];
@@ -504,7 +505,10 @@
       li.className = (i === S.cur ? 'now' : '') + (S.state && (S.state.out || []).includes(i) ? ' out' : '');
       li.innerHTML = '<div class="pn"></div><div class="pr"></div><div class="pt"></div>';
       // This device's own player is You, as in the lobby.
-      li.querySelector('.pn').textContent = S.room && S.snap && S.snap.you === i ? 'You' : p.name;
+      // A name too long for the tile is cut before its number, so Rosalind and Rosalind 2 can be told apart.
+      const name = S.room && S.snap && S.snap.you === i ? 'You' : p.name;
+      const [, base, num = ''] = /^(.*?)( \d+)?$/.exec(name);
+      for (const part of [base, num]) if (part) li.querySelector('.pn').appendChild(document.createElement('span')).textContent = part;
       li.querySelector('.pr').textContent = money(p.round);
       li.querySelector('.pt').textContent = `Total ${money(p.total)}`;
       // On several devices the host can take a player out of the game from their tile (someone who walked away).
@@ -528,6 +532,7 @@
       }
       list.appendChild(li);
     });
+    paintLine();
   }
 
   const consonantsLeft = () => !!(S.state && S.state.consonantsLeft);
@@ -538,7 +543,7 @@
   function render(flash) {
     renderBoard(flash);
     $('categoryLabel').textContent = S.puzzle.category;
-    $('roundLabel').textContent = `Round ${S.round} of ${S.rounds}` + (S.puzzle.pack ? ` · ${S.puzzle.pack}` : '');
+    $('roundLabel').textContent = `Round ${Math.min(S.round, S.rounds)} of ${S.rounds}` + (S.puzzle.pack ? ` · ${S.puzzle.pack}` : '');
     $('strikes').textContent = solo() ? '❌'.repeat(S.strikes) + '⬜'.repeat(MAX_STRIKES - S.strikes) : '';
     renderPlayers();
     const p = S.players[S.cur];
@@ -553,7 +558,13 @@
     $('usedLetters').textContent = S.used.size ? 'Called: ' + [...S.used].sort().join(' ') : '';
   }
 
-  function say(text) { $('turnLine').textContent = text; }
+  function say(text) { S.line = text; paintLine(); }
+  // On several devices, while it's the turn of someone whose device isn't there, the host reads how to go on.
+  function paintLine() {
+    const seat = S.room && S.snap && S.snap.host && !S.busy && S.state && ['turn', 'letter'].includes(S.state.phase) ? S.snap.seats.find(x => x.seat === S.cur) : null;
+    const away = seat && !seat.you && !seat.online && !ArcadeRemoval.blocked();
+    $('turnLine').textContent = away ? `${seat.name} is away. Tap the ✕ on their tile to go on without them.` : S.line;
+  }
 
   // ---- the robot co-host -----------------------------------------------------------
   // A different robot from spin-hosts.js runs each round. It glides along under
@@ -798,6 +809,16 @@
     const size = Math.max(100, Math.min((ah - POINTER) / RIM, aw * 1.6));
     area.style.setProperty('--ww', size + 'px');
     area.style.setProperty('--ft', (ah - RIM * size - 14) + 'px');
+  }
+
+  // On a screen too small for everything the game scrolls: the buttons stay at its bottom, over a fade.
+  function fitGame() {
+    const g = $('game');
+    g.classList.toggle('scrolls', !g.classList.contains('hidden') && g.scrollHeight > g.clientHeight + 2);
+  }
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(fitGame);
+    for (const el of [$('game'), $('puzzleBoard'), $('playerList'), $('usedLetters')]) ro.observe(el);
   }
 
   function setLeds(on) {
@@ -1458,15 +1479,19 @@
   const hostSeat = snap => (snap && snap.seats.find(x => x.host)) || null;
   const hostKey = snap => { const h = hostSeat(snap); return h ? h.id : ''; };
   // The room as the server just sent it. Its clock says how long is left, which is kept as a moment on this device.
-  // When someone else has become the host, everyone is told who.
-  function setSnap(snap) {
+  // When someone else has become the host, everyone is told who. later: whoever asked says it (someone left, and the
+  // two belong in one message). -> what there is to say, or ''.
+  function setSnap(snap, later = false) {
     S.snap = snap;
     const c = snap && snap.clock;
     S.clk = c ? { kind: c.kind, by: c.by, ends: c.left == null ? 0 : Date.now() + c.left } : null;
     const h = hostSeat(snap);
-    if (!h || h.id === S.hostWas) return;
-    if (S.hostWas) toast(h.you ? 'You\'re the host now.' : `${h.name} is the host now.`, 4000);
+    if (!h || h.id === S.hostWas) return '';
+    // (Just opened: only someone who was the host has news.)
+    const news = S.hostWas || snap.lostHost ? (h.you ? 'You\'re the host now.' : `${h.name} is the host now.`) : '';
     S.hostWas = h.id;
+    if (news && !later) toast(news, 4000);
+    return news;
   }
   const newNonce = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
   const roomCall = (path, body = {}) => {
@@ -1599,7 +1624,8 @@
     $('lobbyTitle').textContent = host ? 'Your Spin & Solve lobby' : `${snap.hostName}'s Spin & Solve lobby`;
     $('lobbyCount').textContent = `${snap.seats.length} of ${snap.max} players`;
     ArcadeQR.lobbyButton($('lobbySeats'), 'spinsolve.html', S.room.code);
-    LobbyUI.seats($('lobbySeats'), snap.seats, { max: snap.max, canMute: host,
+    // A device that isn't there says Away, whatever its player tapped before.
+    LobbyUI.seats($('lobbySeats'), snap.seats.map(s => (s.online || s.you ? s : { ...s, host: false, ready: undefined })), { max: snap.max, canMute: host,
       onMute: (seat, on) => roomCall('mute', { seat, on }).then(applySnap, e => toast(e.message)),
       // Remove Player asks the host why first (removal.js); the lobby's own updates show the seat gone.
       onRemove: seat => ArcadeRemoval.ask({ game: 'spinsolve', ...S.room, seat, name: (snap.seats.find(s => s.id === seat) || {}).name || 'this player' }) });
@@ -1751,7 +1777,8 @@
   // at a time and in order.
   function gotMove(m) {
     if (!S.room || !m || !m.room || m.room.code !== S.room.code) return;
-    setSnap(m.room);
+    const willShow = m.kind === 'left' && S.playing && !S.entering && m.seq > S.seq;
+    m.host = setSnap(m.room, willShow);
     if (m.nonce && m.nonce === S.nonce) { S.seq = Math.max(S.seq, m.seq); S.ownMove = S.acting ? m : null; return; }
     if (!S.playing || S.entering || m.seq <= S.seq) return;
     S.moves.push(m);
@@ -1780,11 +1807,13 @@
     }
     if (m.kind === 'left') {
       const gone = res.removed ? `${res.name} was removed from the game.` : `${res.name} left the game.`;
+      if (m.host) toast(`${gone} ${m.host}`, 5000);
       // The turn didn't move (someone else left): whatever this turn was in the middle of carries on.
       if (res.state.cur === S.cur && res.state.phase === S.state.phase) {
         apply(res.state);
         renderPlayers();
-        return toast(gone, 4000);
+        if (!m.host) toast(gone, 4000);
+        return;
       }
       $('letterView').classList.add('hidden');
       $('solveView').classList.add('hidden');

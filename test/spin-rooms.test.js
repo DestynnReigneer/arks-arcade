@@ -282,9 +282,22 @@ async function run({ base }) {
     v = await look(t1);
     await act(at[v.game.cur], 'solve', { guess: 'big <b>shit</b> dog' });
     await new Promise(r => setTimeout(r, 150));
-    await rd.cancel().catch(() => {});
-    const guess = (/"guess":"([^"]*)"[^]*$/.exec(wrongs.join('').split('event: move').pop()) || [])[1];
+    const lastGuess = () => (/"guess":"([^"]*)"/.exec(wrongs.join('').split('event: move').pop()) || [])[1];
+    const guess = lastGuess();
     ok('a wrong try is shown to the others, starred out in a family game', guess === 'BIG B S*** B DOG', String(guess));
+    // Tim 2's turn is kept out of it: the listener is theirs. A long try is cut with an …, and a muted player's isn't passed on.
+    const tryNow = async text => {
+      let g = (await look(t1)).game;
+      while (g.cur !== 1) { await act(at[g.cur], 'solve', { guess: 'zz' }); g = (await look(t1)).game; }
+      await act(t2, 'solve', { guess: text });
+      await new Promise(r => setTimeout(r, 150));
+      return lastGuess();
+    };
+    const long = await tryNow('the quick brown fox jumps over the lazy dog again');
+    ok('a long try ends with an …', long === 'THE QUICK BROWN FOX JUMPS OVER THE LAZY…', String(long));
+    await api(`${room(t1.code)}/mute`, 'POST', { ...seat(t1), seat: t2.playerId, on: true });
+    ok('a muted player\'s try isn\'t shown to the others', await tryNow('something loud') === undefined && !wrongs.join('').includes('SOMETHING LOUD'));
+    await rd.cancel().catch(() => {});
     for (const t of [t1, t3]) await api(`${room(t1.code)}/leave`, 'POST', seat(t));
     await api('/continue/leave', 'POST', { game: 'spinsolve', ref: t1.code }, Lee.h);
   }
@@ -311,6 +324,8 @@ async function run({ base }) {
     const back = await open(h);
     await pause();
     ok('coming back doesn\'t take it back', await hostOf() === 'Kai');
+    const kais = await look(k);
+    ok('…and a device that went away says so in the lobby', kais.seats.find(x => x.name === 'Jo').online === false && kais.lostHost === false);
     await ks.cancel();
     await back.cancel();
     await pause();
@@ -338,6 +353,10 @@ async function run({ base }) {
     await act(h, 'solve', { guess: await answer(h.code) });
     await act(h, 'next');
     const after = await api('/spinsolve/rooms', 'POST', { name: 'Uma', level: 'kids' });
+    // A room on its results with nobody there goes after an hour, and one that's waiting doesn't.
+    const later = async ms => { await api('/spinsolve/test/sweep', 'POST', { ms }); return [(await look(h)).phase, (await look(after.data)).phase].join(); };
+    const soon = await later(59 * 60 * 1000), hour = await later(61 * 60 * 1000);
+    ok('finished rooms nobody is in go after an hour', soon === 'over,lobby' && hour === ',lobby', `${soon} ${hour}`);
     ok('ten at once from one address, and a finished game makes room for another', full && full.status === 429 && more.length <= 9 && after.status === 201, JSON.stringify([full && full.status, more.length, after.status]));
     for (const r of [...more, after.data]) await api(`${room(r.code)}/leave`, 'POST', seat(r));
     for (const t of [h, j]) await api(`${room(h.code)}/leave`, 'POST', seat(t));

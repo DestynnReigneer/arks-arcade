@@ -62,7 +62,7 @@ const Tutorial = (() => {
       root.addEventListener('click', e => { if (e.target === root) close(); });
       document.addEventListener('keydown', e => {
         if (!root || root.hidden) return;
-        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
         if (e.key === 'ArrowRight') show(Math.min(steps.length - 1, index + 1));
         if (e.key === 'ArrowLeft') show(Math.max(0, index - 1));
       });
