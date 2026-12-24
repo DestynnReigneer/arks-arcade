@@ -647,8 +647,8 @@
 
   // ---- levels, tools and the keyboard ------------------------------------------------------------
   function paintLevels() {
-    tabs($('levelSeg'), LEVELS, level, id => { if (id !== level) openLevel(id, mode); });
-    tabs($('modeSeg'), MODES, mode, id => { if (id !== mode) openLevel(level, id); });
+    tabs($('levelSeg'), LEVELS, level, id => { early = false; if (id !== level) openLevel(id, mode); });
+    tabs($('modeSeg'), MODES, mode, id => { early = false; if (id !== mode) openLevel(level, id); });
   }
   function setPencil(on) {
     pencilMode = on;
@@ -814,6 +814,10 @@
   }
 
   // ---- start -----------------------------------------------------------------------------------------
+  // Start can be pressed before the puzzle has arrived (a slow connection, a quick remote). That
+  // press is kept, and the puzzle starts once it's here. Choosing another level drops it.
+  let early = false;
+  $('coverBtn').onclick = () => { early = true; };
   setPencil(false);
   paintLevels();
   build();
@@ -825,5 +829,6 @@
     $('costCheckWord').textContent = s(penalties.checkWord);
     $('costCheckPuzzle').textContent = s(penalties.checkPuzzle);
     document.querySelectorAll('.cost-reveal').forEach((el, k) => { el.textContent = k ? `${s(penalties.reveal)} a letter` : s(penalties.reveal); });
-  }).catch(() => {}).finally(() => openLevel(level));
+  }).catch(() => {}).finally(() => openLevel(level))
+    .then(() => { if (early && !$('cover').classList.contains('hidden')) $('coverBtn').click(); });
 })();
