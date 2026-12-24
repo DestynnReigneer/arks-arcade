@@ -64,7 +64,6 @@
   // Choose game mode: the computer and one device start from here; Create a game
   // lobby and List Hosted Games open their own screens.
   function setMode(mode) {
-    if (S.creating) return;   // a lobby is opening
     if (mode === 'host') return openCreate();
     if (mode === 'find') return openFind();
     S.mode = mode;
@@ -102,7 +101,7 @@
     // With a profile your name comes from it, so there's nothing to ask and the lobby opens right away. The page has
     // to know who's signed in first: a sign-in kept on the device may have ended.
     S.creating = true;
-    try { if (typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId) await ArcadeProfile.arksId().ready; } finally { S.creating = false; }
+    try { if (typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId) await Promise.race([ArcadeProfile.arksId().ready, new Promise(done => setTimeout(done, 4000))]); } finally { S.creating = false; }
     if (profileToken()) return createLobby();
     $('hostNameRow').classList.remove('hidden');
     $('createMsg').textContent = '';
@@ -366,16 +365,16 @@
     const { code, playerId, token } = S.room;
     S.es = new EventSource(`/api/chess/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
     S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
-    S.es.addEventListener('closed', () => { leaveRoom(); show('setup'); toast('The host closed the lobby.'); });
+    S.es.addEventListener('closed', () => { roomGone(); toast('The host closed the lobby.'); });
     // The card saying who removed them and why comes from removal.js.
-    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
+    S.es.addEventListener('removed', () => { roomGone(); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/chess/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); } else again(); })
+        .then(r => { if (r.status === 404 || r.status === 403) { roomGone(); toast('That game has ended.'); } else again(); })
         .catch(again);
     };
   }
@@ -385,6 +384,15 @@
     S.room = null;
     S.snap = null;
     try { sessionStorage.removeItem('chess.room'); } catch { /* unavailable */ }
+  }
+
+  // The room went away on its own: back to a setup that can start another game.
+  function roomGone() {
+    leaveRoom();
+    $('gameChat').classList.add('hidden');
+    if (S.mode === 'room') setMode('ai');
+    S.state = null;
+    show('setup');
   }
 
   function applySnap(snap) {
@@ -873,7 +881,7 @@
 
   // ---- wiring ------------------------------------------------------------------------------
 
-  for (const b of $('modeSeg').querySelectorAll('[data-mode]')) b.addEventListener('click', () => setMode(b.dataset.mode));
+  for (const b of $('modeSeg').querySelectorAll('[data-mode]')) b.addEventListener('click', () => { if (!S.creating) setMode(b.dataset.mode); });   // (not while a lobby is opening)
   for (const b of $('levelSeg').children) b.addEventListener('click', () => { S.level = b.dataset.level; pressed($('levelSeg'), 'level', S.level); });
   for (const b of $('colorSeg').children) b.addEventListener('click', () => { S.colorPref = b.dataset.color; pressed($('colorSeg'), 'color', S.colorPref); });
   for (const b of $('scoreBoardSeg').children) b.addEventListener('click', () => openScores(b.dataset.board));
