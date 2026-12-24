@@ -107,7 +107,6 @@ html.tv .ew-card { max-width: 520px; }
   content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%;
   background: #00ffc2; box-shadow: 0 0 0 2px #1e0e39;
 }
-.ah-menu .ah-first { color: #00ffc2; }
 
 /* The celebrations (fx.js: confetti, coins, banners) stay under the card and the top bar. */
 #fxCanvas, .fx-banner, .fx-flash, .fx-fly { z-index: 39 !important; }

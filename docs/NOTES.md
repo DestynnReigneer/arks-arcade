@@ -1,11 +1,31 @@
 # Status and to-dos
 
-Last updated 2026-12-23. Update this file whenever a piece of work lands or
+Last updated 2026-12-24. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## The top bar's menu is shared, and the home page has it (2026-12-24)
+
+- **The menu behind the nine-square button is a kit file now:** `public/waffle.js` and `waffle.css`, moved out of
+  `topbar.js` and `topbar.css`. `topbar.js` still decides what's in it on a game page (`items`), and nothing about
+  it looks different there. The names games use are the same: `.ah-waffle`, `.ah-menu`, `data-key`, `data-note`,
+  `data-stay`. Every page with the top bar loads `waffle.css` after `topbar.css` and `waffle.js` before `topbar.js`.
+- **The home page has the button too,** between ? and Admin, with Full screen in it (`hub.js`). On a phone the ? moves
+  into the menu as Help. Where the browser has no full screen, Help is always in it, so it's never empty.
+- **Back closes the menu first.** Opening it adds a step to the browser's history, marked `arksMenu`, which is in
+  `POPUPS` in `topbar.js`. An item runs once that step is off again, a few milliseconds after the press, because what
+  it opens (How to play, Points) adds a step of its own. The menu stays up until the item has run, which is how Space
+  Sharks knows the Points chart came from the menu.
+- **On a TV the menu is on the screen now.** It opened past the right edge before, because the TV layout is drawn
+  half as big again and the menu's place didn't count that. The remote's arrows stay inside it (`MODALS` in `tv.js`).
+- **The bell isn't switched on.** `public/bell.js`, `bell.css` and `kit/bell-server.js` are here with their tests
+  (`test/bell-kit.test.js`, `test/browser/bell-kit.spec.js`), and no page loads them. Still to do: the three
+  `/api/bell` routes, `ArksBell.attach` in `topbar.js` and `hub.js`, `sw.js` telling open pages about a new
+  notification (`{ bell: true }`), "Leave this game?" before a notification opens over a game that can't be kept, and
+  the pink dot next to `ew-dot`, the turquoise one for the last game's results, which sits in the same corner.
 
 ## Spin & Solve on several devices (built 2026-12-05, finished 2026-12-23)
 

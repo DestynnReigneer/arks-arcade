@@ -1,0 +1,77 @@
+/* The waffle and its menu (waffle.js). Part of the shared kit: every app has this exact file in
+   public/waffle.css. It keeps its own colors, so the menu looks the same in every app. */
+
+/* The button. Its outline and nine squares are drawn by mist.js (lines only, with the mist in them). */
+button.ah-waffle {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; height: 30px; min-width: 30px; padding: 0; box-sizing: border-box;
+  border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+}
+button.ah-waffle .mist-waffle { width: 30px; height: 30px; }
+button.ah-waffle[aria-expanded="true"] { box-shadow: 0 0 0 3px rgba(155, 123, 255, .28); border-radius: 8px; }
+@media (max-width: 640px) {
+  button.ah-waffle { height: 28px; min-width: 28px; }
+  button.ah-waffle .mist-waffle { width: 28px; height: 28px; }
+  /* A 44px tap area around the 28px button, as Apple asks. */
+  .ah-waffle::after { content: ""; position: absolute; inset: -8px; }
+}
+/* Something is waiting in the menu. */
+.ah-waffle .ah-dot { position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: #ff2ec4; box-shadow: 0 0 8px #ff2ec4; pointer-events: none; }
+
+.ah-menu-back { position: fixed; inset: 0; z-index: 60; background: rgba(5, 2, 12, .5); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  opacity: 0; transition: opacity .2s ease; }
+.ah-menu { position: fixed; z-index: 61; width: 340px; max-width: calc(100vw - 20px); box-sizing: border-box; padding: 14px 12px 12px; border-radius: 20px;
+  color: #f5eaff; font-family: "Rajdhani", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: linear-gradient(#22103f, #22103f) padding-box, linear-gradient(135deg, rgba(255,46,196,.7), rgba(138,63,252,.5), rgba(0,255,194,.7)) border-box;
+  border: 1px solid transparent; box-shadow: 0 20px 50px rgba(0,0,0,.55), 0 0 30px rgba(138,63,252,.15);
+  opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top right; transition: opacity .2s ease, transform .25s cubic-bezier(.2,.8,.2,1); }
+.ah-menu.open, .ah-menu-back.open { opacity: 1; transform: none; }
+.ah-menu h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .16em; color: #9483ae; text-align: center; font-weight: 700; text-transform: uppercase; }
+.ah-menu .grab { display: none; width: 40px; height: 4px; border-radius: 3px; background: #9483ae; margin: 0 auto 10px; opacity: .6; }
+.ah-menu .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+/* A short screen (a phone turned sideways) gets four across, and the menu scrolls
+   inside itself if it still doesn't fit. */
+.ah-menu { max-height: calc(var(--ah-h, var(--app-h, 100dvh)) - 70px); overflow: auto; }
+@media (orientation: landscape) and (max-height: 600px) { .ah-menu { width: 440px; } .ah-menu .grid { grid-template-columns: repeat(4, 1fr); } }
+.ah-menu .grid button { border: 1px solid color-mix(in srgb, #f5eaff 12%, #22103f); background: #2c1350; color: #f5eaff; border-radius: 14px; padding: 10px 4px 8px;
+  display: grid; gap: 5px; justify-items: center; font: inherit; font-size: 14px; font-weight: 700; line-height: 1.15; cursor: pointer; }
+.ah-menu .grid button:hover, .ah-menu .grid button:focus-visible { border-color: color-mix(in srgb, #00ffc2 50%, #22103f); outline: none; }
+.ah-menu .grid .ic { height: 22px; display: grid; place-items: center; font-size: 20px; color: #00ffc2; }
+.ah-menu .grid .ic svg { width: 22px; height: 22px; }
+.ah-menu .grid small { display: block; color: #00ffc2; font-size: 11.5px; font-weight: 600; }
+/* On and Off, told apart at a glance: Off is gray, and a switch that's on has a lit border. */
+.ah-menu .grid small.off { color: #a99bc0; }
+.ah-menu .grid button[aria-pressed="true"] { border-color: #00ffc2; box-shadow: inset 0 0 0 1px #00ffc2, 0 0 12px rgba(0, 255, 194, .35); }
+.ah-menu .grid button[aria-pressed]:focus-visible { outline: 2px solid #f5eaff; outline-offset: 2px; }
+.ah-menu .ah-first { color: #00ffc2; }
+/* Something is waiting in this one: a pink edge, and the bell swings slowly with its clapper a beat behind. */
+.ah-menu .grid button.ah-hot:not(:hover, :focus-visible) { border-color: color-mix(in srgb, #ff2ec4 50%, #22103f); }
+.ah-menu .grid .ah-hot small { color: #ff2ec4; }
+.ah-bell { transform-origin: 50% 12%; transform-box: view-box; }
+.ah-hot .ah-bell { animation: ah-sway 1.7s ease-in-out infinite alternate; }
+.ah-hot .ah-clap { animation: ah-clap 1.7s ease-in-out -.35s infinite alternate; }
+@keyframes ah-sway { from { transform: rotate(-11deg); } to { transform: rotate(11deg); } }
+@keyframes ah-clap { from { transform: translateX(-1.6px); } to { transform: translateX(1.6px); } }
+
+/* A panel inside the menu: its top stays put and its list scrolls. It ends above the bottom of the
+   screen, or above whatever the app keeps there (--ah-foot). */
+.ah-menu.ah-panel { display: flex; flex-direction: column; overflow: hidden;
+  max-height: calc(var(--ah-h, var(--app-h, 100dvh)) - var(--ah-top, 60px) - var(--ah-foot, 10px)); }
+.ah-panel > * { flex: none; }
+.ah-panel .ah-box { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ah-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0 0 10px; }
+.ah-menu .ah-head h3 { margin: 0; }
+.ah-up { position: relative; justify-self: start; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px 0 5px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #f5eaff 12%, #22103f); background: transparent; color: #c9a8dd; font: inherit; font-weight: 700; font-size: 11.5px; line-height: 1;
+  letter-spacing: .16em; text-transform: uppercase; cursor: pointer; }
+.ah-up::after { content: ""; position: absolute; inset: -8px; }
+.ah-up svg { width: 15px; height: 15px; }
+.ah-up:hover { color: #f5eaff; }
+.ah-up:focus-visible { outline: 2px solid #00ffc2; outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .ah-menu { left: 10px !important; right: 10px; top: auto !important; bottom: max(10px, calc(100dvh - var(--app-h, 100dvh) + 10px)); width: auto; max-width: none; transform: translateY(14px); transform-origin: bottom center; }
+  .ah-menu .grab { display: block; }
+  .ah-menu .grid { grid-template-columns: repeat(4, 1fr); }
+  .ah-menu.ah-panel { max-height: calc(var(--app-h, 100dvh) - 70px); }
+}
+@media (prefers-reduced-motion: reduce) { .ah-menu, .ah-menu-back { transition: none; } .ah-hot .ah-bell, .ah-hot .ah-clap { animation: none; } }

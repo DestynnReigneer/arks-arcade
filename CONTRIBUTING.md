@@ -68,7 +68,9 @@ fitted layout gets a line in `GAMES`.
 A few files are kept identical across several apps from one shared kit: the
 server files in `kit/` (`version.js`, `burst-limit.js`, `security.js`,
 `feedback.js`), plus `public/dock.js`, `public/snapframe.js`,
-`public/avatars.js` and `scripts/check-kit.js`. They're copies, so please
+`public/avatars.js`, the top bar's menu (`public/waffle.js` and `.css`), its notifications list
+(`public/bell.js` and `.css`, and `kit/bell-server.js`, which no page uses yet) and
+`scripts/check-kit.js`. `kit/kit.json` has the whole list. They're copies, so please
 don't edit them in this repo. `kit/kit.json` lists each one with a SHA-256
 fingerprint, and `npm test` starts by running `scripts/check-kit.js`, which
 fails if any of them was changed here. The arcade's own settings for that

@@ -1,0 +1,39 @@
+/* The bell's list, inside the waffle's menu (bell.js). Part of the shared kit: every app has this
+   exact file in public/bell.css. */
+.nc-wrap { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.nc-list { min-height: 0; display: flex; flex-direction: column; gap: 7px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 2px; margin: -2px; }
+.nc-list::-webkit-scrollbar { display: none; }
+.nc-list > * { flex: none; }
+.nc-more .nc-list { -webkit-mask-image: linear-gradient(#000 calc(100% - 84px), transparent calc(100% - 24px)); mask-image: linear-gradient(#000 calc(100% - 84px), transparent calc(100% - 24px)); }
+.nc-hint { position: absolute; left: 0; right: 0; bottom: 2px; display: none; justify-content: center; align-items: center; gap: 6px; pointer-events: none;
+  color: #c9a8dd; font-weight: 700; font-size: 13px; line-height: 1; }
+.nc-more .nc-hint { display: flex; }
+.nc-hint svg { width: 14px; height: 14px; }
+.nc-group { margin: 6px 2px 0; font-weight: 700; font-size: 11.5px; line-height: 1; letter-spacing: .16em; text-transform: uppercase; color: #9483ae; }
+.nc-group:first-child { margin-top: 0; }
+
+.nc-item { position: relative; display: block; box-sizing: border-box; padding: 9px 11px 9px 13px; border-radius: 14px; overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, #f5eaff 12%, #22103f); background: #2c1350; color: #f5eaff; font-weight: 600; font-size: 14.5px; line-height: 1.25; text-decoration: none; }
+.nc-item.new { border-color: color-mix(in srgb, #ff2ec4 50%, #22103f); }
+.nc-item.new::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: #ff2ec4; box-shadow: 0 0 8px #ff2ec4; }
+a.nc-item:hover { border-color: color-mix(in srgb, #00ffc2 50%, #22103f); }
+a.nc-item:focus-visible { outline: 2px solid #00ffc2; outline-offset: 0; }
+.nc-top { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; font-weight: 700; font-size: 11.5px; line-height: 1; letter-spacing: .08em; text-transform: uppercase; }
+.nc-app { color: #00ffc2; }
+.nc-when { margin-left: auto; font-weight: 600; font-size: 12.5px; letter-spacing: .02em; text-transform: none; color: #c9a8dd; white-space: nowrap; }
+.nc-title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 700; font-size: 15.5px; }
+.nc-go { flex: none; color: #00ffc2; font-weight: 700; font-size: 12.5px; line-height: 1; letter-spacing: .04em; }
+.nc-body { display: block; color: #e6d6f5; }
+
+.nc-note { padding: 10px 12px; border-radius: 14px; border: 1px dashed color-mix(in srgb, #f5eaff 22%, #22103f); color: #c9a8dd; font-weight: 600; font-size: 14.5px; line-height: 1.3; }
+.nc-note p { margin: 0; }
+.nc-note p + p { margin-top: 6px; }
+.nc-msg { margin: 8px 6px 12px; text-align: center; color: #e6d6f5; font-weight: 600; font-size: 16px; line-height: 1.35; }
+.nc-msg p { margin: 0; }
+.nc-big { display: grid; place-items: center; margin: 4px auto 10px; color: #00ffc2; }
+.nc-big svg { width: 34px; height: 34px; }
+.nc-btn { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 11px; border: 0; border-radius: 10px; background: #00ffc2; color: #14082b;
+  font: inherit; font-weight: 700; font-size: 15px; line-height: 1; letter-spacing: .04em; cursor: pointer; }
+.nc-btn:disabled { opacity: .6; cursor: default; }
+.nc-btn:focus-visible { outline: 2px solid #f5eaff; outline-offset: 2px; }
+.nc-foot { margin: 9px 2px 0; text-align: center; color: #9483ae; font-weight: 600; font-size: 12.5px; line-height: 1.2; }

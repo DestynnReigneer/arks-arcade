@@ -75,7 +75,7 @@ const ArcadeTV = (() => {
 
   const FOCUSABLE = 'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])';
   const BARS = '.ah, #tvBar';
-  const MODALS ='[role="dialog"], [aria-modal="true"], .overlay, .modal, .apf, .tv-overlay, .tut-overlay';
+  const MODALS ='[role="dialog"], .ah-menu.open, [aria-modal="true"], .overlay, .modal, .apf, .tv-overlay, .tut-overlay';
   const shown = e => {
     if (!e || !e.isConnected) return false;
     if (e.closest('[inert], [hidden], .hidden')) return false;

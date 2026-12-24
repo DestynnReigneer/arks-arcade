@@ -1,0 +1,246 @@
+'use strict';
+
+// The bell: the first thing in the waffle's menu, and the list of notifications it opens.
+//
+// Part of the shared kit: every app has this exact file in public/bell.js, with its looks in
+// public/bell.css (which this file adds itself if the page doesn't link it). It needs waffle.js.
+//
+//   ArksBell.attach(waffle, {
+//     url: '/api/bell',             // the app's own addresses: <url>, <url>/count and <url>/seen
+//     headers: () => ({}),          // extra headers for them, if the app wants any
+//     tv: false,                    // a TV: only news for everyone, never one person's own
+//     signIn: { label: 'Sign in with ARKS ID', run: () => { ... } },   // for someone who isn't
+//     notify: {                     // optional: whether notifications pop up on this device
+//       state: async () => 'on',    // 'on', 'off', 'blocked' (only the browser can turn them on
+//                                   // again) or 'none' (this app or device doesn't have them)
+//       turnOn: async () => { ... },// throws an Error whose message can be shown as it is
+//       help: '...'                 // what to do when they're blocked
+//     },
+//     go: (url, item) => { ... }    // optional: opens one. A game that can't be kept asks here
+//   }) -> { check, isOn }
+//
+// The app's server answers (bell-server.js makes these):
+//   GET  <url>/count   { on, signedIn, new }     on: false hides the bell, null changes nothing
+//   GET  <url>         { on, signedIn, new, upTo, items: [{ id, app, appName, kind, title, body, at,
+//                        isNew, action, path, href }] }
+//   POST <url>/seen    { upTo } -> { new }
+//
+// The pink dot. It's asked for when the page opens, when someone comes back to it, and once a
+// minute while it's showing. A service worker can also say a notification just came in, with
+// client.postMessage({ bell: true }), and the page asks again a second later. If the server can't
+// be reached the dot stays as it was. It goes away when the list opens, not when the menu does,
+// and `upTo` keeps something that comes in while they're reading new.
+
+window.ArksBell = (() => {
+  const EVERY_MS = 60 * 1000;
+  const DAY = 24 * 60 * 60 * 1000;
+  const GO = { turn: 'Open game', started: 'Open game', chat: 'Open chat', news: 'Take a look', admin: 'Review' };
+  ArksWaffle.style('bell');
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  const midnight = t => new Date(t).setHours(0, 0, 0, 0);
+  // 2:14 PM today, Thu in the last six days, Dec 13 before that.
+  function when(at, now) {
+    const d = new Date(at), days = Math.round((midnight(now) - midnight(at)) / DAY);
+    if (days <= 0) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return d.toLocaleDateString('en-US', days < 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
+  }
+  // Where tapping one goes: a page of this app, or a whole address in another one. Nothing else.
+  function linkOf(it) {
+    try {
+      if (typeof it.path === 'string' && it.path) {
+        const u = new URL(it.path, location.origin);
+        return it.path[0] === '/' && u.origin === location.origin ? u.href : null;
+      }
+      if (typeof it.href !== 'string' || !it.href) return null;
+      const u = new URL(it.href);
+      return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
+    } catch { return null; }
+  }
+
+  function attach(waffle, { url = '/api/bell', headers = () => ({}), tv = false, signIn = null, notify = null, go = null } = {}) {
+    let on = false, signedIn = false, fresh = 0;
+    let turn = 0;            // only the latest answer about the dot counts
+    const kind = tv ? 'news' : '';
+
+    async function ask(path, { body, query = {} } = {}) {
+      const q = new URLSearchParams({ ...(kind && !body ? { kind } : {}), ...query }).toString();
+      const r = await fetch(url + path + (q ? `?${q}` : ''), {
+        method: body ? 'POST' : 'GET', cache: 'no-store',
+        headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers() },
+        ...(body ? { body: JSON.stringify({ ...body, ...(kind ? { kind } : {}) }) } : {})
+      });
+      if (r.status === 404) return { on: false };
+      if (r.status === 401) return { on: true, signedIn: false };
+      if (!r.ok) throw new Error(String(r.status));
+      const d = await r.json();
+      return { on: true, signedIn: true, ...d };
+    }
+
+    function take(d) {
+      if (d.on === null) return;
+      const was = on;
+      on = d.on !== false;
+      signedIn = on && d.signedIn !== false;
+      fresh = signedIn && d.new > 0 ? d.new : 0;
+      waffle.dot(fresh, `${fresh} new ${fresh === 1 ? 'notification' : 'notifications'}`);
+      // (A bell that turns up while the menu is open waits for the next time, so nothing moves
+      // under a finger.)
+      if (was) waffle.refresh();
+    }
+    async function check({ now = false } = {}) {
+      if (document.hidden) return;
+      const mine = ++turn;
+      try {
+        const d = await ask('/count', now ? { query: { fresh: '1' } } : {});
+        if (mine === turn) take(d);
+      } catch { /* the dot stays as it was */ }
+    }
+
+    // ---- the list -------------------------------------------------------------------------
+    let shown = 0;           // which opening of the list this is, so a slow answer to an old one is dropped
+    let sized = null;
+
+    function button(text, run) {
+      const b = el('button', 'nc-btn', text);
+      b.type = 'button';
+      b.addEventListener('click', run);
+      return b;
+    }
+    function message(box, text, ...more) {
+      const m = el('div', 'nc-msg');
+      const bell = el('span', 'nc-big');
+      bell.append(ArksWaffle.drawing('bell'));
+      m.append(bell, el('p', '', text), ...more);
+      box.replaceChildren(m);
+    }
+
+    function row(it, now) {
+      const to = linkOf(it);
+      const r = el(to ? 'a' : 'div', 'nc-item' + (it.isNew ? ' new' : ''));
+      const top = el('span', 'nc-top');
+      top.append(el('span', 'nc-app', String(it.appName || '').replace(/^ARKS (?!ID$)/, '')), el('span', 'nc-when', when(it.at, now)));
+      const title = el('span', 'nc-title');
+      title.append(el('span', '', it.title));
+      r.append(top, title);
+      if (it.body) r.append(el('span', 'nc-body', it.body));
+      if (to) {
+        title.append(el('span', 'nc-go', `${it.action || GO[it.kind] || 'Open'} ›`));
+        r.href = to;
+        r.addEventListener('click', e => {
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          // The menu's history steps come off first, so Back from there lands on this page.
+          waffle.close().then(() => (go ? go(to, it) : location.assign(to)));
+        });
+      }
+      return r;
+    }
+
+    // Notifications are off on this device: say why it was quiet, and offer to turn them on.
+    function offNote(state) {
+      const n = el('div', 'nc-note');
+      const line = el('p', '', 'Notifications are off on this device, so nothing pops up here. I still keep what you missed.');
+      n.append(line);
+      if (state === 'blocked') { if (notify.help) n.append(el('p', '', notify.help)); return n; }
+      const b = button('Turn on', async () => {
+        b.disabled = true;
+        try { await notify.turnOn(); n.remove(); } catch (e) { line.textContent = e.message; b.disabled = false; }
+      });
+      n.append(b);
+      return n;
+    }
+
+    async function draw(box) {
+      const mine = ++shown;
+      const here = () => mine === shown && box.isConnected;
+      if (on && !signedIn) { guest(box); return; }
+      const slow = setTimeout(() => { if (here()) box.replaceChildren(el('p', 'nc-foot', 'Loading…')); }, 400);
+      let d, state = '';
+      try {
+        [d, state] = await Promise.all([ask(''), notify && !tv ? Promise.resolve().then(notify.state).catch(() => '') : '']);
+      } catch { d = null; }
+      clearTimeout(slow);
+      if (!here()) return;
+      if (!d || d.on === null || (d.on && d.signedIn && !Array.isArray(d.items))) {
+        message(box, 'Your notifications didn\'t load. Wait a moment and try again.', button('Try again', () => { box.replaceChildren(); draw(box); }));
+        return;
+      }
+      if (d.on === false || !d.signedIn) {
+        turn++; take(d);
+        if (d.on === false) waffle.close(); else guest(box);
+        return;
+      }
+      const note = state === 'off' || state === 'blocked' ? offNote(state) : null;
+      if (!d.items.length) {
+        message(box, tv ? 'There\'s no news yet. When a game is added, it will show up here.'
+          : 'You don\'t have any notifications yet. When it\'s your turn or someone sends a chat message, it will show up here.');
+        if (note) box.prepend(note);
+      } else list(box, d.items, note);
+      looked(d.upTo);
+    }
+
+    function list(box, items, note) {
+      const now = Date.now(), today = midnight(now);
+      const wrap = el('div', 'nc-wrap'), scroll = el('div', 'nc-list');
+      const groups = [['New', i => i.isNew], ['Today', i => !i.isNew && i.at >= today], ['Earlier', i => !i.isNew && i.at < today]];
+      if (note) scroll.append(note);
+      for (const [name, has] of groups) {
+        const some = items.filter(has);
+        if (some.length) scroll.append(el('div', 'nc-group', name), ...some.map(i => row(i, now)));
+      }
+      const hint = el('div', 'nc-hint', 'There\'s more below.');
+      hint.prepend(ArksWaffle.drawing('down'));
+      wrap.append(scroll, hint);
+      box.replaceChildren(wrap, el('p', 'nc-foot', tv ? 'Press OK to open it, or Back to close.' : 'I keep these for 30 days.'));
+      // No scroll bar: the end of the list fades while there's more under it.
+      const more = () => wrap.classList.toggle('nc-more', scroll.scrollTop + scroll.clientHeight < scroll.scrollHeight - 4);
+      scroll.addEventListener('scroll', more, { passive: true });
+      if (sized) sized.disconnect();
+      sized = new ResizeObserver(more);
+      sized.observe(scroll);
+      more();
+      // On a TV the highlight starts on the newest one.
+      const first = tv && scroll.querySelector('a');
+      if (first) first.focus({ preventScroll: true });
+    }
+
+    function guest(box) {
+      message(box, 'Sign in to see what you missed.', ...(signIn ? [button(signIn.label, () => waffle.close().then(signIn.run))] : []));
+    }
+
+    // They've looked: the dot goes away here at once, and everywhere else once the server knows.
+    async function looked(upTo) {
+      const mine = ++turn;
+      take({ new: 0 });
+      if (!(upTo > 0)) return;
+      try {
+        const d = await ask('/seen', { body: { upTo } });
+        if (mine === turn) take(d);
+      } catch { /* the next check says what's still new */ }
+    }
+
+    const panel = { title: 'Notifications', draw, closed: () => { shown++; if (sized) { sized.disconnect(); sized = null; } } };
+    waffle.add(() => {
+      // (A TV nobody set up has no one to sign in.)
+      if (!on || (tv && !signedIn)) return null;
+      return { key: 'bell', icon: 'bell', label: 'Notifications', note: fresh ? `${fresh} new` : '', hot: fresh > 0, panel };
+    });
+
+    check();
+    setInterval(check, EVERY_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    window.addEventListener('pageshow', e => { if (e.persisted) check(); });
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.bell) setTimeout(() => check({ now: true }), 1000); });
+    }
+    return { check, get isOn() { return on; } };
+  }
+
+  return { attach, when, linkOf };
+})();

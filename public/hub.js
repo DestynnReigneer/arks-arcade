@@ -966,7 +966,17 @@
   document.addEventListener('keydown', onKey);
   $('arcadeTitle').addEventListener('click', onTitleTap);
   $('lockup').addEventListener('click', onTitleTap);
-  $('helpOpen').onclick = () => $('helpModal').classList.remove('hidden');
+  const openHelp = () => $('helpModal').classList.remove('hidden');
+  $('helpOpen').onclick = openHelp;
+  // The waffle's menu (waffle.js). The bar's ? is in here on a phone, and where the browser has no full screen, so the
+  // menu is never empty.
+  ArksWaffle.create({
+    button: document.querySelector('.ah-waffle'),
+    items: () => {
+      const full = ArksWaffle.fullScreen();
+      return [(!full || window.matchMedia('(max-width: 640px)').matches) && { icon: '?', label: 'Help', run: openHelp }, full];
+    }
+  });
   $('helpClose').onclick = () => $('helpModal').classList.add('hidden');
   $('insertCoin').addEventListener('click', insertCoin);
   $('insertCoin').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); insertCoin(); } });
