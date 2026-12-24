@@ -182,7 +182,7 @@ The four share `public/game-shell.js` (game-over panel, saving scores, high-scor
 ### Big Swing (`/bigswing.html`)
 
 A 3D batting cabinet, in the spirit of the ones where a ball rolls down a track to a real bat at home plate. Hold
-(the game, the big button, Space, or a controller's A, X, R1 or right trigger) to pull the bat back, and let go to
+(the game, the big button, Space, or a controller's X, R1 or right trigger) to pull the bat back, and let go to
 swing: the bat is spring-loaded, so it starts slow and snaps through the plate. Early sends the ball left and late
 sends it right, into the slots at the back wall (single, double, triple and out, shuffled before every pitch), and a
 full-power swing right over the plate flies into the home-run target. Runners go around the bases, three strikes or

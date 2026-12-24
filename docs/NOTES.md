@@ -16,6 +16,10 @@ order they were clicked, and keep the rest pinned here.
 - **Chess** asks for the host's color once, in the lobby. A lobby starts with the host as White.
 - **The countdown tune's button** is an hourglass now, since 🎵 means music everywhere else (`Blip.tuneButton`).
 - **ARKS Racer** only shows its Steering choice on a device with a touch screen (`touchOnly` in a cabinet's options).
+- **Rambler's running total** goes by the round's own shortest word (`pointsFor(word, min)`), so a 3-letter word on Easy
+  with the 5×5 grid shows its 2 points. The Points chart doesn't mention the grid anymore; How to play has the lengths.
+- **The hint under Big Swing, Bucket Drop, the Launcher and the Train Station** names the controller buttons that work
+  in a browser: X, R1 and the right trigger.
 - `test/browser/settings-tidy.spec.js` covers these.
 
 ## Space Sharks: Auto shoot in the menu, and a place for a person's own settings (2026-12-21)

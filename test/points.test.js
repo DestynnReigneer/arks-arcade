@@ -62,7 +62,7 @@ async function run({ base } = {}) {
 
   // Rambler's page works out points with its own pointsFor (public/rambler.js); read it as the page has it.
   const pageSrc = read('public/rambler.js');
-  const pfText = pageSrc.match(/function pointsFor\(word, size\) \{[\s\S]*?\n\}/);
+  const pfText = pageSrc.match(/function pointsFor\(word, min = 3\) \{[\s\S]*?\n\}/);
   const pagePointsFor = pfText ? vm.runInNewContext(`(${pfText[0]})`) : null;
 
   // Wordless keeps its numbers in the page and on the server; both must say the same.
@@ -110,16 +110,10 @@ async function run({ base } = {}) {
   ok('wordless: a hint costs what the server takes', cell(charts.wordless, '💡 Each hint you use') === `−${wordlessServer.HINT_PENALTY}`);
   // Rambler
   ok('rambler: the page\'s pointsFor was found', typeof pagePointsFor === 'function');
-  for (const size of [4, 5]) {
-    for (let n = 3; n <= 10; n++) {
-      const w = 'A'.repeat(n);
-      if (pagePointsFor(w, size) !== rambler.wordPoints(w, size)) ok(`rambler: page and server agree on ${n} letters (size ${size})`, false);
-    }
-  }
-  ok('rambler: the page scores every length the way the server does', [4, 5].every(size => [3, 4, 5, 6, 7, 8, 9, 10].every(n => pagePointsFor('A'.repeat(n), size) === rambler.wordPoints('A'.repeat(n), size))));
+  ok('rambler: the page scores every length the way the server does', [3, 4].every(min => [4, 5].every(size => [3, 4, 5, 6, 7, 8, 9, 10].every(n => pagePointsFor('A'.repeat(n), min) === rambler.wordPoints('A'.repeat(n), size, min)))));
   ok('rambler: theme words are worth what the server multiplies by', P.TYPED.ramblerTheme === rambler.THEME_MULTIPLIER);
   ok('rambler: 8 letters or more is 20 points', cell(charts.rambler, '8 letters or more') === '20 points' && cell(charts.rambler, '8 letters or more') === `${rambler.wordPoints('AAAAAAAA', 4)} points`);
-  ok('rambler: 3 or 4 letters is 2 points', cell(charts.rambler, '3 or 4 letters (4 on the 5×5 grid)') === '2 points');
+  ok('rambler: 3 or 4 letters is 2 points', cell(charts.rambler, '3 or 4 letters') === '2 points');
   // Words with Family
   ok('words with family: Q and Z are worth 10', cell(charts.crisscross, 'Q - Z') === String(CC.VALUES.Q));
   ok('words with family: every letter is listed once', charts.crisscross.rows.filter(Array.isArray).map(r => r[0]).join(' ').split(/\s+/).filter(x => /^[A-Z]$/.test(x)).length === Object.keys(CC.VALUES).filter(k => k !== '?').length);
