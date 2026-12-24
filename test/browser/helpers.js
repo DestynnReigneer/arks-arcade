@@ -38,8 +38,8 @@ async function openPage(page, path) {
   await page.waitForURL(u => new URL(u).pathname === (path === '/' ? '/' : path.split('?')[0]), { timeout: 15000 });
   // On a slow machine Chromium sometimes asks for the page twice after those stops, throws the first one away, and
   // now and then never says that one of its requests ended. The page is fine, but the network never counts as quiet,
-  // so after 20 quiet-less seconds a page that has finished loading is good enough.
-  await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(async e => {
+  // so after 10 seconds a page that has finished loading is good enough.
+  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(async e => {
     if (!/Timeout/.test(e.message) || await page.evaluate(() => document.readyState) !== 'complete') throw e;
   });
 }
