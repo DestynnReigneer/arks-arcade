@@ -485,7 +485,7 @@
 
   // ---- levels and settings ---------------------------------------------------------------------
   function paintLevels() {
-    tabs($('levelSeg'), LEVELS, level, id => { early = false; if (id !== level) openLevel(id); });
+    tabs($('levelSeg'), LEVELS, level, id => { if (id !== level) openLevel(id); });
   }
   function setNotes(on) {
     notesMode = on;
@@ -702,13 +702,9 @@
   ArcadeBack.setup({ atMenu: () => !run || !!run.paused || !!run.finished, back: () => setPaused(true) });
 
   // ---- start -----------------------------------------------------------------------------------------
-  // Start can be pressed before the puzzle has arrived (a slow connection, a quick remote). That
-  // press is kept, and the puzzle starts once it's here. Choosing another level drops it.
-  let early = false;
-  $('coverBtn').onclick = () => { early = true; };
+  const ready = ArcadeKit.earlyStart($('coverBtn'));   // Start pressed before the puzzle is here
   setNotes(false);
   paintLevels();
   paint();
-  api('/api/sudoku/levels').then(info => { today = info.day; }).catch(() => {}).finally(() => openLevel(level))
-    .then(() => { if (early && !$('cover').classList.contains('hidden')) $('coverBtn').click(); });
+  api('/api/sudoku/levels').then(info => { today = info.day; }).catch(() => {}).finally(() => openLevel(level)).then(ready);
 })();
