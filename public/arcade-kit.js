@@ -135,8 +135,9 @@ const ArcadeKit = (() => {
     let pressed = 0;
     const drop = () => { pressed = 0; };
     const hidden = () => { if (document.hidden) drop(); };
-    const spots = [['pointerdown', drop], ['keydown', drop], ['visibilitychange', hidden]];
-    // The press on Start itself drops first and is kept after, because its click comes last.
+    const spots = [['pointerdown', drop], ['keydown', drop], ['click', drop], ['visibilitychange', hidden]];
+    // (A game controller's press is a click with nothing before it.) The press on Start itself drops first and is
+    // kept after, because the button's own click handler runs last.
     spots.forEach(([type, fn]) => document.addEventListener(type, fn, true));
     btn.onclick = () => { pressed = Date.now(); };
     return function ready() {

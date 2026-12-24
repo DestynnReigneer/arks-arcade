@@ -46,7 +46,8 @@ for (const game of ['clueless', 'sudoku']) {
       hide(true); hide(false);
     }),
     'How to play is open': page => page.evaluate(() => document.getElementById('helpBtn').click()),
-    'another level was chosen': page => page.locator('#levelSeg button[aria-pressed=false], #levelSeg button[aria-selected=false]').first().click()
+    'a controller chose another level': page => page.evaluate(() => document.querySelector('#levelSeg button[aria-pressed=false]').click()),
+    'another level was chosen': page => page.locator('#levelSeg button[aria-pressed=false]').first().click()
   };
   for (const [what, moveOn] of Object.entries(MOVED_ON)) {
     test(`${game}: an early Start is dropped when ${what}`, async ({ page }) => {
@@ -61,17 +62,48 @@ for (const game of ['clueless', 'sudoku']) {
   }
 }
 
-test('clueless: a level chosen and started before the levels answered is kept', async ({ page }) => {
-  const it = await early(page, 'clueless');
-  let go;
-  const wait = new Promise(r => { go = r; });
-  await page.route('**/api/clueless/start', async route => { await wait; await route.continue(); });
-  await page.locator('#levelSeg button', { hasText: 'Big' }).click();
-  await page.locator('#coverBtn').click();
-  await it.release();
-  await page.waitForTimeout(300);
-  go();
-  await expect(page.locator('#cover')).toBeHidden();
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
-  expect(it.starts()).toBe(1);
-});
+// The level the page opens on, and another one to choose.
+const LEVELS = { clueless: ['Mini', 'Big'], sudoku: ['Easy', 'Medium'] };
+for (const [game, [first, other]] of Object.entries(LEVELS)) {
+  const pick = (page, name) => page.locator('#levelSeg button', { hasText: name }).click();
+  const saved = page => page.evaluate(g => Object.entries(localStorage).filter(([k]) => k.startsWith(`${g}.current.`)).map(([k, v]) => `${k}=${v}`).sort(), game);
+
+  test(`${game}: a level chosen and started early starts, once`, async ({ page }) => {
+    const it = await early(page, game);
+    await pick(page, other);
+    await page.locator('#coverBtn').click();
+    expect(it.starts()).toBe(0);
+    await it.release();
+    await expect(page.locator('#cover')).toBeHidden();
+    await expect(page.locator('#levelSeg button', { hasText: other })).toHaveAttribute('aria-pressed', 'true');
+    expect(it.starts()).toBe(1);
+  });
+
+  test(`${game}: a guest's puzzle under way isn't replaced by an early Start`, async ({ page }) => {
+    await quietFonts(page);
+    await page.goto(`/${game}.html`);
+    await page.getByRole('button', { name: /Play as a guest/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForLoadState('networkidle');
+    await pick(page, other);
+    await page.locator('#coverBtn').click();
+    await expect(page.locator('#cover')).toBeHidden();
+    const before = await saved(page);
+    expect(before).toHaveLength(1);
+    await pick(page, first);
+    await expect(page.locator('#cover')).toBeVisible();
+
+    let release, starts = 0;
+    const held = new Promise(r => { release = r; });
+    await page.route(`**/api/${game}/levels`, async route => { await held; await route.continue(); });
+    page.on('request', r => { if (r.url().endsWith(`/api/${game}/start`)) starts++; });
+    await page.reload();
+    await pick(page, other);
+    await page.locator('#coverBtn').click();
+    release();
+    await expect(page.locator('#cover')).toBeHidden();
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+    expect(await saved(page)).toEqual(before);
+    expect(starts, 'the same puzzle, not a new one').toBe(0);
+  });
+}

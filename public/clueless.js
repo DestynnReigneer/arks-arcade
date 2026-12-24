@@ -350,12 +350,16 @@
   const playing = () => !!run && !run.paused && !run.finished && !busy;
 
   let opening = 0;
+  let here = false;               // the levels have answered
   async function openLevel(lv, md = mode) {
     const ticket = ++opening;
     level = lv; mode = md;
     store('clueless.level', lv);
     store('clueless.mode', md);
     paintLevels();
+    // Until the levels answer, today's date isn't known, so a puzzle already under way can't be found: starting now
+    // would put a new one over it. The choice is kept, and this runs again once they're here.
+    if (!here) return;
     ArcadeEnd.clear();
     document.body.dataset.state = 'ready';
     run = null; P = null; letters = []; marks = {}; solved = new Set(); sel = -1;
@@ -826,7 +830,5 @@
     $('costCheckWord').textContent = s(penalties.checkWord);
     $('costCheckPuzzle').textContent = s(penalties.checkPuzzle);
     document.querySelectorAll('.cost-reveal').forEach((el, k) => { el.textContent = k ? `${s(penalties.reveal)} a letter` : s(penalties.reveal); });
-  }).catch(() => {})
-    // Someone who picked a level and pressed Start before this answered keeps the puzzle they're getting.
-    .then(() => { if (!busy && !run) return openLevel(level); }).then(ready);
+  }).catch(() => {}).finally(() => { here = true; return openLevel(level); }).then(ready);
 })();
