@@ -18,8 +18,12 @@
 //     },
 //     looking: () => ['game-12'],   // optional: the tags of what's on the screen right now. Its own
 //                                   // notifications are marked seen instead of lighting the dot
-//     covering: on => { ... },      // optional: the list opened (true) or went away (false), for a game
-//                                   // that waits behind it
+//     covering: on => { ... },      // optional: true when the list opens, false once the whole menu is gone,
+//                                   // for a game that waits behind it. Opening one holds it too, until `go`
+//                                   // is done (it can ask something first), so calls can overlap: count them
+//     openedAs: () => 'p12',        // optional: who the page was opened as, any id the app's server knows.
+//                                   // It goes along with "seen" as `as`, so a page left open by one person
+//                                   // never marks another's
 //     go: (url, item) => { ... }    // optional: opens one. A game that can't be kept asks here
 //   }) -> { check, isOn, fresh }        fresh is how many are new, as far as this page knows
 //
@@ -27,7 +31,7 @@
 //   GET  <url>/count   { on, signedIn, new }     on: false hides the bell, null changes nothing
 //   GET  <url>         { on, signedIn, new, upTo, items: [{ id, app, appName, kind, title, body, at,
 //                        isNew, action, path, href }] }
-//   POST <url>/seen    { upTo } or { tag } -> { new }
+//   POST <url>/seen    { upTo } or { tag }, and { as } with openedAs -> { new }
 //
 // The pink dot. It's asked for when the page opens, when someone comes back to it, and once a
 // minute while it's showing. A service worker can also say a notification just came in, with
@@ -38,7 +42,7 @@
 window.ArksBell = (() => {
   const EVERY_MS = 60 * 1000;
   const DAY = 24 * 60 * 60 * 1000;
-  const GO = { turn: 'Open game', started: 'Open game', chat: 'Open chat', news: 'Take a look', admin: 'Review' };
+  const GO = { turn: 'Open game', started: 'Open game', chat: 'Open chat', news: 'Take a look', admin: 'Review', ban: 'Open Arcade' };
   ArksWaffle.style('bell');
 
   function el(tag, cls, text) {
@@ -68,7 +72,7 @@ window.ArksBell = (() => {
     } catch { return null; }
   }
 
-  function attach(waffle, { url = '/api/bell', headers = () => ({}), tv = false, signIn = null, notify = null, looking = () => [], covering = () => {}, go = null } = {}) {
+  function attach(waffle, { url = '/api/bell', headers = () => ({}), tv = false, signIn = null, notify = null, looking = () => [], covering = () => {}, openedAs = null, go = null } = {}) {
     let on = false, signedIn = false, fresh = 0;
     let turn = 0;            // only the latest answer about the dot counts
     const kind = tv ? 'news' : '';
@@ -99,8 +103,12 @@ window.ArksBell = (() => {
       // under a finger.)
       if (was) waffle.refresh();
     }
+    // While the server is being told they've looked, a count would only say what it said before that, and
+    // it would take the place of the answer. So it waits (but never on a request that hangs).
+    let telling = null;
     async function check({ now = false } = {}) {
       if (document.hidden) return;
+      if (telling) await Promise.race([telling, new Promise(r => setTimeout(r, 10000))]);
       const mine = ++turn;
       try {
         let d = await ask('/count', now ? { query: { fresh: '1' } } : {});
@@ -112,11 +120,12 @@ window.ArksBell = (() => {
     // What came in for the thing on the screen isn't news: they're looking at it. d is the count that said
     // something is new. Asked again only when that number moves.
     let settled = '';
+    const seen = body => ask('/seen', { body: { ...body, ...(openedAs && typeof openedAs() === 'string' ? { as: openedAs() } : {}) } });
     async function watched(d) {
       const tags = looking();
       if (!tags.length || settled === `${tags} ${d.new}`) return d;
       for (const tag of tags) {
-        const left = await ask('/seen', { body: { tag } });
+        const left = await seen({ tag });
         if (left.on !== null) d = left;
       }
       settled = `${tags} ${d.new}`;
@@ -157,7 +166,8 @@ window.ArksBell = (() => {
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
           // The menu's history steps come off first, so Back from there lands on this page.
-          waffle.close().then(() => (go ? go(to, it) : location.assign(to)));
+          covering(true);
+          waffle.close().then(() => (go ? go(to, it) : location.assign(to))).finally(() => covering(false));
         });
       }
       return r;
@@ -166,7 +176,7 @@ window.ArksBell = (() => {
     // Notifications are off on this device: say why it was quiet, and offer to turn them on.
     function offNote(state) {
       const n = el('div', 'nc-note');
-      const line = el('p', '', 'Notifications are off on this device, so nothing pops up here. I still keep what you missed.');
+      const line = el('p', '', 'Notifications are off on this device.');
       n.append(line);
       if (state === 'blocked') { if (notify.help) n.append(el('p', '', notify.help)); return n; }
       const b = button('Turn on', async () => {
@@ -189,8 +199,10 @@ window.ArksBell = (() => {
       } catch { d = null; }
       clearTimeout(slow);
       if (!here()) return;
+      // (Whatever comes next lands under a finger that may still be tapping.)
+      waffle.settle();
       if (!d || d.on === null || (d.on && d.signedIn && !Array.isArray(d.items))) {
-        message(box, 'Your notifications didn\'t load. Wait a moment and try again.', button('Try again', () => { box.replaceChildren(); draw(box); }));
+        message(box, 'Your notifications didn\'t load.', button('Try again', () => { box.replaceChildren(); draw(box); }));
         return;
       }
       if (d.on === false || !d.signedIn) {
@@ -200,8 +212,8 @@ window.ArksBell = (() => {
       }
       const note = state === 'off' || state === 'blocked' ? offNote(state) : null;
       if (!d.items.length) {
-        message(box, tv ? 'There\'s no news yet. When a game is added, it will show up here.'
-          : 'You don\'t have any notifications yet. When it\'s your turn or someone sends a chat message, it will show up here.');
+        message(box, tv ? 'There\'s no news right now.'
+          : 'You don\'t have any notifications right now. I\'ll let you know here when it\'s your turn or someone sends a chat message.');
         if (note) box.prepend(note);
       } else list(box, d.items, note);
       looked(d.upTo);
@@ -219,7 +231,7 @@ window.ArksBell = (() => {
       const hint = el('div', 'nc-hint', 'There\'s more below.');
       hint.prepend(ArksWaffle.drawing('down'));
       wrap.append(scroll, hint);
-      box.replaceChildren(wrap, el('p', 'nc-foot', tv ? 'Press OK to open it, or Back to close.' : 'I keep these for 30 days.'));
+      box.replaceChildren(wrap, el('p', 'nc-foot', tv ? 'Press OK to open one.' : 'I keep these for 30 days.'));
       // No scroll bar: the end of the list fades while there's more under it.
       const more = () => wrap.classList.toggle('nc-more', scroll.scrollTop + scroll.clientHeight < scroll.scrollHeight - 4);
       scroll.addEventListener('scroll', more, { passive: true });
@@ -241,13 +253,15 @@ window.ArksBell = (() => {
       const mine = ++turn;
       take({ new: 0 });
       if (!(upTo > 0)) return;
-      try {
-        const d = await ask('/seen', { body: { upTo } });
-        if (mine === turn) take(d);
-      } catch { /* the next check says what's still new */ }
+      const told = telling = seen({ upTo }).then(d => { if (mine === turn) take(d); }, () => { /* the next check says what's still new */ })
+        .then(() => { if (telling === told) telling = null; });
+      await told;
     }
 
-    const panel = { title: 'Notifications', draw: box => { covering(true); draw(box); }, closed: () => { covering(false); shown++; if (sized) { sized.disconnect(); sized = null; } } };
+    let covered = false;
+    const cover = on => { if (covered !== on) { covered = on; covering(on); } };
+    waffle.whenClosed(() => cover(false));
+    const panel = { title: 'Notifications', draw: box => { cover(true); draw(box); }, closed: () => { shown++; if (sized) { sized.disconnect(); sized = null; } } };
     waffle.add(() => {
       // (A TV nobody set up has no one to sign in.)
       if (!on || (tv && !signedIn)) return null;

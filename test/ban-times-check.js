@@ -25,6 +25,9 @@ console.log(JSON.stringify([
     R.endsWords(R.endsFor('today', at(9)), at(9)) === 'At midnight' && R.endsWords(R.endsFor('1w', at(20)), at(20)) === 'December 15' && R.endsWords(null, at(20)) === 'When you end it'],
   ['how long ago a host removed someone', R.ago(at(20), at(20) + 20000) === 'a moment ago' && R.ago(at(20), at(20, 1)) === '1 minute ago' &&
     R.ago(at(20), at(20, 20)) === '20 minutes ago' && R.ago(at(19), at(20, 10)) === '1 hour ago' && R.ago(at(9), at(20)) === '11 hours ago'],
+  ['the whole line, with why', R.banLine('1h', 'for being rude') === 'The admin banned you from every lobby for 1 hour, for being rude.' &&
+    R.banLine('today', 'for being rude') === 'The admin banned you from every lobby until midnight, for being rude.' &&
+    R.banLine('open', 'for being rude') === 'The admin banned you from every lobby for being rude, until the admin ends it.'],
   ['how long, in words', R.howLong('1h') === 'for 1 hour' && R.howLong('today') === 'for the rest of today' && R.howLong('open') === 'until the admin ends it' && R.howLong('open', true) === 'until you end it'],
   ['a ban that ran out keeps nobody out', (() => {
     const db = R.db.db;

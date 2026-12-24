@@ -572,6 +572,12 @@
 
   // Leaving the page pauses the run.
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  // The bell's list over it does too, and the run carries on once it's gone (arcade-bell.js).
+  let pausedForList = false;
+  window.addEventListener('arcade:list', e => {
+    if (e.detail.open) { if (mode === 'playing' || mode === 'resuming') { pausedForList = true; if (mode === 'resuming') mode = 'paused'; else pause(); } return; }
+    if (pausedForList) { pausedForList = false; resume(); }
+  });
   window.addEventListener('pagehide', pause);
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));

@@ -11,6 +11,9 @@
 // looked at, so one that was copied can't read anyone's notifications. Asking doesn't count as using the
 // arcade, because every open page asks once a minute.
 //
+// A page also says who it was opened as (`as`, a profile's id). When that isn't who is signed in now, "seen" marks
+// nothing: a game one person left open doesn't mark another person's. It can only ever stop a mark.
+//
 // A TV only gets news for everyone. That's decided here: a TV's own account, or anyone signed in on the
 // TV app. (A page can ask for only the news too, which never shows more.)
 
@@ -28,15 +31,19 @@ function createBellRoutes({ arks }) {
     res.set('Cache-Control', 'no-store');
     const me = arks.glance(req);
     req.bellWho = me && { session: me.sessionId, person: me.userId };
+    req.bellProfile = me && me.profileId;
     const asked = req.method === 'POST' ? (req.body || {}).kind : req.query.kind;
     req.bellKind = (me && me.tv) || TV_APP.test(req.get('User-Agent') || '') || asked === 'news' ? 'news' : '';
     next();
   });
-  const reply = (res, { status, body }) => res.status(status).json(body);
+  // (The service being away isn't the arcade's error: a line in the error log for every page that asks would bury
+  // the real ones.)
+  const reply = (res, { status, body }) => { if (status === 502) res.locals.errorLogged = true; res.status(status).json(body); };
   router.get('/api/bell/count', async (req, res) => reply(res, await bell.count(req.bellWho, { kind: req.bellKind, fresh: req.query.fresh === '1' })));
   router.get('/api/bell', async (req, res) => reply(res, await bell.list(req.bellWho, { kind: req.bellKind })));
   router.post('/api/bell/seen', async (req, res) => {
-    const { upTo, tag } = req.body || {};
+    const { upTo, tag, as } = req.body || {};
+    if (as !== undefined && as !== (req.bellProfile || '')) return reply(res, await bell.count(req.bellWho, { kind: req.bellKind }));
     reply(res, await bell.seen(req.bellWho, { upTo, tag, kind: req.bellKind }));
   });
   return router;

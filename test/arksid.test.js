@@ -441,15 +441,35 @@ async function run({ base, root, fake, admin: ADMIN }) {
     };
     const w = await askBan();
     const toAdmin = fake.pushes[0] || {};
-    ok('someone asking for a ban tells the admins, as an admin notice', !!w && !!w.ban && fake.pushes.length === 1 && toAdmin.to === fake.users.sam.id && toAdmin.kind === 'admin' && toAdmin.url === '/admin.html#bans', JSON.stringify([w, fake.pushes]));
+    ok('someone asking for a ban tells the admins, as an admin notice', !!w && !!w.ban && fake.pushes.length === 1 && toAdmin.to === fake.users.sam.id && toAdmin.kind === 'admin' && toAdmin.title === 'For the admins' && toAdmin.url === '/admin.html#bans', JSON.stringify([w, fake.pushes]));
     const answer = async (path, body) => { fake.pushes.length = 0; await asAdmin(`/api/removals/admin/bans/${w.ban}/${path}`, 'POST', body); await settle(); return fake.pushes; };
     const news = async () => (await alexCB.call('/api/removals/news', { headers: { 'X-Profile-Token': alexCC.token } })).data;
     let said = await answer('decide', { ban: true, length: '1h' });
     const card = (await news()).answers[0] || {};
     ok('the player hears it, in the words the card uses', said.length === 1 && said[0].to === fake.users.alex.id && said[0].kind === 'ban' &&
-      said[0].body === `The admin banned you from every lobby ${card.how}${card.why ? ', ' + card.why : ''}. You can still play on your own.`, JSON.stringify([said, card]));
+      said[0].title === 'Lobby ban' && said[0].body === 'The admin banned you from every lobby for 1 hour, for being rude. You can still play on your own.' &&
+      said[0].body === `${card.line} ${card.under}`, JSON.stringify([said, card]));
     said = await answer('end');
-    ok('and when it ends early', said.length === 1 && said[0].kind === 'ban' && said[0].body === 'You can join lobbies again.', JSON.stringify(said));
+    ok('and when it ends early', said.length === 1 && said[0].kind === 'ban' && said[0].body === 'Your ban is over, you can join lobbies again.', JSON.stringify(said));
+    {
+      // Two bans at once, which the pages don't make: the end of one doesn't say they can join.
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(path.join(root, 'data', 'test-arksid.db'));
+      db.exec('PRAGMA busy_timeout = 5000');
+      const cols = 'removal_id, asked_at, player_name, player_profile, player_dev, times, host_name, host_profile, host_dev, lobby, reason, other';
+      const twin = state => Number(db.prepare(`INSERT INTO lobby_bans (${cols}, state, length, decided_at) SELECT ${cols}, ?, ?, ? FROM lobby_bans WHERE id = ?`)
+        .run(state, state === 'banned' ? 'open' : null, state === 'banned' ? Date.now() : null, w.ban).lastInsertRowid);
+      const [one, two, asked] = [twin('banned'), twin('banned'), twin('waiting')];
+      const say = async (id, path, body) => { fake.pushes.length = 0; await asAdmin(`/api/removals/admin/bans/${id}/${path}`, 'POST', body); await settle(); return (fake.pushes[0] || {}).body; };
+      const said = [await say(one, 'end'), await say(asked, 'decide', { ban: false })];
+      const cards = await news();
+      ok('one of two bans ending never says they can join', said[0] === 'That ban is over. You\'re still banned from every lobby, because of another ban.' &&
+        said[1] === 'The admin decided not to ban you. You\'re still banned from every lobby, because of another ban.', JSON.stringify(said));
+      ok('nor does the card', cards.over.length > 0 && !/can join/.test(JSON.stringify([cards.over, cards.answers.filter(a => !a.banned)])), JSON.stringify(cards));
+      ok('the last one ending does', await say(two, 'end') === 'Your ban is over, you can join lobbies again.');
+      db.prepare('DELETE FROM lobby_bans WHERE id IN (?, ?, ?)').run(one, two, asked);
+      db.close();
+    }
     ok('it\'s in their bell', (await alexCB.call('/api/bell')).data.items.some(i => i.kind === 'ban'));
   }
 

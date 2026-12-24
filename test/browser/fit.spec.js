@@ -9,7 +9,7 @@
 // address bar makes the page shorter (upright and sideways), and its row of tabs along the bottom covers
 // the page without making it shorter. A game that spreads itself over the whole
 // height (100dvh) hides its buttons under that row. The page can only see the row
-// through the visual viewport (`--app-h` in topbar.js), so the test browser reports
+// through the visual viewport (`--app-h` in waffle.js), so the test browser reports
 // it that way. `covered` is how much of the bottom the row hides; what you play
 // with has to sit above it.
 //
@@ -553,6 +553,29 @@ test('the menu clears Chrome\'s tab row, last game\'s results included', async (
   expect(sheet.y + sheet.height).toBeLessThanOrEqual(860 - 136);
   await ctx.close();
 });
+
+// The home page's menu, a game's, and the list of notifications in them end above Chrome's tab row too.
+for (const [where, path] of [['the home page', '/'], ['a game', '/bricks.html']]) {
+  test(`on ${where}, the menu and the notifications list clear Chrome's tab row`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The size is set here.');
+    const { ctx, page } = await openAt(browser, path, { width: 412, height: 860 }, 136);
+    const items = Array.from({ length: 30 }, (_, i) => ({ id: 30 - i, app: 'arcade', appName: 'Arcade', kind: 'turn', title: 'Chess', body: 'Tobias moved. Your move!', at: Date.now() - i * 60e3, isNew: i < 3, action: null, path: '/chess.html', href: null }));
+    await ctx.route('**/api/bell**', r => r.fulfill({ json: /count|seen/.test(r.request().url()) ? { on: true, signedIn: true, new: 3 } : { on: true, signedIn: true, new: 3, upTo: 30, items } }));
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    const ends = async () => { await page.waitForTimeout(400); const b = await page.locator('.ah-menu').boundingBox(); return [b.y >= 0, b.y + b.height <= 860 - 136]; };
+    await page.locator('.ah-waffle').click();
+    expect(await ends()).toEqual([true, true]);
+    await page.locator('.ah-menu [data-key="bell"]').click();
+    await expect(page.locator('.nc-item').first()).toBeVisible();
+    expect(await ends()).toEqual([true, true]);
+    // The end of the list, and its last line, can be reached.
+    await page.locator('.nc-list').evaluate(l => { l.scrollTop = l.scrollHeight; });
+    const last = await page.locator('.nc-foot').boundingBox();
+    expect(last.y + last.height).toBeLessThanOrEqual(860 - 136);
+    await ctx.close();
+  });
+}
 
 // Turned sideways, the menu holds what moved off the screen, so all of it has to be
 // reachable, and what moved has to work there.

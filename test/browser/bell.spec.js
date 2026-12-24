@@ -5,7 +5,7 @@
 // The list itself is checked in bell-kit.spec.js, and whose notifications anyone gets in test/bell.test.js.
 
 const { test, expect } = require('@playwright/test');
-const { quietFonts, watchProblems, openPage } = require('./helpers');
+const { quietFonts, watchProblems, openPage, settled } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
 const FAKE = `http://localhost:${PORT + 1}`;   // the pretend sign-in service (serve.js)
@@ -46,6 +46,7 @@ async function openList(page) {
   await page.locator('.ah-waffle').click();
   await page.locator('.ah-menu [data-key="bell"]').click();
   await expect(page.locator('.nc-list, .nc-msg').first()).toBeVisible();
+  await settled(page);
 }
 
 test('the dot on the home page and in a game, the list, and it\'s gone everywhere once they\'ve looked', async ({ page }) => {
@@ -107,6 +108,8 @@ test('an arcade with no sign-in service, or an older one, has no bell', async ({
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test.describe('on an Android device', () => {
+test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' });
 test('notifications off on this device: the list still fills, and Turn on turns them on', async ({ page }) => {
   // Pretend the device's push service: subscribing works and hands back a subscription.
   await page.addInitScript(() => {
@@ -122,9 +125,17 @@ test('notifications off on this device: the list still fills, and Turn on turns 
   const problems = await signedIn(page, FULL());
   await openList(page);
   const note = page.locator('.nc-note');
-  await expect(note).toContainText('Notifications are off on this device, so nothing pops up here. I still keep what you missed.');
+  await expect(note).toContainText('Notifications are off on this device.');
   await expect(page.locator('.nc-item')).toHaveCount(6);
   await shot(page, 'notifications-off');
+  // Turned sideways, the note is one short line, so there's room for the notifications under it.
+  const upright = page.viewportSize();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(400);
+  await shot(page, 'notifications-off');
+  const whole = await page.locator('.nc-list').evaluate(l => { const b = l.getBoundingClientRect(); return [...l.querySelectorAll('.nc-body')].filter(i => i.getBoundingClientRect().bottom <= b.bottom - 24).length; });   // (above the fade)
+  expect(whole).toBeGreaterThanOrEqual(2);
+  await page.setViewportSize(upright);
   await note.getByRole('button', { name: 'Turn on' }).click();
   // The first time on a device there's one more step to do in Chrome.
   await expect(page.locator('.apf-card h2')).toHaveText('One more step in Chrome');
@@ -135,6 +146,7 @@ test('notifications off on this device: the list still fills, and Turn on turns 
   await expect(page.locator('.nc-item')).toHaveCount(6);
   await expect(note).toHaveCount(0);
   expect(problems, problems.join('\n')).toEqual([]);
+});
 });
 
 test('a move in the game on the screen never lights the dot, and opening it from another page clears it', async ({ page, browser }) => {
@@ -198,10 +210,19 @@ test('opening one over a game that can\'t be kept asks first', async ({ page }) 
   await news.click();
   const ask = page.locator('.ab-confirm');
   await expect(ask.locator('h2')).toHaveText('Leave this game? You\'ll lose your progress.');
+  // The second tap of a double tap on the notification, landing on Leave or outside the card, answers nothing.
+  const leave = await ask.getByRole('button', { name: 'Leave' }).boundingBox();
+  await page.mouse.click(leave.x + leave.width / 2, leave.y + leave.height / 2);
+  await page.mouse.click(5, 5);
+  await expect(ask).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/chess.html');
+  await page.waitForTimeout(550);
   await ask.getByRole('button', { name: 'Keep playing' }).click();
   await expect(page.locator('#game')).toBeVisible();
   await openList(page);
   await news.click();
+  await expect(ask).toBeVisible();
+  await page.waitForTimeout(550);
   await ask.getByRole('button', { name: 'Leave' }).click();
   await page.waitForURL('**/sharks.html');
   expect(problems, problems.join('\n')).toEqual([]);
@@ -222,6 +243,72 @@ test('a game that keeps itself waits behind the list, and is still there after o
   await openPage(page, '/snake.html');
   await expect(page.locator('#continueBtn')).toBeVisible();
   expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// A game that was moving stays still behind the list, behind the menu after it, and counts 3, 2, 1 once that's gone.
+for (const [name, path, go, moving] of [
+  ['Snake', '/snake.html', async p => { await p.keyboard.press('ArrowUp'); }, () => document.body.dataset.state === 'playing'],
+  ['Brick Breaker', '/bricks.html', async p => { await p.keyboard.press('Space'); }, () => window.BricksTest.state() === 'playing'],
+  ['Block Drop', '/blocks.html', async p => { await p.keyboard.press('Space'); }, () => window.BlocksTest.state() === 'playing'],
+  ['Dino Dash', '/dino.html', async p => { await p.keyboard.press('Space'); }, () => window.DinoTest.state() === 'playing']
+]) {
+  test(`${name} waits until the whole menu is closed, not only the list`, async ({ page }) => {
+    const problems = await signedIn(page, FULL(), path);
+    // (A game an earlier test left paused is waiting: carry it on.)
+    const kept = page.locator('#continueBtn');
+    if (await kept.isVisible().catch(() => false)) await kept.click();
+    await expect(async () => { if (!(await page.evaluate(moving))) await go(page); await expect.poll(() => page.evaluate(moving), { timeout: 1500 }).toBe(true); }).toPass({ timeout: 10000 });
+    await openList(page);
+    await page.locator('.ah-up').click();
+    await expect(page.locator('.ah-menu [data-key="bell"]')).toBeVisible();
+    for (let i = 0; i < 6; i++) { expect(await page.locator('.paused-count').count()).toBe(0); await page.waitForTimeout(150); }
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.paused-count')).toBeVisible();
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+}
+
+// The clock of a game that asks waits while the question is up, and runs again after Keep playing.
+const text = sel => p => p.locator(sel).textContent();
+for (const [name, path, start, clock] of [
+  ['Rambler', '/rambler.html', ['#modeList .mode.no-tv[data-mode="solo"]', '#startBtn'], text('#clock')],
+  ['Shuffle Scuffle', '/scuffle.html', ['#goBtn'], text('#clock')],
+  ['Know-It-All', '/trivia.html', ['.steps-next', '#goBtn'], p => p.locator('#qTimerFill').evaluate(f => f.style.transform)]
+]) {
+  test(`${name}'s clock waits while "Leave this game?" is up`, async ({ page }) => {
+    test.setTimeout(60000);
+    await signedIn(page, FULL(), path);
+    for (const sel of start) if (sel !== '.steps-next' || await page.locator(sel).isVisible().catch(() => false)) await page.locator(sel).click();
+    const first = await clock(page);
+    await expect.poll(() => clock(page), { timeout: 15000 }).not.toBe(first);
+    await openList(page);
+    await page.locator('.nc-item', { hasText: 'Space Sharks' }).click();
+    const ask = page.locator('.ab-confirm');
+    await expect(ask).toBeVisible();
+    await page.waitForTimeout(600);
+    const at = await clock(page);
+    await page.waitForTimeout(2500);
+    expect(await clock(page)).toBe(at);
+    await ask.getByRole('button', { name: 'Keep playing' }).click();
+    await expect.poll(() => clock(page), { timeout: 5000 }).not.toBe(at);
+  });
+}
+
+test('Tumbler Rumble waits behind the list and the question, and carries on after Keep playing', async ({ page }) => {
+  await signedIn(page, FULL(), '/tumbler.html');
+  const mode = () => page.evaluate(() => window.TumblerTest && window.TumblerTest.state().mode);
+  await expect(async () => { await page.keyboard.press('Space'); await expect.poll(mode, { timeout: 1500 }).toBe('playing'); }).toPass({ timeout: 10000 });
+  await page.evaluate(() => { document.querySelector('.ah-waffle').click(); document.querySelector('.ah-menu [data-key="bell"]').click(); });
+  await expect.poll(mode).toBe('paused');
+  await expect(page.locator('.nc-item').first()).toBeVisible();
+  await settled(page);
+  await page.locator('.nc-item', { hasText: 'Space Sharks' }).click();
+  const ask = page.locator('.ab-confirm');
+  await expect(ask).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await mode()).toBe('paused');
+  await ask.getByRole('button', { name: 'Keep playing' }).click();
+  await expect.poll(mode).toBe('resuming');
 });
 
 test('the pink dot and the turquoise one for the last game\'s results don\'t touch', async ({ page }) => {

@@ -21,6 +21,13 @@ order they were clicked, and keep the rest pinned here.
   Sharks knows the Points chart came from the menu.
 - **On a TV the menu is on the screen now.** It opened past the right edge before, because the TV layout is drawn
   half as big again and the menu's place didn't count that. The remote's arrows stay inside it (`MODALS` in `tv.js`).
+- **Tab stays inside the menu,** like in any window over a page.
+- **`--app-h`, the height you can really see, is set by `waffle.js` now.** It was in `topbar.js`, which the home page
+  doesn't load, so the home page's menu opened under Chrome's row of tabs on a phone.
+- **Half a second between the menu and the list:** when one takes the other's place, taps and clicks count again after
+  500 ms (`ah-settling`), because the second tap of a double tap landed on a notification. "Leave this game?" waits the
+  same when it comes from there. A keyboard and a remote never wait. A browser test that taps in the list uses
+  `settled(page)` first.
 - An item in the menu runs one task after the menu's own step is off, so `ArcadeBack` has heard that Back first.
 
 ## The bell: a person's notifications, in that menu (2026-12-24)
@@ -40,15 +47,26 @@ Built against ARKS ID contract v21. With an older ARKS ID, or without one, there
   that would be lost asks first, and says so with `ArcadeBack.losing(() => ...)`: Wordless, Rambler, Chess on one device,
   Shuffle Scuffle and Know-It-All on your own, and the two card games on one device. The ones Back already asks about
   (`asks`) ask here too.
-- **A game waits behind the list** the way it does behind the Points chart (`Tutorial.cover`).
+- **A game waits behind the list** the way it does behind the Points chart (`Tutorial.cover`), until the whole menu is
+  gone and "Leave this game?" is answered, not only until the list is. Tumbler Rumble and the 3D cabinet games pause
+  themselves on the page's `arcade:list` event; after Keep playing they carry on.
+- **A page left open by someone else marks nothing.** The page says which profile it was opened as (`as`), and when
+  that isn't who the cookie says, "seen" does nothing. It can only stop a mark; the cookie alone says whose list it is.
+- **The sign-in service being away** doesn't go in the arcade's error log (`res.locals.errorLogged`).
+- **How to allow notifications again** is in one place, `ArcadePush.help` in `push-optin.js`: Chrome's own words on
+  Android and on a computer, the Settings app on an iPhone or iPad, and plain steps in any other browser.
 - **`sw.js` tells open pages** only `{ bell: true }` when a notification comes in.
 - **New notifications:** the others in a Words with Family or Chess game hear who started it and who's first (whoever's
   joining started it gets a line of their own), and a player hears what the admin decided about their ban, in the
-  words `removal.js` already had. The admins' two notices and the ban answers have kinds of their own (`admin`, `ban`);
+  same words as the card (the server makes the sentence for both, `banLine` in `arcade/removals.js`). Someone another
+  ban still keeps out is never told they can join. The admins' two notices and the ban answers have kinds of their own (`admin`, `ban`);
   an older service that doesn't know them gets them once more without (`arcade/push.js`).
 - **A game's address now opens that game every time.** `crisscross.html?game=...` could land on the list of games
   instead, when the page heard who's playing before it had read the address.
 - **How times look** is in one place, `when` in `public/bell.js` (a kit file).
+- **Browser tests:** `openPage` carries on after 10 seconds when Chromium loses track of a request. Every time it does
+  is printed at the end of the run with the page and what it was waiting for, and more than three fail the run
+  (`test/browser/quiet-reporter.js`).
 - Still to come: announcing a new game from the admin page.
 
 ## Spin & Solve on several devices (built 2026-12-05, finished 2026-12-23)

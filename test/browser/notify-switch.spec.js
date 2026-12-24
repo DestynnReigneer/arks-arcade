@@ -15,7 +15,7 @@ const fake = (p, body) => fetch(FAKE + p, { method: 'POST', headers: { 'Content-
 
 test('the notifications switch: the pink dot, turning it on, and the Chrome check', async ({ browser }) => {
   test.skip(test.info().project.name !== 'phone', 'once is enough');
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' });
   const page = await ctx.newPage();
   await quietFonts(page);
   const problems = watchProblems(page);

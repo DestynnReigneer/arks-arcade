@@ -364,7 +364,8 @@ Everything is under `/api/crisscross`. Who's asking goes in headers, never the a
 
 When signed in with ARKS ID in the arcade, devices will get notified when it's their turn in a game, or when someone
 starts a game with them. One switch turns them on for every game: tap your avatar to open the profile card, and
-it's the 🔔 Notifications switch (`public/profile.js`, with `public/push-optin.js` doing the work). Turning it on
+it's the 🔔 Notifications switch (`public/profile.js`, with `public/push-optin.js` doing the work). The Notifications
+list in the top bar's menu has a Turn on button too. Turning it on
 makes the device ask "Allow notifications?", and the first time, a short card shows how to check Chrome's settings
 so they pop up on the screen and buzz. A pink dot sits on the switch until it has been used once on that device.
 Tapping a notification opens that game (`public/sw.js`, the arcade's service worker, which only handles

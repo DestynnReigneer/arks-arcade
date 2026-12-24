@@ -1,52 +1,5 @@
 'use strict';
 
-// The height you can really see, as --app-h on the page. A browser bar that covers
-// the bottom of the page without making it shorter (Chrome's row of tabs on a phone)
-// leaves 100dvh too tall, so the games that fit the screen use var(--app-h, 100dvh).
-// Where the browser reports the covered part (the visual viewport), this leaves it
-// out. While someone has zoomed in with two fingers it stays put, so the game
-// doesn't shrink under their fingers. While someone is typing in a box it doesn't
-// shrink either (2026-11-20): the phone's keyboard covers far more than a browser
-// bar, and a game that fitted itself above the keyboard squashed its board to
-// nothing. The page scrolls to the box the usual way instead.
-(() => {
-  const vv = window.visualViewport;
-  if (!vv) return;
-  let last = 0;
-  let lastW = 0;
-  const typing = () => {
-    const el = document.activeElement;
-    if (!el) return false;
-    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
-    return el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|color|file|submit|reset|image|hidden)$/i.test(el.type);
-  };
-  const set = () => {
-    if (Math.abs(vv.scale - 1) > 0.01) return;
-    const h = Math.round(vv.height);
-    const w = Math.round(vv.width);
-    // Turning the device changes the width, and the old height means nothing then.
-    if (w !== lastW) last = 0;
-    lastW = w;
-    if (last && typing() && h < last - 150) return;
-    last = h;
-    document.documentElement.style.setProperty('--app-h', `${h}px`);
-  };
-  vv.addEventListener('resize', set);
-  // Once the box loses focus the keyboard goes away; check again when it has.
-  document.addEventListener('focusout', () => setTimeout(set, 300));
-  // A page fitted to the screen doesn't scroll, so bring the box above the
-  // keyboard once it has opened, in case the browser didn't.
-  document.addEventListener('focusin', e => {
-    if (!typing()) return;
-    setTimeout(() => {
-      if (document.activeElement !== e.target) return;
-      const r = e.target.getBoundingClientRect();
-      if (r.bottom > vv.offsetTop + vv.height || r.top < vv.offsetTop) e.target.scrollIntoView({ block: 'nearest' });
-    }, 350);
-  });
-  set();
-})();
-
 // The top bar on every game page (2026-10-29), the same bar as the home page
 // and as the maintainer's other apps: a way back to the arcade on the left,
 // the arcade's name (or the owner's logo lockup) in the middle, and How to
@@ -332,9 +285,10 @@ window.ArcadeBack = (() => {
     if (!lost) return true;
     if (asking) return false;
     asking = true;
+    // (The clock of a game with no pause of its own waits too: arcade-bell.js holds it until this is answered.)
     try { if (cfg && cfg.pause) cfg.pause(); } catch { /* the question still comes up */ }
     let ok = false;
-    try { ok = await ask(LEAVE_QUESTION); } finally { asking = false; }
+    try { ok = await ask(LEAVE_QUESTION, { settle: true }); } finally { asking = false; }
     if (!ok) { try { if (cfg && cfg.stay) cfg.stay(); } catch (e) { console.error(e); } sync(); }
     return ok;
   }
@@ -344,7 +298,9 @@ window.ArcadeBack = (() => {
   // it too (ArcadeBack.ask) instead of the browser's own confirm box; `no` is the
   // safe answer and gets the focus.
   const TV_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Tab: 1, GoBack: 1, BrowserBack: 1 };
-  function ask(text, { yes = 'Leave', no = 'Keep playing' } = {}) {
+  // settle: the card comes up where a tap just was, so for half a second taps and clicks on it don't count (the
+  // second tap of a double tap would answer it). A keyboard never waits.
+  function ask(text, { yes = 'Leave', no = 'Keep playing', settle = false } = {}) {
     if (window.ArcadeTV && window.ArcadeTV.on) {
       // The TV's card moves its highlight with the arrows and OK (tv.js). Every other key stops here while the
       // card is up, so a controller's button can't reach the game under it.
@@ -384,6 +340,8 @@ window.ArcadeBack = (() => {
         // (a key that would press something outside the card, or scroll the page under it, does nothing)
         if (!inside) e.preventDefault();
       };
+      const opened = performance.now();
+      root.addEventListener('click', e => { if (settle && e.detail > 0 && performance.now() - opened < 500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
       const quiet = e => e.stopPropagation();
       const done = ok => { root.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', quiet, true); resolve(ok); };
       root.querySelector('[data-stay]').onclick = () => done(false);

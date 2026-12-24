@@ -20,21 +20,17 @@ window.ArcadeBell = (() => {
     s.onerror = () => { loading = null; reject(new Error('push-optin.js')); };
     document.head.appendChild(s);
   })));
-  const HELP = {
-    tip: 'iPhones and iPads only get notifications from apps on the Home Screen. Tap Share, then Add to Home Screen, and open the Arcade from its new icon.',
-    blocked: 'Chrome is blocking notifications. Tap the icon left of the address, then Permissions, then Notifications, and choose Allow.'
-  };
   const notify = {
     async state() {
       now = await (await push()).status();
       return now.state === 'tip' ? 'blocked' : now.state;
     },
     async turnOn() {
-      try { await (await push()).turnOn(now.wanted); } catch (e) { throw e && e.blocked ? new Error(HELP.blocked) : e; }
+      try { await (await push()).turnOn(now.wanted); } catch (e) { throw e && e.blocked ? new Error(ArcadePush.help('blocked', 'list')) : e; }
       // The first time on this device, the profile card has one more step to show.
       if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.notifyTurnedOn();
     },
-    get help() { return HELP[now && now.state] || ''; }
+    get help() { return now ? ArcadePush.help(now.state, 'list') : ''; }
   };
 
   async function go(url) {
@@ -47,15 +43,29 @@ window.ArcadeBell = (() => {
     if (here) location.reload();
   }
 
+  // Who the page was opened as. Someone else can sign in on this device while it stays open, and what this page's
+  // person looked at isn't seen by them, so it goes along with "seen" (arcade/bell.js). The profile script comes
+  // later on the page, so this waits for the page.
+  let openedAs = null;
+  const note = () => { if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.arksId().ready.then(() => { openedAs = (ArcadeProfile.get() || {}).id || ''; }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', note); else note();
+
+  // A game waits behind the list, and behind the question it can lead to, the way it does behind the Points chart:
+  // until the whole menu is gone and the question is answered.
+  let covers = 0;
+  function covering(on) {
+    const was = covers > 0;
+    covers = Math.max(0, covers + (on ? 1 : -1));
+    const is = covers > 0;
+    if (was === is) return;
+    try { if (typeof Tutorial !== 'undefined') Tutorial.cover(is); } catch { /* the list still works */ }
+    window.dispatchEvent(new CustomEvent('arcade:list', { detail: { open: is } }));
+  }
+
   function start(waffle, { tv = false } = {}) {
     bell = ArksBell.attach(waffle, {
-      tv, notify, go, looking: () => tags,
-      signIn: { label: 'Sign in with ARKS ID', run: () => { location.href = '/auth/signin?return=' + encodeURIComponent(location.pathname + location.search + location.hash); } },
-      // A game waits behind the list, the way it does behind the Points chart.
-      covering: on => {
-        try { if (typeof Tutorial !== 'undefined') Tutorial.cover(on); } catch { /* the list still works */ }
-        window.dispatchEvent(new CustomEvent('arcade:list', { detail: { open: on } }));
-      }
+      tv, notify, go, covering, looking: () => tags, openedAs: () => openedAs,
+      signIn: { label: 'Sign in with ARKS ID', run: () => { location.href = '/auth/signin?return=' + encodeURIComponent(location.pathname + location.search + location.hash); } }
     });
   }
 

@@ -371,10 +371,10 @@ function createArksId({ client, now = Date.now, profiles }) {
   function glance(req) {
     const token = readCookie(req, COOKIE);
     if (!token || token.length > 100) return null;
-    const row = db.db.prepare(`SELECT s.session_id, a.user_id, a.kind FROM arcade_signins s JOIN arcade_id_accounts a ON a.user_id = s.user_id
+    const row = db.db.prepare(`SELECT s.session_id, a.user_id, a.kind, p.id AS profile_id FROM arcade_signins s JOIN arcade_id_accounts a ON a.user_id = s.user_id
       JOIN arcade_profiles p ON p.arksid_user = s.user_id AND p.status = 'approved'
       WHERE s.token_hash = ? AND s.expires_at > ?`).get(hash(token), now());
-    return row ? { userId: row.user_id, sessionId: row.session_id, tv: row.kind === 'tv' } : null;
+    return row ? { userId: row.user_id, profileId: row.profile_id, sessionId: row.session_id, tv: row.kind === 'tv' } : null;
   }
   function end(token) {
     if (token) db.db.prepare('DELETE FROM arcade_signins WHERE token_hash = ?').run(hash(token));

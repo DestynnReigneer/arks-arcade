@@ -320,7 +320,9 @@ const CabFrame = (() => {
     window.addEventListener('pagehide', pause);
     // The Points chart (points.js) pauses the game the way How to play does; Resume carries on.
     window.addEventListener('arcade:points', e => { if (e.detail && e.detail.open) pause(); });
-    window.addEventListener('arcade:list', e => { if (e.detail && e.detail.open) pause(); });   // (the bell's list)
+    // The bell's list over it. A question that list leads to (Leave this game?) carries the game on after Keep playing.
+    let pausedForList = false;
+    window.addEventListener('arcade:list', e => { pausedForList = !!e.detail.open && (phase === 'play' || phase === 'count'); if (e.detail.open) pause(); });
 
     // ---------- input ----------
     const canAct = () => phase === 'play';
@@ -456,7 +458,7 @@ const CabFrame = (() => {
         // game waits behind the question, and Keep playing carries on with the ring's 3, 2, 1.
         asks: !canKeep,
         busy: () => (phase === 'play' || phase === 'count' || phase === 'paused') && (!g.begun || g.begun()),
-        pause: () => { pausedForBack = phase === 'play' || phase === 'count'; pause(); },
+        pause: () => { pausedForBack = phase === 'play' || phase === 'count' || pausedForList; pause(); },
         stay: () => { if (pausedForBack) { pausedForBack = false; resume(); } },
         // Back from a game pauses it and keeps it: it waits on the stage, and Back from there leaves for the arcade.
         // (A game with nothing to keep yet goes back to its setup or its Start, as before.)

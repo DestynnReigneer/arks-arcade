@@ -1,7 +1,7 @@
 /* The end of a game (public/end-window.js): one card, the same in every game. It keeps
    its own colors (the top bar's), so it looks the same on every page, Wordless and
    Rambler included. The dim starts under the top bar (--ew-top), so Back, 🏆 and ☰
-   still work, and it ends where the screen really ends (--app-h, topbar.js), so a
+   still work, and it ends where the screen really ends (--app-h, waffle.js), so a
    browser bar covering the bottom of the page never hides a button. */
 .ew-layer {
   --ew-bg: #22103f; --ew-bg-2: #2c1350; --ew-text: #f5eaff; --ew-muted: #c9a8dd; --ew-pink: #ff2ec4; --ew-teal: #00ffc2;

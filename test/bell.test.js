@@ -73,6 +73,21 @@ async function run({ base, fake, fetch: bare }) {
   fake.ring('kim', { body: 'Your move', tag: 'chess-CD' }); fake.ring('kim', { body: 'Another game', tag: 'ww-1' });
   ok('a game on the screen marks only its own', (await kim.seen({ tag: 'chess-CD' })).data.new === 1 && fake.bell.find(i => i.tag === 'ww-1').seen === false);
 
+  console.log('\n-- the bell: a page someone else left open --');
+  {
+    clear();
+    fake.ring('kim', { body: 'Your move', tag: 'chess-CD' });
+    const samsPage = sam.me.profile.id, kims = kim.me.profile.id;
+    fake.bellCalls = [];
+    const r = [await kim.seen({ tag: 'chess-CD', as: samsPage }), await kim.seen({ upTo: 99999, as: samsPage }), await kim.seen({ tag: 'chess-CD', as: '' }), await kim.seen({ tag: 'chess-CD', as: 7 })];
+    ok('opened as Sam, with Kim signed in now: nothing of hers is marked', !fake.bell[0].seen && !fake.bellCalls.some(c => c.method === 'POST'), show(fake.bellCalls));
+    ok('and the page still hears her own count', r.every(x => x.status === 200 && x.data.new === 1), show(r.map(x => x.data)));
+    const l = (await sam.list()).items;
+    await sam.seen({ tag: 'chess-CD', as: kims });
+    ok('saying you\'re someone gets nothing of theirs', !l.some(i => i.body === 'Your move') && !fake.bell[0].seen);
+    ok('opened as Kim, it is marked', (await kim.seen({ tag: 'chess-CD', as: kims })).data.new === 0 && fake.bell[0].seen);
+  }
+
   console.log('\n-- the bell: asking doesn\'t keep anyone signed in --');
   {
     const before = { checks: fake.sessionChecks, touches: fake.sessionTouches };
@@ -126,7 +141,11 @@ async function run({ base, fake, fetch: bare }) {
     const p = await device().signIn('alex');
     fake.bellDown = true;
     ok('down from the start: the page is told to leave things as they are', (await p.count()).on === null);
-    ok('the list says it didn\'t load', (await p.go('/api/bell')).status === 502);
+    const errors = async () => (await (await bare(base + '/api/stats/admin/errors', { headers: { 'X-Admin-Token': 'test-admin-token' } })).json());
+    const before = show(await errors());
+    const no = await p.go('/api/bell');
+    ok('the list says it didn\'t load', no.status === 502 && no.data.code === undefined, show(no.data));
+    ok('and the arcade\'s error log doesn\'t fill up with it', show(await errors()) === before && !/admin only|"error":/.test(before.slice(0, 12)), before.slice(0, 200));
     fake.bellDown = false;
     fake.ring('alex', { body: 'One' });
     const q = await device().signIn('alex');

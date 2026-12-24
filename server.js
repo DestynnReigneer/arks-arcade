@@ -142,11 +142,10 @@ if (arks) {
   // turned notifications on is told.
   // With `to`, it's for one person instead: the admin's answer about their own ban.
   removals.setNotifier(({ to, body, url, tag }) => {
-    const name = String(process.env.ARCADE_NAME || '').trim().slice(0, 30) || 'The arcade';
-    if (to) { push.tell(to, { title: name, body, url, tag, kind: 'ban' }); return; }
+    if (to) { push.tell(to, { title: 'Lobby ban', body, url, tag, kind: 'ban' }); return; }
     const admins = require('./db').db.prepare(`SELECT p.id FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
       WHERE a.role = 'admin' AND p.status = 'approved'`).all();
-    for (const a of admins) push.tell(a.id, { title: name, body, url, tag, kind: 'admin' });
+    for (const a of admins) push.tell(a.id, { title: 'For the admins', body, url, tag, kind: 'admin' });
   });
   require('./arcade/comm').setTrophyNotifier(push.trophy);
 } else {

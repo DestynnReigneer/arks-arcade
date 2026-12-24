@@ -380,6 +380,11 @@ const nextMidnight = (now = Date.now()) => { const d = new Date(now); d.setHours
 const endsFor = (length, now) => (length === 'open' ? null : length === 'today' ? nextMidnight(now) : now + lengthOf(length)[2]);
 // "for 1 hour", "for the rest of today", and for a ban with no end "until the admin ends it" ("until you end it" to the admin).
 const howLong = (length, toAdmin = false) => (length === 'open' ? (toAdmin ? 'until you end it' : 'until the admin ends it') : `for ${lengthOf(length)[1]}`);
+// The whole sentence to the player, with why ("for being rude", or nothing) where it reads best.
+const banLine = (length, why) => `The admin banned you from every lobby${length === 'open' ? `${why ? ` ${why},` : ''} until the admin ends it`
+  : ` ${length === 'today' ? 'until midnight' : howLong(length)}${why ? `, ${why}` : ''}`}.`;
+// What someone hears when a ban is over, or turned down, while another one still keeps them out.
+const STILL = 'You\'re still banned from every lobby, because of another ban.';
 const dateWords = at => new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
 const clockWords = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 // Which day a ban ends on, seen from now: later today, at midnight tonight, tomorrow, or a later date.
@@ -436,6 +441,8 @@ function banFor(w, now = Date.now()) {
   return db.db.prepare("SELECT * FROM lobby_bans WHERE state IN ('waiting', 'banned') AND ended_at IS NULL AND (player_profile = ? OR player_dev = ?) ORDER BY id DESC")
     .all(w.profileId || '-', w.dev || '-').find(b => isBanned(b, w) && running(b, now)) || null;
 }
+// Is the person a ban was for kept out by another one right now?
+const stillOut = b => !!banFor({ profileId: b.player_profile, dev: b.player_dev });
 const bannedLine = (b, now = Date.now()) => (b.state === 'waiting' ? 'You\'re banned from every lobby until the admin reviews the ban.'
   : `You\'re banned from every lobby ${left(b.ends_at, now)}.`);
 // Has the admin already been asked about this player today? One ask a day about one player, by any host
@@ -614,13 +621,14 @@ function routes({ requireAdmin, isAdminNow }) {
       .all(w.profileId || '-', w.dev || '-').filter(b => isBanned(b, w));
     const whyOfBan = b => whyYouOf(b.reason);
     const now = Date.now();
-    const answers = [], over = [];
+    const answers = [], over = [], out = !!banFor(w, now);
     for (const b of mine) {
       // Still waiting: nothing new. The wait ended by itself: they can join again.
-      if (b.state === 'waiting') { if (lapsed(b, now)) over.push({ id: b.id }); continue; }
-      if (b.state === 'denied') { if (b.told < 1) answers.push({ id: b.id, banned: false }); }
-      else if (!running(b, now)) over.push({ id: b.id });
-      else if (b.told < 1) answers.push({ id: b.id, banned: true, how: howLong(b.length), why: whyOfBan(b) });
+      // The words are made here, so the card (public/removal.js) and the notification say the same thing.
+      if (b.state === 'waiting') { if (lapsed(b, now)) over.push({ id: b.id, line: out ? STILL : 'You can join lobbies again.' }); continue; }
+      if (b.state === 'denied') { if (b.told < 1) answers.push({ id: b.id, banned: false, line: 'The admin decided not to ban you.', under: out ? STILL : 'You can join lobbies again.' }); }
+      else if (!running(b, now)) over.push({ id: b.id, line: out ? 'That ban is over.' : 'Your ban is over, you can join lobbies again.', under: out ? STILL : '' });
+      else if (b.told < 1) answers.push({ id: b.id, banned: true, how: howLong(b.length), why: whyOfBan(b), line: banLine(b.length, whyOfBan(b)), under: 'You can still play on your own.' });
     }
     return { removals: rows.map(forPlayer), answers, over };
   }));
@@ -733,22 +741,21 @@ function routes({ requireAdmin, isAdminNow }) {
     const now = Date.now();
     if (body.ban !== true) {
       db.db.prepare("UPDATE lobby_bans SET state = 'denied', decided_at = ? WHERE id = ? AND state = 'waiting'").run(now, b.id);
-      tellBan(b, 'The admin decided not to ban you. You can join lobbies again.');
+      tellBan(b, `The admin decided not to ban you. ${stillOut(b) ? STILL : 'You can join lobbies again.'}`);
       return { ok: true };
     }
     const length = typeof body.length === 'string' ? lengthOf(body.length) : null;
     if (!length) throw fail('Choose how long first.');
     // told goes back to 0: someone already told "you can join again" when the wait ended is told about the ban too.
     db.db.prepare("UPDATE lobby_bans SET state = 'banned', length = ?, decided_at = ?, ends_at = ?, told = 0 WHERE id = ? AND state = 'waiting'").run(length[0], now, endsFor(length[0], now), b.id);
-    const why = whyYouOf(b.reason);
-    tellBan(b, `The admin banned you from every lobby ${howLong(length[0])}${why ? ', ' + why : ''}. You can still play on your own.`);
+    tellBan(b, `${banLine(length[0], whyYouOf(b.reason))} You can still play on your own.`);
     return { ok: true };
   }));
   router.post('/admin/bans/:id/end', requireAdmin, wrap(req => {
     const b = banRow(req.params.id);
     if (!b || b.state !== 'banned' || !running(b)) throw fail('That ban is over already.', 409);
     db.db.prepare('UPDATE lobby_bans SET ended_at = ?, early = 1 WHERE id = ?').run(Date.now(), b.id);
-    tellBan(b, 'You can join lobbies again.');
+    tellBan(b, stillOut(b) ? `That ban is over. ${STILL}` : 'Your ban is over, you can join lobbies again.');
     return { ok: true };
   }));
 
@@ -795,5 +802,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, banLine, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };

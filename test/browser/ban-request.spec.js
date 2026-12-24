@@ -192,7 +192,7 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
   await shot(hostPage, 'players-you-removed-ended');
   await after.getByRole('button', { name: 'Close' }).click();
   await joiner.reload();
-  const free = joiner.getByRole('dialog', { name: 'You can join lobbies again.' });
+  const free = joiner.getByRole('dialog', { name: 'Your ban is over, you can join lobbies again.' });
   await expect(free).toBeVisible();
   await shot(joiner, 'player-free');
   await free.getByRole('button', { name: 'OK' }).click();

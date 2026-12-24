@@ -39,7 +39,13 @@
 //
 //   waffle.add(() => item)     another file's item (the bell's), between the `first` ones and the app's own
 //   waffle.dot(n, words)       the pink dot on the button, and what a screen reader says for it
+//   waffle.whenClosed(fn)      called each time the whole menu goes away, not when a panel goes back to it
+//   waffle.settle()            what's in the panel was just drawn (see below)
 //   waffle.open(), close(), refresh(), isOpen, panel (the open one, or null)
+//
+// When a panel takes the place of the buttons, or the other way around, taps and clicks count again after
+// half a second: the second tap of a double tap would land on whatever is under the finger now. A panel that
+// draws its page later says so with settle(). A keyboard and a TV remote never wait.
 //
 // Back closes it first. Opening the menu adds a step to the browser's history, and a panel adds
 // another, so the device's Back, the browser's and a TV remote's go from the panel to the menu to
@@ -47,6 +53,53 @@
 // Back, so whatever it opens can add its own. The
 // steps are marked `arksMenu` in history.state (1 for the menu, 2 for a panel), for a page that
 // keeps history steps of its own and has to leave these alone.
+
+// The height you can really see, as --app-h on the page. A browser bar that covers
+// the bottom of the page without making it shorter (Chrome's row of tabs on a phone)
+// leaves 100dvh too tall, so the menu, and anything in an app that fits the screen, uses var(--app-h, 100dvh).
+// Where the browser reports the covered part (the visual viewport), this leaves it
+// out. While someone has zoomed in with two fingers it stays put, so nothing
+// shrinks under their fingers. While someone is typing in a box it doesn't
+// shrink either (2026-11-20): the phone's keyboard covers far more than a browser
+// bar, and a game that fitted itself above the keyboard squashed its board to
+// nothing. The page scrolls to the box the usual way instead.
+(() => {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let last = 0;
+  let lastW = 0;
+  const typing = () => {
+    const el = document.activeElement;
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|color|file|submit|reset|image|hidden)$/i.test(el.type);
+  };
+  const set = () => {
+    if (Math.abs(vv.scale - 1) > 0.01) return;
+    const h = Math.round(vv.height);
+    const w = Math.round(vv.width);
+    // Turning the device changes the width, and the old height means nothing then.
+    if (w !== lastW) last = 0;
+    lastW = w;
+    if (last && typing() && h < last - 150) return;
+    last = h;
+    document.documentElement.style.setProperty('--app-h', `${h}px`);
+  };
+  vv.addEventListener('resize', set);
+  // Once the box loses focus the keyboard goes away; check again when it has.
+  document.addEventListener('focusout', () => setTimeout(set, 300));
+  // A page fitted to the screen doesn't scroll, so bring the box above the
+  // keyboard once it has opened, in case the browser didn't.
+  document.addEventListener('focusin', e => {
+    if (!typing()) return;
+    setTimeout(() => {
+      if (document.activeElement !== e.target) return;
+      const r = e.target.getBoundingClientRect();
+      if (r.bottom > vv.offsetTop + vv.height || r.top < vv.offsetTop) e.target.scrollIntoView({ block: 'nearest' });
+    }, 350);
+  });
+  set();
+})();
 
 window.ArksWaffle = (() => {
   const SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -84,6 +137,7 @@ window.ArksWaffle = (() => {
   style('waffle');
 
   // ---- the history steps ------------------------------------------------------------------
+  const SETTLE_MS = 500;
   const STEP = 'arksMenu';
   const stepNow = () => { const s = history.state; return s && s[STEP] > 0 ? s[STEP] : 0; };
   let want = 0;        // how many steps there should be
@@ -119,7 +173,7 @@ window.ArksWaffle = (() => {
 
   // ---- the menu ---------------------------------------------------------------------------
   function create({ button, title = () => '', items = () => [], follow = () => [] }) {
-    const added = [];
+    const added = [], closers = [];
     let menu = null, veil = null, panel = null, picked = false;
     const watch = new MutationObserver(() => refresh());
     button.setAttribute('aria-haspopup', 'true');
@@ -132,6 +186,17 @@ window.ArksWaffle = (() => {
 
     // A menu on its way out is still on the screen for a moment, and nothing in it counts anymore.
     const live = node => !!menu && menu.contains(node);
+
+    let settled = 0;
+    function settle() {
+      if (!menu) return;
+      const m = menu;
+      m.classList.add('ah-settling');
+      clearTimeout(settled);
+      settled = setTimeout(() => m.classList.remove('ah-settling'), SETTLE_MS);
+    }
+    // (A key or a remote pressing a button is a click with no taps counted.)
+    const early = e => e.detail > 0 && !!menu && menu.classList.contains('ah-settling');
 
     function tile(it) {
       const b = el('button', [it.first && 'ah-first', it.hot && 'ah-hot'].filter(Boolean).join(' '));
@@ -200,6 +265,7 @@ window.ArksWaffle = (() => {
       menu.replaceChildren(el('div', 'grab'), head, box);
       menu.scrollTop = 0;
       back.focus({ preventScroll: true });
+      settle();
       p.draw(box);
     }
     function leavePanel() {
@@ -218,6 +284,7 @@ window.ArksWaffle = (() => {
       menu.removeAttribute('aria-label');
       draw();
       focusOn(p.key);
+      settle();
     }
 
     function place() {
@@ -240,7 +307,8 @@ window.ArksWaffle = (() => {
       draw();
       document.body.append(veil, menu);
       place();
-      veil.addEventListener('click', () => close());
+      menu.addEventListener('click', e => { if (early(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+      veil.addEventListener('click', e => { if (!early(e)) close(); });
       for (const n of follow().filter(Boolean)) watch.observe(n, { childList: true, characterData: true, subtree: true });
       button.setAttribute('aria-expanded', 'true');
       const m = menu, v = veil;
@@ -261,6 +329,7 @@ window.ArksWaffle = (() => {
       button.setAttribute('aria-expanded', 'false');
       setTimeout(() => { m.remove(); v.remove(); }, 250);
       if (back) button.focus();
+      for (const fn of closers) fn();
       return steps(0);
     }
 
@@ -275,7 +344,7 @@ window.ArksWaffle = (() => {
     };
 
     button.addEventListener('click', () => (menu ? close() : open()));
-    // Tab goes around inside a panel, the way it does in any window on top of a page.
+    // Tab goes around inside the menu, the way it does in any window on top of a page.
     function tab(e) {
       const all = [...menu.querySelectorAll('a[href], button:not(:disabled)')].filter(x => x.getClientRects().length);
       if (!all.length) return;
@@ -285,7 +354,7 @@ window.ArksWaffle = (() => {
       all[e.shiftKey ? all.length - 1 : 0].focus();
     }
     document.addEventListener('keydown', e => {
-      if (menu && panel && e.key === 'Tab') { tab(e); return; }
+      if (menu && e.key === 'Tab') { tab(e); return; }
       if (e.key !== 'Escape' || !menu) return;
       e.stopPropagation();
       if (panel) { showMenu(); steps(1); } else close({ back: true });
@@ -302,8 +371,9 @@ window.ArksWaffle = (() => {
     }
 
     return {
-      open, close, refresh, dot,
+      open, close, refresh, dot, settle,
       add: f => { added.push(f); },
+      whenClosed: f => { closers.push(f); },
       get isOpen() { return !!menu; },
       get panel() { return panel; }
     };

@@ -1,6 +1,6 @@
 /* The Points chart (public/points.js): how scoring works in a game, as a short table, opened from Points in the
    top bar's menu. It keeps its own colors (the top bar's and the end window's), so it looks the same in every game.
-   The card is never taller than what can really be seen (--app-h, topbar.js), and only the table scrolls inside
+   The card is never taller than what can really be seen (--app-h, waffle.js), and only the table scrolls inside
    it, with a fade at an edge that has more to see and no scroll bar. */
 .pc-layer {
   --pc-bg: #22103f; --pc-bg-2: #2c1350; --pc-text: #f5eaff; --pc-muted: #c9a8dd; --pc-pink: #ff2ec4; --pc-teal: #00ffc2;

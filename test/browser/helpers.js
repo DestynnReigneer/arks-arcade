@@ -34,14 +34,21 @@ function watchProblems(page) {
 // Opens a page and waits until the quick stops at ARKS ID (silent sign-in,
 // whose device is this) are over and the page has settled.
 async function openPage(page, path) {
+  const open = new Set(), add = r => open.add(r), drop = r => open.delete(r);
+  page.on('request', add); page.on('requestfinished', drop); page.on('requestfailed', drop);
   await page.goto(path);
   await page.waitForURL(u => new URL(u).pathname === (path === '/' ? '/' : path.split('?')[0]), { timeout: 15000 });
   // On a slow machine Chromium sometimes asks for the page twice after those stops, throws the first one away, and
   // now and then never says that one of its requests ended. The page is fine, but the network never counts as quiet,
-  // so after 10 seconds a page that has finished loading is good enough.
+  // so after 10 seconds a page that has finished loading is good enough. Each time that's used it goes on the test,
+  // and quiet-reporter.js prints them all at the end and fails the run if there are more than a few.
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(async e => {
     if (!/Timeout/.test(e.message) || await page.evaluate(() => document.readyState) !== 'complete') throw e;
+    const { test } = require('@playwright/test');
+    const left = [...open].map(r => `${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/, '')}`);
+    test.info().annotations.push({ type: 'never quiet', description: `${path}, still waiting for: ${left.join(', ') || 'nothing the test could see'}` });
   });
+  page.off('request', add); page.off('requestfinished', drop); page.off('requestfailed', drop);
 }
 
 const chooser = page => page.locator('.apf');
@@ -66,8 +73,12 @@ async function signOutTo(page, path) {
   await page.locator('.apf [data-out]').click();
   await done;
   await page.waitForURL(u => new URL(u).pathname === '/');
-  await page.waitForFunction(() => typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId().ready.then(id => !id.leaving));
+  await staying(page);
   await page.goto(path);
 }
+// The page has made its quick stops at the sign-in service and isn't about to leave for another one.
+const staying = page => page.waitForFunction(() => typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId().ready.then(id => !id.leaving));
+// The menu, or the list in it, takes taps and clicks again (they wait half a second after one replaces the other).
+const settled = page => page.waitForFunction(() => !document.querySelector('.ah-menu.ah-settling'));
 
-module.exports = { signOutTo, PAGES, quietFonts, watchProblems, openPage, chooser, nextStep, firstStep };
+module.exports = { signOutTo, staying, settled, PAGES, quietFonts, watchProblems, openPage, chooser, nextStep, firstStep };

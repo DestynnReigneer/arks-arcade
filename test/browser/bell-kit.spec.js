@@ -5,7 +5,7 @@
 // arcade adds to them is in bell.spec.js.
 
 const { test, expect } = require('@playwright/test');
-const { watchProblems } = require('./helpers');
+const { watchProblems, settled } = require('./helpers');
 
 const NOW = new Date(2026, 11, 20, 15, 0).getTime();   // a Sunday, 3 PM
 const HOUR = 3600e3, DAY = 24 * HOUR;
@@ -30,6 +30,7 @@ async function open(page, server = {}, { attach = '{}', path = '/stand-in', head
     const r = route.request(), u = new URL(r.url());
     s.asked.push(`${r.method()} ${u.pathname}${u.search}${r.postData() || ''}`);
     if (s.wait) await s.wait;
+    if (s.hold && r.method() === 'POST') await s.hold;
     if (s.status) return route.fulfill({ status: s.status, json: { error: 'x' } });
     if (s.off) return route.fulfill({ json: { on: false, signedIn: false, new: 0 } });
     if (r.method() === 'POST') s.new = s.left || 0;
@@ -87,6 +88,7 @@ test('the dot, "3 new", and the list: opening the bell is what clears it', async
   await shots(page, 'list');
 
   // Menu goes back to the buttons, where the bell holds still.
+  await settled(page);
   await page.locator('.ah-up').click();
   await expect(tile).toHaveText('Notifications');
   await expect(tile).toBeFocused();
@@ -111,6 +113,7 @@ test('Back goes from the list to the menu to the page', async ({ page }) => {
   // A tap outside the list closes all of it, with both its steps, and so does a reload.
   await waffle.click();
   await tile.click();
+  await settled(page);
   await page.mouse.click(4, 4);
   await expect(menu).toHaveCount(0);
   await expect.poll(() => step(page)).toBe(0);
@@ -183,6 +186,15 @@ test('what comes in for the thing on the screen never lights the dot', async ({ 
   await page.keyboard.press('Escape');
   // (The one from somewhere else came in while they were reading, so it's still new.)
   expect((await page.evaluate(() => window.did)).slice(1)).toEqual([true, 'dot', false]);
+  // Going back to the menu isn't the end of it: whatever waits behind the list waits until the whole menu is gone.
+  await page.evaluate(() => { window.did = []; });
+  await waffle.click();
+  await tile.click();
+  await page.keyboard.press('Escape');
+  await expect(tile).toBeVisible();
+  expect((await page.evaluate(() => window.did)).filter(x => x !== 'dot')).toEqual([true]);
+  await page.keyboard.press('Escape');
+  expect((await page.evaluate(() => window.did)).filter(x => x !== 'dot')).toEqual([true, false]);
 });
 
 test('tapping one opens its page, and Back from there lands on this one', async ({ page }) => {
@@ -191,6 +203,7 @@ test('tapping one opens its page, and Back from there lands on this one', async 
   const { waffle, menu, tile } = parts(page);
   await waffle.click();
   await tile.click();
+  await settled(page);
   await page.locator('.nc-item').first().click();
   await page.waitForURL('**/crisscross.html?game=abc');
   await page.goBack();
@@ -204,6 +217,7 @@ test('an app can ask first: its own way of opening one gets the address', async 
   const { waffle, menu, tile } = parts(page);
   await waffle.click();
   await tile.click();
+  await settled(page);
   await page.locator('.nc-item', { hasText: 'Dinner' }).click();
   await expect.poll(() => page.evaluate(() => window.did)).toEqual([['https://calendar.example/day', 5]]);
   await expect(menu).toHaveCount(0);
@@ -242,6 +256,7 @@ test('a guest is offered the sign-in, never a dot', async ({ page }) => {
   await tile.click();
   await expect(menu).toContainText('Sign in to see what you missed.');
   await shots(page, 'guest');
+  await settled(page);
   await menu.getByRole('button', { name: 'Sign in with ARKS ID' }).click();
   await expect.poll(() => page.evaluate(() => window.did)).toEqual(['in']);
   expect(s.asked.every(a => a.includes('/count'))).toBe(true);
@@ -263,29 +278,33 @@ test('someone with no notifications yet, and one that doesn\'t load', async ({ p
   const { waffle, menu, tile } = parts(page);
   await waffle.click();
   await tile.click();
-  await expect(menu).toContainText('You don\'t have any notifications yet.');
+  await expect(menu).toContainText('You don\'t have any notifications right now. I\'ll let you know here when it\'s your turn or someone sends a chat message.');
   expect(s.asked.filter(a => a.startsWith('POST'))).toEqual([]);
+  await settled(page);
   await page.locator('.ah-up').click();
   s.status = 502;
+  await settled(page);
   await tile.click();
   await expect(menu).toContainText('Your notifications didn\'t load.');
   await shots(page, 'error');
   Object.assign(s, { status: 0, items: ITEMS });
+  await settled(page);
   await menu.getByRole('button', { name: 'Try again' }).click();
   await expect(page.locator('.nc-item')).toHaveCount(ITEMS.length);
 });
 
 test('notifications are off on this device: the list still fills, and Turn on turns them on', async ({ page }) => {
-  await open(page, {}, { attach: `{ notify: { state: async () => 'off', turnOn: async () => { did.push(1); if (did.length === 1) throw new Error('Tap the switch again and choose Allow.'); } } }` });
+  await open(page, {}, { attach: `{ notify: { state: async () => 'off', turnOn: async () => { did.push(1); if (did.length === 1) throw new Error('Notifications weren\\'t allowed. Try again and choose Allow.'); } } }` });
   const { waffle, tile } = parts(page);
   await waffle.click();
   await tile.click();
   const note = page.locator('.nc-note');
-  await expect(note).toContainText('Notifications are off on this device, so nothing pops up here. I still keep what you missed.');
+  await expect(note).toContainText('Notifications are off on this device.');
   await expect(page.locator('.nc-item')).toHaveCount(ITEMS.length);
   await shots(page, 'off');
+  await settled(page);
   await note.getByRole('button', { name: 'Turn on' }).click();
-  await expect(note).toContainText('Tap the switch again and choose Allow.');
+  await expect(note).toContainText('Try again and choose Allow.');
   await note.getByRole('button', { name: 'Turn on' }).click();
   await expect(note).toHaveCount(0);
 });
@@ -357,6 +376,75 @@ test('something that comes in while they\'re reading stays new, and a slow count
   await expect(dot).toHaveCount(0);
 });
 
+test('Tab stays inside the menu', async ({ page }) => {
+  await open(page);
+  const { waffle, menu } = parts(page);
+  await waffle.click();
+  const keys = [];
+  for (let i = 0; i < 5; i++) { await page.keyboard.press(i < 3 ? 'Tab' : 'Shift+Tab'); keys.push(await page.evaluate(() => (document.activeElement.closest('.ah-menu') ? document.activeElement.dataset.key : 'outside'))); }
+  expect(keys).toEqual(['full', 'bell', 'full', 'bell', 'full']);
+  await expect(menu).toBeVisible();
+});
+
+test('the second tap of a double tap does nothing to the list, and a key right after does', async ({ page }) => {
+  // (It lands on a notification on a phone and on the list's Menu button on a laptop.)
+  await open(page, { items: LOTS });
+  const { waffle, menu, tile } = parts(page);
+  for (const [gap, under] of [[80, 'a.nc-item'], [350, 'a.nc-item'], [350, '.ah-up']]) {
+    await waffle.click();
+    await page.waitForTimeout(350);
+    const middle = b => [b.x + b.width / 2, b.y + b.height / 2];
+    await page.mouse.click(...middle(await tile.boundingBox()));
+    await page.waitForTimeout(gap);
+    await page.mouse.click(...middle(await page.locator(under).first().boundingBox()));
+    await page.waitForTimeout(700);
+    expect(new URL(page.url()).pathname).toBe('/stand-in');
+    await expect(page.locator('.nc-item').first()).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(menu).toHaveCount(0);
+  }
+  // The other way around, back to the buttons.
+  await waffle.click();
+  await tile.click();
+  await settled(page);
+  const up = await page.locator('.ah-up').boundingBox();
+  await page.mouse.click(up.x + 10, up.y + 10);
+  await page.waitForTimeout(100);
+  await page.mouse.click(up.x + 10, up.y + 10);
+  await page.waitForTimeout(400);
+  await expect(tile).toBeVisible();
+  // A keyboard or a remote doesn't wait.
+  await tile.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.ah-up')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(tile).toBeFocused();
+});
+
+test('a count asked for while the server hears they\'ve looked never brings the dot back', async ({ page }) => {
+  const { s } = await open(page);
+  const { waffle, dot, tile } = parts(page);
+  let land;
+  s.hold = new Promise(r => { land = r; });
+  await waffle.click();
+  await tile.click();
+  await expect(page.locator('.nc-item').first()).toBeVisible();
+  await expect(dot).toHaveCount(0);
+  // The minute's check comes due before the server has answered: it still has 3 as new. (Two lights, if it's wrong.)
+  await page.evaluate(() => { window.lit = 0; new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.className === 'ah-dot') window.lit++; }).observe(document.querySelector('.ah-waffle'), { childList: true }); bell.check(); });
+  await page.waitForTimeout(400);
+  await expect(dot).toHaveCount(0);
+  s.left = 1;   // (something came in while they were reading)
+  land(); s.hold = null;
+  await expect(waffle).toHaveAttribute('aria-label', 'Menu, 1 new notification');
+  expect(await page.evaluate(() => window.lit)).toBe(1);
+});
+
+test('a page says who it was opened as when it marks something seen', async ({ page }) => {
+  const { s } = await open(page, {}, { attach: '{ openedAs: () => "p1", looking: () => ["chess-AB"] }' });
+  await expect.poll(() => s.asked.filter(a => a.startsWith('POST'))).toEqual(['POST /api/bell/seen{"tag":"chess-AB","as":"p1"}']);
+});
+
 test('on a TV: news only, big, with the highlight on the newest', async ({ page }, info) => {
   test.skip(info.project.name !== 'laptop', 'once, at TV size');
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -368,7 +456,7 @@ test('on a TV: news only, big, with the highlight on the newest', async ({ page 
   await expect(tile).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('.nc-item').first()).toBeFocused();
-  await expect(menu).toContainText('Press OK to open it, or Back to close.');
+  await expect(menu).toContainText('Press OK to open one.');
   await expect(page.locator('.nc-note')).toHaveCount(0);
   const box = await menu.boundingBox();
   expect(box.x + box.width).toBeLessThanOrEqual(1920);
