@@ -1,7 +1,7 @@
 'use strict';
 
 // Spin & Solve's puzzle levels, the built-in banks for each, and the checks a
-// pasted-in pack has to pass. The Kids bank lives in kids-puzzles.js
+// pasted-in pack has to pass. The Family bank lives in kids-puzzles.js
 // (on the server only, so the page can't read the answers); the adult banks
 // live only here and are served behind an ARKS ID adult pass.
 
@@ -12,7 +12,7 @@ const KIDS = require('./kids-puzzles');
 
 // Same scale as the party card games.
 const LEVELS = {
-  kids: { id: 'kids', label: 'Kids', emoji: '🧒', adult: false, blurb: 'Family-friendly puzzles for everyone.' },
+  kids: { id: 'kids', label: 'Family', emoji: '🧒', adult: false, blurb: 'Family-friendly puzzles for everyone.' },
   cheeky: { id: 'cheeky', label: 'Cheeky', emoji: '🌶️', adult: true, blurb: 'Innuendo and date-night giggles.' },
   spicy: { id: 'spicy', label: 'Spicy', emoji: '🌶️🌶️', adult: true, blurb: 'Crude, boozy, and lots of swearing.' },
   filthy: { id: 'filthy', label: 'Filthy', emoji: '🌶️🌶️🌶️', adult: true, blurb: 'No holds barred. Adults who know each other well.' }

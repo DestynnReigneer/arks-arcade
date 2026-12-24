@@ -76,6 +76,16 @@ function spinSolve(profile) {
   }));
 }
 
+// Spin & Solve on several devices (spinsolve/rooms.js): a game that's going, and the seat waiting in it.
+function spinRooms(profile) {
+  return require('../spinsolve/rooms').mine(profile).map(g => ({
+    game: 'spinsolve', ref: g.code, leave: 'continues', others: g.others,
+    title: g.others.length ? `Spin & Solve with ${g.others.join(', ')}` : 'Spin & Solve',
+    detail: g.yourTurn ? 'Your move' : `Round ${g.round} of ${g.rounds}`,
+    href: `spinsolve.html?room=${encodeURIComponent(g.code)}`, yourTurn: g.yourTurn, updatedAt: g.updatedAt
+  }));
+}
+
 // A game that was paused partway (arcade/paused.js): one per game, waiting where it stopped.
 function paused(profile) {
   return require('./paused').mine(profile.id).map(r => ({
@@ -85,7 +95,7 @@ function paused(profile) {
   }));
 }
 
-const SOURCES = [wordsWithFamily, chess, spinSolve, daily('sudoku', 'Sudoku', 'sudoku.html'), daily('clueless', 'Clueless Crosswords', 'clueless.html'), paused];
+const SOURCES = [wordsWithFamily, chess, spinSolve, spinRooms, daily('sudoku', 'Sudoku', 'sudoku.html'), daily('clueless', 'Clueless Crosswords', 'clueless.html'), paused];
 
 // Games waiting on you first, then whatever was touched last.
 function listFor(profile) {
@@ -121,6 +131,8 @@ const LEAVE = {
     rooms.act(ref, seat.playerId, seat.token, 'resign');
   },
   spinsolve: (profile, ref) => {
+    // A lobby's game goes by its four-letter code, and the others play on.
+    if (ref.length === 4) { require('../spinsolve/rooms').quit(ref, profile); return; }
     const game = require('../spinsolve/game');
     const g = game.games.get(ref);
     if (g && g.profileId === profile.id) game.drop(ref);

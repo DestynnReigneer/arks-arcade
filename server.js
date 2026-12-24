@@ -561,7 +561,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-app.listen(PORT, err => {
+const server = app.listen(PORT, err => {
   // Express 5 calls this even when the port could not be opened (another
   // copy of the arcade already has it). Say so and stop, rather than print
   // "running at" for a server that is not actually listening.
@@ -621,3 +621,7 @@ app.listen(PORT, err => {
     console.log('ARKS ID sign-in is off, so adult levels are off.');
   }
 });
+// A device keeps its connection open between requests. Node hangs up after a few quiet seconds, and a request sent at
+// that same moment is lost. A bit over a minute is longer than browsers and proxies usually wait to reuse one.
+server.keepAliveTimeout = 65 * 1000;
+

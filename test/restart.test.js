@@ -83,6 +83,34 @@ async function run({ base, root, restart }) {
     before.state.strikes === 1 && beforeGuests.state.cur === 1 && adult.adult === true, JSON.stringify([before.state.strikes, beforeGuests.state.cur]));
   ok('nothing is in the Continue row for someone with no profile', (await api('/api/continue')).data.games.length === 0);
 
+  // Spin & Solve on several devices: a lobby that's waiting, and a room with a game going in it.
+  const sr = (p, body, headers) => api(`/api/spinsolve/rooms${p}`, 'POST', body || {}, headers);
+  const srLook = t => api(`/api/spinsolve/rooms/${t.code}?playerId=${t.playerId}&token=${t.token}`);
+  const srSeat = t => ({ playerId: t.playerId, token: t.token });
+  const srLobby = (await sr('', { name: 'Lobby Lou', level: 'kids', rounds: 5, turnSecs: 0 })).data;
+  const srHost = (await sr('', { name: 'Room Rae', level: 'kids', rounds: 3, turnSecs: 0 })).data;
+  const srGuest = (await sr(`/${srHost.code}/join`, { name: 'Room Max' })).data;
+  await sr(`/${srHost.code}/ready`, { ...srSeat(srGuest), ready: true });
+  await sr(`/${srHost.code}/start`, srSeat(srHost));
+  await sr(`/${srHost.code}/act`, { ...srSeat(srHost), kind: 'solve', guess: 'NOT THE ANSWER' });
+  const srBefore = (await srLook(srGuest)).data;
+  ok('Spin & Solve on several devices: a game is going, and it\'s the second player\'s turn', srBefore.phase === 'playing' && srBefore.game.cur === 1 && srBefore.you === 1);
+
+  // Three more rooms whose game and room are made to disagree while the arcade is stopped, the way a power cut
+  // between two writes leaves them: a game that's over, a player the room says left, and one only the game says left.
+  const pal = { 'X-Profile-Token': (await api('/api/profiles/test/signin', 'POST', { name: 'RS Pal', avatar: 'shiba:1' })).data.token };
+  const srPair = async name => {
+    const h = (await sr('', { name, level: 'kids', rounds: 3, turnSecs: 30 })).data;
+    const g = (await sr(`/${h.code}/join`, {}, pal)).data;
+    await sr(`/${h.code}/ready`, { ...srSeat(g), ready: true });
+    await sr(`/${h.code}/start`, srSeat(h));
+    return { h, g };
+  };
+  const srOver = await srPair('Over Ola'), srGone = await srPair('Gone Gil'), srHere = await srPair('Here Hal');
+  // And one where the player was solving.
+  const srSolving = await srPair('Solve Sol');
+  await sr(`/${srSolving.h.code}/doing`, { ...srSeat(srSolving.h), what: 'solve' });
+
   // Rows that aren't games anymore, written straight into the database while the
   // arcade is stopped (a file someone edited, or a mistake in a later version).
   // The arcade has to start anyway, leave them out and clear them away.
@@ -103,6 +131,16 @@ async function run({ base, root, restart }) {
     // Rooms that can't be put back together, beside the real ones.
     const room = (game, code) => JSON.parse(db.prepare('SELECT data FROM saved_rooms WHERE game = ? AND code = ?').get(game, code).data);
     const putRoom = db.prepare('INSERT INTO saved_rooms (game, code, data, saved_at) VALUES (?, ?, ?, ?)');
+    const change = (table, key, row, fn) => {
+      const col = table === 'spin_games' ? 'state' : 'data';
+      const now = JSON.parse(db.prepare(`SELECT ${col} AS s FROM ${table} WHERE ${key} = ?`).get(row).s);
+      fn(now);
+      db.prepare(`UPDATE ${table} SET ${col} = ? WHERE ${key} = ?`).run(JSON.stringify(now), row);
+    };
+    const gameId = code => room('spinsolve', code).gameId;
+    change('spin_games', 'id', gameId(srOver.h.code), g => { g.phase = 'over'; g.round = g.rounds + 1; g.puzzle = null; g.overAt = Date.now(); g.players[0].total = 4000; });
+    change('saved_rooms', 'code', srGone.h.code, r => { r.players[1].left = true; });
+    change('spin_games', 'id', gameId(srHere.h.code), g => { g.out = [1]; });
     const scGood = room('scuffle', sc.code), rbGood = room('rambler', rb.code);
     for (const [code, change] of Object.entries(damagedRooms.scuffle)) putRoom.run('scuffle', code, JSON.stringify({ ...scGood, code, ...change }), Date.now());
     for (const [code, change] of Object.entries(damagedRooms.rambler)) putRoom.run('rambler', code, JSON.stringify({ ...rbGood, code, ...change }), Date.now());
@@ -238,6 +276,27 @@ async function run({ base, root, restart }) {
   const kiAfter = (await kiSee(ki)).data;
 
   console.log('\n-- restart: Spin & Solve --');
+  const srAfter = (await srLook(srGuest)).data;
+  ok('a room on several devices comes back with its seats and its game, exactly as they were',
+    JSON.stringify({ ...srAfter, seats: 0, chat: 0, banter: 0 }) === JSON.stringify({ ...srBefore, seats: 0, chat: 0, banter: 0 }) && srAfter.seats.length === 2 && srAfter.seats.map(x => x.name).join() === 'Room Rae,Room Max',
+    JSON.stringify(srAfter).slice(0, 300));
+  ok('…and whoever\'s turn it was plays on, while the other still can\'t',
+    (await sr(`/${srHost.code}/act`, { ...srSeat(srHost), kind: 'spin' })).status === 409 && (await sr(`/${srHost.code}/act`, { ...srSeat(srGuest), kind: 'spin' })).status === 200);
+  const srGameId = (await api(`/api/spinsolve/test/room-answer/${srHost.code}?id=1`)).data.id;
+  ok('…and the routes for a game on one device still refuse a lobby\'s game',
+    /^[0-9a-f]{32}$/.test(srGameId) && (await look(srGameId)).status === 404 && (await spin(`/${srGameId}/timeup`)).status === 404);
+  const overNow = (await srLook(srOver.h)).data;
+  ok('a room whose game had ended comes back on its results', overNow.phase === 'over' && overNow.game && overNow.game.phase === 'over' && overNow.game.players[0].total === 4000, JSON.stringify(overNow).slice(0, 200));
+  const goneNow = (await srLook(srGone.h)).data;
+  ok('a player the room says left is out of the game too', goneNow.seats.length === 1 && goneNow.game.out.join() === '1' && goneNow.game.cur === 0, JSON.stringify(goneNow.game && goneNow.game.out));
+  ok('…and can come back to it', (await sr(`/${srGone.h.code}/seat`, {}, pal)).status === 200 && (await srLook(srGone.h)).data.game.out.length === 0);
+  const hereNow = (await srLook(srHere.h)).data;
+  ok('a player who\'s still in the room is in the game', hereNow.seats.length === 2 && hereNow.game.out.length === 0);
+  const solvingNow = (await srLook(srSolving.g)).data;
+  ok('someone who was solving still is, with their time back', !!solvingNow.clock && solvingNow.clock.kind === 'solve' && solvingNow.clock.left > 20000, JSON.stringify(solvingNow.clock));
+  const srLobbyAfter = (await srLook(srLobby)).data;
+  ok('a lobby that was waiting is still waiting, and still listed',
+    srLobbyAfter.phase === 'lobby' && srLobbyAfter.settings.rounds === 5 && (await api('/api/spinsolve/lobbies')).data.lobbies.some(l => l.code === srLobby.code));
   const after = await look(mine.id, kim);
   ok('a game comes back after a restart, exactly as it was',
     after.status === 200 && JSON.stringify(after.data.state) === JSON.stringify(before.state) && after.data.level === 'kids',

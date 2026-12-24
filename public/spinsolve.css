@@ -45,6 +45,8 @@ body::before {
     #0a0f26;
   box-shadow: inset 0 0 22px rgba(45, 226, 230, 0.18), inset 0 0 0 1px rgba(45, 226, 230, 0.25);
 }
+/* A puzzle of four lines takes the room of three. */
+html:not(.tv) .puzzle-board.four .tile { aspect-ratio: 1; }
 /* The buzzer, for anyone playing with the sound off: the board flashes red. */
 .puzzle-board.buzz { animation: buzz 0.8s ease-out; }
 @keyframes buzz { 0%, 30% { box-shadow: inset 0 0 30px rgba(255, 94, 94, 0.75), 0 0 0 3px #ff5e5e, 0 0 26px rgba(255, 94, 94, 0.8); } }
@@ -159,8 +161,48 @@ body::before {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
   border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(6px);
 }
+/* Game mode: Solo and the shared device side by side, then the heading for several devices over its two buttons. */
+html:not(.tv) .fit-setup #modeSeg.spin-modes:has(> .mode-label), #modeSeg.spin-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; align-items: stretch; }
+html:not(.tv) .fit-setup #modeSeg.spin-modes > .mode-label, #modeSeg.spin-modes > .mode-label { grid-row: 2; grid-column: 1 / -1; margin: 2px 2px 0; }
+html:not(.tv) .fit-setup #modeSeg.spin-modes > button[data-mode="solo"], html:not(.tv) .fit-setup #modeSeg.spin-modes > button[data-mode="local"] { grid-row: 1; }
+html:not(.tv) .fit-setup #modeSeg.spin-modes > button[data-mode="host"], html:not(.tv) .fit-setup #modeSeg.spin-modes > button[data-mode="find"] { grid-row: 3; }
+#modeSeg.spin-modes > button { min-width: 0; min-height: 40px; line-height: 1.15; }
+/* In a game on several devices: the host's ✕ to remove a player, and Away for a device that isn't here. Both sit in
+   the tile's corners, so every tile stays the same height. */
+.players li { position: relative; }
+.players li .p-remove { position: absolute; top: 0; right: 0; width: 26px; height: 20px; padding: 0; border: 0; border-radius: 0 12px 0 10px; font-size: 13px; line-height: 1;
+  background: rgba(255, 255, 255, 0.06); color: var(--dim); cursor: pointer; }
+/* Easier to tap than it looks: the room to tap goes up and past the corner, never down over the money. */
+.players li .p-remove::after { content: ''; position: absolute; top: -18px; right: 0; width: 38px; height: 38px; }
+.players li:has(.p-remove) .pn { padding: 0 20px 0 0; }
+@media (max-width: 340px) { .players { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); } }
+.players li .p-away { position: absolute; left: 6px; top: -10px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: #3a2f5e; color: #fff; }
+/* The card for joining a lobby on a phone turned sideways: the facts two across, so Join lobby is on the screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html:not(.tv) #detailsView .card-panel { max-width: 640px; padding-top: 10px; padding-bottom: 10px; }
+  html:not(.tv) #detailsView h2 { margin-bottom: 4px; }
+  html:not(.tv) #detailsView .lb-facts { grid-template-columns: 1fr 1fr; gap: 4px 14px; margin: 4px 0; }
+  html:not(.tv) #detailsView .lb-facts div span { font-size: 13px; }
+  html:not(.tv) #detailsView #dGuest { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: center; }
+  html:not(.tv) #detailsView #dGuest.hidden { display: none; }
+  html:not(.tv) #detailsView #dGuest .hint, html:not(.tv) #detailsView #dGuest label { margin: 2px 0; }
+  html:not(.tv) #detailsView .stack { flex-direction: row; margin-top: 6px; }
+  html:not(.tv) #detailsView .stack > button { flex: 1; }
+}
+@media (max-width: 420px) { #modeSeg.spin-modes > button { font-size: 12.5px; padding-inline: 3px; } }
+@media (max-width: 340px) { #modeSeg.spin-modes > button { font-size: 11px; padding-inline: 2px; } #modeSeg.spin-modes > button svg { margin-right: 2px !important; } }
+/* On an upright phone too, the puzzle list goes to step 2 with the rounds and the timer (as it does sideways,
+   setup-steps.css), so the game mode's two rows of buttons and How spicy? fit step 1. */
+html:not(.tv) #setup.steps-on.on-step-1 [data-step-wide="2"] { display: none !important; }
+html:not(.tv) #setup.steps-on.on-step-2 [data-step-wide="2"]:not(.hidden),
+html:not(.tv) #setup.steps-on.on-step-2 .panel:has(> [data-step-wide="2"]):not(.hidden) { display: block !important; }
+/* Someone who left a game on several devices: their place and total stay, dimmed. */
+.players li.out { opacity: 0.45; }
+.players li.out .pn { text-decoration: line-through; }
 .players li.now { border-color: var(--accent); box-shadow: 0 0 16px rgba(255, 79, 163, 0.5), inset 0 0 12px rgba(255, 79, 163, 0.18); }
-.players .pn { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.players .pn { font-size: 12px; font-weight: 700; display: flex; justify-content: center; white-space: pre; }
+.players .pn span { flex: none; }
+.players .pn span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .players .pr { font-family: var(--show-font); font-size: 17px; font-weight: 900; color: var(--gold); text-shadow: 0 0 10px rgba(255, 210, 63, 0.55); }
 .players .pt { font-size: 10.5px; color: var(--dim); }
 
@@ -207,8 +249,9 @@ body::before {
 .used { text-align: center; margin: 10px 0 0; font-family: var(--show-font); font-size: 12px; letter-spacing: 3px; color: var(--dim); min-height: 18px; }
 #quitBtn { margin-top: 14px; }
 
-.letter-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.letter-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .letter-grid button {
+  padding: 0; min-width: 0;
   aspect-ratio: 1; border-radius: 9px; font-family: var(--show-font); font-size: 17px; font-weight: 900; cursor: pointer;
   background: linear-gradient(160deg, #24357a, #111a45); color: #fff; border: 1px solid rgba(110, 190, 255, 0.5);
   box-shadow: inset 0 0 8px rgba(45, 226, 230, 0.25);
@@ -276,6 +319,17 @@ body::before {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-family: var(--show-font); font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #fff; text-shadow: 0 1px 2px #000;
 }
+/* Nothing is running: out of sight, with its place kept. */
+.turn-timer.idle { visibility: hidden; }
+/* With the letter picker put away while a letter is owed, Spin's place opens it again. */
+.actions #spinBtn .owed-word, .actions #spinBtn.owed .spin-word, .actions #spinBtn.owed .btn-wheel { display: none; }
+.actions #spinBtn.owed .owed-word { display: inline; }
+/* The puzzle and the clock at the top of a card that covers them. */
+.peek { margin-bottom: 10px; }
+.peek-cat { font-family: var(--show-font); font-size: 11px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; margin: 0 32px 6px; }
+.peek .puzzle-board { gap: 3px; padding: 5px; }
+.peek .tile { aspect-ratio: 1; font-size: clamp(11px, 3.6vw, 17px); }
+.peek .turn-timer { margin: 8px auto 0; }
 .turn-timer.paused .tt-fill { filter: saturate(0.3) brightness(0.8); }
 
 /* The logo is a little copy of the real wheel */
@@ -295,7 +349,6 @@ html.tv .solve-keys button {
   background: var(--card-2, #2c1350); color: inherit; font-weight: 800; font-size: 18px; cursor: pointer;
 }
 html.tv .solve-keys button.wide { min-width: 120px; }
-html.tv #solveView .card-panel { max-width: 620px; }
 /* The puzzle across the top, then the wheel on the left with the players
    and the buttons beside it, so it's all on the screen at once. */
 html.tv #game:not(.hidden) { display: grid; grid-template-columns: 220px 1fr; column-gap: 28px; align-items: center; }
@@ -359,7 +412,7 @@ html.tv .stage { width: 100%; max-width: 640px; margin: 0 auto; box-sizing: bord
    line, as big as the room allows. It can run past the sides of the screen, but the
    half moon is never cut across. spinsolve.js sizes it (--ww) and puts the pointer on
    the rim (--ft). The SPIN in the hub would be cut in half, so it's hidden; the Spin
-   button says it. Each player's total moves to the top bar's menu (Scores so far). */
+   button says it. */
 @media (max-width: 599px) and (orientation: portrait) {
   html:not(.tv) #game .round-line { margin-bottom: 4px; }
   html:not(.tv) #game .host-lane { height: 62px; }
@@ -368,7 +421,8 @@ html.tv .stage { width: 100%; max-width: 640px; margin: 0 auto; box-sizing: bord
   html:not(.tv) #game .host-say.left { left: auto; right: 34px; }
   html:not(.tv) #game .category { margin: 6px auto; padding: 5px 14px; font-size: 12px; }
   html:not(.tv) #game .players li { padding: 4px 6px; }
-  html:not(.tv) #game .players .pt { display: none; }
+  html:not(.tv) #game .players .pt { font-size: 10px; line-height: 1.2; }
+  html:not(.tv) #game .players .pr { font-size: 16px; line-height: 1.15; }
   html:not(.tv) #game .turn-line { margin: 2px 0 6px; height: 2.6em; line-height: 1.3; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   html:not(.tv) #game .landed span { font-size: 16px; padding: 5px 10px; }
   html:not(.tv) #game > .wheel-area {
@@ -388,26 +442,48 @@ html.tv .stage { width: 100%; max-width: 640px; margin: 0 auto; box-sizing: bord
   html:not(.tv) #game .host-say { bottom: 14px; left: 28px; }
   html:not(.tv) #game .host-say.left { right: 28px; }
   html:not(.tv) #game .category { margin: 4px auto; }
+  /* Room for the letters called so far, under the buttons. */
+  html:not(.tv) #game .tile { aspect-ratio: 0.9; }
+  html:not(.tv) #game .puzzle-board.four .tile { aspect-ratio: 1.35; font-size: 13px; }
+  html:not(.tv) #game > .wheel-area { min-height: 80px; }
+  html:not(.tv) #game #turnTimer { margin: -4px auto 6px; }
+  html:not(.tv) #game .used { margin-top: 5px; min-height: 14px; font-size: 10px; line-height: 14px; letter-spacing: 0.5px; }
+}
+/* The smallest phones: the name of the game and the robot give their room to the puzzle and the buttons. */
+@media (max-width: 599px) and (orientation: portrait) and (max-height: 600px) {
+  html:not(.tv) body:has(#game:not(.hidden)) > header.top { display: none; }
+  html:not(.tv) #game .host-lane { height: 24px; }
+  html:not(.tv) #game .host { visibility: hidden; height: 24px; }
+  html:not(.tv) #game .host-say { visibility: visible; }
+  html:not(.tv) #game .host-say, html:not(.tv) #game .host-say.left { top: 2px; bottom: auto; }
+  html:not(.tv) #game .actions button { padding: 8px 4px; font-size: 13px; }
+}
+/* When everything still doesn't fit, the game scrolls and the buttons stay at the bottom of the screen. */
+@media (max-width: 899px) {
+  html:not(.tv) #game.scrolls:not(.hidden) { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+  html:not(.tv) #game.scrolls::-webkit-scrollbar { display: none; }
+  html:not(.tv) #game.scrolls > .actions { position: sticky; bottom: 0; z-index: 5; padding: 14px 0 6px; background: linear-gradient(rgba(22, 9, 46, 0), #16092e 14px); }
 }
 /* Turned sideways: the puzzle on the left and the whole wheel on the right. The robot
    is hidden to make room, but its jokes still show, just under the puzzle on the right,
-   so they never cover a letter. Each player's total is in the top bar's menu. */
+   so they never cover a letter. */
 @media (orientation: landscape) and (max-height: 600px) and (pointer: coarse) {
   html:not(.tv) body:has(#game:not(.hidden)) > header.top { display: none; }
   html:not(.tv) body:has(#game:not(.hidden)) > #game:not(.hidden) {
     display: grid; width: auto; margin: 0; column-gap: 16px; align-items: stretch; padding-bottom: max(8px, env(safe-area-inset-bottom));
     grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
-    grid-template-areas: "round wheel" "stage wheel" "cat turn" "players timer" "players actions";
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
+    grid-template-areas: "round wheel" "stage wheel" "used wheel" "cat turn" "players timer" "players actions";
   }
   html:not(.tv) #game > .round-line { grid-area: round; margin-bottom: 4px; }
   html:not(.tv) #game > .stage { grid-area: stage; align-self: start; }
-  html:not(.tv) #game > .category { grid-area: cat; justify-self: center; margin: 6px auto; padding: 4px 14px; font-size: 12px; }
+  html:not(.tv) #game > .category { grid-area: cat; justify-self: center; align-self: center; margin: 6px auto; padding: 4px 14px; font-size: 12px; }
   html:not(.tv) #game > #playerList { grid-area: players; margin: 0; }
   html:not(.tv) #game > .wheel-area { grid-area: wheel; justify-self: stretch; width: auto; min-height: 0; margin: 0; display: grid; justify-items: center; align-items: start; container-type: size; }
   html:not(.tv) #game > .wheel-area > .wheel { width: min(100cqw, 100cqh); }
   html:not(.tv) #game > .turn-line { grid-area: turn; margin: 2px 0 4px; align-self: end; }
-  html:not(.tv) #game > #usedLetters, html:not(.tv) #game > #quitBtn { display: none; }
+  html:not(.tv) #game > #quitBtn { display: none; }
+  html:not(.tv) #game > #usedLetters { grid-area: used; text-align: left; margin: 4px 0 0; min-height: 12px; font-size: 10px; letter-spacing: 2px; line-height: 1.2; }
   html:not(.tv) #game > #turnTimer:not(.hidden) { grid-area: timer; height: 14px; margin: 0 auto 4px; }
   html:not(.tv) #game > #turnTimer span { font-size: 9px; }
   html:not(.tv) #game > #playerList { align-self: end; }
@@ -417,15 +493,49 @@ html.tv .stage { width: 100%; max-width: 640px; margin: 0 auto; box-sizing: bord
   html:not(.tv) #game .stage { padding: 4px 4px 0; }
   html:not(.tv) #game .puzzle-board { padding: 4px; gap: 3px; }
   html:not(.tv) #game .tile { font-size: 16px; aspect-ratio: 1; }
+  html:not(.tv) #game .puzzle-board.four .tile { font-size: 14px; aspect-ratio: 1.34; }
   html:not(.tv) #game .host-lane { height: 0; overflow: visible; }
   html:not(.tv) #game .host { left: 0; right: 0; top: 0; bottom: auto; width: auto; height: 0; transform: none !important; }
   html:not(.tv) #game .host-art, html:not(.tv) #game .gesture { display: none; }
   html:not(.tv) #game .host-say, html:not(.tv) #game .host-say.left { top: 6px; bottom: auto; left: auto; right: 0; border-radius: 3px 12px 12px 12px; }
   html:not(.tv) #game .players li { padding: 3px 6px; }
-  html:not(.tv) #game .players .pt { display: none; }
+  html:not(.tv) #game .players .pr { font-size: 15px; line-height: 1.15; }
+  html:not(.tv) #game .players .pt { font-size: 10px; line-height: 1.2; }
+  /* A card over the game: the puzzle and the clock on the left, the letters or the answer on the right. */
+  html:not(.tv) .overlay { padding: 8px; }
+  html:not(.tv) .overlay .card-panel.with-peek { max-width: 780px; max-height: calc(100dvh - 16px); padding: 10px 14px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: center; }
+  html:not(.tv) .with-peek h2 { margin: 0 0 4px; font-size: 15px; }
+  html:not(.tv) .with-peek .hint { margin: 0 0 6px; font-size: 12px; }
+  html:not(.tv) .with-peek .letter-grid { gap: 4px; }
+  html:not(.tv) .with-peek .letter-grid button { aspect-ratio: auto; height: clamp(38px, 14dvh, 48px); }
+  html:not(.tv) .with-peek .stack { margin-top: 6px; }
+}
+/* Upright, the answer box sits at the top of the screen, clear of the keyboard. */
+@media (max-width: 599px) and (orientation: portrait) {
+  html:not(.tv) #solveView { align-items: flex-start; }
+}
+/* On a TV the keyboard on the screen needs the height, so the puzzle goes beside it. */
+html.tv .overlay .card-panel.with-peek { max-width: 1100px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 1fr); gap: 0 28px; align-items: center; }
+html.tv .peek .tile { font-size: 22px; }
+html.tv .peek .turn-timer { max-width: none; height: 24px; }
+html.tv .peek .turn-timer span { font-size: 14px; }
+/* A short phone: Create a game lobby has a line and a name box of its own, and Next still has to be on the screen. */
+@media (max-width: 599px) and (orientation: portrait) and (max-height: 700px) {
+  html:not(.tv) #setup.steps-on:has(#hostSetup:not(.hidden)) #modeSeg > button { min-height: 34px; padding-block: 4px; }
+  html:not(.tv) #setup.steps-on:has(#hostSetup:not(.hidden)) .panel { padding-block: 8px; margin-bottom: 8px; }
+  html:not(.tv) #setup.steps-on:has(#hostSetup:not(.hidden)) .hint { font-size: 12px; line-height: 1.3; }
+  html:not(.tv) #setup.steps-on:has(#hostSetup:not(.hidden)) #hostNameRow { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  html:not(.tv) #setup.steps-on:has(#hostSetup:not(.hidden)) #hostNameRow.hidden { display: none; }
+  html:not(.tv) #setup.steps-on:has(#hostSetup:not(.hidden)) #hostName { margin: 0; padding: 7px 10px; }
+  html:not(.tv) #setup.steps-on:has(#hostSetup:not(.hidden)) .level { padding: 6px 10px; }
+  html:not(.tv) #setup.steps-on:has(#hostSetup:not(.hidden)) .level .l-blurb { margin-top: 1px; line-height: 1.25; }
 }
 
 /* Scores so far (from the top bar's menu on a phone) */
 .totals { list-style: none; padding: 0; margin: 10px 0; }
 .totals li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--border); font-size: 15px; }
 .totals li b { font-family: var(--show-font); color: var(--gold); }
+/* A big phone turned sideways: the game keeps clear of the edges of the screen, as it does on a smaller one. */
+@media (orientation: landscape) and (max-height: 600px) and (min-width: 900px) and (pointer: coarse) {
+  html:not(.tv) body:has(#game:not(.hidden)) > #game:not(.hidden) { padding-inline: 16px; }
+}

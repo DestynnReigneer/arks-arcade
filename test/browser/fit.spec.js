@@ -54,8 +54,8 @@ const GAMES = [
   { name: 'Words with Family', path: '/crisscross.html', start: ['#newBotBtn', { fill: '#localPlayers input', text: 'Tester' }, '#localGo'], board: '#board', need: ['#board', '#rack', '#playBtn'] },
   { name: 'Spin & Solve', path: '/spinsolve.html', start: ['?.steps-next', '#goBtn'], board: null, need: ['#puzzleBoard', '#spinBtn', '#vowelBtn', '#solveBtn'],
     setup: ['#levelList', '#packSelect', '#suggestBtn', '#modeSeg', '#roundSeg', '#timerSeg', '#goBtn'],
-    steps: { one: ['#modeSeg', '#levelList', '#packSelect', '#suggestBtn', '.steps-next'], next: '.steps-next',
-      two: ['#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] },
+    steps: { one: ['#modeSeg', '#levelList', '.steps-next'], next: '.steps-next',
+      two: ['#packSelect', '#suggestBtn', '#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] },
     // Sideways, the puzzle list and Suggest move to step 2, so step 1 fits.
     wideSteps: { one: ['#modeSeg', '#levelList', '.steps-next'], next: '.steps-next',
       two: ['#packSelect', '#suggestBtn', '#roundSeg', '#timerSeg', '.steps-back', '#goBtn'] } },
@@ -1622,3 +1622,149 @@ test("Space Sharks' How to play: every page's Back and Next are on a 360x640 scr
   }
   await ctx.close();
 });
+
+// ---- Spin & Solve on several devices: the host has a ✕ on every other player, and four players are in it -----------
+const wholeOnScreen = (page, sels) => page.evaluate(list => list.flatMap(sel => {
+  const el = document.querySelector(sel);
+  const r = el && el.getBoundingClientRect();
+  if (!r || !r.width || !r.height || getComputedStyle(el).visibility === 'hidden') return [`${sel} isn't showing`];
+  if (r.top < -1 || r.left < -1 || r.bottom > innerHeight + 1 || r.right > innerWidth + 1) return [`${sel} runs off the screen (${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight})`];
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return hit && (hit === el || el.contains(hit)) ? [] : [`${sel} is covered by ${hit ? hit.className || hit.tagName : 'nothing'}`];
+}), sels);
+async function spinLobby(browser, request, viewport) {
+  const { ctx, page } = await openAt(browser, '/spinsolve.html', viewport, 0);
+  await page.locator('#modeSeg [data-mode="host"]').click();
+  await page.locator('#hostName').fill('Rosalind');
+  const step1 = await wholeOnScreen(page, ['#modeSeg', '#hostName', '#levelList', '.steps-next']);
+  await page.locator('.steps-next').click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#lobby')).toBeVisible();
+  const code = await page.evaluate(() => JSON.parse(sessionStorage.getItem('spin.room')).code);
+  const post = (path, data) => request.post(`/api/spinsolve/rooms/${code}/${path}`, { data });
+  for (const name of ['Bartholomew', 'Milo', 'Milo']) {
+    const s = await (await post('join', { name })).json();
+    await post('ready', { ...s, ready: true });
+  }
+  await page.locator('#lobbyStart').click();
+  await expect(page.locator('#game')).toBeVisible();
+  await page.waitForTimeout(600);
+  // (One address has ten lobbies at once, so this one is taken away again.)
+  const done = async () => { await request.post(`/api/spinsolve/test/hurry/${code}`, { data: { what: 'close' } }); await ctx.close(); };
+  return { done, page, step1 };
+}
+// Spins, on the only device whose turn it is, until a letter is owed.
+async function owedLetter(page) {
+  for (let i = 0; i < 3 && !(await page.locator('#letterView').isVisible()); i++) {
+    await page.locator('#spinBtn').click();
+    await expect(page.locator('#letterView, #spinBtn:enabled').first()).toBeVisible({ timeout: 15000 });
+  }
+  return page.locator('#letterView').isVisible();
+}
+
+test('Spin & Solve with a lobby fits a phone with the browser bars showing (412×640)', async ({ browser, request }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
+  test.slow();
+  const { done, page, step1 } = await spinLobby(browser, request, { width: 412, height: 640 });
+  expect(step1, step1.join('\n')).toEqual([]);
+  await expect(page.locator('#playerList .p-remove')).toHaveCount(3);
+  const game = await wholeOnScreen(page, ['#puzzleBoard', '#playerList li:nth-child(1) .pt', '#playerList li:nth-child(4) .pr', '#playerList li:nth-child(2) .p-remove', '#spinBtn', '#vowelBtn', '#solveBtn', '#usedLetters']);
+  await page.screenshot({ path: info.outputPath('lobby-game.png') });
+  expect(game, game.join('\n')).toEqual([]);
+  await done();
+});
+
+for (const [w, h] of [[412, 640], [390, 844], [844, 390], [1366, 768]]) {
+  test(`Spin & Solve: the puzzle and the clock stay in sight while picking and solving (${w}×${h})`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    test.slow();
+    const { ctx, page } = await openAt(browser, '/spinsolve.html', { width: w, height: h }, 0, w < 900, w < 900);
+    const next = page.locator('.steps-next');
+    if (await next.isVisible()) await next.click();
+    await page.locator('#goBtn').click();
+    await page.locator('#solveBtn').click();
+    const solving = await wholeOnScreen(page, ['#solveView .puzzle-board', '#solveView .turn-timer', '#solveInput', '#solveOk', '#solveCancel']);
+    await page.screenshot({ path: info.outputPath('solving.png') });
+    expect(solving, solving.join('\n')).toEqual([]);
+    await page.locator('#solveCancel').click();
+    if (await owedLetter(page)) {
+      const picking = await wholeOnScreen(page, ['#letterView .puzzle-board', '#letterView .turn-timer', '#letterGrid button:nth-child(2)', '#letterGrid button:nth-child(26)']);
+      await page.screenshot({ path: info.outputPath('picking.png') });
+      expect(picking, picking.join('\n')).toEqual([]);
+      await page.locator('#letterGrid button:not(:disabled)').first().click();
+      // The letters called so far are on the screen, sideways too.
+      await expect(page.locator('#usedLetters')).toContainText('Called: B', { timeout: 15000 });
+      const called = await wholeOnScreen(page, ['#usedLetters', '#spinBtn']);
+      await page.screenshot({ path: info.outputPath('called.png') });
+      expect(called, called.join('\n')).toEqual([]);
+    }
+    await ctx.close();
+  });
+}
+
+// The smallest phone, with four players and with one: the three buttons are on the screen, or a scroll away, and the
+// letters are whole in the picker.
+test('Spin & Solve on a 320×568 phone: the buttons can be reached and the picker is whole', async ({ browser, request }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
+  test.slow();
+  const reach = async page => {
+    for (const b of ['#spinBtn', '#vowelBtn', '#solveBtn', '#usedLetters']) {
+      await page.locator(b).evaluate(el => el.scrollIntoView({ block: 'nearest' }));
+      const r = await page.locator(b).evaluate(el => { const x = el.getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom].map(Math.round); });
+      expect(r[0] >= 0 && r[1] >= 0 && r[2] <= 320 && r[3] <= 568, `${b} ${r}`).toBe(true);
+    }
+  };
+  const lobby = await spinLobby(browser, request, { width: 320, height: 568 });
+  await reach(lobby.page);
+  await lobby.page.screenshot({ path: info.outputPath('lobby-320.png') });
+  // Every ✕ takes a finger: 36 pixels each way, and none of it is over the money.
+  const taps = await lobby.page.evaluate(() => [...document.querySelectorAll('.p-remove')].map(b => {
+    const r = b.getBoundingClientRect(), money = b.parentElement.querySelector('.pr').getBoundingClientRect();
+    const hits = (x, y) => document.elementFromPoint(x, y) === b;
+    let up = 0, left = 0;
+    while (up < 60 && hits(r.right - 3, r.bottom - 1 - up)) up++;
+    while (left < 60 && hits(r.right - 1 - left, r.top + 2)) left++;
+    return up >= 36 && left >= 36 && r.bottom <= money.top + 3;
+  }));
+  expect(taps).toEqual([true, true, true]);
+  await lobby.done();
+
+  const { ctx, page } = await openAt(browser, '/spinsolve.html', { width: 320, height: 568 }, 0);
+  await page.locator('.steps-next').click();
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#game')).toBeVisible();
+  await reach(page);
+  if (await owedLetter(page)) {
+    const picker = await wholeOnScreen(page, ['#letterView .puzzle-board', '#letterGrid button:nth-child(7)', '#letterGrid button:nth-child(14)', '#letterGrid button:nth-child(26)']);
+    expect(picker, picker.join('\n')).toEqual([]);
+    expect(await page.evaluate(() => document.querySelector('#letterGrid').lastChild.previousSibling.getBoundingClientRect().right <= document.querySelector('#letterView .card-panel').getBoundingClientRect().right)).toBe(true);
+  }
+  await ctx.close();
+});
+
+// The longest puzzle there is, with every consonant called.
+const LONGEST = require('../../spinsolve/puzzles').BUILTIN.kids.map(p => p.answer).filter(a => {
+  let n = 1, len = 0;
+  for (const w of a.split(' ')) { if (len && len + 1 + w.length > 12) { n++; len = w.length; } else len += (len ? 1 : 0) + w.length; }
+  return n === 4;
+}).sort((a, b) => b.length - a.length)[0];
+for (const [w, h] of [[412, 640], [360, 640], [740, 360], [915, 412]]) {
+  test(`Spin & Solve: the longest puzzle and the called letters fit (${w}×${h})`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    const { ctx, page } = await openAt(browser, '/spinsolve.html', { width: w, height: h }, 0, true, w < 900);
+    await page.route('**/api/spinsolve/run/start', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), board: LONGEST.replace(/[A-Z]/g, '_'), used: [...'BCDFGHJKLMNPQRSTVWXYZ'] } });
+    });
+    const next = page.locator('.steps-next');
+    if (await next.isVisible()) await next.click();
+    await page.locator('#goBtn').click();
+    await expect(page.locator('#puzzleBoard .tile')).toHaveCount(48);
+    await page.waitForTimeout(3200);   // the robot's hello is over
+    const report = await wholeOnScreen(page, ['#puzzleBoard', '#puzzleBoard .tile:last-child', '#usedLetters', '#categoryLabel', '#playerList .pr', '#spinBtn', '#solveBtn']);
+    await page.screenshot({ path: info.outputPath('longest.png') });
+    if (process.env.SPIN_SHOTS) await page.screenshot({ path: require('node:path').join(process.env.SPIN_SHOTS, `longest-${w}x${h}.png`) });
+    expect(report, report.join('\n')).toEqual([]);
+    await ctx.close();
+  });
+}

@@ -7,7 +7,7 @@
 // and safe times do. (On a TV they're above Play instead: tv-games.spec.js.)
 
 const { test, expect } = require('@playwright/test');
-const { quietFonts, watchProblems, openPage } = require('./helpers');
+const { quietFonts, watchProblems, openPage, signOutTo } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
 const inner = page => page.evaluate(() => SharksTest.state());
@@ -179,14 +179,16 @@ test('each person finds their own settings on one device, after someone else sig
     await expect.poll(() => page.evaluate(() => ArcadeProfile.name().toLowerCase())).toBe(as);
   };
   const signOut = async () => {
-    await page.evaluate(() => { ArcadeProfile.open(); });
-    await page.locator('.apf [data-out]').click();
-    await page.waitForURL(u => new URL(u).pathname === '/');
-    await page.goto('/sharks.html');
+    await signOutTo(page, '/sharks.html');
     await expect.poll(() => page.evaluate(() => ArcadeProfile.token() || '')).toBe('');
   };
   const saved = () => page.waitForResponse(r => r.url().includes('/api/my-settings/sharks-speed') && r.request().method() === 'PUT');
   await signIn('kim');
+  // (From the usual settings, so a second try after a failed one starts the same.)
+  await page.evaluate(() => { ArcadeSettings.set('sharks-speed', 'normal'); ArcadeSettings.set('sharks-safe-time', 3); });
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect.poll(() => shown(page)).toEqual(['Easy (3 seconds)', 'Normal']);
   await page.locator('.ah-waffle').click();
   let told = saved();
   await setTo(page, 'Game speed', 'Fast');

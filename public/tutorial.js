@@ -34,6 +34,10 @@ const Tutorial = (() => {
     let root = null;
     let index = 0;
     let back = null;
+    // Opening it adds one step to the browser's history, like the big QR code (arcade-qr.js), so Back closes it
+    // and the game stays where it is.
+    let entry = false;
+    const popped = () => { if (entry && !(history.state && history.state.tutOpen)) { entry = false; close(); } };
 
     function build() {
       root = document.createElement('div');
@@ -98,6 +102,7 @@ const Tutorial = (() => {
         const at = document.activeElement;
         back = at && at !== document.body && (document.documentElement.classList.contains('tv') || at.matches(':focus-visible')) ? at : null;
         root.dataset.open = '1'; opened++;
+        try { history.pushState({ tutOpen: 1 }, ''); entry = true; window.addEventListener('popstate', popped); } catch { /* Back just leaves */ }
       }
       root.hidden = false;
       tell();
@@ -109,6 +114,8 @@ const Tutorial = (() => {
     function close() {
       if (!root) return;
       root.hidden = true;
+      window.removeEventListener('popstate', popped);
+      if (entry) { entry = false; const s = history.state; if (s && s.tutOpen === 1 && Object.keys(s).length === 1) history.back(); }
       if (root.dataset.open === '1') { root.dataset.open = ''; opened = Math.max(0, opened - 1); tell(); }
       if (onClose) onClose();
       const was = back; back = null;

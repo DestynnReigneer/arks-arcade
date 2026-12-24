@@ -101,8 +101,8 @@ test('Back in Trivia: a game in progress goes back to setup without asking', asy
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
-// Back while a letter is being picked takes the picker away with the game.
-test('Back in Spin & Solve: the letter picker goes with the game', async ({ page }) => {
+// Back while a letter is being picked puts the picker away, and Back again leaves the game.
+test('Back in Spin & Solve: the letter picker first, then the game', async ({ page }) => {
   test.setTimeout(90000);
   const problems = await intoGame(page, '/spinsolve.html');
   await nextStep(page);
@@ -116,10 +116,10 @@ test('Back in Spin & Solve: the letter picker goes with the game', async ({ page
   }
   await expect(page.locator('#letterView')).toBeVisible();
   await page.goBack();
-  // A game in progress may ask first; leave it.
-  await expect(page.locator('.ab-confirm, #setup:not(.hidden)').first()).toBeVisible();
-  const leave = page.locator('.ab-confirm button', { hasText: 'Leave' });
-  if (await leave.isVisible().catch(() => false)) await leave.click();
+  await expect(page.locator('#letterView')).toBeHidden();
+  await expect(page.locator('#game')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.ab-confirm')).toHaveCount(0);
   await expect(page.locator('#setup')).toBeVisible();
   await expect(page.locator('#letterView')).toBeHidden();
   await expect(page.locator('#solveView')).toBeHidden();
@@ -136,4 +136,44 @@ test('a reload in the middle of a game still leaves the menu in one Back', async
   await page.waitForTimeout(300);
   await page.goBack();
   await atHome(page);
+});
+
+// How to play closes with Back, like the Points chart: on a game's menu and in the middle of a game.
+test('Back closes How to play in Snake and Chess, and the game stays where it is', async ({ page }) => {
+  const problems = await intoGame(page, '/snake.html');
+  const help = page.locator('.tut-x');
+  const openHelp = async () => { await page.evaluate(() => document.getElementById('helpBtn').click()); await expect(help).toBeVisible(); };
+  await openHelp();
+  await page.goBack();
+  await expect(help).toBeHidden();
+  expect(new URL(page.url()).pathname).toBe('/snake.html');
+  await startSnake(page);
+  await openHelp();
+  await page.goBack();
+  await expect(help).toBeHidden();
+  expect(new URL(page.url()).pathname).toBe('/snake.html');
+  expect(await state(page)).not.toBe('ready');
+  // Closed with its ✕, it leaves nothing behind: two Backs still reach the arcade from a game.
+  await openHelp();
+  await help.click();
+  await expect(help).toBeHidden();
+  await page.waitForTimeout(500);
+  await page.goBack();
+  await expect.poll(() => state(page)).toBe('held');
+  await page.waitForTimeout(500);
+  await page.goBack();
+  await atHome(page);
+
+  await openPage(page, '/chess.html');
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#game')).toBeVisible();
+  await openHelp();
+  await page.goBack();
+  await expect(help).toBeHidden();
+  await expect(page.locator('#game')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#setup')).toBeVisible();
+  await page.goBack();
+  await atHome(page);
+  expect(problems, problems.join('\n')).toEqual([]);
 });

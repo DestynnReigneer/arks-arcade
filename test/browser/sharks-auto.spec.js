@@ -5,7 +5,7 @@
 // whom, is the server's job (test/my-settings.test.js); here the page is checked.
 
 const { test, expect } = require('@playwright/test');
-const { quietFonts, watchProblems, openPage } = require('./helpers');
+const { quietFonts, watchProblems, openPage, signOutTo } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
 const FAKE = `http://localhost:${PORT + 1}`;   // the pretend ARKS ID (serve.js)
@@ -205,10 +205,7 @@ test('on one device, each person finds their own choice after someone else signs
     await expect.poll(() => page.evaluate(() => ArcadeProfile.name().toLowerCase())).toBe(as);
   };
   const signOut = async () => {
-    await page.evaluate(() => { ArcadeProfile.open(); });
-    await page.locator('.apf [data-out]').click();
-    await page.waitForURL(u => new URL(u).pathname === '/');
-    await page.goto('/sharks.html');
+    await signOutTo(page, '/sharks.html');
     await expect.poll(() => page.evaluate(() => ArcadeProfile.token() || '')).toBe('');
   };
   const note = () => page.locator('#autoBtn').getAttribute('data-note');

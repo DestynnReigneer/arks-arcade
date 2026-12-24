@@ -8,7 +8,7 @@
   const API = '/api/spinsolve/admin';
   const $ = id => document.getElementById(id);
   const LEVELS = {
-    kids: '🧒 Kids', cheeky: '🌶️ Cheeky', spicy: '🌶️🌶️ Spicy', filthy: '🌶️🌶️🌶️ Filthy'
+    kids: '🧒 Family', cheeky: '🌶️ Cheeky', spicy: '🌶️🌶️ Spicy', filthy: '🌶️🌶️🌶️ Filthy'
   };
   const LEVEL_TONE = {
     kids: 'Family-friendly: fine for young kids. No swearing, nothing rude.',

@@ -34,8 +34,9 @@
 //
 // Each game registers how to look a seat up and how to take it out:
 //   register(game, { title, find(code, playerId, token, seat), remove(code, playerId, token, seat, made) })
-// find gives { host, player } for the host asking; made({ host, player, room })
-// writes the record and gives back { id }.
+// find gives { host, player } for the host asking; made({ host, player, room, inGame })
+// writes the record and gives back { id }. inGame: the game had started (Spin & Solve's
+// host can remove someone then), so the player is told "from the game", not the lobby.
 //
 // Asking for a ban. The second time in a day that the same host removes the
 // same player, a host signed in as an adult can ask the admin to ban them (a
@@ -82,7 +83,7 @@ const PICTURES_A_DAY = { adult: 50, guest: 15 };
 const FULL_FLAG = 'removals_pictures_full';          // the admins were told; re-armed at nine tenths
 const DROPPED_FLAG = 'removals_pictures_dropped';    // a removal lost its screenshots for lack of room: how big the store was then
 // Every column but the two big ones (the screenshot and the chat log), which only their own routes read.
-const COLS = 'id, at, game, title, room, host_name, host_profile, host_dev, player_name, player_profile, player_dev, reason, other, note, picture_type, seen, (SELECT GROUP_CONCAT(p.id) FROM removal_pictures p WHERE p.removal_id = removals.id) AS shots';
+const COLS = 'id, at, game, title, room, host_name, host_profile, host_dev, player_name, player_profile, player_dev, reason, other, note, picture_type, seen, in_game, (SELECT GROUP_CONCAT(p.id) FROM removal_pictures p WHERE p.removal_id = removals.id) AS shots';
 const DEV_COOKIE = 'arcade_seat';
 const DEV_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -184,6 +185,7 @@ moveOldPictures();
 // (A database from before host_fp was added gets the column.)
 try { db.db.exec('ALTER TABLE removals ADD COLUMN host_fp TEXT'); } catch { /* it's there */ }
 try { db.db.exec('ALTER TABLE removals ADD COLUMN host_kind TEXT'); } catch { /* it's there */ }
+try { db.db.exec('ALTER TABLE removals ADD COLUMN in_game INTEGER NOT NULL DEFAULT 0'); } catch { /* it's there */ }
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -325,7 +327,7 @@ function checkPictures(pictures, w) {
 // "Dest removed Sam for swearing.", and "Dest removed Sam." when the reason is Other.
 const sentence = (host, player, reason) => `${host} removed ${player}${whyOf(reason) ? ' ' + whyOf(reason) : ''}.`;
 
-function record({ game, title, room, host, player, answers, now = Date.now() }) {
+function record({ game, title, room, host, player, answers, inGame = false, now = Date.now() }) {
   const chat = require('./room-chat').log(game, room);
   chat.push({ at: now, name: '', text: sentence(host.name, player.name, answers.reason), system: true });
   // No room left for screenshots: the removal still goes in, without them.
@@ -345,9 +347,9 @@ function record({ game, title, room, host, player, answers, now = Date.now() }) 
     }
   }
   const info = db.db.prepare(`INSERT INTO removals (at, game, title, room, host_name, host_profile, host_dev, host_fp, host_kind, player_name, player_profile, player_dev,
-      reason, other, note, picture, picture_type, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      reason, other, note, picture, picture_type, chat, in_game) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(now, game, title, String(room), host.name, host.profileId || null, host.dev || null, host.fp || null, host.kind === 'adult' ? 'adult' : 'guest', player.name, player.profileId || null, player.dev || null,
-      answers.reason, answers.other, answers.note, null, pictures.length ? pictures[0].ext : null, JSON.stringify(chat));
+      answers.reason, answers.other, answers.note, null, pictures.length ? pictures[0].ext : null, JSON.stringify(chat), inGame ? 1 : 0);
   for (const x of pictures) db.db.prepare('INSERT INTO removal_pictures (removal_id, picture, type) VALUES (?, ?, ?)').run(Number(info.lastInsertRowid), x.bytes, x.ext);
   return { id: Number(info.lastInsertRowid) };
 }
@@ -463,7 +465,7 @@ async function enter(req, res) {
 
 
 // What the removed player is shown. Never the note.
-const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyYouOf(r.reason), picture: shotsOf(r).length > 0, shots: shotsOf(r), asked: !!banOfRemoval(r.id) });
+const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyYouOf(r.reason), picture: shotsOf(r).length > 0, shots: shotsOf(r), asked: !!banOfRemoval(r.id), inGame: !!r.in_game });
 // What became of the ban a removal asked for: { state, how, early } or null when none was asked.
 function answerOf(r, toAdmin = false) {
   const b = banOfRemoval(r.id);
@@ -524,7 +526,7 @@ function routes({ requireAdmin, isAdminNow }) {
     const wantsBan = body.ban === true;
     if (wantsBan && kind !== 'adult') throw fail('Only an adult who is signed in can ask for a ban.', 403);
     let made = null, asked = false, already = null;
-    mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room }) => {
+    mod.remove(String(body.code || ''), body.playerId, body.token, body.seat, ({ host, player, room, inGame }) => {
       // The lobby was made on a kid's or a teen's device: its host seat can't remove, wherever the request comes from.
       if (host.kid) throw fail(KID_LINE, 403);
       // One answer for the limit and for the row's labels (pictureWho).
@@ -539,7 +541,7 @@ function routes({ requireAdmin, isAdminNow }) {
       const askedBy = wantsBan ? askedToday(h, p) : null;
       if (askedBy) throw fail(askedBy === 'you' ? 'You already asked the admin about this player today.' : 'Another host already asked the admin about this player today.', 403);
       if (wantsBan && isAdminProfile(p.profileId)) throw fail('That player can\'t be banned.', 403);
-      made = record({ game: body.game, title: mod.title, room, answers, host: h, player: p });
+      made = record({ game: body.game, title: mod.title, room, answers, host: h, player: p, inGame });
       if (wantsBan) {
         // Someone already waiting on the admin, or banned, isn't given a second ban on top: the host is told which.
         const running = banFor({ profileId: p.profileId, dev: p.dev });

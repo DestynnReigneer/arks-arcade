@@ -4,13 +4,15 @@
 // (the server's side is arcade/removals.js):
 //
 //   ArcadeRemoval.allowed()            can this device's host remove players? (a kid's or a teen's can't)
-//   ArcadeRemoval.ask({ game, code, playerId, token, seat, name })
+//   ArcadeRemoval.ask({ game, code, playerId, token, seat, name, inGame })
 //                                      the host's card: why, a note for the admin, a screenshot, and the
 //                                      second time, for an adult who is signed in, asking the admin for a ban
+//                                      (inGame: the game has started, so there's no joining again until the next one)
 //   ArcadeRemoval.news()               shows this player what they haven't been shown yet: a removal,
 //                                      the admin's answer to a ban, and a ban being over
 //   ArcadeRemoval.mayEnter()           asked before making or joining a lobby: false, with a card, for someone
 //                                      waiting on the admin's answer to a ban or banned
+//   ArcadeRemoval.closeTop()           closes the card on top, if there is one, and says whether there was (Back, topbar.js)
 //   ArcadeRemoval.hosted()             Players you removed, the host's own list
 //   ArcadeRemoval.openChat(id), openPictures(r)   one removal's chat log and its screenshots
 //   ArcadeRemoval.line(r, { admin })   a row of a list (the admin page uses it too)
@@ -148,6 +150,8 @@ window.ArcadeRemoval = (() => {
     return { box, close, foot, focus: el => setTimeout(() => { try { (el || box.querySelector('button')).focus({ preventScroll: true }); } catch { /* gone */ } }, 30) };
   }
 
+  const closeTop = () => { const top = open[open.length - 1]; if (top) top.close(); return !!top; };
+
   // The part of a card that stays at its bottom: the red line and the buttons.
   function foot(...els) { const f = make('div', 'arm-foot'); f.append(...els); return f; }
   // One of a list of choices was picked: it's the one Tab stops on.
@@ -220,7 +224,7 @@ window.ArcadeRemoval = (() => {
 
   // One card at a time: a second tap on Remove Player while one is open, or being asked about, does nothing.
   let asking = false;
-  async function ask({ game, code, playerId, token: seatToken, seat, name }) {
+  async function ask({ game, code, playerId, token: seatToken, seat, name, inGame = false }) {
     if (asking) return false;
     asking = true;
     // Has this host removed this player today already, and can they ask for a ban?
@@ -300,7 +304,7 @@ window.ArcadeRemoval = (() => {
       const sees = make('p', '', '');
       const seesShots = () => { sees.textContent = `The admin gets the lobby's chat log with this. ${name} can see the chat log and your ${pictures.length > 1 ? 'screenshots' : 'screenshot'}, but not your note.`; };
       seesShots();
-      const again = make('p', '', `${name} can join again.`);
+      const again = make('p', '', inGame ? `${name} can join the next game.` : `${name} can join again.`);
       const go = btn(`Remove ${name}`, 'go');
       const cancel = btn('Cancel');
       const row = make('div', 'arm-btns');
@@ -468,9 +472,9 @@ window.ArcadeRemoval = (() => {
   // ---- what the removed player sees -------------------------------------------------------------------
   // When the host also asked for a ban, the player is kept out until the admin answers.
   const playerLines = r => (r.asked
-    ? { title: `${r.host} removed you from the lobby${r.why ? ' ' + r.why : ''}, and asked the admin to ban you.`,
+    ? { title: `${r.host} removed you from the ${r.inGame ? 'game' : 'lobby'}${r.why ? ' ' + r.why : ''}, and asked the admin to ban you.`,
       under: 'You\'re banned from every lobby until the admin reviews the ban. You can still play on your own. I\'ll let you know what the admin decides.' }
-    : { title: `${r.host} removed you from the lobby${r.why ? ' ' + r.why : ''}.`, under: 'You can join again.' });
+    : { title: `${r.host} removed you from the ${r.inGame ? 'game' : 'lobby'}${r.why ? ' ' + r.why : ''}.`, under: r.inGame ? 'You can join the next game.' : 'You can join again.' });
   function showOne(r) {
     return new Promise(resolve => {
       const c = card({ onClose: () => { call(`/${r.id}/seen`, {}).catch(() => {}); resolve(); } });
@@ -549,5 +553,5 @@ window.ArcadeRemoval = (() => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => news()); else news();
 
-  return { confirm, ready, allowed, blocked, ask, news, mayEnter, hosted, openChat, openPictures, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
+  return { confirm, closeTop, ready, allowed, blocked, ask, news, mayEnter, hosted, openChat, openPictures, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
 })();

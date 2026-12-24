@@ -12,6 +12,7 @@ const QRCode = require('qrcode');
 const GAMES = {
   rambler: { label: 'Rambler', emoji: '🔠', icon: 'rambler-logo.svg', page: 'rambler.html' },
   chess: { label: 'Chess', emoji: '♞', page: 'chess.html' },
+  spinsolve: { label: 'Spin & Solve', emoji: '🎡', page: 'spinsolve.html' },
   trivia: { label: 'Know-It-All', emoji: '🧠', page: 'trivia.html' },
   partdeux: { label: 'Uh-Oh: Part Deux', emoji: '🚨', page: 'partdeux.html' },
   daredevil: { label: 'Dare Devil', emoji: '😈', page: 'daredevil.html' },
@@ -43,6 +44,14 @@ function collect(viewer = null) {
     add('chess', {
       code: l.code, host: l.host, players: l.count, max: l.max, status: l.status,
       detail: 'Multiplayer-Multiple devices'
+    });
+  }
+
+  // Spin & Solve: lobbies only, since a game that's going takes nobody new.
+  for (const l of require('../spinsolve/rooms').lobbies(viewer)) {
+    add('spinsolve', {
+      adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max, status: l.status,
+      detail: `${l.settings.rounds} round${l.settings.rounds === 1 ? '' : 's'} · ${l.settings.packLabel || l.settings.levelLabel}`
     });
   }
 

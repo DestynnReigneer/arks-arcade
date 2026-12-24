@@ -1,11 +1,117 @@
 # Status and to-dos
 
-Last updated 2026-12-22. Update this file whenever a piece of work lands or
+Last updated 2026-12-23. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Spin & Solve on several devices (built 2026-12-05, finished 2026-12-23)
+
+The last game without a lobby got one.
+
+- **Setup:** Game mode has two rows now: Solo and Multiplayer-Shared device, then a Multiplayer-Multiple devices
+  heading over Create a game lobby and List Hosted Games (`#modeSeg.spin-modes` in `spinsolve.css`). Create a game
+  lobby keeps the setup's own choices (puzzles, rounds, turn timer), shows a name box for a guest, and turns Let's
+  play into Create lobby. List Hosted Games is a screen of its own (`#find`). To make room for the second row, the
+  puzzle list and Suggest a theme or topic are on step 2 on an upright phone too (they already were sideways).
+- **Server** (`spinsolve/rooms.js`, routes in `spinsolve/routes.js` under `/rooms` and `/lobbies`): a room is the
+  lobby and its seats (Chess's pattern: a seat's `playerId` and token, a profile gets its seat back on any device,
+  Ready, chat, Mute and Remove Player, kept in `room-store`). Start makes an ordinary `game.js` game for the room;
+  `act` lets only the seat whose turn it is spin, call a letter, solve or run out of time, and anyone playing go on
+  to the next round. Up to four players.
+- **Every device shows each move:** a move is numbered (`seq`) and sent to every device as a `move` event with what
+  happened (the wedge, the letter's positions) and the room after it. The device that made the move shows it from
+  its own answer and skips its own event (a `nonce` it made up); the others play them in order (`gotMove`,
+  `showMoves` in `spinsolve.js`). A device that slept through moves catches up from the room's state (`catchUp`).
+  To share the screens, `spin()`, `callLetter()`, `trySolve()` and `timeUp()` were each split into the request and
+  the part that shows it (`spinWheel`, `showLetter`, `showSolve`, `timeUpShow`).
+- **The turn timer:** the room keeps when the time is up for a letter, a vowel or an answer (`r.clock` in
+  `rooms.js`), and sends how long is left with every update (`clock` in the room, `S.clk` on the page). So every
+  device shows the same time, one that reloads included, and someone else leaving or coming back doesn't change it.
+  The player's own device says time's up; if it's gone, the server passes the turn 4 seconds later
+  (`CLOCK_GRACE_MS`). With the timer off, or before a spin, nothing passes by itself: the host can remove the
+  player. A device that reloads while its player was solving tells the others it stopped.
+- **The host's device goes away:** after a minute (`HOST_GONE_MS`, `watchHost`) the next player who's there is the
+  host, someone who can remove players first. Everyone is told who it is, and the old host doesn't get it back by
+  coming back. A player whose device isn't there has Away on their tile. No other lobby passes the host on yet.
+  When a player leaves and that changes the host, both are one message; someone coming back who isn't the host anymore
+  is told who is (`lostHost`). While it's the turn of someone who's away, the host's line says how to go on.
+- **Leaving, and coming back:** Back leaves at once, with no question. Someone who leaves a game, or is removed by
+  the host, sits out (`game.sitOut`, `out` in the game's view): their place and total stay, dimmed, and the turn
+  skips them. A player with a profile keeps their seat (`left` on the seat in `rooms.js`) and is told where to find
+  the game: it's in their Continue row (`rooms.mine`, `spinRooms` in `arcade/continue.js`), and opening it gives them
+  their turns back (`game.comeBack`) and tells the others. The game waits even when everyone has left, as long as one
+  of them has a profile; the first one back is the host. Leaving from the Continue row gives the seat up (`quit`). A
+  guest gives up the seat by leaving, as in Chess. If the host leaves, the next player there becomes the host. In the
+  lobby the host leaving closes it, as in Chess. The game is kept for a quiet day. Coming back asks what joining asks
+  (`removals.enter`); opening a game you never left doesn't.
+- **After a power cut** a room and its game can be a step apart. When the arcade starts, `agree` puts them together:
+  the game says whether it's over, and the room says who left.
+- **Remove Player asks why,** in the lobby and in the middle of a game (the button on a player's tile), through
+  `arcade/removals.js` like the other lobbies, so bans count here too. It's the only game whose host can remove
+  someone after the start, for a player who walked away on their turn. So a removal remembers `in_game`, and the two
+  cards say "from the game" and "can join the next game" there.
+- **The end:** the end window says who won, or everyone who has the most money ("Sam and Milo tied!", on one device
+  too). The host's first button is Back to the lobby (everyone still there goes with them, and taps Ready for another
+  game); anyone can leave. Nothing is saved to a leaderboard.
+- **Adult levels:** the host needs a device that may play them, a kid's or a teen's device can't join, and a lobby
+  switched to an adult level moves those devices out (the same lines as the other lobbies). There's no button to
+  change the settings inside the lobby yet; the server takes it.
+- **Tests:** `test/spin-rooms.test.js` (the lobby, turns, every device being told, leaving, coming back, removing,
+  the end and another game), `test/restart.test.js` (a lobby and a game in progress come back), `removals.test.js`
+  and `tv-party-arksid.test.js` (removing, bans and kids' devices), `continue.test.js`,
+  `test/browser/spin-lobby.spec.js` (two devices through a whole game, leaving and coming back, removing, ties) and
+  the fit test (the lobby's game at 412x640, and the puzzle and clock in the cards).
+- **Safety:** no device is ever told the game's own id (`viewOf` in `rooms.js`), and the routes
+  for a game on one device answer 404 for a lobby's game (`room: true` on the game), so the room is the only way
+  to make a move. A seat's token is compared in constant time, one seat keeps four live connections, and the lobby cap
+  keeps only a fingerprint of the address (`arcade/live-cap.js`, as in the other lobbies). Leaving on the results is
+  saved, the letter timer starts again after a restart, and finding your seat asks again whether the device is a
+  kid's.
+- **Small things:**
+  - The other devices are told when the player opens the vowels or the answer box (`doing` in `rooms.js`, an event
+    that changes nothing): "Sam is buying a vowel." / "Sam is solving the puzzle.", with their clock.
+  - When someone leaves and the turn doesn't change, a letter picker or answer box that's open stays open.
+  - Every device has the same robot host for a round (the round number picks it).
+  - In the lobby, Ready and the start button come right under the title, so they're on a short screen. The card
+    for joining is two columns on a sideways phone.
+  - Someone who isn't the host reads "Waiting for Sam to go back to the lobby…" on the results, and the last
+    button says Leave lobby (`setupLabel`, a new option of the end window).
+- **The turn clock doesn't stop for a card or a locked screen** in a game on several devices, because the others are
+  waiting (`clockPaused`). On one device it still does.
+- **Back closes the card on top first** (`CARDS` in `spinsolve.js`): the answer box, the letters, the scores. A
+  consonant that's owed stays owed: Spin's place says Pick a letter and opens the letters again, and the clock keeps
+  going. How to play closes with Back in every game now (`tutOpen`, a step in the browser's history like the Points
+  chart's), and so do the cards about removing a player (`ArcadeRemoval.closeTop`).
+- **The letters and the answer box have the puzzle and the clock at their top** (`drawPeek`), because the card covers
+  the game. The clock under the wheel is out of sight until something is running, with its place kept.
+- **Who's who:** your own tile says You, and the line under the wheel says "Your turn!" on that device only. A second
+  Milo is Milo 2. The host's Remove Player is a ✕ in the corner of a tile, so the tiles keep their height, and a
+  phone's tiles show the total too. A wrong answer is shown to the others, starred out like the chat in a family game and cut with
+  an … at 40 letters; a muted player's isn't shown.
+- **Small screens:** a puzzle of four lines takes the room of three (`.puzzle-board.four`), so the letters called so far
+  stay on the screen. If the game still doesn't fit, it scrolls and the buttons stay at the bottom (`fitGame`,
+  `#game.scrolls`).
+- **A room on its results with nobody there** is cleared after an hour, any other after a quiet day. One address (a
+  whole household) has ten at once, not counting finished games or ones nobody has been in for 15 minutes
+  (`ABANDONED_MS`); those can still be opened from Continue. If the arcade is full, the
+  address with the most games gives up one nobody is in (`spinsolve/make-room.js`).
+  Tests that open a lobby close it again (`/test/hurry/:code` with `close`), since they share one address.
+- **The first level is called Family** in this game, as in Know-It-All and Dare Devil. Only the label changed: the id
+  is still `kids`, and scores already on the leaderboard keep the word they were saved with.
+- **Known and left:** the host can't change the settings from inside the lobby; a TV can't host one (the TV keeps
+  passing the remote); before a spin, or with the timer off, nothing passes a turn by itself (the host removes the
+  player); on a 320x568 phone step 1's Next is below the screen with Create a game lobby picked; with a solo game kept
+  on the device, the home page's quick menu opens that game first.
+
+## An idle connection stays open for 65 seconds (2026-12-24)
+
+- The server used to hang up on a connection after about 6 quiet seconds, and a request sent at that same moment was
+  lost. `keepAliveTimeout` in `server.js` is 65 seconds now.
+- **Tests that sign out** use `signOutTo(page, path)` (`test/browser/helpers.js`): the home page may stop at the sign-in
+  service first, which cut off a page opened too soon.
 
 ## How to play counts 3, 2, 1 on the way out, and Chess after a closed lobby (2026-12-24)
 
@@ -1296,8 +1402,9 @@ The maintainer asked for about three times as many maps and for a "layered appro
   road crosses itself has gray stone rails, because gold edges now mean "a tower can stand here"; a tower being
   placed on a footbridge is drawn again over the footbridge; a building outside the city is a hut, an old temple
   or a shed (`B` in a theme); a tunnel's squares can be listed in any order.
-- **Known and left, from the play-test:** with a kept campaign on a sideways phone, Continue and Start over cover
-  the last two levels of the list until you scroll; a tap on a tunnel's roof says it's the road; the trophy
+- **Fixed 2026-12-05:** with a kept campaign, Continue is the bright button and Start over the quiet one, and on a
+  sideways phone they share a row, so the six levels show above them.
+- **Known and left, from the play-test:** a tap on a tunnel's roof says it's the road; the trophy
   page's Tower Defense card lists all 21 leaderboards; the tree houses read as brown slabs.
 - **Known and left:** Free Play's setup doesn't fit a short or sideways phone without scrolling (it didn't before
   either; Play stays on the screen). The covers don't move (the Ferris wheel and the sails are still pictures).

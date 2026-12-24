@@ -103,13 +103,13 @@ async function run({ base, fake }) {
   fake.next = was;
   const profileOf = async b => ({ 'X-Profile-Token': (await b.call('/api/arksid/me')).data.token });
   const seatOf = s => ({ playerId: s.playerId, token: s.token });
-  for (const game of ['partdeux', 'daredevil']) {
+  for (const game of ['partdeux', 'daredevil', 'spinsolve']) {
     const fam = (await kimPhone.post(`/api/${game}/rooms`, { name: 'Kim', level: 'kids' }, await profileOf(kimPhone))).data;
     await samPhone.post(`/api/${game}/rooms/${fam.code}/join`, { name: 'Sam' }, await profileOf(samPhone));
     await kid.post(`/api/${game}/rooms/${fam.code}/join`, { name: 'Milo' }, await profileOf(kid));
     const guestPhone = browser();
     await guestPhone.post(`/api/${game}/rooms/${fam.code}/join`, { name: 'Gus' });
-    const inLobby = async () => (await kimPhone.call(`/api/${game}/rooms/${fam.code}?playerId=${fam.playerId}&token=${fam.token}`)).data.players.map(p => p.name).sort().join();
+    const inLobby = async () => { const d = (await kimPhone.call(`/api/${game}/rooms/${fam.code}?playerId=${fam.playerId}&token=${fam.token}`)).data; return (d.players || d.seats).map(p => p.name).sort().join(); };
     ok(`${game}: an adult, a kid and a guest joined the host's family lobby`, (await inLobby()) === 'Gus,Kim,Milo,Sam', await inLobby());
     const kimPass = { 'X-Adult-Pin': (await kimPhone.post('/api/arksid/adult-pass')).data.pass };
     const turned = await kimPhone.post(`/api/${game}/rooms/${fam.code}/settings`, { ...seatOf(fam), level: 'spicy' }, kimPass);
@@ -233,7 +233,7 @@ async function run({ base, fake }) {
     const elsewhere = browser();
     const sneaky = await elsewhere.post('/api/removals', { game: 'chess', code: lobby.code, playerId: lobby.playerId, token: lobby.token, seat: sat.playerId, reason: 'rude', note: 'test' });
     ok('a kid\'s host seat can\'t remove from another device either', sneaky.status === 403, JSON.stringify(sneaky.data));
-    for (const [game, make] of [['trivia', { name: 'Milo', settings: {} }], ['partdeux', { name: 'Milo', level: 'kids' }], ['daredevil', { name: 'Milo', level: 'kids' }]]) {
+    for (const [game, make] of [['trivia', { name: 'Milo', settings: {} }], ['partdeux', { name: 'Milo', level: 'kids' }], ['daredevil', { name: 'Milo', level: 'kids' }], ['spinsolve', { name: 'Milo', level: 'kids' }]]) {
       const l = (await kid.post(`/api/${game}/rooms`, make)).data;
       const g = (await guest.post(`/api/${game}/rooms/${l.code}/join`, { name: 'Visitor' })).data;
       const t = await elsewhere.post('/api/removals', { game, code: l.code, playerId: l.playerId, token: l.token, seat: g.playerId, reason: 'rude', note: 'test' });
