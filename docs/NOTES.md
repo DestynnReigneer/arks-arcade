@@ -25,7 +25,7 @@ order they were clicked, and keep the rest pinned here.
 
 ## The bell: a person's notifications, in that menu (2026-12-24)
 
-It needs the sign-in service, version 21 of its contract or later. With an older one, or without one, there's no bell.
+Built against ARKS ID contract v21. With an older ARKS ID, or without one, there's no bell.
 
 - **Files:** `arcade/bell.js` (three routes under `/api/bell`), `public/arcade-bell.js` (what the arcade adds to the
   shared bell), and the kit's `public/bell.js`, `bell.css` and `kit/bell-server.js`. Every page with the top bar has it.

@@ -41,7 +41,10 @@ window.ArcadeBell = (() => {
     const to = new URL(url);
     if (path && to.pathname + to.search === path) return;
     if (window.ArcadeBack && !(await ArcadeBack.leave())) return;
+    // (Another part of the page that's already open, like the admin page's bans: the address alone wouldn't load what's new.)
+    const here = to.pathname === location.pathname && to.search === location.search && to.hash;
     location.assign(url);
+    if (here) location.reload();
   }
 
   function start(waffle, { tv = false } = {}) {
