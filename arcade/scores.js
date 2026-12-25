@@ -59,6 +59,7 @@ const GAMES = {
 };
 
 const { boardWho } = require('./board-who');
+const { firstPlace, takesFirst } = require('./trophies');
 // A game whose score is a time (lower is better) keeps it in thousandths of a second.
 const shown = (g, points) => (g.lowerIsBetter ? `${(points / 1000).toFixed(2)} seconds` : points.toLocaleString('en-US'));
 
@@ -129,10 +130,13 @@ function raiseRun(g, game, key, points, detail, run) {
   const same = row && row.run_key && crypto.timingSafeEqual(Buffer.from(row.run_key), Buffer.from(fingerprint(given)));
   if (!same) throw fail('That game isn\'t on the board anymore.', 404);
   if (points < row.score) throw fail('That score does not look right.', 400);
-  const wasFirst = rankOf(g, game, key, row.score) === 1;
+  // The best score that isn't this run's own. The run takes 1st place when it goes past that, not when it ties it.
+  const first = firstPlace(game, key, { not: id });
   db.db.prepare('UPDATE arcade_scores SET score = ?, detail = ? WHERE id = ?').run(points, String(detail || '').slice(0, 80), id);
   const rank = rankOf(g, game, key, points);
-  if (rank === 1 && !wasFirst) announce(g, game, key, points, row.profile_id ? { id: row.profile_id } : null, row.profile_name, row.initials);
+  if (rank === 1 && takesFirst(first, points, g.lowerIsBetter) && !takesFirst(first, row.score, g.lowerIsBetter)) {
+    announce(g, game, key, points, row.profile_id ? { id: row.profile_id } : null, row.profile_name, row.initials, first);
+  }
   return { id, score: points, rank, board: key, runKey: given };
 }
 
@@ -153,22 +157,24 @@ function save(game, { initials, name, avatar, score, board, detail, profileToken
   const as = boardWho({ profileToken, name, avatar, initials, playedBy });
   const { profile } = as;
   const who = as.initials;
+  // Who this score has to beat, read before it's on the leaderboard itself.
+  const first = firstPlace(game, key);
   const runKey = runBoard ? crypto.randomBytes(18).toString('hex') : null;
   const info = db.db.prepare(`
     INSERT INTO arcade_scores (game, board, initials, score, detail, profile_id, profile_name, profile_avatar, run_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(game, key, who, points, String(detail || '').slice(0, 80), profile ? profile.id : null, as.name, as.avatar, runKey && fingerprint(runKey));
   const rank = rankOf(g, game, key, points);
-  if (rank === 1) announce(g, game, key, points, profile, as.name, who);
+  if (rank === 1 && takesFirst(first, points, g.lowerIsBetter)) announce(g, game, key, points, profile, as.name, who, first);
   return { id: Number(info.lastInsertRowid), score: points, rank, board: key, ...(runKey ? { runKey } : {}) };
 }
 
-// A new #1 goes to the Comm Center (never on an adult board).
-function announce(g, game, key, points, profile, name, who) {
+// A new 1st place goes to the Comm Center (never on an adult board). first: who had it until now.
+function announce(g, game, key, points, profile, name, who, first) {
   if ((g.adultBoards || []).includes(key)) return;
   const where = Object.keys(g.boards).length > 1 ? ` (${g.boards[key]})` : '';
   const shout = profile ? require('./profiles').boardName(profile.id).label : name || who;
   comm.safePost({
-    trophy: { game: g.label, profileId: profile ? profile.id : null, name: shout, score: shown(g, points) + (g.lowerIsBetter ? '' : ' points'), board: Object.keys(g.boards).length > 1 ? g.boards[key] : '', url: `/${game}.html` },
+    trophy: { game: g.label, profileId: profile ? profile.id : null, name: shout, score: g.lowerIsBetter ? shown(g, points) : comm.many(points, 'point'), lost: first && first.profileId, board: Object.keys(g.boards).length > 1 ? g.boards[key] : '', url: `/${game}.html` },
     kind: 'highscore', emoji: '🏆', game,
     title: `${shout} took #1 on ${g.label}${where}`,
     body: `${shout} just set the top score on ${g.label}${where} with ${shown(g, points)}. Think you can beat it?`

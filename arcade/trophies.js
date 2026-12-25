@@ -133,6 +133,25 @@ function tableRead(b, today) {
   return { top, standing };
 }
 
+// Who is in 1st place on one of the boards above right now -> { profileId, value }, or null when nobody is. A game
+// asks this before it saves a score, so it can say whose 1st place that score took. With a tie it's whoever got
+// there first, the same as on the page. profileId is null for a guest. `not` leaves one row out (a run that's kept
+// up to date in place doesn't count as the score it has to beat).
+// Never throws: the score still has to save, even if nobody can be told about it.
+function firstPlace(gameId, boardId, { not = 0 } = {}) {
+  try { return readFirst(gameId, boardId, not); } catch (e) { console.warn('Reading who is in 1st place failed:', e.message); return null; }
+}
+function readFirst(gameId, boardId, not) {
+  const g = games().find(x => x.id === gameId);
+  const b = g && g.boards.find(x => x.id === String(boardId));
+  if (!b || b.custom || !tableExists(b.table)) return null;
+  const r = db.db.prepare(`SELECT * FROM ${b.table} WHERE ${[...b.where, 'rowid != ?'].join(' AND ')} ORDER BY ${b.value} ${b.low ? 'ASC' : 'DESC'}, rowid ASC LIMIT 1`)
+    .get(...b.args, Number(not));
+  return r ? { profileId: r[b.pid] || null, value: r[b.value] } : null;
+}
+// Does this score take 1st place from it? The same score doesn't: whoever was there first stays there.
+const takesFirst = (first, value, low = false) => !first || (low ? value < first.value : value > first.value);
+
 function customRead(b) {
   const rows = customRows(b);
   const standing = pid => {
@@ -208,4 +227,4 @@ router.get('/', limit, (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-module.exports = { router, page, games };
+module.exports = { router, page, games, firstPlace, takesFirst };

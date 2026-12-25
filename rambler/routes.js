@@ -24,6 +24,7 @@ const adultJoin = require('../arcade/adult-join');
 const comm = require('../arcade/comm');
 
 const { boardWho } = require('../arcade/board-who');
+const { firstPlace } = require('../arcade/trophies');
 
 // ---- who's asking ----------------------------------------------------------
 // A Rambler player is a profile (it has the profile's id) with coins, a streak
@@ -111,15 +112,16 @@ function evictedNames(saved) {
 
 // Only a new number one makes the Comm Center; a whole board's worth of
 // shout-outs would bury everything else on it.
-function announceTopScore(saved, who, board) {
+// first: who was in 1st place until now.
+function announceTopScore(saved, who, board, first) {
   if (!saved.made || saved.rank !== 1) return;
   const now = who.playerId ? require('../arcade/profiles').boardName(who.playerId) : null;
   const name = now ? now.label : who.name || who.initials;
   comm.safePost({
-    trophy: { game: 'Rambler', name, score: `${saved.score} points`, board, url: '/rambler.html' },
+    trophy: { game: 'Rambler', profileId: who.playerId, name, score: comm.many(saved.score, 'point'), board, lost: first && first.profileId, url: '/rambler.html' },
     kind: 'highscore', emoji: '🏆', game: 'rambler',
     title: `${name} took #1 on Rambler ${board}`,
-    body: `${name} just set the top score on the ${board} board with ${saved.score} points. Think you can beat it?`
+    body: `${name} just set the top score on the ${board} board with ${comm.many(saved.score, 'point')}. Think you can beat it?`
   });
 }
 
@@ -391,6 +393,7 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
     if (body.marathonId) {
       const done = marathon.finish(body.marathonId);
       const who = boardPlayer(req, body);
+      const first = firstPlace('rambler', 'marathon');
       const saved = evictedNames(db.insertArcadeScore({
         ...who,
         score: done.finalScore,
@@ -403,7 +406,7 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
         durationSec: Math.round(done.survivedMs / 1000),
         players: 1
       }));
-      announceTopScore(saved, who, 'Marathon');
+      announceTopScore(saved, who, 'Marathon', first);
       return res.status(saved.made ? 201 : 200).json(saved);
     }
 
@@ -435,6 +438,8 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
       profileId: body.profileId, avatar: body.avatar, initials: body.initials,
       name: mode === 'solo' ? body.name : player.name || body.name
     });
+    const key = db.boardKeyFor(mode, result.size);
+    const first = firstPlace('rambler', key);
     const saved = evictedNames(db.insertArcadeScore({
       ...who,
       score: player.score,
@@ -447,7 +452,7 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
       durationSec,
       players: result.results.length
     }));
-    announceTopScore(saved, who, boardLabel(db.boardKeyFor(mode, result.size)));
+    announceTopScore(saved, who, boardLabel(key), first);
     // Missing the board is not an error -- it is the answer to the question.
     res.status(saved.made ? 201 : 200).json(saved);
   } catch (e) {

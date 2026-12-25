@@ -32,6 +32,7 @@ const MIN_MS_PER_SQUARE = process.env.NODE_ENV === 'test' && process.env.SUDOKU_
 // Unfinished runs are forgotten after this long.
 const KEEP_RUNS_MS = 3 * 24 * 60 * 60 * 1000;
 const { boardWho, isTv } = require('../arcade/board-who');
+const { firstPlace } = require('../arcade/trophies');
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 db.db.exec(`
@@ -295,6 +296,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   if (db.db.prepare('SELECT 1 FROM sudoku_scores WHERE day = ? AND level = ? AND who = ?').get(run.day, run.level, who)) {
     throw fail(`You already have a time on the ${label} board for this day. Only your first finish of the day counts, because the puzzle stays the same all day.`, 409);
   }
+  const first = firstPlace('sudoku', run.level);
   const info = db.db.prepare(`INSERT INTO sudoku_scores (day, level, who, initials, profile_id, profile_name, profile_avatar, time_ms, hints, checks, mistakes)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(run.day, run.level, who, ini, profile ? profile.id : null,
     as.name, as.avatar, run.time_ms, run.hints, run.checks, run.mistakes);
@@ -307,7 +309,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   if (allRank === 1) {
     const shout = profile ? (profiles().boardName(profile.id) || {}).label || profile.name : as.name || ini;
     comm.safePost({
-      trophy: { game: 'Sudoku', profileId: profile ? profile.id : null, name: shout, score: clock(run.time_ms), board: label, url: '/sudoku.html' },
+      trophy: { game: 'Sudoku', profileId: profile ? profile.id : null, name: shout, score: clock(run.time_ms), board: label, lost: first && first.profileId, url: '/sudoku.html' },
       kind: 'highscore', emoji: '🧩', game: 'sudoku',
       title: `${shout} set the fastest Sudoku ${label} time ever`,
       body: `${shout} solved a ${label} Sudoku in ${clock(run.time_ms)}, the quickest anyone has done it. Today's puzzle is waiting if you want a go.`

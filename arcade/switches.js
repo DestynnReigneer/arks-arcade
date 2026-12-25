@@ -50,20 +50,23 @@ let current = null;
 function createArcadeSwitches({ client, now = Date.now }) {
   if (!client || !client.appCall) return null;
   const sw = createSwitches({ call: (method, p, body) => client.appCall(method, p, body), features: gameFeatures, now });
+  // The same questions with nothing kept, for an answer that has to be right now.
+  const fresh = createSwitches({ call: (method, p, body) => client.appCall(method, p, body), features: gameFeatures, now, ttlMs: 0 });
   const banner = createBanner({ call: (method, p) => client.appCall(method, p), now });
 
   // Which games are closed for this person (their ARKS ID session id), or for
   // nobody signed in (null).
-  async function closedFor(sessionId) {
+  async function closedFor(sessionId, from = sw) {
     const own = homeGames.get().closed;
     let answer = null;
-    try { answer = await sw.forSession(sessionId || null); } catch { /* the arcade's own */ }
+    try { answer = await from.forSession(sessionId || null); } catch { /* the arcade's own */ }
     if (!answer) return own;
     return homeGames.GAMES.filter(id => (answer.decided.includes(keyOf(id)) ? answer.switches[keyOf(id)] === false : own.includes(id)));
   }
 
   current = {
-    closedFor,
+    closedFor: sessionId => closedFor(sessionId),
+    closedNow: sessionId => closedFor(sessionId, fresh),
     banner: () => banner.get(),
     // The admin page saved: ask afresh for the banner too.
     changed: () => { banner.forget(); return sw.changed(); },

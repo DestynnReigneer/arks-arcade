@@ -59,6 +59,9 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     // The bell (v21): everything sent, one row per person, with who has seen what. bellCalls is every question
     // about it. bellDown answers them with an error, and bellOld acts like a service from before the bell.
     bell: [], bellCalls: [], bellDown: false, bellOld: false,
+    // News to everyone (v22): every try at it, the tags already announced, and whether a Discord channel gets news.
+    // newsOld acts like v21 (it skips over `where`), and newsAnswer is an error status to answer the real send with.
+    news: [], announced: new Set(), newsChannel: true, newsOld: false, newsAnswer: 0,
     ring(key, item) { const row = { id: ++bellId, user: users[key].id, app: 'arcade', appName: 'ARKS Arcade', kind: 'turn', title: 'Chess', body: '', url: '/chess.html', tag: null, action: '', at: Date.now(), seen: false, ...item }; fake.bell.push(row); return row; },
     // An adult approves the code on their phone: the TV signs in as `tv`
     // (or as another TV account, by its key in users).
@@ -165,6 +168,8 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       for (const i of b.items || []) fake.ring(b.as, i);
       return json(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && u.pathname === '/test/news') { const b = await readBody(req); Object.assign(fake, { newsOld: !!b.old, newsChannel: b.channel !== false, announced: new Set() }); return json(res, 200, { ok: true }); }
+    if (req.method === 'GET' && u.pathname === '/test/news') return json(res, 200, fake.news);
     if (req.method === 'POST' && u.pathname === '/test/next-once') { fake.once = (await readBody(req)).as || null; return json(res, 200, { ok: true }); }
     if (req.method === 'GET' && u.pathname === '/test/tv') return json(res, 200, fake.latest);
     if (req.method === 'POST' && u.pathname === '/test/tv/approve') return json(res, 200, { ok: await readBody(req).then(b => fake.approvePair(b.userCode, b.as || 'tv')) });
@@ -263,6 +268,24 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     }
     if (req.method === 'POST' && u.pathname === '/api/app/push/send') {
       const b = await readBody(req);
+      if (b.to === 'everyone') {
+        if (fake.pushDown) return json(res, 500, { error: 'down' });
+        if (fake.bellOld) return json(res, 400, { error: 'kind is one of turn, started, chat or trophy.' });
+        if (!fake.newsOld && b.where !== undefined && !['both', 'discord', 'devices'].includes(b.where)) return json(res, 400, { error: 'where is both, discord or devices.' });
+        if (!b.tag) return json(res, 400, { error: "News to everyone needs a tag, so it can't go out twice." });
+        fake.news.push(b);
+        if (fake.newsAnswer) return json(res, fake.newsAnswer, { error: 'no' });
+        const f = (fake.features || []).find(x => x.key === b.feature), st = fake.set[b.feature] || {};
+        if (!f) return json(res, 400, { error: 'feature is one of the switches your app registered.' });
+        if (fake.announced.has(b.tag)) return json(res, 200, { saved: 0, already: true, discord: false });
+        const can = role => (typeof st.all === 'boolean' ? st.all : f.on) && (typeof (st.roles || {})[role] === 'boolean' ? st.roles[role] : f.roles[role]);
+        const who = Object.keys(users).filter(k => can(users[k].role));
+        const discord = b.where !== 'devices' && fake.newsChannel;
+        if (!['guest', 'kid', 'teen', 'adult'].some(can) || (b.where === 'discord' && !discord)) return json(res, 200, { saved: 0, already: false, discord: false });
+        fake.announced.add(b.tag);
+        for (const k of who) fake.ring(k, { kind: 'news', title: b.title, body: b.body, url: b.url, tag: b.tag });
+        return json(res, 200, { saved: who.length, already: false, discord });
+      }
       fake.pushes.push(b);
       fake.addresses.push({ what: `a notification (${b.title})`, url: b.url, given: b.urlAsGiven });
       if (fake.bellOld && ['news', 'ban', 'admin'].includes(b.kind)) return json(res, 400, { error: 'kind is one of turn, started, chat or trophy.' });
@@ -292,12 +315,12 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
         isNew: !i.seen, action: i.action || null, path: i.app === 'arcade' ? i.url : null, href: `https://${i.app}.example${i.url}` }));
       return json(res, 200, { new: fresh, upTo: items.length ? items[0].id : 0, items });
     }
-    // v16: a new #1 for Discord's #trophies channel.
+    // v16: a new 1st place for Discord, and since v22 who lost it (lost).
     if (req.method === 'POST' && u.pathname === '/api/app/discord/trophy') {
       const b = await readBody(req);
       (fake.trophies = fake.trophies || []).push(b);
       fake.addresses.push({ what: `a trophy post (${b.game})`, url: b.url, given: b.urlAsGiven });
-      return json(res, 200, { posted: true });
+      return json(res, 200, { posted: true, told: !!b.lost });
     }
     if (req.method === 'POST' && u.pathname === '/api/clips') {
       const b = await readBody(req);

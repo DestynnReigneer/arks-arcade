@@ -23,6 +23,7 @@ const KEEP_MS = 3 * 60 * 60 * 1000;  // unfinished games are forgotten after thi
 const MAX_GAMES = 5000;
 const MAX_WORDS = 300;
 const { boardWho } = require('../arcade/board-who');
+const { firstPlace } = require('../arcade/trophies');
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 db.db.exec(`
@@ -342,6 +343,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
       if (w.length > best.length) best = w;
     }
   });
+  const first = firstPlace('scuffle', g.dictionary);
   const info = db.db.prepare(`INSERT INTO scuffle_scores (day, who, initials, profile_id, profile_name, profile_avatar, dictionary, score, words, full_words, best_word)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(g.day, who, ini, profile ? profile.id : null, as.name,
     as.avatar, g.dictionary, g.total, words, fulls, best || null);
@@ -354,7 +356,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   if (allRank === 1 && g.total > 0) {
     const shout = profile ? (profiles().boardName(profile.id) || {}).label || profile.name : as.name || ini;
     comm.safePost({
-      trophy: { game: 'Shuffle Scuffle', profileId: profile ? profile.id : null, name: shout, score: `${g.total.toLocaleString('en-US')} points`, board: `${LIST_NAME[g.dictionary]} daily`, url: '/scuffle.html' },
+      trophy: { game: 'Shuffle Scuffle', profileId: profile ? profile.id : null, name: shout, score: comm.many(g.total, 'point'), board: `${LIST_NAME[g.dictionary]} words, all time`, lost: first && first.profileId, url: '/scuffle.html' },
       kind: 'highscore', emoji: '🔀', game: 'scuffle',
       title: `${shout} set the best Shuffle Scuffle ${LIST_NAME[g.dictionary]} daily score ever`,
       body: `${shout} scored ${g.total.toLocaleString('en-US')} on the ${LIST_NAME[g.dictionary]} daily set, the highest anyone has managed. Today's letters are waiting if you want a go.`

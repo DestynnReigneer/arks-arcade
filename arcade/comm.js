@@ -112,13 +112,17 @@ function post({ kind = 'announcement', emoji = '📣', title, body = '', game = 
 
 // Never let a message-board hiccup break the thing that triggered it: a top
 // score must still save even if its shout-out cannot.
-// entry.trophy (a new #1 on an all-time board) also goes to Discord's #trophies channel, through
-// ARKS ID (arcade/push.js), when the arcade signs in with it.
+// entry.trophy (a new 1st place on an all-time leaderboard) also goes to Discord, through ARKS ID (arcade/push.js),
+// when the arcade signs in with it: { game, profileId, name, score, board, url, lost }. `lost` is the profile that was
+// in 1st place until now (arcade/trophies.js firstPlace, read before the new score is saved), or null.
 let trophyNotifier = null;
 function safePost(entry) {
   if (entry.trophy && trophyNotifier) { try { trophyNotifier(entry.trophy); } catch { /* never stops a game */ } }
   try { return post(entry); } catch (e) { console.warn('Comm Center post failed:', e.message); return null; }
 }
+
+// "1 point", "1,200 points".
+const many = (n, one) => `${Number(n).toLocaleString('en-US')} ${one}${Number(n) === 1 ? '' : 's'}`;
 
 function listPosts(limit = 20) {
   const cap = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
@@ -438,5 +442,5 @@ router.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.message });
 });
 
-module.exports = { router, adminRouter, post, safePost, listPosts, STATUSES, setTrophyNotifier: fn => { trophyNotifier = fn; }, setFeedbackNotify: fn => { onFeedback = fn; }, setAdminCheck: fn => { adminCheck = fn; },
+module.exports = { router, adminRouter, post, safePost, many, listPosts, STATUSES, setTrophyNotifier: fn => { trophyNotifier = fn; }, setFeedbackNotify: fn => { onFeedback = fn; }, setAdminCheck: fn => { adminCheck = fn; },
   setInbox: v => { inbox = v; } };

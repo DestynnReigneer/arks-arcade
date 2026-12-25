@@ -136,7 +136,7 @@ if (arks) {
   require('./crisscross/games').setNotifier(push.tell);
   // Chess's turns.
   require('./chess/rooms').setNotifier(push.tell);
-  // Contract v16: chat messages to people who aren't looking, and new #1s for Discord's #trophies.
+  // Contract v16: chat messages to people who aren't looking, and a new 1st place for Discord (since v22 with who lost it).
   require('./arcade/room-chat').setNotifier(push.tell);
   // Something the admins should know (a ban waiting for review, the screenshots store filling up): every admin who
   // turned notifications on is told.
@@ -148,11 +148,14 @@ if (arks) {
     for (const a of admins) push.tell(a.id, { title: 'For the admins', body, url, tag, kind: 'admin' });
   });
   require('./arcade/comm').setTrophyNotifier(push.trophy);
+  // Announcing a new game from the admin page (contract v22, arcade/announce.js).
+  app.use('/api/admin/announce', requireAdmin, require('./arcade/announce').createAnnounce({ arks }));
 } else {
   app.get('/api/arksid/me', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));
   app.use(require('./arcade/tv').offRoutes());
   app.get('/api/push/key', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));
   app.get('/api/bell/count', (req, res) => res.set('Cache-Control', 'no-store').json({ on: false }));
+  app.use('/api/admin/announce', requireAdmin, require('./arcade/announce').offRoutes());
 }
 
 // ---- Rate limiting for public write endpoints ----
@@ -538,15 +541,17 @@ app.post('/api/leaderboard', leaderboardLimiter, (req, res) => {
   }
 
   // A guest's name and avatar are kept like a profile's, with no profile id.
+  const { firstPlace, takesFirst } = require('./arcade/trophies');
+  const first = firstPlace('wordless', difficulty);
   const result = db.insertScore({ initials, themeId, won, guesses, hintsUsed, word, elapsedMs, difficulty,
     profile: profile || (as.name ? { id: null, name: as.name, avatar: as.avatar } : null) });
-  if (won && result.rank === 1 && !theme.adult) {
+  if (won && result.rank === 1 && takesFirst(first, result.score) && !theme.adult) {
     const level = difficulty[0].toUpperCase() + difficulty.slice(1);
     comm.safePost({
-      trophy: { game: 'Wordless', profileId: profile ? profile.id : null, name: shout, score: `${result.score} points`, board: level, url: '/wordless.html' },
+      trophy: { game: 'Wordless', profileId: profile ? profile.id : null, name: shout, score: comm.many(result.score, 'point'), board: level, lost: first && first.profileId, url: '/wordless.html' },
       kind: 'highscore', emoji: '🏆', game: 'wordless',
       title: `${shout} took #1 on Wordless ${level}`,
-      body: `${shout} just set the top Wordless ${level} score: ${result.score} points in ${guesses} guess${guesses === 1 ? '' : 'es'}. Think you can beat it?`
+      body: `${shout} just set the top Wordless ${level} score: ${comm.many(result.score, 'point')} in ${guesses} guess${guesses === 1 ? '' : 'es'}. Think you can beat it?`
     });
   }
   res.status(201).json(result);

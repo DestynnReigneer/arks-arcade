@@ -321,6 +321,30 @@
       <div id="feedbackMsg" class="admin-msg"></div>
     </div>
 
+    <!-- Only with ARKS ID, which sends it (admin-announce.js shows it). -->
+    <div class="admin-section" id="announceBox" hidden>
+      <h2>🎮 Announce a new game</h2>
+      <p class="admin-note">Let everyone know a game was added, or what's new in one, on their devices, on Discord or both.</p>
+      <div id="announceForm" hidden>
+        <div class="field-row">
+          <div class="grow">
+            <label for="announceGame">Game</label>
+            <select id="announceGame" style="width:100%"></select>
+          </div>
+        </div>
+        <div id="announceWhat"></div>
+        <div class="field-row" id="announceTextRow" hidden>
+          <div class="grow">
+            <label for="announceText">What do you want to say?</label>
+            <textarea id="announceText" rows="3" maxlength="200" class="admin-textarea" placeholder="e.g. Space Sharks has boss fights now. Come try it!"></textarea>
+          </div>
+        </div>
+        <div class="field-row"><button class="small-btn" id="announceBtn" type="button">Announce</button></div>
+      </div>
+      <div id="announceMsg" class="admin-msg" role="status"></div>
+      <button class="small-btn" id="announceAgain" type="button" hidden>Try again</button>
+    </div>
+
     <div class="admin-section">
       <h2>📣 Post an announcement</h2>
       <div class="quick-posts" id="quickPosts"></div>
@@ -814,6 +838,7 @@
 <script src="removal.js"></script>
 <script src="admin-cleanout.js"></script>
 <script src="admin-removals.js"></script>
+<script src="admin-announce.js"></script>
 <script src="admin-spinsolve.js"></script>
 <script src="admin-trivia.js"></script>
 <script src="admin-clueless.js"></script>
