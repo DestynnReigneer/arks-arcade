@@ -191,8 +191,9 @@ const ArcadeProfile = (() => {
     if (!line) return;
     const wait = inTheWay();
     if (!wait) {
-      const bar = document.querySelector('header');
-      line.style.top = Math.max(8, Math.round(bar ? bar.getBoundingClientRect().bottom + 8 : 8)) + 'px';
+      // (On a phone held sideways a game's header can have no box of its own, only the bar in it.)
+      const under = Math.max(0, ...[...document.querySelectorAll('header, .ah-bar')].map(b => b.getBoundingClientRect().bottom));
+      line.style.top = Math.round(under + 8) + 'px';
       if (line.style.display === 'none') shownAt = performance.now();
     }
     line.style.display = wait ? 'none' : 'flex';

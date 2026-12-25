@@ -37,7 +37,7 @@ test('a page left open says when its sign-in ended', async ({ context, page }) =
   await page.bringToFront();
   await expect(line(page)).toHaveText(new RegExp(`You're signed out, so your scores won't count for ${name}\\.`));
   // It fits the screen, under the top bar.
-  const box = await line(page).boundingBox(), bar = await page.locator('header').first().boundingBox(), size = page.viewportSize();
+  const box = await line(page).boundingBox(), bar = await page.locator('.ah-bar').first().boundingBox(), size = page.viewportSize();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(size.width);
   expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
@@ -98,10 +98,10 @@ test('the line waits while a game is going or a window is open', async ({ contex
   const size = page.viewportSize();
   await page.setViewportSize({ width: Math.max(size.width, size.height), height: Math.min(size.width, size.height) });
   await page.waitForTimeout(600);
-  const box = await line(page).boundingBox(), now = page.viewportSize(), bar = await page.locator('header').first().boundingBox();
+  const box = await line(page).boundingBox(), now = page.viewportSize(), bar = await page.locator('.ah-bar').first().boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(now.width);
-  if (bar) expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sideways-${test.info().project.name}.png` });
 });
 
