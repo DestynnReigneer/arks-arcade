@@ -149,5 +149,16 @@ const ArcadeKit = (() => {
     };
   }
 
-  return { $, toast, earlyStart, readMs, joke, api, boardWho, onTvDevice, NO_NAME, renderScores, loadScores, saveScore };
+  // What a daily game needs before its puzzle can be found (today's date). A lost answer is asked for once more, and one
+  // that hangs counts as lost after ten seconds.
+  async function levels(path) {
+    const once = () => {
+      let timer;
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('No answer in ten seconds.')), 10000); });
+      return Promise.race([api(path), late]).finally(() => clearTimeout(timer));
+    };
+    try { return await once(); } catch { return once(); }
+  }
+
+  return { $, toast, earlyStart, levels, readMs, joke, api, boardWho, onTvDevice, NO_NAME, renderScores, loadScores, saveScore };
 })();

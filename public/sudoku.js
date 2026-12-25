@@ -230,7 +230,10 @@
   }
   const playing = () => !!run && !run.paused && !run.finished && !busy;
 
-  let here = false;               // the levels have answered
+  let here = false;               // the levels have answered, or been given up on
+  let looked = false;             // a puzzle already under way on this device has been looked for
+  // Only the server saying a puzzle isn't there means it's gone. Anything else is a bad connection, and it's still there.
+  const lost = e => { if (e.status === 404) return null; throw e; };
   async function openLevel(lv) {
     level = lv;
     store('sudoku.level', lv);
@@ -246,24 +249,42 @@
     tick();
     // Picking up where you left off on this device, if this level was started today.
     const had = today && recall(currentKey(today, lv));
+    looked = !!today && !had;
     if (had) {
       try {
-        const state = await api(`/api/sudoku/run/${had}`);
+        const state = await api(`/api/sudoku/run/${had}`).catch(lost);
         if (lv !== level) return;
+        looked = true;
+        if (!state) throw new Error('gone');
         load(state);
         took(state);
         showState();
         return;
-      } catch { store(currentKey(today, lv), null); }
+      } catch {
+        if (lv !== level) return;
+        if (looked) store(currentKey(today, lv), null);
+      }
     }
     cover(`Today's ${LABEL[lv]} puzzle`,
       `Everyone gets the same ${LABEL[lv]} puzzle today. The clock starts when you ${TvPlay.on ? 'press OK on' : 'tap'} Start, and you can pause it whenever you need to.`, 'Start', begin);
   }
 
+  const NOT_HERE = 'Your puzzle didn\'t load. Check your connection, then try again.';
   async function begin() {
     if (busy) return;
     busy = true;
     try {
+      // A puzzle already under way couldn't be looked for (today's date never came, or the connection dropped). It is
+      // now, before a new one could be put over it.
+      if (!looked) {
+        const lv = level;
+        if (!today) today = (await ArcadeKit.levels('/api/sudoku/levels').catch(() => { throw new Error(NOT_HERE); })).day;
+        if (lv !== level) return;
+        await openLevel(lv);
+        if (lv !== level) return;
+        if (!looked) throw new Error(NOT_HERE);
+        if (run) { busy = false; if (run.paused) await setPaused(false); else showState(); return; }
+      }
       const state = await api('/api/sudoku/start', { level, profileToken: token() });
       if (state.level !== level) return;
       today = state.day;
@@ -710,5 +731,5 @@
   setNotes(false);
   paintLevels();
   paint();
-  api('/api/sudoku/levels').then(info => { today = info.day; }).catch(() => {}).finally(() => { here = true; return openLevel(level); }).then(ready);
+  ArcadeKit.levels('/api/sudoku/levels').then(info => { today = info.day; }).catch(() => {}).finally(() => { here = true; return openLevel(level); }).then(ready);
 })();

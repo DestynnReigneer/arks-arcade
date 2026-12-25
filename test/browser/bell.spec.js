@@ -397,6 +397,32 @@ test('a next page that never comes gives the game back: at once after Stop, and 
   expect(new URL(page.url()).pathname).toBe('/snake.html');
 });
 
+test('Tumbler Rumble: a controller\'s press is enough to get the game back too', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.addInitScript(() => {
+    window.testPad = { index: 0, id: 'Test pad', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [window.testPad, null, null, null] });
+  });
+  // (Held for two drawn frames each way, because the game looks at the controller once a frame.)
+  const pressA = () => page.evaluate(async () => {
+    for (const down of [true, false]) {
+      window.testPad.buttons[0].pressed = down;
+      for (let i = 0; i < 2; i++) await new Promise(r => requestAnimationFrame(r));
+    }
+  });
+  await signedIn(page, FULL(), '/tumbler.html');
+  await page.route('**/sharks.html', route => route.fulfill({ status: 204 }));
+  const mode = () => page.evaluate(() => (window.TumblerTest ? window.TumblerTest.state().mode : 'idle'));
+  await openList(page);
+  await toSharks(page).click({ noWaitAfter: true });
+  await expect(page.locator('.ah-menu')).toHaveCount(0);
+  await pressA();
+  await page.waitForTimeout(10500);
+  expect(await mode()).toBe('idle');
+  await pressA();
+  await expect(async () => { await pressA(); await expect.poll(mode, { timeout: 1500 }).toBe('playing'); }).toPass({ timeout: 8000 });
+});
+
 test('after Leave, and after Sign in, the game waits for the next page too', async ({ page, browser }) => {
   test.setTimeout(60000);
   // (Rambler on your own is a new round every time.)

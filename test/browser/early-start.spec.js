@@ -107,3 +107,59 @@ for (const [game, [first, other]] of Object.entries(LEVELS)) {
     expect(starts, 'the same puzzle, not a new one').toBe(0);
   });
 }
+
+// A bad connection never costs a guest the puzzle they're on. One is started and left at the level chosen, then the
+// page opens again with something failing.
+for (const [game, [, other]] of Object.entries(LEVELS)) {
+  const saved = page => page.evaluate(g => Object.entries(localStorage).filter(([k]) => k.startsWith(`${g}.current.`)).map(([k, v]) => `${k}=${v}`).sort(), game);
+  async function underWay(page) {
+    await quietFonts(page);
+    await page.goto(`/${game}.html`);
+    await page.getByRole('button', { name: /Play as a guest/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForLoadState('networkidle');
+    await page.locator('#levelSeg button', { hasText: other }).click();
+    await page.locator('#coverBtn').click();
+    await expect(page.locator('#cover')).toBeHidden();
+    const before = await saved(page);
+    expect(before).toHaveLength(1);
+    let starts = 0;
+    page.on('request', r => { if (r.url().endsWith(`/api/${game}/start`)) starts++; });
+    return { before, starts: () => starts };
+  }
+  // Fails the first `times` requests that match, then lets the rest through.
+  async function failing(page, url, times) {
+    let n = 0;
+    await page.route(url, route => (route.request().method() === 'GET' && n++ < times ? route.abort() : route.continue()));
+    return () => n;
+  }
+
+  test(`${game}: one lost answer about the levels is asked for again`, async ({ page }) => {
+    const it = await underWay(page);
+    const asked = await failing(page, `**/api/${game}/levels`, 1);
+    await page.reload();
+    await expect(page.locator('#coverBtn')).toHaveText('Keep going');
+    expect(asked()).toBe(2);
+    expect(await saved(page)).toEqual(it.before);
+  });
+
+  for (const [what, url, times] of [['the levels never came', `**/api/${game}/levels`, 3], ['the puzzle itself didn\'t load', `**/api/${game}/run/*`, 2]]) {
+    test(`${game}: when ${what}, Start brings back the puzzle under way`, async ({ page }) => {
+      const it = await underWay(page);
+      const asked = await failing(page, url, times);
+      await page.reload();
+      await expect(page.locator('#coverBtn')).toHaveText('Start');
+      await expect.poll(asked).toBeGreaterThan(0);
+      await page.waitForLoadState('networkidle');
+      await page.locator('#coverBtn').click();
+      if (times === 2) {
+        await expect(page.getByText('Your puzzle didn\'t load. Check your connection, then try again.')).toBeVisible();
+        await page.locator('#coverBtn').click();
+      }
+      await expect(page.locator('#cover')).toBeHidden();
+      await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+      expect(await saved(page)).toEqual(it.before);
+      expect(it.starts(), 'the same puzzle, not a new one').toBe(0);
+    });
+  }
+}
