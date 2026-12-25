@@ -68,7 +68,8 @@ const SUITES = [
   ['party-lobby', require('./party-lobby.test.js')],
   ['removals', require('./removals.test.js')],
   ['points', require('./points.test.js')],
-  ['bell-kit', require('./bell-kit.test.js')]
+  ['bell-kit', require('./bell-kit.test.js')],
+  ['discord-address', require('./discord-address.test.js')]
 ];
 
 // A throwaway brand/ and media/ folder, so the tests can check what the

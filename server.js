@@ -118,6 +118,8 @@ if (arks) {
   // Game switches and the banner from ARKS ID's admin console
   // (arcade/switches.js): the list of games goes now, and again when it changes.
   require('./arcade/switches').createArcadeSwitches({ client: arks.client }).start();
+  // The arcade's own Discord channel, for the sign-in service to post feedback in.
+  require('./arcade/discord-address').createDiscordAddress({ call: arks.client.appCall }).start();
   adultPin.usePasses(arks.passOk);
   // Signed in with an ARKS ID admin account = straight into the admin page (arcade/admin-session.js).
   adminSession.useArksId(async req => { const me = await arks.current(req); return !!(me && !me.tv && me.account && me.account.role === 'admin'); });

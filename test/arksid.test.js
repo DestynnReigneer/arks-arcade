@@ -492,6 +492,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
   const home = (await asAdmin('/api/comm/admin/home-games')).data;
   ok('the admin page says the sign-in service can switch games too', home.arksId === true);
   for (let i = 0; i < 40 && !fake.features; i++) await wait(250);
+  ok('it hands over its own Discord address once, and a blank one says there is none', JSON.stringify(fake.discordAddresses) === '[""]', JSON.stringify(fake.discordAddresses));
   const chessF = (fake.features || []).find(x => x.key === 'game.chess');
   ok('the arcade tells it every game, named, each on for everyone by default',
     !!fake.features && fake.features.every(x => x.key.startsWith('game.') && x.group === 'Games') && fake.features.length >= 14 &&
