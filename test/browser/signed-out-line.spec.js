@@ -105,6 +105,48 @@ test('the line waits while a game is going or a window is open', async ({ contex
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sideways-${test.info().project.name}.png` });
 });
 
+test('Wordless makes the line wait too, and the card at the end of a game says the same thing', async ({ context, page }) => {
+  await context.addCookies([as('alex')]);
+  await quietFonts(page);
+  await signIn(page, '/wordless.html');
+  const help = page.locator('.tut-x');
+  if (await help.isVisible().catch(() => false)) await help.click();
+  // Past the window that asks for a level (the line waits for that one as well).
+  await page.evaluate(() => document.getElementById('difficultyOverlay').classList.add('hidden'));
+  // A word in progress, as far as the page can tell: Wordless says so itself in leave-asks.spec.js.
+  expect(await page.evaluate(() => ArcadeBack.wouldLose)).toBe(false);
+  await page.evaluate(() => { window.testLosing = true; ArcadeBack.losing(() => window.testLosing); });
+
+  const other = await context.newPage();
+  await quietFonts(other);
+  await other.goto('/sudoku.html');
+  await staying(other);
+  await signOutTo(other, '/trophies.html');
+  await page.bringToFront();
+  await comeBack(page);
+  await expect(line(page)).toHaveCount(1);
+  await page.waitForTimeout(600);
+  await expect(line(page)).toBeHidden();
+
+  // The game ends: the card says it, whole on the screen, a sideways phone included, and the line still waits.
+  const says = /You're signed out, so your scores won't count for Alex\./;
+  await page.evaluate(() => { window.testLosing = false; ArcadeEnd.show({ title: 'Game over', score: 1234, detail: '3 guesses · Normal', noSave: 'Solve the word to get on the board.', again: () => {}, setup: () => {} }); });
+  await expect(page.locator('.ew-card .ew-signin')).toHaveText(says);
+  await page.waitForTimeout(600);
+  await expect(line(page)).toBeHidden();
+  const size = page.viewportSize();
+  for (const [w, h] of [[size.width, size.height], [844, 390]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(300);
+    const card = await page.locator('.ew-card').boundingBox(), text = await page.locator('.ew-signin').boundingBox(), again = await page.locator('.ew-play').boundingBox();
+    expect(text.y + text.height).toBeLessThanOrEqual(Math.min(h, card.y + card.height));
+    expect(again.y + again.height).toBeLessThanOrEqual(h);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/end-${test.info().project.name}-${w}.png` });
+  }
+  await page.locator('.ew-x').click();
+  await expect(line(page)).toBeVisible();
+});
+
 test('a page nobody was signed in on never asks', async ({ page }) => {
   await quietFonts(page);
   let asked = 0;

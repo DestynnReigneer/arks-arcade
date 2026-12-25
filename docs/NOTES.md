@@ -16,8 +16,8 @@ order they were clicked, and keep the rest pinned here.
 - `GET /api/arksid/still?as=<profile id>` only glances at what the arcade already knows. When it says no,
   `GET /api/arksid/now` makes sure and says who's signed in instead. Neither counts as anyone using the arcade: with Milo
   signed in, Alex's old page asking `/api/arksid/me` would have kept Milo signed in.
-- The line waits while a game is going (`ArcadeBack.inside`) or a window is open, and ignores taps for its first half
-  second.
+- The line waits while a game is going (`ArcadeBack.inside`, or `wouldLose` in Wordless) or a window is open, and ignores
+  taps for its first half second. The card at the end of a game says the same sentence (`ArcadeProfile.signInEnded`).
 - TVs and pages nobody was signed in on never ask.
 
 ## Announcing a new game, and who lost 1st place (2026-12-24)

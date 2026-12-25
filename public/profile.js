@@ -153,6 +153,10 @@ const ArcadeProfile = (() => {
   // it, and every two minutes while it's on the screen, and says so in a line under the top bar. The line waits while a
   // game is going or a window is open, and nothing else on the page changes by itself.
   const ASK_EVERY = 2 * 60 * 1000, ASK_GAP = 5000;
+  // What the line says, for the card at the end of a game (end-window.js), which has it too: someone who only presses
+  // Play again never gets to the menu where the line shows. '' while all is well.
+  let ended = '', askSignIn = () => {};
+  const setEnded = text => { if (text === ended) return; ended = text; window.dispatchEvent(new CustomEvent('arcade:signin')); };
   function watchSignIn(mine) {
     let askedAt = Date.now(), asking = false, told = '';
     async function ask() {
@@ -162,19 +166,23 @@ const ArcadeProfile = (() => {
         const quick = await fetch('/api/arksid/still?as=' + encodeURIComponent(mine.id), { cache: 'no-store' });
         const still = quick.ok ? await quick.json() : null;
         if (!still || still.on !== true) return;
-        if (still.same === true) { told = ''; hideLine(); return; }
+        if (still.same === true) { told = ''; setEnded(''); hideLine(); return; }
         // The glance can be behind. This answer decides, and neither counts as anyone using the arcade.
         const res = await fetch('/api/arksid/now', { cache: 'no-store' });
         const answer = res.ok ? await res.json() : null;
         if (!answer || answer.on !== true || answer.who === undefined || Id.leaving) return;
         const now = answer.who;
-        if (now && now.id === mine.id) { told = ''; hideLine(); return; }
+        if (now && now.id === mine.id) { told = ''; setEnded(''); hideLine(); return; }
         const news = now ? now.id : 'nobody';
         if (told === news) return;
         told = news;
-        showLine(mine, now);
+        const says = now ? `${now.name} is signed in on this device now, so scores here won't count for ${mine.name}.`
+          : `You're signed out, so your scores won't count for ${mine.name}.`;
+        setEnded(says);
+        showLine(now, says);
       } catch { /* offline: ask again later */ } finally { asking = false; }
     }
+    askSignIn = ask;
     document.addEventListener('visibilitychange', ask);
     window.addEventListener('focus', ask);
     // Another tab signed out, or someone else signed in there.
@@ -185,7 +193,7 @@ const ArcadeProfile = (() => {
   const hideLine = () => { clearInterval(lineTimer); if (line) { line.remove(); line = null; } };
   const WINDOWS = '[role="dialog"], [aria-modal="true"], .overlay, .modal, .ah-menu.open';
   const onScreen = el => el.getClientRects().length > 0 && (el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden');
-  const inTheWay = () => (!!window.ArcadeBack && ArcadeBack.inside) || [...document.querySelectorAll(WINDOWS)].some(onScreen);
+  const inTheWay = () => (!!window.ArcadeBack && (ArcadeBack.inside || ArcadeBack.wouldLose)) || [...document.querySelectorAll(WINDOWS)].some(onScreen);
   // Shows the line when nothing's in the way, right under the top bar (which can move, like when a phone is turned).
   function placeLine() {
     if (!line) return;
@@ -198,7 +206,7 @@ const ArcadeProfile = (() => {
     }
     line.style.display = wait ? 'none' : 'flex';
   }
-  function showLine(mine, now) {
+  function showLine(now, says) {
     hideLine();
     line = document.createElement('div');
     line.className = 'signin-line';
@@ -208,8 +216,7 @@ const ArcadeProfile = (() => {
     line.addEventListener('click', e => { if (e.detail > 0 && performance.now() - shownAt < 500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     const text = document.createElement('span');
     text.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere';
-    text.textContent = now ? `${now.name} is signed in on this device now, so scores here won't count for ${mine.name}.`
-      : `You're signed out, so your scores won't count for ${mine.name}.`;
+    text.textContent = says;
     const btn = (label, css) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = 'min-height:44px;border-radius:10px;font:inherit;cursor:pointer;' + css; return b; };
     const go = btn(now ? `Play as ${now.name}` : 'Sign in', 'max-width:40%;padding:6px 12px;border:0;background:#ffd23f;color:#1c1033;font-weight:800;overflow-wrap:anywhere');
     const shut = btn('✕', 'min-width:44px;padding:0;border:0;background:transparent;color:inherit');
@@ -726,5 +733,5 @@ const ArcadeProfile = (() => {
     }
   }
 
-  return { get, set, name, token, initials, guestId, onChange, open, askIfNobody, avatarEl, fillNames, openAccount, notifyTurnedOn, arksId: () => Id };
+  return { get, set, name, token, initials, guestId, onChange, open, askIfNobody, avatarEl, fillNames, openAccount, notifyTurnedOn, arksId: () => Id, signInEnded: () => ended, askSignIn: () => askSignIn() };
 })();
