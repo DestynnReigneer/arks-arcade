@@ -289,6 +289,9 @@
     },
     // Three outs: the kept game had already ended (the frame ends it at once instead of holding it).
     ended: function (d) { return d.outs >= 3; },
+    // A pitch that's still undecided, and what the waiting game says about it (three strikes start over at none).
+    undecided: function () { return this.phase !== 'wait'; },
+    missLine: function (d) { return d.strikes ? 'Your last pitch counted as a strike.' : 'Your last pitch was strike three, so that\'s an out.'; },
     // The line under a paused game, and in the Continue row.
     pausedLine: function (d) {
       var n = function (n) { return n.toLocaleString('en-US'); };

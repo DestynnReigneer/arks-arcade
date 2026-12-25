@@ -16,6 +16,8 @@
 //   fly(page)     sends the next ball on its way and stops while it's still undecided 
 //   missed(facts) the facts once that ball has counted as missed
 //   line(facts)   the line under the paused game and in the kept record
+//   longest       sets up the longest thing the waiting game can say after a missed ball, and answers it (optional)
+//   miss          what the waiting game says after a ball on its way counted as missed
 //   lines(page)   the game's line for the numbers the maintainer approved it with, and its singulars
 //   now(page)     where the ball is, in the game's own word (optional)
 //   settle(page)  lets the ball on its way finish (optional)
@@ -47,6 +49,8 @@ const GAMES = [
     facts: page => page.evaluate(() => { const g = CabTest.game; return { runs: g.runs, outs: g.outs, strikes: g.strikes, on: g.on.slice(), pitches: g.pitches }; }),
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); for (let k = 0; k < 900 && g.phase !== 'pitch'; k++) CabTest.step(1 / 30); CabTest.tick(0.1); return g.phase; }),
     flying: 'pitch',
+    miss: 'Your last pitch counted as a strike.',
+    longest: page => page.evaluate(() => { const g = CabTest.game; g.pitches += 2 - g.strikes; g.strikes = 2; return 'Your last pitch was strike three, so that\'s an out.'; }),
     missed: f => Object.assign({}, f, { strikes: f.strikes + 1, pitches: f.pitches + 1 }),
     line: f => `Paused with ${f.runs} ${f.runs === 1 ? 'run' : 'runs'} and ${f.outs} ${f.outs === 1 ? 'out' : 'outs'}`,
     lines: page => page.evaluate(() => { const g = CabTest.game; return [g.pausedLine({ runs: 4, outs: 2 }), g.pausedLine({ runs: 1, outs: 1 }), g.pausedLine({ runs: 0, outs: 0 })]; }),
@@ -84,6 +88,7 @@ const GAMES = [
     facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.score, level: g.level, index: g.lvIndex, left: g.left, jackpot: g.jackpot, ups: g.ups, lapped: g.lapped, st: g.st }; }),
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); g.press(); CabTest.step(0.4); g.release(); CabTest.step(0.15); CabTest.tick(0); return g.st; }),
     flying: 'roll',
+    miss: 'Your last ball counted as a miss.',
     // (a ball that wins nothing still adds the least a ball adds to the jackpot)
     missed: f => Object.assign({}, f, { left: f.left - 1, jackpot: f.jackpot + 25 }),
     line: f => `Paused on level ${f.level} with ${f.left} ${f.left === 1 ? 'ball' : 'balls'} left and ${f.score.toLocaleString('en-US')} ${f.score === 1 ? 'point' : 'points'}`,
@@ -140,6 +145,7 @@ const GAMES = [
     facts: page => page.evaluate(() => { const g = CabTest.game; return { score: g.score, level: g.level, index: g.lvIndex, left: g.left, lit: g.carObjs.map(c => (c.lit ? 1 : 0)), ups: g.ups }; }),
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); g.press(); CabTest.step(0.3); CabTest.tick(0); return g.ballSt ? g.ballSt.st : 'none'; }),
     flying: 'spiral',
+    miss: 'Your last ball counted as a miss.',
     missed: f => Object.assign({}, f, { left: f.left - 1 }),
     line: f => `Paused on level ${f.level} with ${f.left} ${f.left === 1 ? 'ball' : 'balls'} left and ${f.score.toLocaleString('en-US')} ${f.score === 1 ? 'point' : 'points'}`,
     lines: page => page.evaluate(() => { const g = CabTest.game, was = g.opt; g.opt = { start: '0' }; const out = [g.pausedLine({ ups: 1, left: 9, score: 320 }), g.pausedLine({ ups: 0, left: 1, score: 1 })]; g.opt = was; return out; }),
@@ -271,7 +277,8 @@ for (const G of LIST) {
     await expect.poll(() => phase(page)).toBe('held');
     expect(await G.facts(page)).toEqual(after);
     if (G.held) expect(await G.held(page)).toBe(true);
-    await expect(page.locator('.cab-msg')).toHaveText(`${G.line(after)}.`);
+    // (and the waiting game says so; the Continue row keeps its short line)
+    await expect(page.locator('.cab-msg')).toHaveText(`${G.line(after)}. ${G.miss}`);
     expect((await record()).detail).toBe(G.line(after));
     // Space continues too.
     await page.locator('#continueBtn').evaluate(el => el.blur());
@@ -485,6 +492,9 @@ for (const G of LIST) {
       await expect.poll(() => page.evaluate(() => ArcadeProfile.name())).toMatch(/^Guest \d+$/);
       await page.locator('.cab-go').click();
       await G.play(page);
+      // (with a ball on its way, so the line is the longest it gets)
+      const says = G.longest ? await G.longest(page) : G.miss;
+      expect(await G.fly(page)).toBe(G.flying);
       await page.goBack();
       await expect.poll(() => phase(page)).toBe('held');
       const inside = async sel => {
@@ -503,6 +513,7 @@ for (const G of LIST) {
       // The paused line is whole inside the game, and nothing of the game's own stands over it (the Launcher's
       // Power meter is put away while the game waits).
       await inside('.cab-msg');
+      await expect(page.locator('.cab-msg')).toContainText(says);
       await expect(page.locator('.cab-smeter')).toBeHidden();
       const [line, btns] = [await page.locator('.cab-msg').boundingBox(), await page.locator('.held-btns').boundingBox()];
       expect(line.y + line.height).toBeLessThanOrEqual(btns.y + 0.5);

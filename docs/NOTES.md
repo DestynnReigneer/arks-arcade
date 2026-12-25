@@ -762,6 +762,11 @@ asks first. Bucket Drop and ARKS Racer can't be kept: Back asks before leaving t
   Launcher (the jackpot grows by 25, the least a ball adds) and in the Train Station. A ball that has already
   stopped counts as it landed: after a Super Bonus or All Aboard the kept game is the next level. The game's
   own Pause and Resume, with the page staying open, freezes in the middle of the ball and carries on with it.
+- **The waiting game says when a ball counted as missed (2026-12-25).** After the paused line it adds "Your last ball
+  counted as a miss.", or in Big Swing "Your last pitch counted as a strike." or "Your last pitch was strike three, so
+  that's an out." (`undecided()` and `missLine(data)` on each game, `miss` in the kept copy). The Continue row keeps its
+  short line. In the Train Station, a ball dropped while All Aboard is showing stays free, as a small extra for
+  clearing the level, so nothing is said about it.
 - **A game that's over isn't held.** When the ball that counts as missed was the last one, or the third out,
   the game has ended (`ended(data)` on each game). Back then goes straight to the usual end: the game is put
   on the stage as kept, ends there, and the end window shows the score, which is saved the usual way. The

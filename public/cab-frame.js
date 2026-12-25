@@ -23,7 +23,9 @@
 // can be picked up from (between balls), or null while there's nothing to keep yet; thaw(data)
 // loads that into the game and answers false for anything that couldn't be one of its games. A kept game waits on
 // the game's own stage behind Continue and New game, and carrying on counts 3, 2, 1 in the small ring at the top of
-// the game. A game can also have pausedLine(data), the line under the buttons and in the Continue row.
+// the game. A game can also have pausedLine(data), the line under the buttons and in the Continue row, and
+// undecided() with missLine(data): whether a ball still on its way is about to count as missed in the kept game, and
+// what the waiting game says about it.
 // A game without freeze() and thaw() can't be kept: Back asks before giving up one that has begun (its begun()).
 const CabFrame = (() => {
   'use strict';
@@ -172,7 +174,13 @@ const CabFrame = (() => {
     let kept = null, ring = null, pausedForBack = false;
     const stopRing = () => { if (ring) { ring.cancel(); ring = null; } };
     // The game as plain data, with the settings it's being played with.
-    const frozen = () => { const d = g.freeze(); return d ? { opt: Object.assign({}, g.opt), g: d } : null; };
+    // (miss: a ball was on its way, and the kept game counts it as missed)
+    const frozen = () => {
+      const d = g.freeze(); if (!d) return null;
+      const f = { opt: Object.assign({}, g.opt), g: d };
+      if (g.undecided && g.undecided()) f.miss = true;
+      return f;
+    };
     // Loads a frozen game into the page. False for anything that isn't one of this game's.
     function load(d) {
       if (!d || typeof d !== 'object' || !d.opt || typeof d.opt !== 'object') return false;
@@ -229,7 +237,7 @@ const CabFrame = (() => {
       phase = 'held'; bigEl.textContent = ''; goFlash = 0; pauseBtn.hidden = true;
       // (the paused line ends with a period on the stage, as in the other games; the Continue row's has none)
       const line = kept && g.pausedLine && g.pausedLine(kept.g);
-      msgEl.textContent = line ? line + '.' : g.name;
+      msgEl.textContent = (line ? line + '.' : g.name) + (kept && kept.miss === true && g.missLine ? ' ' + g.missLine(kept.g) : '');
       showHeld(true);
       heldBtns.focus();
     }

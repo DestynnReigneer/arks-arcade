@@ -437,6 +437,11 @@
     },
     // No balls left: the kept game had already ended (the frame ends it at once instead of holding it).
     ended: function (d) { return d.left === 0; },
+    // A ball that's still on its way down, and what the waiting game says about it. One that has already missed was
+    // seen missing, and one dropped while All Aboard is showing costs nothing: the next level starts with all 15,
+    // and until a ball is dropped there, the one still falling is the free one.
+    undecided: function () { return !!this.ballSt && this.ballSt.st !== 'miss' && this.left < 15 && !(this.levelUpT > 0); },
+    missLine: function () { return 'Your last ball counted as a miss.'; },
     // The line under a paused game, and in the Continue row.
     pausedLine: function (d) {
       var n = function (n) { return n.toLocaleString('en-US'); };
