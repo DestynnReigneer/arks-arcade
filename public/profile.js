@@ -150,8 +150,8 @@ const ArcadeProfile = (() => {
   }
   // A page can stay open after its sign-in ended (another tab signed out, someone else signed in, or it ran out). It
   // still shows that person's name, but its scores don't count for them anymore. So it asks when someone comes back to
-  // it, and every two minutes while it's on the screen, and says so in a line under the top bar. Nothing on the page
-  // changes by itself, because a game could be going.
+  // it, and every two minutes while it's on the screen, and says so in a line under the top bar. The line waits while a
+  // game is going or a window is open, and nothing else on the page changes by itself.
   const ASK_EVERY = 2 * 60 * 1000, ASK_GAP = 5000;
   function watchSignIn(mine) {
     let askedAt = Date.now(), asking = false, told = '';
@@ -163,11 +163,11 @@ const ArcadeProfile = (() => {
         const still = quick.ok ? await quick.json() : null;
         if (!still || still.on !== true) return;
         if (still.same === true) { told = ''; hideLine(); return; }
-        // The glance can be behind. The full answer decides.
-        const res = await fetch('/api/arksid/me', { cache: 'no-store' });
-        const me = res.ok ? await res.json() : null;
-        if (!me || me.on !== true || typeof me.signedIn !== 'boolean' || Id.leaving) return;
-        const now = me.signedIn ? me.profile : null;
+        // The glance can be behind. This answer decides, and neither counts as anyone using the arcade.
+        const res = await fetch('/api/arksid/now', { cache: 'no-store' });
+        const answer = res.ok ? await res.json() : null;
+        if (!answer || answer.on !== true || answer.who === undefined || Id.leaving) return;
+        const now = answer.who;
         if (now && now.id === mine.id) { told = ''; hideLine(); return; }
         const news = now ? now.id : 'nobody';
         if (told === news) return;
@@ -181,16 +181,30 @@ const ArcadeProfile = (() => {
     window.addEventListener('storage', e => { if (e.key === KEY && (get() || {}).id !== mine.id) { askedAt = 0; setTimeout(ask, 300); } });
     setInterval(ask, ASK_EVERY);
   }
-  let line = null;
-  const hideLine = () => { if (line) { line.remove(); line = null; } };
+  let line = null, lineTimer = null, shownAt = 0;
+  const hideLine = () => { clearInterval(lineTimer); if (line) { line.remove(); line = null; } };
+  const WINDOWS = '[role="dialog"], [aria-modal="true"], .overlay, .modal, .ah-menu.open';
+  const onScreen = el => el.getClientRects().length > 0 && (el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden');
+  const inTheWay = () => (!!window.ArcadeBack && ArcadeBack.inside) || [...document.querySelectorAll(WINDOWS)].some(onScreen);
+  // Shows the line when nothing's in the way, right under the top bar (which can move, like when a phone is turned).
+  function placeLine() {
+    if (!line) return;
+    const wait = inTheWay();
+    if (!wait) {
+      const bar = document.querySelector('header');
+      line.style.top = Math.max(8, Math.round(bar ? bar.getBoundingClientRect().bottom + 8 : 8)) + 'px';
+      if (line.style.display === 'none') shownAt = performance.now();
+    }
+    line.style.display = wait ? 'none' : 'flex';
+  }
   function showLine(mine, now) {
     hideLine();
     line = document.createElement('div');
     line.className = 'signin-line';
     line.setAttribute('role', 'status');
-    line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);z-index:58;box-sizing:border-box;width:min(440px,calc(100vw - 24px));display:flex;align-items:center;gap:10px;padding:10px 8px 10px 14px;border-radius:14px;border:1px solid #ffd23f;background:#1c1033;color:#fff;font:600 15px/1.35 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.5)';
-    const bar = document.querySelector('header');
-    line.style.top = Math.max(8, Math.round(bar ? bar.getBoundingClientRect().bottom + 8 : 8)) + 'px';
+    line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);z-index:45;box-sizing:border-box;width:min(440px,calc(100vw - 24px));display:none;align-items:center;gap:10px;padding:10px 8px 10px 14px;border-radius:14px;border:1px solid #ffd23f;background:#1c1033;color:#fff;font:600 15px/1.35 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.5)';
+    // It can come up where a tap was about to land, so for half a second taps on it don't count.
+    line.addEventListener('click', e => { if (e.detail > 0 && performance.now() - shownAt < 500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     const text = document.createElement('span');
     text.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere';
     text.textContent = now ? `${now.name} is signed in on this device now, so scores here won't count for ${mine.name}.`
@@ -208,6 +222,8 @@ const ArcadeProfile = (() => {
     };
     line.append(text, go, shut);
     document.body.appendChild(line);
+    placeLine();
+    lineTimer = setInterval(placeLine, 400);
   }
 
   async function signOut() {

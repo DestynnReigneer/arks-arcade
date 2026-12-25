@@ -13,8 +13,11 @@ order they were clicked, and keep the rest pinned here.
   and every two minutes while the page is on the screen. A line under the top bar then says scores won't count for that
   person, with Sign in, or Play as whoever is signed in now. Nothing else on the page changes, because a game could be
   going, and the button asks first about a game that would be lost.
-- `GET /api/arksid/still?as=<profile id>` only glances at what the arcade already knows, so a page left open keeps nobody
-  signed in. The full answer (`/api/arksid/me`) decides before anything is shown.
+- `GET /api/arksid/still?as=<profile id>` only glances at what the arcade already knows. When it says no,
+  `GET /api/arksid/now` makes sure and says who's signed in instead. Neither counts as anyone using the arcade: with Milo
+  signed in, Alex's old page asking `/api/arksid/me` would have kept Milo signed in.
+- The line waits while a game is going (`ArcadeBack.inside`) or a window is open, and ignores taps for its first half
+  second.
 - TVs and pages nobody was signed in on never ask.
 
 ## Announcing a new game, and who lost 1st place (2026-12-24)

@@ -39,7 +39,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
         const text = await res.text();
         let data = null;
         try { data = JSON.parse(text); } catch { data = text; }
-        return { status: res.status, data, url: target, location: res.headers.get('location') };
+        return { status: res.status, data, url: target, location: res.headers.get('location'), cookies: res.headers.getSetCookie() };
       }
       throw new Error('too many redirects');
     }
@@ -559,6 +559,17 @@ async function run({ base, root, fake, admin: ADMIN }) {
   const miloPage = (await milo.me()).profile.id, still = async (b, id) => (await b.call(`/api/arksid/still?as=${id}`)).data;
   ok('a page left open hears that its person is still signed in', JSON.stringify(await still(milo, miloPage)) === '{"on":true,"same":true}');
   ok('…but not for somebody else, and not without saying who', (await still(milo, 'nobody')).same === false && (await milo.call('/api/arksid/still')).data.same === false);
+  {
+    // The page belongs to someone else, and Milo is the one signed in: asking says so, and isn't Milo using the arcade.
+    const db = new (require('node:sqlite').DatabaseSync)(path.join(root, 'data', 'test-arksid.db')), age = () => db.prepare('UPDATE arcade_signins SET checked_at = checked_at - 600000').run();
+    const used = () => JSON.stringify(db.prepare('SELECT token_hash, used_at FROM arcade_signins ORDER BY token_hash').all());
+    const touches = fake.sessionTouches, checks = fake.sessionChecks, before = used();
+    let last = null;
+    for (let i = 0; i < 4; i++) { age(); last = await milo.call('/api/arksid/now'); }
+    ok('…and when somebody else is signed in, it says who, and nothing more', JSON.stringify(Object.keys(last.data.who)) === '["id","name"]' && last.data.who.id === miloPage);
+    ok('…without counting as them using the arcade', fake.sessionChecks > checks && fake.sessionTouches === touches && used() === before && last.cookies.length === 0);
+    db.close();
+  }
   const out = await milo.call('/auth/signout', { method: 'POST', follow: false });
   ok('signing out ends the arcade sign-in only, and stays on the arcade (contract v19)', out.data.next === '/');
   ok('…and the device is signed out', (await milo.me()).signedIn === false);

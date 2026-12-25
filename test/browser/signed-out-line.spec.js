@@ -44,6 +44,7 @@ test('a page left open says when its sign-in ended', async ({ context, page }) =
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/signed-out-${test.info().project.name}.png` });
 
   // Closed, it stays closed for the same news.
+  await page.waitForTimeout(600);
   await line(page).getByRole('button', { name: 'Close' }).click();
   await comeBack(page);
   await page.waitForTimeout(500);
@@ -57,11 +58,51 @@ test('a page left open says when its sign-in ended', async ({ context, page }) =
   await comeBack(page);
   await expect(line(page)).toContainText(`${next} is signed in on this device now, so scores here won't count for ${name}.`);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/someone-else-${test.info().project.name}.png` });
+  await page.waitForTimeout(600);   // (taps in the first half second don't count)
   await line(page).getByRole('button', { name: `Play as ${next}` }).click();
   await page.waitForLoadState('load');
   await staying(page);
   expect(await page.evaluate(() => ArcadeProfile.name())).toBe(next);
   await expect(line(page)).toHaveCount(0);
+});
+
+test('the line waits while a game is going or a window is open', async ({ context, page }) => {
+  await context.addCookies([as('alex')]);
+  await quietFonts(page);
+  await signIn(page, '/sudoku.html');
+  const help = page.locator('.tut-x');
+  if (await help.isVisible().catch(() => false)) await help.click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => ArcadeBack.inside)).toBe(true);
+
+  const other = await context.newPage();
+  await quietFonts(other);
+  await other.goto('/sudoku.html');
+  await staying(other);
+  await signOutTo(other, '/trophies.html');
+  await page.bringToFront();
+  await comeBack(page);
+  // It's there and waiting: a running puzzle, then a window over the paused one.
+  await expect(line(page)).toHaveCount(1);
+  await page.waitForTimeout(600);
+  await expect(line(page)).toBeHidden();
+  await page.evaluate(() => { const d = document.createElement('div'); d.id = 'testWindow'; d.setAttribute('role', 'dialog'); d.textContent = 'x'; document.body.append(d); });
+  await page.keyboard.press('p');
+  await expect.poll(() => page.evaluate(() => ArcadeBack.inside)).toBe(false);
+  await page.waitForTimeout(600);
+  await expect(line(page)).toBeHidden();
+  await page.evaluate(() => document.getElementById('testWindow').remove());
+  await expect(line(page)).toBeVisible();
+
+  // A phone turned sideways: it stays on the screen, and clear of the top bar if that shows.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: Math.max(size.width, size.height), height: Math.min(size.width, size.height) });
+  await page.waitForTimeout(600);
+  const box = await line(page).boundingBox(), now = page.viewportSize(), bar = await page.locator('header').first().boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(now.width);
+  if (bar) expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sideways-${test.info().project.name}.png` });
 });
 
 test('a page nobody was signed in on never asks', async ({ page }) => {
