@@ -355,6 +355,35 @@ async function run({ base, fake }) {
       if (w3) await adm.post(`/api/removals/admin/bans/${w3.ban}/decide`, { ban: false });
     }
 
+    // A seat is the person signed in on the device, whether or not the page sent their profile token beside it,
+    // so a removal is theirs, and a ban keeps them out of every game either way.
+    {
+      const kim = await signIn('kim'), milo = await signIn('milo'), boss = await signIn('sam');
+      fake.next = was;
+      await boss.call('/api/admin/session');
+      const kimH = await profileOf(kim), miloH = await profileOf(milo);
+      const lobbies = {};
+      for (const [game, make] of [['chess', { color: 'white' }], ['trivia', { settings: { level: 'kids', count: 5 } }], ['partdeux', { level: 'kids' }],
+        ['daredevil', { level: 'kids' }], ['spinsolve', { level: 'kids' }], ['rambler', {}], ['scuffle', { settings: {} }]]) lobbies[game] = (await kim.post(`/api/${game}/rooms`, { name: 'Kim', ...make }, kimH)).data;
+      const sit = (game, h) => milo.post(`/api/${game}/rooms/${lobbies[game].code}/join`, { name: 'Someone' }, h);
+      const out = (game, seat, more = {}) => kim.post('/api/removals', { game, code: lobbies[game].code, ...seatOf(lobbies[game]), seat, reason: 'rude', note: 'test', ...more }, kimH);
+      const games = Object.keys(lobbies);
+      for (const game of games) {
+        const sat = await sit(game, {});
+        const gone = await out(game, sat.data.playerId);
+        const news = (await milo.call('/api/removals/news', { headers: miloH })).data.removals;
+        ok(`${game}: joining with the sign-in alone, the removal is still theirs`, gone.status === 200 && news.some(n => n.id === gone.data.id), JSON.stringify([sat.data, gone.data]));
+      }
+      const again = await sit('chess', {});
+      const asked = await out('chess', again.data.playerId, { ban: true });
+      const tries = [];
+      for (const game of games) tries.push((await sit(game, {})).status, (await sit(game, miloH)).status);
+      ok('a ban from a seat like that keeps them out of every game, with the token or without it', asked.data.asked === true && tries.every(t => t === 403), JSON.stringify([asked.data, tries]));
+      const waiting = (await boss.call('/api/removals/admin/bans')).data.waiting.find(x => x.id === asked.data.id);
+      if (waiting) await boss.post(`/api/removals/admin/bans/${waiting.ban}/decide`, { ban: false });
+      for (const game of games) await kim.post(`/api/${game}/rooms/${lobbies[game].code}/leave`, seatOf(lobbies[game]));
+    }
+
     // This arcade keeps room for fifteen small screenshots (the test's own cap), and they're in: the removal goes in without it, and the admin is told.
     // (A signed-in adult with their profile: this address's guests have had their fifteen for today.)
     const gHost = await signIn('kim');

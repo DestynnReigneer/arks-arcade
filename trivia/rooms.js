@@ -231,7 +231,8 @@ function mute(code, playerId, token, target, on) {
   const r = room(code);
   hostOnly(r, authenticate(r, playerId, token));
   const t = r.players.find(p => p.id === target && p.token);
-  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  if (!t) throw fail('That player already left.', 400);
+  if (t.id === r.hostId) throw fail('Choose someone else in the game.', 400);
   if (on) r.muted.add(t.id); else r.muted.delete(t.id);
   touch(r);
 }
@@ -243,7 +244,8 @@ function remove(code, playerId, token, target, made) {
   hostOnly(r, h);
   if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
   const t = r.players.find(p => p.id === target && p.token);
-  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  if (!t) throw fail('That player already left.', 400);
+  if (t.id === r.hostId) throw fail('Choose someone else in the game.', 400);
   const done = made ? made({ host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null }, room: r.code }) : null;
   r.players = r.players.filter(x => x.id !== t.id && x.owner !== t.id);
   r.muted.delete(t.id);
@@ -535,7 +537,8 @@ function find(code, playerId, token, target) {
   const h = authenticate(r, playerId, token);
   hostOnly(r, h);
   const t = r.players.find(p => p.id === target && p.token);
-  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  if (!t) throw fail('That player already left.', 400);
+  if (t.id === r.hostId) throw fail('Choose someone else in the game.', 400);
   return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
 }
 require('../arcade/removals').register('trivia', { title: 'Know-It-All', find, remove });

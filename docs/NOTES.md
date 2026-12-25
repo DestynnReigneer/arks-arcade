@@ -7,6 +7,18 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Whose seat it is, and a tidier Remove Player card (2026-12-25)
+
+- **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game
+  keeps it with the seat, so a removal or a ban always follows them. A TV, and a device that isn't signed in, are still
+  who the profile token says. New games: use what `enter()` answers, don't read the header again.
+- **The box being typed in stays in sight.** On a sideways phone the card's buttons covered it. It now scrolls clear of
+  them, and again when the keyboard opens.
+- **A double tap on Remove Player** no longer chooses a reason on the card it opens.
+- **A player who left while the host was filling in the card:** "That player already left."
+- **A device that was asleep** gets the card about its removal without "That game has ended." beside it.
+- In Know-It-All and Shuffle Scuffle an away player's name fades and the buttons beside it don't. Very wide names wrap.
+
 ## Remove Player in Rambler and Shuffle Scuffle (2026-12-25)
 
 Neither game had any of it before. Both only had the part that keeps a banned player out of a lobby, and the part that

@@ -467,15 +467,24 @@ function removedToday(host, player, now = Date.now()) {
 // Every lobby, in every game: making one and joining one call this first. It hands the device its
 // key, and turns away someone waiting on the admin or banned. A game on one device, against the
 // computer or by yourself never calls it. An admin is never turned away.
+// Answers whose seat it is, { id, name } or null for a guest, and every game keeps that with the seat. It's
+// the same person the ban check just looked at, so a removal or a ban always follows them.
 async function enter(req, res) {
   seat(req, res);
   await signedIn(req);   // so who() knows the account behind a sign-in, and no token beside it speaks for someone else
   const b = banFor(who(req));
-  if (!b) return;
+  if (!b) return seatProfile(req);
   let admin = false;
   try { admin = await require('./admin-session').isAdminNow(req); } catch { admin = false; }
-  if (admin) return;
+  if (admin) return seatProfile(req);
   throw Object.assign(fail(bannedLine(b), 403), { banned: true });
+}
+// A signed-in person is their own profile, whatever the page sent beside the sign-in. A TV and a device
+// that isn't signed in are who the profile token says.
+function seatProfile(req) {
+  const me = req.arcadeMe || null;
+  const p = me && !me.tv ? me.profile : profileOf(req);
+  return p ? { id: p.id, name: p.name } : null;
 }
 
 

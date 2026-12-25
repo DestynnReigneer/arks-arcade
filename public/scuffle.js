@@ -460,14 +460,17 @@
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/scuffle/rooms/${code}?${q}`).then(r => {
-        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); toast('That game has ended.'); reopenLink(); tellRemoved(r.status); } else again();
+        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); tellGone(r.status); reopenLink(); } else again();
       }).catch(again);
     };
   }
 
   // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
-  // This shows the card then, and nothing when there's no removal to tell about.
-  function tellRemoved(status) { if (status === 403 && window.ArcadeRemoval) ArcadeRemoval.news(); }
+  // The card says so then. The game has only ended when there's no removal to tell about.
+  function tellGone(status) {
+    const ended = () => toast('That game has ended.');
+    if (status === 403 && window.ArcadeRemoval) ArcadeRemoval.news().then(told => { if (!told) ended(); }, ended); else ended();
+  }
 
   // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
   function reopenLink() {

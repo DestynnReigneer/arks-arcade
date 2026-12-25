@@ -69,6 +69,8 @@ async function run({ base, fake, fetch: bare, admin: ADMIN }) {
   // The ways a token can arrive. Each is tried five ways: on its own device (counts), with no cookie at all,
   // beside another person's cookie, beside the same person's cookie from another device, and with no token.
   // `as(answer)` says whether the arcade treated the request as Kim's.
+  // signIn: a seat in a lobby is whoever is signed in on the device, so the sign-in alone is enough there, on any
+  // of Kim's devices. The token still adds nothing on a device that isn't Kim's.
   let n = 0;
   const guest = () => `Zed${++n}`;
   // A lobby's answer only names the seat, so the lobby itself says whose seat it is.
@@ -93,10 +95,10 @@ async function run({ base, fake, fetch: bare, admin: ADMIN }) {
     { what: 'saving an avatar (the token in the body)', ask: (t, c) => ask(`/api/profiles/${kim.id}`, { method: 'PATCH', cookie: c, body: { token: t, boardShow: 'name' } }), as: r => r.status !== 401 },
     { what: 'a score (the token in the body)', ask: (t, c) => ask('/api/scores/snake', { method: 'POST', cookie: c, body: { score: 10, name: guest(), profileToken: t } }), as: scored },
     { what: 'your own order of the games', ask: (t, c) => ask('/api/stats/arrangement/save', { method: 'POST', cookie: c, body: { token: t, pinned: [], order: null } }), as: r => r.status === 200 },
-    { what: 'a Chess lobby', ask: (t, c) => ask('/api/chess/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest() } }), as: seated('chess') },
-    { what: 'a Know-It-All lobby', ask: (t, c) => ask('/api/trivia/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), settings: { level: 'kids', count: 5 } } }), as: seated('trivia') },
-    { what: 'an Uh-Oh: Part Deux lobby', ask: (t, c) => ask('/api/partdeux/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), level: 'kids' } }), as: seated('partdeux') },
-    { what: 'a Dare Devil lobby', ask: (t, c) => ask('/api/daredevil/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), level: 'kids' } }), as: seated('daredevil') },
+    { what: 'a Chess lobby', ask: (t, c) => ask('/api/chess/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest() } }), as: seated('chess'), signIn: true },
+    { what: 'a Know-It-All lobby', ask: (t, c) => ask('/api/trivia/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), settings: { level: 'kids', count: 5 } } }), as: seated('trivia'), signIn: true },
+    { what: 'an Uh-Oh: Part Deux lobby', ask: (t, c) => ask('/api/partdeux/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), level: 'kids' } }), as: seated('partdeux'), signIn: true },
+    { what: 'a Dare Devil lobby', ask: (t, c) => ask('/api/daredevil/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), level: 'kids' } }), as: seated('daredevil'), signIn: true },
     { what: 'a Words with Family lobby', ask: (t, c) => ask('/api/crisscross/games', { method: 'POST', token: t, cookie: c, body: { kind: 'online', seats: 2, dictionary: 'kids' } }), as: r => r.status === 201 || r.status === 200 }
   ];
   for (const w of WAYS) {
@@ -107,21 +109,23 @@ async function run({ base, fake, fetch: bare, admin: ADMIN }) {
     const otherDevice = await w.ask(kim.token, kimLaptop.cookie());
     const stranger = await w.ask(kim.token, nobody.cookie());
     const plain = await w.ask(null, null);
-    if (!w.same) ok(`${w.what}: the token counts on the device it was handed to`, await w.as(own) && !(await w.as(none)), `${own.status} ${own.text.slice(0, 120)} | ${none.status} ${none.text.slice(0, 120)}`);
+    if (w.signIn) ok(`${w.what}: the sign-in is enough, with its token or without it`, await w.as(own) && await w.as(none));
+    else if (!w.same) ok(`${w.what}: the token counts on the device it was handed to`, await w.as(own) && !(await w.as(none)), `${own.status} ${own.text.slice(0, 120)} | ${none.status} ${none.text.slice(0, 120)}`);
     ok(`${w.what}: it doesn't count with no sign-in cookie`, !(await w.as(noCookie)) && noCookie.status === plain.status, `${noCookie.status} ${noCookie.text.slice(0, 120)}`);
     ok(`${w.what}: …or on a device signed in as someone else`, !(await w.as(others)) && others.status === plain.status, `${others.status} ${others.text.slice(0, 120)}`);
-    ok(`${w.what}: …or on the same person's other device`, !(await w.as(otherDevice)) && otherDevice.status === plain.status, `${otherDevice.status} ${otherDevice.text.slice(0, 120)}`);
+    if (w.signIn) ok(`${w.what}: …and on the same person's other device it's that device's sign-in that counts`, await w.as(otherDevice));
+    else ok(`${w.what}: …or on the same person's other device`, !(await w.as(otherDevice)) && otherDevice.status === plain.status, `${otherDevice.status} ${otherDevice.text.slice(0, 120)}`);
     ok(`${w.what}: …or on a device nobody is signed in on`, !(await w.as(stranger)) && stranger.status === plain.status, `${stranger.status} ${stranger.text.slice(0, 120)}`);
   }
 
-  // Joining a lobby: the seat takes the name that was typed, not the profile's.
+  // Joining a lobby: the seat is the person signed in on that device (Alex), never the one the token names.
   for (const game of ['chess', 'trivia', 'partdeux', 'daredevil']) {
     const body = game === 'trivia' ? { name: 'Host', settings: { level: 'kids', count: 5 } } : game === 'chess' ? { name: 'Host' } : { name: 'Host', level: 'kids' };
     const made = await ask(`/api/${game}/rooms`, { method: 'POST', body });
     const code = made.data && made.data.code;
     const joined = await ask(`/api/${game}/rooms/${code}/join`, { method: 'POST', token: kim.token, cookie: alexPhone.cookie(), body: { name: 'Walk-in' } });
     const room = await ask(`/api/${game}/rooms/${code}?playerId=${made.data.playerId}&token=${made.data.token}`);
-    ok(`joining a ${game} lobby with a token from another device takes a guest's seat`, !!code && joined.status < 300 && room.text.includes('Walk-in') && !room.text.includes('"Kim"'), `${made.status} ${joined.status} ${room.text.slice(0, 200)}`);
+    ok(`joining a ${game} lobby with a token from another device takes the seat of whoever is signed in there`, !!code && joined.status < 300 && room.text.includes(`"${alex.name}"`) && !room.text.includes('"Kim"'), `${made.status} ${joined.status} ${room.text.slice(0, 200)}`);
   }
 
   // Feedback reads its own, bigger body, so it has its own check.

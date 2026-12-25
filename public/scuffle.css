@@ -25,8 +25,11 @@
 .join-qr { width: 150px; height: 150px; background: #fff; padding: 6px; border-radius: 10px; margin: 10px auto 2px; display: block; }
 .people { list-style: none; padding: 0; margin: 0 0 10px; }
 .people li { padding: 9px 4px; border-bottom: 1px solid var(--border); font-size: 15px; }
+#lobbyLeave { margin-top: 10px; }
 .people li .tag { font-size: 11px; color: var(--accent); margin-left: 6px; }
 .people li.offline { opacity: 0.5; }
+/* Beside someone who's away, the host's buttons still work, so only the name fades. */
+.people li.offline:has(.lb-mute) { opacity: 1; color: color-mix(in srgb, currentColor 50%, transparent); }
 
 .hud { display: flex; gap: 8px; margin: 0 0 8px; }
 .hud div { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 6px 10px; text-align: center; }

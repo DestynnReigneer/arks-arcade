@@ -1346,10 +1346,10 @@ function openStream() {
       if (S.stream !== stream) return;
       if (r.status !== 404 && r.status !== 403) { again(); return; }
       backToSetup();
-      say($('setupMsg'), 'That game has ended.', 'err');
       // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
-      // This shows the card then, and nothing when there's no removal to tell about.
-      if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.news();
+      // The card says so then. The game has only ended when there's no removal to tell about.
+      const ended = () => { if (!S.creds) say($('setupMsg'), 'That game has ended.', 'err'); };
+      if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.news().then(told => { if (!told) ended(); }, ended); else ended();
     }).catch(again);
   };
 }

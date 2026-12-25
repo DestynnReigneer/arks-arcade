@@ -42,16 +42,16 @@ const wrap = fn => (req, res, next) => { try { res.json(fn(req, res)); } catch (
 router.post('/rooms', createLimiter, async (req, res, next) => {
   try {
     const kid = await require('../arcade/adult-join').kid(req);
-    await removals.enter(req, res);
-    res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile: profileOf(req), ip: req.ip, kid }));
+    const profile = await removals.enter(req, res);
+    res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile, ip: req.ip, kid }));
   } catch (e) { next(e); }
 });
 
 router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
   try {
     const kid = await require('../arcade/adult-join').kid(req);
-    await removals.enter(req, res);
-    res.json(rooms.join(req.params.code, b(req).name, profileOf(req), req.arcadeDev, kid));
+    const profile = await removals.enter(req, res);
+    res.json(rooms.join(req.params.code, b(req).name, profile, req.arcadeDev, kid));
   } catch (e) { next(e); }
 });
 

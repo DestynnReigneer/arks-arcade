@@ -327,7 +327,8 @@ function findSeat(code, id, suppliedToken, target) {
   const host = authenticate(room, id, suppliedToken);
   requireHost(room, host);
   const player = typeof target === 'string' ? room.players.get(target) : null;
-  if (!player || player.id === room.hostId) throw fail('Choose someone else in the game.', 400);
+  if (!player) throw fail('That player already left.', 400);
+  if (player.id === room.hostId) throw fail('Choose someone else in the game.', 400);
   return {
     host: { name: host.name, profileId: host.profileId || null, kid: !!host.kid },
     player: { name: player.name, profileId: player.profileId || null, dev: player.dev || null }

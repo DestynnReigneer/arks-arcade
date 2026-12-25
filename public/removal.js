@@ -24,10 +24,10 @@ window.ArcadeRemoval = (() => {
   const CSS = `
   .arm-back{position:fixed;top:0;left:0;right:0;height:var(--app-h,100dvh);box-sizing:border-box;z-index:2147482000;background:rgba(5,4,10,.78);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;
     padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
-  .arm-card{background:#1b1230;color:#f3eefc;border:1px solid #3a2a5c;border-radius:16px;padding:16px 16px 0;width:min(440px,100%);max-height:100%;box-sizing:border-box;overflow:auto;display:grid;gap:10px;
+  .arm-card{background:#1b1230;color:#f3eefc;border:1px solid #3a2a5c;border-radius:16px;padding:16px 16px 0;width:min(440px,100%);max-height:100%;box-sizing:border-box;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;
     font:16px/1.45 Nunito,system-ui,sans-serif;text-align:left;box-shadow:0 20px 60px rgba(0,0,0,.6)}
   .arm-card.wide{width:min(620px,100%)}
-  .arm-card h2{margin:0;font-size:19px;font-weight:800;line-height:1.3}
+  .arm-card h2{margin:0;font-size:19px;font-weight:800;line-height:1.3;overflow-wrap:anywhere}
   .arm-card p{margin:0;color:#b9a9d6;font-size:14.5px}
   .arm-card p.arm-err{color:#ff6b7d;font-weight:700}
   .arm-card label,.arm-field{display:grid;gap:4px;font-size:14.5px;color:#b9a9d6}
@@ -40,7 +40,7 @@ window.ArcadeRemoval = (() => {
     padding:9px 10px;font:inherit;font-size:16px;min-height:42px}
   .arm-card textarea{min-height:64px;resize:vertical}
   .arm-btns{display:flex;gap:8px;flex-wrap:wrap}
-  .arm-btn{border:1px solid #4a3a70;background:#241640;color:#f3eefc;border-radius:10px;padding:8px 14px;font:inherit;font-weight:800;font-size:15px;min-height:42px;cursor:pointer}
+  .arm-btn{border:1px solid #4a3a70;background:#241640;color:#f3eefc;border-radius:10px;padding:8px 14px;font:inherit;font-weight:800;font-size:15px;min-height:42px;max-width:100%;overflow-wrap:anywhere;cursor:pointer}
   .arm-btn.go{background:#ff4fb8;border-color:#ff4fb8;color:#1a0f2e}
   .arm-btn:focus-visible,.arm-card select:focus-visible,.arm-card input:focus-visible,.arm-card textarea:focus-visible{outline:3px solid #2de2c7;outline-offset:2px}
   .arm-btn[disabled]{opacity:.5;cursor:default}
@@ -111,6 +111,20 @@ window.ArcadeRemoval = (() => {
     box.setAttribute('aria-modal', 'true');
     back.append(box);
     const before = document.activeElement;
+    // The buttons stay at the bottom of the card, over whatever is under them. A box being typed in scrolls clear of
+    // them, and again when the keyboard opens.
+    const clear = () => {
+      const el = document.activeElement;
+      if (!el || !box.contains(el) || !el.matches('input[type=text],textarea')) return;
+      const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(), f = box.querySelector('.arm-foot');
+      const top = b.top + 8, bottom = (f ? f.getBoundingClientRect().top : b.bottom) - 8;
+      if (r.bottom > bottom) box.scrollTop += Math.min(r.bottom - bottom, r.top - top);
+      else if (r.top < top) box.scrollTop -= top - r.top;
+    };
+    const clearSoon = () => requestAnimationFrame(clear);
+    box.addEventListener('focusin', clearSoon);
+    window.addEventListener('resize', clearSoon);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', clearSoon);
     const keys = e => {
       if (open[open.length - 1] !== entry) return;
       e.stopPropagation();
@@ -139,6 +153,8 @@ window.ArcadeRemoval = (() => {
       open.splice(open.indexOf(entry), 1);
       window.removeEventListener('keydown', keys, true);
       window.removeEventListener('keyup', quiet, true);
+      window.removeEventListener('resize', clearSoon);
+      if (window.visualViewport) window.visualViewport.removeEventListener('resize', clearSoon);
       if (before && before.isConnected) { try { before.focus({ preventScroll: true }); } catch { /* not focusable anymore */ } }
       if (onClose) onClose();
     }
@@ -224,9 +240,13 @@ window.ArcadeRemoval = (() => {
 
   // One card at a time: a second tap on Remove Player while one is open, or being asked about, does nothing.
   let asking = false;
+  // Where the last tap on the page was, and when.
+  let lastTap = null;
+  document.addEventListener('click', e => { if (e.detail) lastTap = { x: e.clientX, y: e.clientY, at: performance.now() }; }, true);
   async function ask({ game, code, playerId, token: seatToken, seat, name, inGame = false }) {
     if (asking) return false;
     asking = true;
+    const opener = lastTap && performance.now() - lastTap.at < 100 ? lastTap : null;
     // Has this host removed this player today already, and can they ask for a ban?
     let before = { hasChat: true, again: null, canAskBan: false, already: null, asked: false };
     try { before = await call('/before', { game, code, playerId, token: seatToken, seat }); } catch { /* the plain card */ }
@@ -241,6 +261,11 @@ window.ArcadeRemoval = (() => {
       whyLabel.id = 'armWhy';
       const reasons = make('div', 'arm-reasons');
       reasons.setAttribute('role', 'radiogroup');
+      // The second half of a double tap on Remove Player lands on this list, in the same spot. It chooses nothing.
+      const openedAt = performance.now();
+      reasons.addEventListener('click', e => {
+        if (e.detail && opener && performance.now() - openedAt < 400 && Math.hypot(e.clientX - opener.x, e.clientY - opener.y) < 24) e.stopPropagation();
+      }, true);
       reasons.setAttribute('aria-labelledby', 'armWhy');
       const pick = { value: '' };
       for (const r of (me && me.reasons) || []) {
@@ -496,11 +521,14 @@ window.ArcadeRemoval = (() => {
     });
   }
   let showing = false;
+  // Answers whether there was a removal to tell about.
   async function news() {
-    if (showing) return;
+    if (showing) return true;
     showing = true;
+    let told = false;
     try {
       const d = await call('/news');
+      told = (d.removals || []).length > 0;
       for (const r of d.removals || []) await showOne(r);
       // The admin's answer to a ban, then a ban that's over, each shown once.
       for (const a of d.answers || []) {
@@ -513,6 +541,7 @@ window.ArcadeRemoval = (() => {
       }
     } catch { /* nothing to show */ }
     showing = false;
+    return told;
   }
 
   // ---- the lists --------------------------------------------------------------------------------------
