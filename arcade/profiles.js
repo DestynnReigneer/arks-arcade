@@ -266,11 +266,15 @@ module.exports = function profileRoutes({ requireAdmin }) {
     res.json({ unlocked: true });
   });
   admin.delete('/:id', (req, res) => {
-    // What only they could use goes too: their settings, their paused games and how they arranged the home page. (Their
-    // scores stay on the leaderboards, and are cleared from there.)
+    // What only they could use goes too: their settings, paused games, home page, Rambler coins and milestones, and which
+    // trivia questions they've seen. (Their scores stay on the leaderboards, and are cleared from there. Unfinished
+    // puzzles clear out by themselves, and games with other people in them are left alone.)
     db.db.exec('BEGIN');
     try {
       for (const table of ['profile_settings', 'paused_games', 'home_arrangement']) db.db.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).run(req.params.id);
+      db.db.prepare('DELETE FROM rambler_players WHERE id = ?').run(req.params.id);
+      db.db.prepare('DELETE FROM rambler_milestones WHERE player_id = ?').run(req.params.id);
+      db.db.prepare('DELETE FROM trivia_seen WHERE who = ?').run(`p:${req.params.id}`);
       db.db.prepare('DELETE FROM arcade_profiles WHERE id = ?').run(req.params.id);
       db.db.exec('COMMIT');
     } catch (e) { db.db.exec('ROLLBACK'); throw e; }
