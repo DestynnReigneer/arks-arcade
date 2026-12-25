@@ -127,6 +127,13 @@ for (const [name, def] of Object.entries(GAMES)) {
   ok('big swing: that game is one that has already ended', !!d && g.ended(d) === true && g.ended({ outs: 2 }) === false);
   ok('big swing: it is taken back', !!d && B.thaw(copy(d)) === true);
   ok('big swing: and ends at once with its runs', toEnd(B, 5) && B.final().score === 1);
+  // What the waiting game says: a strike, or strike three and an out, and nothing between pitches.
+  g.outs = 0;
+  ok('big swing: strike three on its way says so', g.undecided() && g.missLine(g.freeze()) === 'Your last pitch was strike three, so that\'s an out.');
+  g.strikes = 1;
+  ok('big swing: a pitch on its way says it counted as a strike', g.missLine(g.freeze()) === 'Your last pitch counted as a strike.');
+  g.phase = 'wait';
+  ok('big swing: between pitches nothing counted as missed', g.undecided() === false);
   // A hit ball still rolling is kept as a strike (the maintainer's choice).
   const C = make(def.files, 33).g;
   for (let i = 0; i < 240 * 30 && C.phase !== 'pitch'; i++) C.update(H, true);
@@ -141,6 +148,7 @@ for (const [name, def] of Object.entries(GAMES)) {
   g.press(); for (let i = 0; i < 100; i++) g.update(H, true); g.release();
   g.passed = g.JI; g.s = g.gateObjs[g.JI].s + 0.44; g.v = 0; g.settle();
   const up = g.freeze();
+  ok('launcher: a ball that has stopped did not count as missed', g.undecided() === false);
   ok('launcher: a ball stopped on the Super Bonus is kept as the next level with its refill', !!up && up.ups === 1 && up.jackpot === 200 && up.score === 200 && up.left > 0);
   ok('launcher: that game is taken back, on the next level', !!up && B.thaw(copy(up)) === true && B.level === 2 && B.left === up.left && g.ended(up) === false);
   // The last ball: every ball before it won nothing (each adds at least 25 to the jackpot).
@@ -149,7 +157,7 @@ for (const [name, def] of Object.entries(GAMES)) {
   L.jackpot = 200 + 30 * (balls - 1); L.left = 1;
   L.press(); for (let i = 0; i < 100; i++) L.update(H, true); L.release(); L.update(H, true);
   const last = L.freeze();
-  ok('launcher: the last ball rolling is kept as no balls left and nothing scored', L.st === 'roll' && !!last && last.left === 0 && last.score === 0);
+  ok('launcher: the last ball rolling is kept as no balls left and nothing scored', L.st === 'roll' && L.undecided() && !!last && last.left === 0 && last.score === 0);
   ok('launcher: that game is one that has already ended, and it is taken back', !!last && L.ended(last) === true && B.thaw(copy(last)) === true);
   ok('launcher: and ends at once with its score', toEnd(B, 10) && B.final().score === 0);
   // A game kept before the jackpot grew faster (by 5 to 8 a ball) can still be picked up, with the jackpot it had.
@@ -173,7 +181,7 @@ for (const [name, def] of Object.entries(GAMES)) {
 
   // A ball dropped while All Aboard is still showing comes down on the next level. When it lights a car there,
   // the game has one car lit and all 15 balls: a real game, which has to be taken back.
-  let tries = 0, landed = 0, refused = 0, example = '';
+  let tries = 0, landed = 0, refused = 0, freeSaid = 0, example = '';
   while (tries < 60 && landed < 3) {
     tries++;
     g.reset();
@@ -182,6 +190,7 @@ for (const [name, def] of Object.entries(GAMES)) {
     for (let w = Math.floor(A.rnd() * 240 * 3.4); w > 0; w--) g.update(H, true);
     if (!(g.levelUpT > 0)) continue;
     g.press();
+    if (g.ballSt && g.undecided()) freeSaid++;
     for (let i = 0; i < 240 * 7; i++) g.update(H, true);
     if (g.ups !== 1 || g.ballSt || !g.carObjs.some(c => c.lit)) continue;
     landed++;
@@ -189,6 +198,7 @@ for (const [name, def] of Object.entries(GAMES)) {
     if (!d || d.left !== 15 || B.thaw(copy(d)) !== true) { refused++; example = JSON.stringify(d); }
   }
   ok(`train station: a ball dropped during All Aboard that lights a car on the next level is a game that's taken back (${landed} such games in ${tries} tries, ${refused} refused${example ? ': ' + example : ''})`, landed > 0 && refused === 0);
+  ok('train station: a ball dropped during All Aboard is free, so it never counts as missed', freeSaid === 0);
   // (two cars lit with all 15 balls is still nobody's real game)
   ok('train station: two cars lit with all 15 balls is refused', B.thaw({ v: 1, ups: 1, left: 15, score: all + 250 + 80, lit: g.carObjs.map((c, i) => (i < 2 ? 1 : 0)), head: 1 }) === false);
   ok('train station: one car lit with all 15 balls on the first level is refused', B.thaw({ v: 1, ups: 0, left: 15, score: 40, lit: g.carObjs.map((c, i) => (i < 1 ? 1 : 0)), head: 1 }) === false);
@@ -198,6 +208,7 @@ for (const [name, def] of Object.entries(GAMES)) {
   g.left = 1; g.press();
   for (let i = 0; i < 60; i++) g.update(H, true);
   const last = g.freeze();
+  ok('train station: a ball on its way counts as missed, and one already seen missing is not said again', g.undecided() === true && (() => { const s = g.ballSt.st; g.ballSt.st = 'miss'; const u = g.undecided(); g.ballSt.st = s; return u === false; })());
   ok('train station: the last ball on its way is kept as no balls left and nothing scored', !!g.ballSt && !!last && last.left === 0 && last.score === 0 && last.lit.every(b => b === 0));
   ok('train station: that game is one that has already ended, and it is taken back', !!last && g.ended(last) === true && B.thaw(copy(last)) === true);
   ok('train station: and ends at once with its score', toEnd(B, 10) && B.final().score === 0);

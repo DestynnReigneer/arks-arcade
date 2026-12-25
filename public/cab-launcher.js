@@ -364,6 +364,9 @@
     },
     // No balls left: the kept game had already ended (the frame ends it at once instead of holding it).
     ended: function (d) { return d.left === 0; },
+    // A ball that's still rolling, and what the waiting game says about it.
+    undecided: function () { return this.st === 'roll'; },
+    missLine: function () { return 'Your last ball counted as a miss.'; },
     // The line under a paused game, and in the Continue row.
     pausedLine: function (d) {
       var n = function (n) { return n.toLocaleString('en-US'); };
