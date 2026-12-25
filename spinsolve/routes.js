@@ -243,16 +243,16 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   // Making a lobby and joining one both ask first whether this person may (removals.enter: someone banned can't).
   router.post('/rooms', lobbyLimiter, wrap(async (req, res) => {
     const kid = await adultJoin.kid(req);
-    await removals.enter(req, res);
-    return rooms.create({ name: b(req).name, settings: roomSettings(b(req), req), profile: profileOf(req), ip: req.ip, kid });
+    const profile = await removals.enter(req, res);
+    return rooms.create({ name: b(req).name, settings: roomSettings(b(req), req), profile, ip: req.ip, kid });
   }, 201));
   // Guests get into an adult lobby; a kid's or a teen's device doesn't. Who this device is gets looked
   // up once, then the check and the join happen together, so the lobby can't turn adult in between.
   router.post('/rooms/:code/join', lobbyLimiter, wrap(async (req, res) => {
     const kid = await adultJoin.kid(req);
-    await removals.enter(req, res);
+    const profile = await removals.enter(req, res);
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.adult);
-    return rooms.join(req.params.code, b(req).name, profileOf(req), kid, req.arcadeDev);
+    return rooms.join(req.params.code, b(req).name, profile, kid, req.arcadeDev);
   }, 201));
   router.post('/rooms/:code/seat', lobbyLimiter, wrap(async (req, res) => {
     const profile = profileOf(req);

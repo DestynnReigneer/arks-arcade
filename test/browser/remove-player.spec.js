@@ -458,8 +458,55 @@ for (const g of WORD_GAMES) {
     await joiner.evaluate(() => window.testStreams.at(-1).onerror());
     await expect(joiner.getByRole('dialog', { name: `${who} removed you from the lobby because you were away or not playing.` })).toBeVisible();
     await expect(joiner.locator(g.setup)).toBeVisible();
+    // The lobby is still open, so nothing says it ended.
+    await expect(joiner.getByText('That game has ended.')).toHaveCount(0);
 
     expect(hostProblems, 'host page problems').toEqual([]);
+    await Promise.all(ctxs.map(c => c.close()));
+  });
+
+  test(`${g.title}: the card on a sideways phone, a double tap, and the widest name there is`, async ({ browser }) => {
+    test.skip(test.info().project.name !== 'phone', 'the sizes are set here, so one project is enough');
+    test.setTimeout(90000);
+    const wide = 'W'.repeat(16);
+    const ctxs = await Promise.all([browser.newContext(), browser.newContext()]);
+    const [host, joiner] = await Promise.all(ctxs.map(c => c.newPage()));
+    await asGuest(host, g.page);
+    await hostWordGame(host, g, 'Wendy');
+    await asGuest(joiner, g.page);
+    await joinWordGame(joiner, g, 'Wendy', wide);
+    await expect(host.locator(g.people)).toContainText(wide);
+    const button = host.locator(g.lobby).getByRole('button', { name: 'Remove Player' });
+    const card = host.getByRole('dialog', { name: `Remove ${wide}?` });
+    for (const [w, h] of [[320, 568], [844, 390], [740, 360]]) {
+      await host.setViewportSize({ width: w, height: h });
+      await host.waitForTimeout(250);
+      expect(await host.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), `${w}x${h}: the lobby doesn't slide sideways`).toBe(true);
+      // The second half of a double tap lands on the card that just opened, and chooses nothing there.
+      await button.scrollIntoViewIfNeeded();
+      const at = await button.boundingBox();
+      const x = at.x + at.width / 2, y = at.y + at.height / 2;
+      await host.mouse.click(x, y);
+      await card.waitFor();
+      await host.mouse.click(x, y);
+      await expect(card).toBeVisible();
+      await expect(card.locator('[role=radio][aria-checked=true]')).toHaveCount(0);
+      expect(await card.evaluate(c => c.scrollWidth <= c.clientWidth), `${w}x${h}: the whole card is on the screen`).toBe(true);
+      // Whichever box has the cursor is above the card's buttons, never under them.
+      await host.waitForTimeout(450);
+      await card.getByRole('radio', { name: 'Other' }).click();
+      for (const label of ['What happened?', 'Add a note for the admin']) {
+        const field = card.getByLabel(label);
+        await field.focus();
+        await expect.poll(() => field.evaluate(el => {
+          const r = el.getBoundingClientRect(), c = el.closest('.arm-card');
+          return r.bottom <= c.querySelector('.arm-foot').getBoundingClientRect().top && r.top >= c.getBoundingClientRect().top;
+        }), { message: `${w}x${h}: ${label} is in sight` }).toBe(true);
+        await shot(host, `${g.title.split(' ')[0].toLowerCase()}-typing-${w}x${h}-${label.startsWith('What') ? 'other' : 'note'}`);
+      }
+      await card.getByRole('button', { name: 'Cancel' }).click();
+      await expect(card).toHaveCount(0);
+    }
     await Promise.all(ctxs.map(c => c.close()));
   });
 

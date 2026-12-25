@@ -176,7 +176,8 @@ function find(code, playerId, token, target) {
   const h = authenticate(r, playerId, token);
   requireHost(r, h);
   const t = r.players.find(p => p.id === target);
-  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  if (!t) throw fail('That player already left.', 400);
+  if (t.id === r.hostId) throw fail('Choose someone else in the game.', 400);
   return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
 }
 
