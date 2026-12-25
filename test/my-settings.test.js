@@ -86,8 +86,26 @@ async function run({ base, root }) {
   const { DatabaseSync } = require('node:sqlite');
   const file = new DatabaseSync(require('node:path').join(root, 'data', 'test.db'));
   file.prepare('INSERT OR REPLACE INTO profile_settings (profile_id, name, value, updated_at) VALUES (?, ?, ?, ?)').run(String(as.Cy.id), 'sharks-auto-shoot', 1, Date.now());
-  file.close();
   ok('an older on-or-off row still reads as on', await read('Cy') === true);
+
+  // Deleting a profile takes what only that person could use with it, and nobody else's.
+  const OWN = [['profile_settings', 'profile_id'], ['paused_games', 'profile_id'], ['home_arrangement', 'profile_id'], ['rambler_players', 'id'], ['rambler_milestones', 'player_id'], ['trivia_seen', 'who', 'p:']];
+  for (const who of ['Ana', 'Ben']) {
+    file.prepare('INSERT INTO paused_games (profile_id, game, state, detail, stamp, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(as[who].id, 'snake', '{}', '', 'x', Date.now());
+    file.prepare('INSERT INTO home_arrangement (profile_id, updated_at) VALUES (?, ?)').run(as[who].id, Date.now());
+    file.prepare('INSERT OR IGNORE INTO rambler_players (id, name) VALUES (?, ?)').run(as[who].id, `MS ${who}`);
+    file.prepare('INSERT INTO rambler_milestones (player_id, code) VALUES (?, ?)').run(as[who].id, 'test');
+    file.prepare('INSERT INTO trivia_seen (who, qid, seen_at) VALUES (?, ?, ?)').run(`p:${as[who].id}`, 'q', Date.now());
+  }
+  const left = who => OWN.map(([t, col, before = '']) => file.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE ${col} = ?`).get(before + as[who].id).n > 0);
+  const daily = () => file.prepare('SELECT player_name FROM rambler_daily WHERE player_id = ?').get(as.Ana.id);
+  file.prepare('INSERT INTO rambler_daily (day, player_id, score, words, player_name) VALUES (?, ?, ?, ?, ?)').run('2001-01-01', as.Ana.id, 12, 3, 'MS Ana');
+  const before = left('Ana').every(Boolean) && left('Ben').every(Boolean);
+  const gone = await api(`/api/profiles/admin/${as.Ana.id}`, 'DELETE', undefined, { 'X-Admin-Token': 'test-admin-token' });
+  ok('deleting a profile deletes what only that person could use', before && gone.status === 200 && !left('Ana').some(Boolean), JSON.stringify(left('Ana')));
+  ok('…and nobody else\'s', left('Ben').every(Boolean));
+  ok('…and their scores stay, with their name', !!daily() && daily().player_name === 'MS Ana');
+  file.close();
 
   return { pass, fail };
 }
