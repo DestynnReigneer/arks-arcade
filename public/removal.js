@@ -228,7 +228,7 @@ window.ArcadeRemoval = (() => {
     if (asking) return false;
     asking = true;
     // Has this host removed this player today already, and can they ask for a ban?
-    let before = { again: null, canAskBan: false, already: null, asked: false };
+    let before = { hasChat: true, again: null, canAskBan: false, already: null, asked: false };
     try { before = await call('/before', { game, code, playerId, token: seatToken, seat }); } catch { /* the plain card */ }
     return new Promise(resolve => {
       const c = card({ onClose: () => { asking = false; resolve(false); } });
@@ -244,6 +244,7 @@ window.ArcadeRemoval = (() => {
       reasons.setAttribute('aria-labelledby', 'armWhy');
       const pick = { value: '' };
       for (const r of (me && me.reasons) || []) {
+        if (r.id === 'spam' && !before.hasChat) continue;   // this lobby has no chat
         const b = make('button', '', r.label);
         b.type = 'button';
         b.setAttribute('role', 'radio');
@@ -302,7 +303,11 @@ window.ArcadeRemoval = (() => {
         drawShots();
       };
       const sees = make('p', '', '');
-      const seesShots = () => { sees.textContent = `The admin gets the lobby's chat log with this. ${name} can see the chat log and your ${pictures.length > 1 ? 'screenshots' : 'screenshot'}, but not your note.`; };
+      const seesShots = () => {
+        const shots = pictures.length > 1 ? 'screenshots' : 'screenshot';
+        sees.textContent = before.hasChat ? `The admin gets the lobby's chat log with this. ${name} can see the chat log and your ${shots}, but not your note.`
+          : `${name} can see your ${shots}, but not your note.`;
+      };
       seesShots();
       const again = make('p', '', inGame ? `${name} can join the next game.` : `${name} can join again.`);
       const go = btn(`Remove ${name}`, 'go');
@@ -465,7 +470,8 @@ window.ArcadeRemoval = (() => {
   const lookButtons = r => {
     const row = make('div', 'arm-btns');
     if (r.shots && r.shots.length) { const b = btn(r.shots.length > 1 ? 'See the screenshots' : 'See the screenshot'); b.onclick = () => openPictures(r, r.onDelete ? { onDelete: r.onDelete } : {}); row.append(b); }
-    const b = btn('See the chat log'); b.onclick = () => openChat(r.id); row.append(b);
+    // (A lobby without a chat has no log worth opening.)
+    if (r.hasChat !== false) { const b = btn('See the chat log'); b.onclick = () => openChat(r.id); row.append(b); }
     return row;
   };
 

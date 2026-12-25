@@ -108,10 +108,12 @@ for (const g of GAMES) {
       await expect(page.locator('#answers button').first()).toBeVisible();
     }
 
+    // Read before the lobby closes: after that the page asks about a game that's gone, and a 404 is the right answer.
+    // (The pass above is turned down when the drawn card ended the turn by itself; that's Sam's, not this page's.)
+    const seen = [...problems];
     // Ending the game here keeps the next test's list of lobbies short.
     await post(`/rooms/${code}/leave`, host);
-    // The pass above is turned down when the drawn card ended the turn by itself; that's Sam's, not this page's.
-    expect(problems, problems.join('\n')).toEqual([]);
+    expect(seen, seen.join('\n')).toEqual([]);
   });
 }
 

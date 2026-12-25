@@ -196,7 +196,7 @@ function remove(code, playerId, token, target, made) {
   r.notice = { id: makeId(), at: Date.now(), text: `${who.player.name} was removed.` };
   touch(r);
 }
-require('../arcade/removals').register('scuffle', { title: 'Shuffle Scuffle', find, remove });
+require('../arcade/removals').register('scuffle', { title: 'Shuffle Scuffle', find, remove, chat: false });
 
 function updateSettings(code, playerId, token, settings = {}) {
   const r = room(code);

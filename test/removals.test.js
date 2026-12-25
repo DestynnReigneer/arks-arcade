@@ -109,6 +109,7 @@ async function run({ base }) {
     ok('the removed player is told who, where and why', !!card && card.host === 'Host' && card.lobby === K.title && card.why === 'for swearing' && card.picture === shot,
       JSON.stringify(news));
     ok('…and never the note', !JSON.stringify(news).includes('kept swearing'));
+    ok('…and whether the lobby had a chat', !!card && card.hasChat === !K.noChat);
     const log = (await sam.call(`/removals/${id}/chat`)).data;
     ok('they can open the chat log, with times', Array.isArray(log.lines) && (K.noChat ? log.lines.length === 1 && log.lines[0].at > 0 : log.lines.some(m => m.name === 'Sam' && m.text === 'you all stink' && m.at > 0)), JSON.stringify(log).slice(0, 300));
     const last = log.lines[log.lines.length - 1];

@@ -352,7 +352,7 @@ function removePlayer(code, id, suppliedToken, target, made) {
   touch(room);
   broadcast(room);
 }
-require('../arcade/removals').register('rambler', { title: 'Rambler', find: findSeat, remove: removePlayer });
+require('../arcade/removals').register('rambler', { title: 'Rambler', find: findSeat, remove: removePlayer, chat: false });
 
 function updateSettings(code, id, suppliedToken, settings) {
   const room = requireRoom(code);

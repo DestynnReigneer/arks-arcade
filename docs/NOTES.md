@@ -21,7 +21,7 @@ moves a kid out when the host switches to the unfiltered words.
   teen's. All of it survives a restart. Shuffle Scuffle's page sends who's signed in when it makes or joins a lobby,
   which it didn't before, so a removal or a ban follows a profile and not only the device.
 - **There's no chat in these two lobbies,** so everyone still there reads "Sam was removed." where the page already says
-  such things (`notice`), and the chat log has only the removal's own line.
+  such things (`notice`). They register with `chat: false`, so the cards leave out the chat log and the reason about spamming the chat.
 - **A device that was asleep** when its player was removed asks for its card when it wakes up and finds the seat gone (403).
   The other games say "That game has ended." then, and show the card the next time a page opens.
 - **Not decided: chat while waiting** in these two lobbies. Nothing was built for it.

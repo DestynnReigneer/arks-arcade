@@ -406,6 +406,9 @@ for (const g of WORD_GAMES) {
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'Remove Sam the Champion' }).click();
     await expect(card).toContainText('Choose a reason first.');
+    await expect(card.getByRole('radio', { name: 'Spamming the chat' })).toHaveCount(0);
+    await expect(card).toContainText('Sam the Champion can see your screenshot, but not your note.');
+    await expect(card).not.toContainText('chat log');
     await card.getByRole('radio', { name: 'Stalling' }).click();
     await card.getByLabel('Add a note for the admin').fill('never starts');
     await shot(host, `${id}-host-card`);
@@ -434,13 +437,8 @@ for (const g of WORD_GAMES) {
       await shot(joiner, `${id}-removed-card-sideways`);
       await joiner.setViewportSize(usual);
     }
-    await told.getByRole('button', { name: 'See the chat log' }).click();
-    const log = joiner.getByRole('dialog', { name: 'Chat log', exact: true });
-    await expect(log).toContainText(`The ${g.title} lobby,`);
-    await expect(log).toContainText(`${who} removed Sam the Champion for stalling.`);
-    await expect(log).not.toContainText('never starts');
-    await shot(joiner, `${id}-chat-log`);
-    await log.getByRole('button', { name: 'Close' }).click();
+    // These lobbies have no chat, so there's no chat log to open.
+    await expect(told.getByRole('button', { name: 'See the chat log' })).toHaveCount(0);
     await told.getByRole('button', { name: 'OK' }).click();
     await expect(told).toBeHidden();
     expect(joinProblems, 'joiner page problems').toEqual([]);
