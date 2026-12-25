@@ -266,7 +266,14 @@ module.exports = function profileRoutes({ requireAdmin }) {
     res.json({ unlocked: true });
   });
   admin.delete('/:id', (req, res) => {
-    db.db.prepare('DELETE FROM arcade_profiles WHERE id = ?').run(req.params.id);
+    // What only they could use goes too: their settings, their paused games and how they arranged the home page. (Their
+    // scores stay on the leaderboards, and are cleared from there.)
+    db.db.exec('BEGIN');
+    try {
+      for (const table of ['profile_settings', 'paused_games', 'home_arrangement']) db.db.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).run(req.params.id);
+      db.db.prepare('DELETE FROM arcade_profiles WHERE id = ?').run(req.params.id);
+      db.db.exec('COMMIT');
+    } catch (e) { db.db.exec('ROLLBACK'); throw e; }
     res.json({ deleted: true });
   });
 

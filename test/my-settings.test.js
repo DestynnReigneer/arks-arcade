@@ -86,8 +86,20 @@ async function run({ base, root }) {
   const { DatabaseSync } = require('node:sqlite');
   const file = new DatabaseSync(require('node:path').join(root, 'data', 'test.db'));
   file.prepare('INSERT OR REPLACE INTO profile_settings (profile_id, name, value, updated_at) VALUES (?, ?, ?, ?)').run(String(as.Cy.id), 'sharks-auto-shoot', 1, Date.now());
-  file.close();
   ok('an older on-or-off row still reads as on', await read('Cy') === true);
+
+  // Deleting a profile takes what only that person could use with it, and nobody else's.
+  const OWN = ['profile_settings', 'paused_games', 'home_arrangement'];
+  for (const who of ['Ana', 'Ben']) {
+    file.prepare('INSERT INTO paused_games (profile_id, game, state, detail, stamp, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(as[who].id, 'snake', '{}', '', 'x', Date.now());
+    file.prepare(`INSERT INTO home_arrangement (${file.prepare('SELECT name FROM pragma_table_info(?)').all('home_arrangement').map(c => c.name).join(', ')}) VALUES (${file.prepare('SELECT name FROM pragma_table_info(?)').all('home_arrangement').map(c => (c.name === 'profile_id' ? '?' : "'[]'")).join(', ')})`).run(as[who].id);
+  }
+  const left = who => OWN.map(t => file.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE profile_id = ?`).get(as[who].id).n > 0);
+  const before = left('Ana').every(Boolean) && left('Ben').every(Boolean);
+  const gone = await api(`/api/profiles/admin/${as.Ana.id}`, 'DELETE', undefined, { 'X-Admin-Token': 'test-admin-token' });
+  ok('deleting a profile deletes its settings, paused games and home page too', before && gone.status === 200 && !left('Ana').some(Boolean), JSON.stringify(left('Ana')));
+  ok('…and nobody else\'s', left('Ben').every(Boolean));
+  file.close();
 
   return { pass, fail };
 }
