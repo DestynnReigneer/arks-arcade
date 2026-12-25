@@ -230,10 +230,14 @@
   }
   const playing = () => !!run && !run.paused && !run.finished && !busy;
 
+  let here = false;               // the levels have answered
   async function openLevel(lv) {
     level = lv;
     store('sudoku.level', lv);
     paintLevels();
+    // Until the levels answer, today's date isn't known, so a puzzle already under way can't be found: starting now
+    // would put a new one over it. The choice is kept, and this runs again once they're here.
+    if (!here) return;
     ArcadeEnd.clear();
     document.body.dataset.state = 'ready';
     run = null;
@@ -702,8 +706,9 @@
   ArcadeBack.setup({ atMenu: () => !run || !!run.paused || !!run.finished, back: () => setPaused(true) });
 
   // ---- start -----------------------------------------------------------------------------------------
+  const ready = ArcadeKit.earlyStart($('coverBtn'));   // Start pressed before the puzzle is here
   setNotes(false);
   paintLevels();
   paint();
-  api('/api/sudoku/levels').then(info => { today = info.day; }).catch(() => {}).finally(() => openLevel(level));
+  api('/api/sudoku/levels').then(info => { today = info.day; }).catch(() => {}).finally(() => { here = true; return openLevel(level); }).then(ready);
 })();

@@ -109,6 +109,17 @@ The last game without a lobby got one.
   player); on a 320x568 phone step 1's Next is below the screen with Create a game lobby picked; with a solo game kept
   on the device, the home page's quick menu opens that game first.
 
+## Start pressed before the puzzle arrives (2026-12-24)
+
+In Clueless Crosswords and Sudoku, the Start button is on the page before the puzzle's levels
+have loaded, and pressing it that early did nothing. The press is kept now, and the puzzle starts
+once it's here (`ArcadeKit.earlyStart`). Because the clock starts with it, the press is dropped if
+the person does anything else first: another press or key, or leaving the page. It's also dropped
+after 10 seconds, or if something like How to play is open over the button. Choosing
+a level before the levels answered only changes the choice now: a Start there used to put a new
+puzzle over the one a guest had under way, and Clueless could throw that start away.
+`test/browser/early-start.spec.js` holds the levels back to check all of it.
+
 ## An idle connection stays open for 65 seconds (2026-12-24)
 
 - The server used to hang up on a connection after about 6 quiet seconds, and a request sent at that same moment was

@@ -127,5 +127,27 @@ const ArcadeKit = (() => {
   // token and who played (playedBy), from the end window.
   const saveScore = (game, entry) => api(`/api/scores/${game}`, { ...(boardWho() || {}), ...entry });
 
-  return { $, toast, readMs, joke, api, boardWho, onTvDevice, NO_NAME, renderScores, loadScores, saveScore };
+  // A Start button that's on the page before its game has arrived (a slow connection, a quick remote). A press that
+  // early is kept, and ready() presses the button again once the game is here. A clock may start with it, so the
+  // press is dropped the moment the person does anything else: another press or key, or leaving the page. It's also
+  // dropped after 10 seconds, or when something is open over the button by then.
+  function earlyStart(btn) {
+    let pressed = 0;
+    const drop = () => { pressed = 0; };
+    const hidden = () => { if (document.hidden) drop(); };
+    const spots = [['pointerdown', drop], ['keydown', drop], ['click', drop], ['visibilitychange', hidden]];
+    // (A game controller's press is a click with nothing before it.) The press on Start itself drops first and is
+    // kept after, because the button's own click handler runs last.
+    spots.forEach(([type, fn]) => document.addEventListener(type, fn, true));
+    btn.onclick = () => { pressed = Date.now(); };
+    return function ready() {
+      spots.forEach(([type, fn]) => document.removeEventListener(type, fn, true));
+      if (!pressed || document.hidden || Date.now() - pressed > 10000) return;
+      const r = btn.getBoundingClientRect();
+      const top = r.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (top && btn.contains(top)) btn.click();
+    };
+  }
+
+  return { $, toast, earlyStart, readMs, joke, api, boardWho, onTvDevice, NO_NAME, renderScores, loadScores, saveScore };
 })();
