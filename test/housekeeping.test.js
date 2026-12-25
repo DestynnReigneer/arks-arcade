@@ -19,7 +19,7 @@ async function run({ base, root }) {
     // The running test server's own database. Its housekeeping timer is
     // slowed to once an hour for the suite, so nothing else rolls it over.
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(path.join(root, 'data', 'test.db'));
+    const db = new DatabaseSync(path.join(root, 'data', 'test.db'), { timeout: 5000 });
     const open = () => db.prepare('SELECT * FROM seasons WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1').get();
     const before = open();
     ok('there is an open season to try it on', !!before);

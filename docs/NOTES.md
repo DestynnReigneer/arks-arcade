@@ -20,6 +20,19 @@ order they were clicked, and keep the rest pinned here.
   taps for its first half second. The card at the end of a game says the same sentence (`ArcadeProfile.signInEnded`).
 - TVs and pages nobody was signed in on never ask.
 
+## Feedback is posted in the arcade's own Discord channel again (2026-12-25)
+
+Built against contract v23 of the sign-in service.
+
+- Feedback goes to the sign-in service's inbox, so that's what posts about it on Discord, and it only knew its own channel.
+  The arcade hands it the address in `DISCORD_WEBHOOK_URL` now when it starts (`arcade/discord-address.js`), so feedback
+  shows up in the arcade's channel. Nothing changes in `.env` or the compose file.
+- Theme requests, trivia requests and recovery warnings are still posted by the arcade itself, exactly as before.
+- The arcade never waits for it. When the service can't be reached, or is an older one, it tries again after a minute, then a
+  little later each time up to an hour, and says nothing. An address the service turns down gets one line in the log,
+  without the address. Without a sign-in service nothing is handed over.
+- Tests: `test/discord-address.test.js`.
+
 ## Announcing a new game, and who lost 1st place (2026-12-24)
 
 Built against ARKS ID contract v22.

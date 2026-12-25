@@ -45,7 +45,7 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     // Switches and the banner (v13): the arcade's list of games, what the
     // admin set in the console (set[key] = { all, roles, people }), and the
     // banner showing.
-    features: null, set: {}, banner: null,
+    features: null, set: {}, banner: null, discordAddresses: [],
     // TVs (v14): pairings waiting for an adult's phone (pollToken -> pairing),
     // adults' night per TV session, unlock codes showing, and every TV call.
     pairs: new Map(), pairInterval: 2, adult: new Map(), unlocks: new Map(), tvCalls: [],
@@ -343,6 +343,11 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       return json(res, 201, { ok: true });
     }
     // Switches and the banner (contract v13).
+    // The arcade's own Discord address, handed over when it starts.
+    if (req.method === 'PUT' && u.pathname === '/api/app/discord/channel') {
+      fake.discordAddresses.push((await readBody(req)).webhook);
+      return json(res, 200, { saved: true });
+    }
     if (req.method === 'PUT' && u.pathname === '/api/app/features') {
       fake.features = (await readBody(req)).features;
       return json(res, 200, { ok: true, count: fake.features.length });

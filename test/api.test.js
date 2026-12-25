@@ -1473,7 +1473,7 @@ async function run({ base, root }) {
   {
     const crypto = require('node:crypto');
     const { DatabaseSync } = require('node:sqlite');
-    const raw = new DatabaseSync(path.join(root, 'data', 'test.db'));
+    const raw = new DatabaseSync(path.join(root, 'data', 'test.db'), { timeout: 5000 });
     const secret = raw.prepare("SELECT value FROM settings WHERE key = 'profile_secret'").get();
     const version = raw.prepare('SELECT pin_version FROM arcade_profiles WHERE id = ?').get(asked.data.id).pin_version;
     raw.close();
@@ -1528,7 +1528,7 @@ async function run({ base, root }) {
   {
     const { DatabaseSync } = require('node:sqlite');
     const file = path.join(root, 'data', 'test.db');
-    const raw = new DatabaseSync(file);
+    const raw = new DatabaseSync(file, { timeout: 5000 });
     raw.prepare("INSERT INTO arcade_profiles (id, name, avatar, status, pin_hash, pin_salt, pin_fails, locked_until) VALUES ('0ldp1nf00d000001', 'Pip', 'shiba:1', 'approved', 'x', 'y', 4, ?)").run(Date.now() + 600000);
     raw.close();
     const pip = (await asAdmin('/profiles/admin')).data.find(p => p.id === '0ldp1nf00d000001');

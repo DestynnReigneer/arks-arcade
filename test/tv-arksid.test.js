@@ -177,7 +177,7 @@ async function run({ base, fake }) {
     // A profile that isn't approved (written straight into the test database).
     const { DatabaseSync } = require('node:sqlite');
     const file = require('node:path').join(__dirname, '..', 'data', 'test-arksid.db');
-    const raw = new DatabaseSync(file);
+    const raw = new DatabaseSync(file, { timeout: 5000 });
     raw.prepare("INSERT OR REPLACE INTO arcade_profiles (id, name, avatar, status) VALUES ('pend0000000000ab', 'Pending Pat', 'cat', 'pending')").run();
     const pending = await tv.post('/api/scores/snake', { score: 41, board: 'classic', profileToken: tvMe.token, playedBy: 'pend0000000000ab' });
     ok('a TV can\'t name a profile that isn\'t approved', pending.status === 400, JSON.stringify(pending.data));

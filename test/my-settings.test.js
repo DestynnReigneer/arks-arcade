@@ -84,7 +84,7 @@ async function run({ base, root }) {
   // A row kept from when every setting was on or off (1 or 0) still reads as on or off.
   // (Written straight into the test arcade's database, the one the server it started uses.)
   const { DatabaseSync } = require('node:sqlite');
-  const file = new DatabaseSync(require('node:path').join(root, 'data', 'test.db'));
+  const file = new DatabaseSync(require('node:path').join(root, 'data', 'test.db'), { timeout: 5000 });
   file.prepare('INSERT OR REPLACE INTO profile_settings (profile_id, name, value, updated_at) VALUES (?, ?, ?, ?)').run(String(as.Cy.id), 'sharks-auto-shoot', 1, Date.now());
   ok('an older on-or-off row still reads as on', await read('Cy') === true);
 

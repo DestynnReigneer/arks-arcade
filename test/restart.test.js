@@ -117,11 +117,11 @@ async function run({ base, root, restart }) {
   const hex = ch => ch.repeat(32);
   const damaged = { [hex('a')]: { revealed: 5 }, [hex('b')]: { revealed: {} }, [hex('c')]: { usedPuzzles: true }, [hex('d')]: { players: [null] } };
   const spinRows = () => {
-    const db = new DatabaseSync(path.join(root, 'data', 'test.db'));
+    const db = new DatabaseSync(path.join(root, 'data', 'test.db'), { timeout: 5000 });
     try { return db.prepare('SELECT id FROM spin_games').all().map(r => r.id); } finally { db.close(); }
   };
   const damage = () => {
-    const db = new DatabaseSync(path.join(root, 'data', 'test.db'));
+    const db = new DatabaseSync(path.join(root, 'data', 'test.db'), { timeout: 5000 });
     const good = JSON.parse(db.prepare('SELECT state FROM spin_games WHERE id = ?').get(mine.id).state);
     const put = db.prepare('INSERT INTO spin_games (id, state, touched) VALUES (?, ?, ?)');
     for (const [id, change] of Object.entries(damaged)) put.run(id, JSON.stringify({ ...good, id, ...change }), Date.now());
@@ -173,7 +173,7 @@ async function run({ base, root, restart }) {
   // (A code means one table across both card games, so each game's copies get their own.)
   const oldCode = (game, end) => `${game === 'partdeux' ? 'OLP' : 'OLD'}${end}`;
   const roomRows = () => {
-    const db = new DatabaseSync(path.join(root, 'data', 'test.db'));
+    const db = new DatabaseSync(path.join(root, 'data', 'test.db'), { timeout: 5000 });
     try { return db.prepare('SELECT game, code FROM saved_rooms').all().map(r => `${r.game}:${r.code}`); } finally { db.close(); }
   };
 
