@@ -46,7 +46,7 @@ test('Uh-Oh: Part Deux on one device: a drawn card that fits can be kept, and Dr
   await expect(page.locator('#hand .ok')).toHaveCount(1);
   expect(await page.locator('#hand > *').last().evaluate(el => el.classList.contains('ok'))).toBe(true);
   // Tapping any other card says why it can't be played.
-  await page.locator('#hand > *').first().click();
+  await page.locator('#hand > *').first().click({ position: { x: 8, y: 20 } });   // (cards overlap, so its left edge)
   await expect(page.locator('#sheetWhy')).toHaveText('After drawing you can only play the card you drew.');
   await page.locator('#sheetClose').click();
   // Keep it ends the turn.
