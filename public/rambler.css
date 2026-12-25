@@ -345,6 +345,9 @@ textarea:focus { outline: none; border-color: var(--accent); }
   text-transform: uppercase;
   color: var(--accent);
 }
+/* The host's Remove Player: the same button the other games' lobbies have (.lb-mute in lobby-ui.css, which this
+   page doesn't load because its leaderboard already uses some of those names). */
+.roster .who .lb-mute { flex: 0 0 auto; font: inherit; font-size: 12px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; }
 .roster .who .count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---- play ---- */

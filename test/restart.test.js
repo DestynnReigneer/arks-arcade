@@ -198,6 +198,12 @@ async function run({ base, root, restart }) {
   const rbWords = solver.solveWords(rbStarted.board, { cols: 4, rows: 4 }, 'kids').filter(w => w.length >= 4).slice(0, 3);
   await api(rbRoom(`${rb.code}/words`), 'POST', { ...seat(rbBo), words: rbWords });
   const rbLobby = (await api('/api/rambler/rooms', 'POST', { name: 'Cy', size: 5, durationSec: 120 })).data;
+  // Someone waiting in each of those two lobbies, with the key the arcade gave their device.
+  const waiting = [];
+  for (const [game, lobby] of [['scuffle', scLobby], ['rambler', rbLobby]]) {
+    const res = await fetch(`${base}/api/${game}/rooms/${lobby.code}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Zed' }) });
+    waiting.push({ game, lobby, cookie: res.headers.getSetCookie().map(c => c.split(';')[0]).join('; '), seat: await res.json() });
+  }
   const rbEvents = who => firstState(rbRoom(`${rb.code}/events?playerId=${who.playerId}&token=${who.token}`));
   const rbBefore = (await rbEvents(rbBo)).state;
   ok('Rambler: a round is going, with words sent in', rbStarted.state === 'playing' && rbWords.length === 3 &&
@@ -346,6 +352,11 @@ async function run({ base, root, restart }) {
   ok('…and the round plays on: a new word scores', scMore.ok === true && scMore.points > 0, JSON.stringify(scMore));
   ok('live updates start again for a seat from before the restart',
     (await firstState(scRoom(`${sc.code}/events?playerId=${scAlex.playerId}&token=${scAlex.token}`))).status === 200);
+  for (const w of waiting) {
+    const gone = await api('/api/removals', 'POST', { game: w.game, code: w.lobby.code, ...seat(w.lobby), seat: w.seat.playerId, reason: 'away', note: 'a test' });
+    const told = (await api('/api/removals/news', 'GET', null, { Cookie: w.cookie })).data.removals;
+    ok(`${w.game}: after a restart the host can still remove someone waiting in the lobby, and their device is told`, gone.status === 200 && told.some(n => n.id === gone.data.id), JSON.stringify([gone.data, told]));
+  }
   const scListed = (await api('/api/scuffle/lobbies')).data.lobbies;
   ok('both rooms are still in List Hosted Games', scListed.some(l => l.code === sc.code && l.status === 'playing' && l.count === 2) &&
     scListed.some(l => l.code === scLobby.code && l.status === 'open' && l.host === 'Robin'), JSON.stringify(scListed).slice(0, 300));

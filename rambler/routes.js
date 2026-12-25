@@ -466,6 +466,9 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
 const listLimiter = limit(10, 600, 'Slow down a little, then try again.');
 router.get('/lobbies', listLimiter, (req, res) => res.json({ lobbies: rooms.lobbies() }));
 
+// Who someone is comes from the X-Profile-Token header, never the address.
+const personOf = req => arcadeProfiles().verify(req.get('X-Profile-Token')) || null;
+
 router.post('/rooms', roomLimiter, async (req, res, next) => {
   try {
     // Someone waiting on the admin's answer to a ban, or banned, can't make or join a lobby (arcade/removals.js).
@@ -473,6 +476,7 @@ router.post('/rooms', roomLimiter, async (req, res, next) => {
     const body = req.body || {};
     const profile = profileOf(body.profile);
     assertProfileAllowed(profile, req);
+    const kid = await adultJoin.kid(req);
 
     const { room, player } = rooms.createRoom({
       hostName: body.name,
@@ -480,7 +484,9 @@ router.post('/rooms', roomLimiter, async (req, res, next) => {
       profile,
       durationSec: body.durationSec,
       // screen: a TV hosts the room and shows the board; it doesn't play.
-      screen: body.screen === true
+      screen: body.screen === true,
+      person: personOf(req),
+      kid
     });
     res.status(201).json({
       code: room.code,
@@ -501,7 +507,7 @@ router.post('/rooms/:code/join', joinLimiter, async (req, res, next) => {
     const kid = await adultJoin.kid(req);
     adultJoin.refuse(kid, rooms.requireRoom(req.params.code).settings.profile === 'adult');
     await require('../arcade/removals').enter(req, res);
-    const { room, player } = rooms.joinRoom(req.params.code, (req.body || {}).name, kid);
+    const { room, player } = rooms.joinRoom(req.params.code, (req.body || {}).name, kid, personOf(req), req.arcadeDev);
     res.status(201).json({
       code: room.code,
       playerId: player.id,
@@ -533,6 +539,7 @@ router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, r
   }
 });
 
+// Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
 router.post('/rooms/:code/settings', (req, res, next) => {
   try {
     const body = req.body || {};

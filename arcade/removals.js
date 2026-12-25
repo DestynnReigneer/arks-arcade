@@ -1,7 +1,8 @@
 'use strict';
 
 // A host taking a player out of a lobby, for every game that has Remove Player
-// (Chess, Know-It-All and the party card games). One place for the rules, so no
+// (Chess, Know-It-All, the party card games, Spin & Solve, Rambler and Shuffle
+// Scuffle). One place for the rules, so no
 // game has its own copy:
 //
 //   - The host has to say why: one of the reasons below, what happened when the
@@ -248,8 +249,9 @@ async function hostKind(req) {
 
 // ---- the games --------------------------------------------------------------------------------------
 const games = new Map();
-function register(game, { title, find, remove }) {
-  games.set(game, { title, find, remove });
+// chat: false for a game whose lobby has no chat, so its cards don't talk about one.
+function register(game, { title, find, remove, chat = true }) {
+  games.set(game, { title, find, remove, chat });
 }
 
 // ---- the card's answers -----------------------------------------------------------------------------
@@ -478,14 +480,15 @@ async function enter(req, res) {
 
 
 // What the removed player is shown. Never the note.
-const forPlayer = r => ({ id: r.id, at: r.at, host: r.host_name, lobby: r.title, why: whyYouOf(r.reason), picture: shotsOf(r).length > 0, shots: shotsOf(r), asked: !!banOfRemoval(r.id), inGame: !!r.in_game });
+const hasChat = r => (games.get(r.game) || { chat: true }).chat;
+const forPlayer = r => ({ id: r.id, hasChat: hasChat(r), at: r.at, host: r.host_name, lobby: r.title, why: whyYouOf(r.reason), picture: shotsOf(r).length > 0, shots: shotsOf(r), asked: !!banOfRemoval(r.id), inGame: !!r.in_game });
 // What became of the ban a removal asked for: { state, how, early } or null when none was asked.
 function answerOf(r, toAdmin = false) {
   const b = banOfRemoval(r.id);
   return b ? { state: b.state, how: b.state === 'banned' ? howLong(b.length, toAdmin) : '', early: !!b.early } : null;
 }
 // A line of the host's own list.
-const forHost = r => ({ id: r.id, at: r.at, player: r.player_name, lobby: r.title, reason: r.reason, label: (reasonOf(r.reason) || {}).label || '',
+const forHost = r => ({ id: r.id, hasChat: hasChat(r), at: r.at, player: r.player_name, lobby: r.title, reason: r.reason, label: (reasonOf(r.reason) || {}).label || '',
   why: whyOf(r.reason), other: r.other, picture: shotsOf(r).length > 0, shots: shotsOf(r), asked: !!banOfRemoval(r.id), answer: answerOf(r) });
 // A line of the admin's log, note and all.
 const forAdmin = r => ({ ...forHost(r), host: r.host_name, note: r.note });
@@ -606,7 +609,7 @@ function routes({ requireAdmin, isAdminNow }) {
     const may = kind === 'adult' && !!last && !running && !askedAlready && !isAdminProfile(player.profileId);
     // already: the player is waiting on the admin or banned. asked: the admin was asked about them today,
     // by this host ('you') or another ('other'). The card says either in place of the question.
-    return { again: last ? { ago: ago(last.at), why: whyOf(last.reason) } : null, canAskBan: may,
+    return { hasChat: mod.chat, again: last ? { ago: ago(last.at), why: whyOf(last.reason) } : null, canAskBan: may,
       already: kind === 'adult' && last && running ? running.state : null, asked: kind === 'adult' && !!last && !running && askedAlready ? askedAlready : false };
   }));
 

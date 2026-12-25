@@ -64,6 +64,8 @@ router.get('/board', wrap(req => solo.board({ scope: req.query.scope, day: req.q
 router.post('/daily-status', startLimit, wrap(req => solo.dailyStatus(body(req))));
 
 // ---- rooms ---------------------------------------------------------------------------
+// Who someone is comes from the X-Profile-Token header, never the address.
+const profileOf = req => require('../arcade/profiles').verify(req.get('X-Profile-Token')) || null;
 const creds = req => [req.params.code, body(req).playerId, body(req).token];
 // List Hosted Games: every room, for anyone to find and join. The page asks every few seconds.
 const listLimit = limiter(600, 10, 'Slow down a little, then try again.');
@@ -73,9 +75,10 @@ router.post('/rooms', roomLimit, async (req, res, next) => {
     const settings = rooms.cleanSettings(body(req).settings || {});
     assertDictionary(settings.dictionary, req);
     // Someone waiting on the admin's answer to a ban, or banned, can't make or join a lobby (arcade/removals.js).
+    const kid = await adultJoin.kid(req);
     await require('../arcade/removals').enter(req, res);
     // screen: a TV hosts the room and shows it; it doesn't play.
-    res.status(201).json(rooms.create({ name: body(req).name, settings, screen: body(req).screen === true }));
+    res.status(201).json(rooms.create({ name: body(req).name, settings, screen: body(req).screen === true, profile: profileOf(req), kid }));
   } catch (e) { next(e); }
 });
 // A phone signed in to ARKS ID as a kid, a teen or a TV can't join a room on the unfiltered list.
@@ -86,9 +89,10 @@ router.post('/rooms/:code/join', roomLimit, async (req, res, next) => {
     const kid = await adultJoin.kid(req);
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.dictionary === 'adult');
     await require('../arcade/removals').enter(req, res);
-    res.json(rooms.join(req.params.code, body(req).name, kid));
+    res.json(rooms.join(req.params.code, body(req).name, kid, profileOf(req), req.arcadeDev));
   } catch (e) { next(e); }
 });
+// Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
 router.post('/rooms/:code/settings', (req, res, next) => {
   try {
     const s = body(req).settings || {};

@@ -106,7 +106,7 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
   await refused.getByRole('button', { name: 'OK' }).click();
   await expect(joiner.locator('.pl-details [data-msg]')).toHaveText('');
   await expect(joiner.locator('#lobby')).toBeHidden();
-  // The same card in the games that have no Remove Player of their own.
+  // The same card in the word games.
   for (const page of ['/rambler.html', '/scuffle.html', '/crisscross.html']) {
     await openPage(joiner, page);
     await joiner.evaluate(() => { ArcadeRemoval.mayEnter(); });

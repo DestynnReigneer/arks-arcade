@@ -116,10 +116,11 @@ function pack(room) {
     code: room.code, createdAt: room.createdAt, lastActivity: room.lastActivity, state: room.state, settings: room.settings,
     built: room.built || null, boardId: room.boardId, startedAt: room.startedAt, endsAt: room.endsAt,
     players: [...room.players.values()].map(p => ({
-      id: p.id, token: p.token, name: p.name, words: p.words, ready: p.ready, joinedAt: p.joinedAt, kid: !!p.kid
+      id: p.id, token: p.token, name: p.name, words: p.words, ready: p.ready, joinedAt: p.joinedAt, kid: !!p.kid,
+      profileId: p.profileId || null, dev: p.dev || null
     })),
     hostId: room.hostId, results: room.results,
-    screen: room.screen ? { id: room.screen.id, token: room.screen.token, name: room.screen.name } : null
+    screen: room.screen ? { id: room.screen.id, token: room.screen.token, name: room.screen.name, kid: !!room.screen.kid } : null
   };
 }
 
@@ -138,12 +139,13 @@ function restore(now = Date.now()) {
       startedAt: Number(data.startedAt) || null, endsAt: Number(data.endsAt) || null,
       players: new Map(), clients: new Set(), results: data.results || null, timer: null,
       hostId: data.hostId, onFinish: null,
-      screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true } : null
+      screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid } : null
     };
     for (const p of data.players) {
       room.players.set(String(p.id), {
         id: String(p.id), token: String(p.token), name: cleanName(p.name, 'Player'), words: Array.isArray(p.words) ? p.words : [],
-        ready: !!p.ready, clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p)
+        ready: !!p.ready, clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p),
+        profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null
       });
     }
     if (!room.players.has(room.hostId) && !(room.screen && room.screen.id === room.hostId)) {
@@ -213,7 +215,9 @@ const store = require('../arcade/room-store')('rambler');
 const clock = require('../arcade/room-clock');
 
 // screen: this device (a TV) hosts and shows the game, and doesn't play.
-function createRoom({ hostName, size, profile, durationSec, screen = false }) {
+// person: the host's own profile, { id, name }, when they have one (profile here is the word list).
+// kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
+function createRoom({ hostName, size, profile, durationSec, screen = false, person = null, kid = false }) {
   if (rooms.size >= MAX_ROOMS) {
     sweep();
     if (rooms.size >= MAX_ROOMS) throw fail('Too many rooms open right now.', 503);
@@ -242,12 +246,14 @@ function createRoom({ hostName, size, profile, durationSec, screen = false }) {
   rooms.set(room.code, room);
 
   if (screen) {
-    room.screen = { id: makePlayerId(), token: makeToken(), name: cleanName(hostName, 'TV'), clients: 0, screen: true };
+    room.screen = { id: makePlayerId(), token: makeToken(), name: cleanName(hostName, 'TV'), clients: 0, screen: true, kid: !!kid };
     room.hostId = room.screen.id;
     store.saveNow(room.code, pack(room));
     return { room, player: room.screen };
   }
   const host = addPlayer(room, hostName || 'Host');
+  host.profileId = person ? person.id : null;
+  host.kid = !!kid;
   room.hostId = host.id;
   store.saveNow(room.code, pack(room));
   return { room, player: host };
@@ -278,13 +284,17 @@ function requireHost(room, player) {
 }
 
 // kid: this device is a kid's or a teen's (arcade/adult-join.js), so it leaves if the game turns adult.
-function joinRoom(code, name, kid = false) {
+// person: the profile of whoever is joining, { id, name }, when they have one.
+// dev: the key of the device joining (arcade/removals.js), kept with the seat.
+function joinRoom(code, name, kid = false, person = null, dev = null) {
   const room = requireRoom(code);
   if (room.players.size >= MAX_PLAYERS) {
     throw fail(`Room is full (${MAX_PLAYERS} players).`, 409);
   }
   const player = addPlayer(room, name);
   player.kid = !!kid;
+  player.profileId = person ? person.id : null;
+  player.dev = dev || null;
   broadcast(room);
   return { room, player };
 }
@@ -310,6 +320,39 @@ function leaveRoom(code, id, suppliedToken) {
   touch(room);
   broadcast(room);
 }
+
+// Who a seat is, for the host asking (arcade/removals.js).
+function findSeat(code, id, suppliedToken, target) {
+  const room = requireRoom(code);
+  const host = authenticate(room, id, suppliedToken);
+  requireHost(room, host);
+  const player = typeof target === 'string' ? room.players.get(target) : null;
+  if (!player || player.id === room.hostId) throw fail('Choose someone else in the game.', 400);
+  return {
+    host: { name: host.name, profileId: host.profileId || null, kid: !!host.kid },
+    player: { name: player.name, profileId: player.profileId || null, dev: player.dev || null }
+  };
+}
+
+// The host taking someone out of the lobby. Only through arcade/removals.js, which has
+// checked the host's reason and note: made() writes the record.
+function removePlayer(code, id, suppliedToken, target, made) {
+  const who = findSeat(code, id, suppliedToken, target);
+  const room = requireRoom(code);
+  if (room.state !== 'lobby') throw fail('The game has already started.', 409);
+  const done = made ? made({ ...who, room: room.code }) : null;
+  room.players.delete(target);
+  for (const client of [...room.clients]) {
+    if (client.playerId !== target) continue;
+    send(client, 'removed', done ? { removal: done.id } : {});
+    try { client.res.end(); } catch { /* gone */ }
+    room.clients.delete(client);
+  }
+  room.notice = { id: makePlayerId(), at: Date.now(), text: `${who.player.name} was removed.` };
+  touch(room);
+  broadcast(room);
+}
+require('../arcade/removals').register('rambler', { title: 'Rambler', find: findSeat, remove: removePlayer, chat: false });
 
 function updateSettings(code, id, suppliedToken, settings) {
   const room = requireRoom(code);
@@ -573,7 +616,7 @@ if (cameBack) console.log(`Rambler picked ${cameBack} room${cameBack === 1 ? '' 
 
 module.exports = {
   MAX_PLAYERS,
-  createRoom, joinRoom, leaveRoom, getRoom, requireRoom, authenticate,
+  createRoom, joinRoom, removePlayer, leaveRoom, getRoom, requireRoom, authenticate,
   updateSettings, startRound, submitWords, markReady, finishRound,
   resetToLobby, subscribe, snapshot, sweep, lobbies,
   get count() { return rooms.size; },

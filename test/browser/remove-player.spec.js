@@ -340,3 +340,145 @@ test('several screenshots go with a removal, and the admin can delete one, or th
   await expect(host.getByRole('dialog', { name: 'Players you removed' })).toContainText('You haven\'t removed anyone.');
   await Promise.all(ctxs.map(c => c.close()));
 });
+
+// The word games' lobbies: the same card, with no chat beside it. Each one's own ids for the same steps.
+const WORD_GAMES = [
+  { title: 'Rambler', page: '/rambler.html', host: '#modeList .no-tv[data-mode="room"]', find: '#modeList [data-mode="find"]', hostName: '#nameInput', go: '#startBtn',
+    lobby: '#lobbyScreen', people: '#lobbyRoster', row: '.hosted-row', name: '#hostedName', join: '#hostedJoinBtn', setup: '#setupScreen', said: '#lobbyNotice' },
+  { title: 'Shuffle Scuffle', page: '/scuffle.html', host: '#modeSeg [data-mode="host"]', find: '#modeSeg [data-mode="join"]', hostName: '#hostName', go: '#goBtn',
+    lobby: '#lobby', people: '#lobbyPlayers', row: '.lb-row', name: '#joinName', join: '#joinBtn', setup: '#setup', said: '#toast' }
+];
+const hostWordGame = async (page, g, name) => {
+  await page.locator(g.host).click();
+  await nextStep(page);
+  await page.locator(g.hostName).fill(name);
+  await page.locator(g.go).click();
+  await expect(page.locator(g.lobby)).toBeVisible();
+};
+const joinWordGame = async (page, g, hostName, name) => {
+  await page.locator(g.find).click();
+  await nextStep(page);
+  await page.locator(g.row, { hasText: `${hostName}'s lobby` }).click();
+  await page.locator(g.name).fill(name);
+  await page.locator(g.join).click();
+  await expect(page.locator(g.lobby)).toBeVisible();
+};
+// The live updates of the lobby this page is in, so a test can cut them the way a locked phone does.
+const keepStreams = page => page.addInitScript(() => {
+  const Real = window.EventSource;
+  window.testStreams = [];
+  window.EventSource = class extends Real { constructor(...a) { super(...a); window.testStreams.push(this); } };
+});
+
+for (const g of WORD_GAMES) {
+  test(`${g.title}: the host removes a player in the lobby, and the player is told why`, async ({ browser }) => {
+    test.setTimeout(90000);
+    const at = test.info().project.name, id = g.title.split(' ')[0].toLowerCase();
+    const who = at === 'phone' ? 'Dana' : 'Dana2';
+    const ctxs = await Promise.all([browser.newContext(), browser.newContext()]);
+    const [host, joiner] = await Promise.all(ctxs.map(c => c.newPage()));
+    await keepStreams(joiner);
+    const hostProblems = await asGuest(host, g.page);
+    await hostWordGame(host, g, who);
+    const joinProblems = await asGuest(joiner, g.page);
+    await joinWordGame(joiner, g, who, 'Sam the Champion');   // as long as a name can be
+    await expect(host.locator(g.people)).toContainText('Sam the Champion');
+
+    // One button, beside the other player only, and none on a page that isn't the host's.
+    const button = host.locator(g.lobby).getByRole('button', { name: 'Remove Player' });
+    await expect(button).toHaveCount(1);
+    await expect(joiner.locator('.arm-remove')).toHaveCount(0);
+    // At every size it's big enough for a finger, on the screen's width, and not on top of the name.
+    const usual = host.viewportSize();
+    for (const [w, h] of [[320, 568], [844, 390], [usual.width, usual.height]]) {
+      await host.setViewportSize({ width: w, height: h });
+      await host.waitForTimeout(250);
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.boundingBox();
+      expect(box.height, `${w}x${h}: the button's height`).toBeGreaterThanOrEqual(36);
+      expect(box.x + box.width, `${w}x${h}: the button is on the screen`).toBeLessThanOrEqual(w);
+      expect(await host.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), `${w}x${h}: nothing runs off the side`).toBe(true);
+      await shot(host, `${id}-lobby-${w}x${h}`);
+    }
+
+    await button.click();
+    const card = host.getByRole('dialog', { name: 'Remove Sam the Champion?' });
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'Remove Sam the Champion' }).click();
+    await expect(card).toContainText('Choose a reason first.');
+    await expect(card.getByRole('radio', { name: 'Spamming the chat' })).toHaveCount(0);
+    await expect(card).toContainText('Sam the Champion can see your screenshot, but not your note.');
+    await expect(card).not.toContainText('chat log');
+    await card.getByRole('radio', { name: 'Stalling' }).click();
+    await card.getByLabel('Add a note for the admin').fill('never starts');
+    await shot(host, `${id}-host-card`);
+    if (at === 'phone') {
+      await host.setViewportSize({ width: 844, height: 390 });
+      await host.waitForTimeout(250);
+      await shot(host, `${id}-host-card-sideways`);
+      await host.setViewportSize(usual);
+    }
+    await card.getByRole('button', { name: 'Remove Sam the Champion' }).click();
+    await expect(card).toBeHidden();
+    await expect(host.locator(g.people)).not.toContainText('Sam the Champion');
+    await expect(host.locator(g.said)).toContainText('Sam the Champion was removed.');
+    await shot(host, `${id}-lobby-after`);
+
+    // The removed player is back at the setup, with the card that says who and why.
+    const told = joiner.getByRole('dialog', { name: `${who} removed you from the lobby for stalling.` });
+    await expect(told).toBeVisible();
+    await expect(told).toContainText('You can join again.');
+    await expect(joiner.locator(g.lobby)).toBeHidden();
+    await expect(joiner.locator(g.setup)).toBeVisible();
+    await shot(joiner, `${id}-removed-card`);
+    if (at === 'phone') {
+      await joiner.setViewportSize({ width: 844, height: 390 });
+      await joiner.waitForTimeout(250);
+      await shot(joiner, `${id}-removed-card-sideways`);
+      await joiner.setViewportSize(usual);
+    }
+    // These lobbies have no chat, so there's no chat log to open.
+    await expect(told.getByRole('button', { name: 'See the chat log' })).toHaveCount(0);
+    await told.getByRole('button', { name: 'OK' }).click();
+    await expect(told).toBeHidden();
+    expect(joinProblems, 'joiner page problems').toEqual([]);
+
+    // They can join again, and a device that was asleep when it's removed is told when it wakes up.
+    const backToStart = joiner.locator('.steps-back');
+    if (await backToStart.isVisible().catch(() => false)) await backToStart.click();
+    await joinWordGame(joiner, g, who, 'Sam');
+    await joiner.evaluate(() => window.testStreams.at(-1).close());
+    await button.click();
+    const second = host.getByRole('dialog', { name: 'Remove Sam again?' });
+    await second.getByRole('radio', { name: 'Away or not playing' }).click();
+    await second.getByLabel('Add a note for the admin').fill('went to sleep');
+    await second.getByRole('button', { name: 'Remove Sam', exact: true }).click();
+    await expect(host.locator(g.people)).not.toContainText('Sam');
+    await expect(joiner.locator(g.lobby)).toBeVisible();
+    await joiner.evaluate(() => window.testStreams.at(-1).onerror());
+    await expect(joiner.getByRole('dialog', { name: `${who} removed you from the lobby because you were away or not playing.` })).toBeVisible();
+    await expect(joiner.locator(g.setup)).toBeVisible();
+
+    expect(hostProblems, 'host page problems').toEqual([]);
+    await Promise.all(ctxs.map(c => c.close()));
+  });
+
+  test(`${g.title}: a kid's or a teen's device that hosts has no Remove Player`, async ({ browser }) => {
+    test.skip(test.info().project.name !== 'phone', 'once is enough');
+    const ctxs = await Promise.all([browser.newContext(), browser.newContext()]);
+    const [host, joiner] = await Promise.all(ctxs.map(c => c.newPage()));
+    // What the arcade answers a kid's device (test/tv-party-arksid.test.js checks that it does).
+    await host.route('**/api/removals/me', async route => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), canRemove: false, canAskBan: false } });
+    });
+    await asGuest(host, g.page);
+    await hostWordGame(host, g, 'Kip');
+    await asGuest(joiner, g.page);
+    await joinWordGame(joiner, g, 'Kip', 'Sam');
+    await expect(host.locator(g.people)).toContainText('Sam');
+    await expect(host.locator('.arm-remove')).toHaveCount(1);   // drawn, and hidden by removal.js
+    await expect(host.locator('.arm-remove')).toBeHidden();
+    await Promise.all(ctxs.map(c => c.close()));
+  });
+}
