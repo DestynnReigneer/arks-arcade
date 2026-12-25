@@ -1,52 +1,5 @@
 'use strict';
 
-// The height you can really see, as --app-h on the page. A browser bar that covers
-// the bottom of the page without making it shorter (Chrome's row of tabs on a phone)
-// leaves 100dvh too tall, so the games that fit the screen use var(--app-h, 100dvh).
-// Where the browser reports the covered part (the visual viewport), this leaves it
-// out. While someone has zoomed in with two fingers it stays put, so the game
-// doesn't shrink under their fingers. While someone is typing in a box it doesn't
-// shrink either (2026-11-20): the phone's keyboard covers far more than a browser
-// bar, and a game that fitted itself above the keyboard squashed its board to
-// nothing. The page scrolls to the box the usual way instead.
-(() => {
-  const vv = window.visualViewport;
-  if (!vv) return;
-  let last = 0;
-  let lastW = 0;
-  const typing = () => {
-    const el = document.activeElement;
-    if (!el) return false;
-    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
-    return el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|color|file|submit|reset|image|hidden)$/i.test(el.type);
-  };
-  const set = () => {
-    if (Math.abs(vv.scale - 1) > 0.01) return;
-    const h = Math.round(vv.height);
-    const w = Math.round(vv.width);
-    // Turning the device changes the width, and the old height means nothing then.
-    if (w !== lastW) last = 0;
-    lastW = w;
-    if (last && typing() && h < last - 150) return;
-    last = h;
-    document.documentElement.style.setProperty('--app-h', `${h}px`);
-  };
-  vv.addEventListener('resize', set);
-  // Once the box loses focus the keyboard goes away; check again when it has.
-  document.addEventListener('focusout', () => setTimeout(set, 300));
-  // A page fitted to the screen doesn't scroll, so bring the box above the
-  // keyboard once it has opened, in case the browser didn't.
-  document.addEventListener('focusin', e => {
-    if (!typing()) return;
-    setTimeout(() => {
-      if (document.activeElement !== e.target) return;
-      const r = e.target.getBoundingClientRect();
-      if (r.bottom > vv.offsetTop + vv.height || r.top < vv.offsetTop) e.target.scrollIntoView({ block: 'nearest' });
-    }, 350);
-  });
-  set();
-})();
-
 // The top bar on every game page (2026-10-29), the same bar as the home page
 // and as the maintainer's other apps: a way back to the arcade on the left,
 // the arcade's name (or the owner's logo lockup) in the middle, and How to
@@ -101,7 +54,7 @@
           '<path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 4.2"/><path d="M17 6h2.5a2.5 2.5 0 0 1-2.6 4.2"/><path d="M12 14v3.5"/><path d="M8.5 21h7l-.8-3.5H9.3L8.5 21Z"/></svg></a></div>' +
       '<a class="ah-brand" href="/" aria-label="The arcade, home"><span class="ah-plain">ARCADE</span></a>' +
       '<div class="ah-side r"><button class="ah-ib help" type="button" title="How to play" aria-label="How to play">?</button>' +
-        '<button class="ah-ib ah-waffle" type="button" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><span class="mist-waffle"></span></button>' +
+        '<button class="ah-ib ah-waffle" type="button" title="Menu" aria-label="Menu"><span class="mist-waffle"></span></button>' +
         '<a class="ah-lock" href="admin.html" title="Admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Admin</span></a></div>' +
     '</div>';
   const spacer = document.createElement('div');
@@ -172,16 +125,9 @@
   // Everything that doesn't need to be on screen all the time: sound, full screen,
   // the game's own extras (pause, high scores...), and How to play on a phone, where
   // the bar's ? is hidden. The game's own buttons stay on the page, hidden, and the
-  // menu presses them, so every game keeps working exactly as before.
-  const waffle = bar.querySelector('.ah-waffle');
-  const ICON = {
-    sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
-    quiet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5"/><path d="m21 9.5-5 5"/></svg>',
-    full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>',
-    unfull: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/></svg>',
-  };
+  // menu presses them, so every game keeps working exactly as before. The menu itself
+  // is the shared one (waffle.js); this says what's in it.
   const phone = () => window.matchMedia('(max-width: 640px)').matches;
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // The game's buttons the menu takes over (not on the TV, where they stay on screen).
   const gameButtons = () => (document.documentElement.classList.contains('tv') ? []
     : [...document.querySelectorAll('body > header.top .btns button')]);
@@ -198,7 +144,7 @@
     // Sound and music are one item: each press moves to the next setting.
     if (mute) {
       const on = !isMuted(mute), tune = music && musicOn(music);
-      list.push({ key: 'sound', icon: on ? ICON.sound : ICON.quiet, label: 'Sound',
+      list.push({ key: 'sound', icon: on ? 'sound' : 'quiet', label: 'Sound',
         note: !on ? 'Off' : music ? (tune ? 'Music on' : 'Sound only') : 'On', stay: true,
         run: () => {
           if (!isMuted(mute) && music && musicOn(music)) music.click();
@@ -206,11 +152,7 @@
           else { mute.click(); if (music && !musicOn(music)) music.click(); }
         } });
     }
-    if (document.fullscreenEnabled) {
-      const fs = !!document.fullscreenElement;
-      list.push({ key: 'full', icon: fs ? ICON.unfull : ICON.full, label: fs ? 'Leave full screen' : 'Full screen',
-        run: () => (fs ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) });
-    }
+    list.push(ArksWaffle.fullScreen());
     const gameHelp = document.getElementById('helpBtn');
     if (phone() && gameHelp) list.push({ icon: '?', label: 'How to play', run: () => gameHelp.click() });
     // How scoring works in this game, as a chart (points.js), on every game that has one.
@@ -228,7 +170,7 @@
       if (b.id === 'pauseBtn' && b.textContent.trim() === '▶' && label === 'Pause') label = 'Keep going';
       // data-note shows a setting's state under its name, and data-stay keeps the menu
       // open after pressing it, so an on/off setting can be flipped and seen.
-      list.push({ key: b.id, icon: esc(b.textContent.trim()), label: esc(label), note: b.dataset.note ? esc(b.dataset.note) : '',
+      list.push({ key: b.id, icon: b.textContent.trim(), label, note: b.dataset.note || '',
         toggle: /^(On|Off)$/.test(b.dataset.note || ''), stay: 'stay' in b.dataset, run: () => b.click() });
     }
     // When a game hides the bug-report button to make room, it's here instead.
@@ -240,56 +182,15 @@
     return list;
   }
 
-  let menu = null, back = null;
-  // A game that pauses itself when the menu opens (Space Sharks) changes its pause button a moment later, and the
-  // menu follows it.
-  const pauseWatch = new MutationObserver(() => { if (menu) fill(); });
-  function closeMenu() {
-    if (!menu) return;
-    const m = menu, bk = back; menu = back = null;
-    pauseWatch.disconnect();
-    m.classList.remove('open'); bk.classList.remove('open');
-    waffle.setAttribute('aria-expanded', 'false');
-    setTimeout(() => { m.remove(); bk.remove(); }, 250);
-  }
-  function fill() {
-    const title = (document.querySelector('body > header.top h1, header h1') || {}).textContent || document.title;
-    const list = items();
-    // The items are made again each time, so the one the keyboard is on gets it back.
-    const at = menu.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-    menu.innerHTML = '<div class="grab"></div><h3>' + esc(title.replace(/\s+/g, ' ').trim()) + '</h3><div class="grid">' +
-      list.map((it, i) => `<button type="button" data-i="${i}" data-key="${it.key || it.label}"${it.first ? ' class="ah-first"' : ''}${it.toggle ? ` aria-pressed="${it.note === 'On'}"` : ''}><span class="ic">${it.icon}</span><span>${it.label}` +
-        // (A switch says whether it's on through aria-pressed, so a screen reader doesn't hear it twice.)
-        `${it.note ? `<small${it.note === 'Off' ? ' class="off"' : ''}${it.toggle ? ' aria-hidden="true"' : ''}>${it.note}</small>` : ''}</span></button>`).join('') +
-      '</div>';
-    menu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-      const it = list[+b.dataset.i];
-      it.run();
-      if (it.stay) setTimeout(() => { if (menu) fill(); }, 60); else closeMenu();
-    }));
-    if (at != null) {
-      const same = [...menu.querySelectorAll('button')].find(b => b.dataset.key === at) || menu.querySelector('button');
-      if (same) same.focus({ preventScroll: true });
-    }
-  }
-  function openMenu() {
-    back = document.createElement('div'); back.className = 'ah-menu-back';
-    menu = document.createElement('div'); menu.className = 'ah-menu'; menu.setAttribute('role', 'menu');
-    fill();
-    document.body.append(back, menu);
-    const r = waffle.getBoundingClientRect();
-    menu.style.top = Math.round(r.bottom + 10) + 'px';
-    menu.style.left = Math.round(Math.max(10, Math.min(window.innerWidth - menu.offsetWidth - 10, r.right - menu.offsetWidth + 8))) + 'px';
-    back.addEventListener('click', closeMenu);
-    const pauseBtn = gameButtons().find(b => b.id === 'pauseBtn');
-    if (pauseBtn) pauseWatch.observe(pauseBtn, { childList: true, characterData: true, subtree: true });
-    waffle.setAttribute('aria-expanded', 'true');
-    requestAnimationFrame(() => { if (menu) { menu.classList.add('open'); back.classList.add('open'); } });
-    const first = menu.querySelector('button'); if (first) first.focus({ preventScroll: true });
-  }
-  waffle.addEventListener('click', () => (menu ? closeMenu() : openMenu()));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu) { e.stopPropagation(); closeMenu(); waffle.focus(); } }, true);
-  document.addEventListener('fullscreenchange', () => { if (menu) fill(); });
+  const waffle = ArksWaffle.create({
+    button: bar.querySelector('.ah-waffle'),
+    title: () => (document.querySelector('body > header.top h1, header h1') || {}).textContent || document.title,
+    items,
+    // A game that pauses itself when the menu opens (Space Sharks) changes its pause button a moment later, and the
+    // menu follows it.
+    follow: () => gameButtons().filter(b => b.id === 'pauseBtn')
+  });
+  ArcadeBell.start(waffle, { tv: tvWanted() });
 
   // Shrinks once the page scrolls a little.
   let queued = false;
@@ -315,6 +216,7 @@
 //     asks: true,   // optional: this game can't be kept, so Back asks first while it's busy
 //     stay:   () => optional, called when the answer is to keep playing,
 //   });
+//   ArcadeBack.losing(() => true while closing the page would lose this game);   // optional (`leave` below)
 //
 // How it works: whenever the game isn't on its menu, there's one extra entry
 // in the browser's history for this page. Back uses that entry up, and this
@@ -330,10 +232,10 @@ window.ArcadeBack = (() => {
   const MARK = 'arcadeBack';
   const ours = s => !!(s && s[MARK]);
   // The steps that something laid over the page adds for itself (the Points chart, How to play, the big QR code, the hold
-  // menu). While one of those is on top, our entry is left alone: pushing ours on top of it, or taking a step
+  // menu, the top bar's menu). While one of those is on top, our entry is left alone: pushing ours on top of it, or taking a step
   // back, would leave the two out of order, and its Back would then use up ours. The check every 400 ms catches
   // up once it has closed. Our own entry never carries their marks either.
-  const POPUPS = ['arcadePoints', 'tutOpen', 'qrBig', 'lpMenu'];
+  const POPUPS = ['arcadePoints', 'tutOpen', 'qrBig', 'lpMenu', 'arksMenu'];
   const popupUp = () => { const s = history.state; return !!s && POPUPS.some(k => s[k]); };
   const plain = s => { const o = { ...(s || {}) }; for (const k of POPUPS) delete o[k]; return o; };
   const atMenu = () => { try { return !cfg || !!cfg.atMenu(); } catch { return true; } };
@@ -372,12 +274,33 @@ window.ArcadeBack = (() => {
     label();
   }
 
+  // Leaving the page for somewhere else from inside a game (a notification that opens another one). A game that
+  // keeps itself when its page closes just goes. One that would be lost asks first. Those say so with
+  // losing(() => true while it would be); the ones Back already asks about (`asks`) don't have to.
+  // -> true when it's fine to go
+  let wouldLose = null;
+  async function leave() {
+    let lost = false;
+    try { lost = wouldLose ? !!wouldLose() : !!cfg && !!cfg.asks && !!cfg.busy && !!cfg.busy(); } catch { lost = false; }
+    if (!lost) return true;
+    if (asking) return false;
+    asking = true;
+    // (The clock of a game with no pause of its own waits too: arcade-bell.js holds it until this is answered.)
+    try { if (cfg && cfg.pause) cfg.pause(); } catch { /* the question still comes up */ }
+    let ok = false;
+    try { ok = await ask(LEAVE_QUESTION, { settle: true }); } finally { asking = false; }
+    if (!ok) { try { if (cfg && cfg.stay) cfg.stay(); } catch (e) { console.error(e); } sync(); }
+    return ok;
+  }
+
   // A yes-or-no question on the page itself. On a TV, the TV's own card
   // (the remote can answer it); elsewhere a card in the arcade's colors. Games use
   // it too (ArcadeBack.ask) instead of the browser's own confirm box; `no` is the
   // safe answer and gets the focus.
   const TV_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Tab: 1, GoBack: 1, BrowserBack: 1 };
-  function ask(text, { yes = 'Leave', no = 'Keep playing' } = {}) {
+  // settle: the card comes up where a tap just was, so for half a second taps and clicks on it don't count (the
+  // second tap of a double tap would answer it). A keyboard never waits.
+  function ask(text, { yes = 'Leave', no = 'Keep playing', settle = false } = {}) {
     if (window.ArcadeTV && window.ArcadeTV.on) {
       // The TV's card moves its highlight with the arrows and OK (tv.js). Every other key stops here while the
       // card is up, so a controller's button can't reach the game under it.
@@ -417,6 +340,8 @@ window.ArcadeBack = (() => {
         // (a key that would press something outside the card, or scroll the page under it, does nothing)
         if (!inside) e.preventDefault();
       };
+      const opened = performance.now();
+      root.addEventListener('click', e => { if (settle && e.detail > 0 && performance.now() - opened < 500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
       const quiet = e => e.stopPropagation();
       const done = ok => { root.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', quiet, true); resolve(ok); };
       root.querySelector('[data-stay]').onclick = () => done(false);
@@ -477,6 +402,8 @@ window.ArcadeBack = (() => {
     // Back only closed something laid over the page (a hold menu, a big QR code) that
     // added its own step on top of ours: ours is still there, so the screen stays.
     if (ours(history.state)) return;
+    // Or it went from one of its own steps to another (a list inside the top bar's menu, back to the menu).
+    if (popupUp()) return;
     pushed = false;
     // A Back while the question is up just answers it "keep playing".
     if (asking) { const stay = document.querySelector('.ab-confirm [data-stay], .tv-confirm .tv-btn'); if (stay) stay.click(); return; }
@@ -520,9 +447,10 @@ window.ArcadeBack = (() => {
 
   // A reload while a popup was open (the Points chart, the big QR code, the hold menu) leaves the browser on that
   // popup's step, with nothing open, so the first Back would do nothing. Step off it right away.
-  if (popupUp()) { skipPops++; history.back(); }
+  // (The top bar's menu can have two, and takes its own off: waffle.js.)
+  if (popupUp() && !history.state.arksMenu) { skipPops++; history.back(); }
 
-  return { setup, sync, back, ask, get inside() { return !!cfg && !atMenu(); } };
+  return { setup, sync, back, ask, leave, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); } };
 })();
 
 // The home page's quick menu (press and hold a game card) opens a game at one spot:

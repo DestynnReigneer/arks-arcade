@@ -364,7 +364,8 @@ Everything is under `/api/crisscross`. Who's asking goes in headers, never the a
 
 When signed in with ARKS ID in the arcade, devices will get notified when it's their turn in a game, or when someone
 starts a game with them. One switch turns them on for every game: tap your avatar to open the profile card, and
-it's the 🔔 Notifications switch (`public/profile.js`, with `public/push-optin.js` doing the work). Turning it on
+it's the 🔔 Notifications switch (`public/profile.js`, with `public/push-optin.js` doing the work). The Notifications
+list in the top bar's menu has a Turn on button too. Turning it on
 makes the device ask "Allow notifications?", and the first time, a short card shows how to check Chrome's settings
 so they pop up on the screen and buzz. A pink dot sits on the switch until it has been used once on that device.
 Tapping a notification opens that game (`public/sw.js`, the arcade's service worker, which only handles
@@ -376,7 +377,9 @@ ARKS ID does the sending (its contract v15): it keeps each person's devices, sho
 with a Stop button, and encrypts every message so the push services in between can't read it. The arcade's side is
 `arcade/push.js`: `GET /api/push/key` (the key the page subscribes with; `{ on: false }` without ARKS ID), and
 `POST /api/push/subscribe` `{ subscription }` and `POST /api/push/unsubscribe` `{ endpoint }`, both for someone
-signed in. A notification that can't be sent never holds up a move, and signing out on a device stops its
+signed in. They're also listed for 30 days under Notifications in the top bar's menu, on every page, with a pink dot
+on the menu while something is new. A TV's list only has news for everyone. A notification that can't be sent never
+holds up a move, and signing out on a device stops its
 notifications. On an iPhone or iPad, notifications only work once the arcade is on the Home Screen (iOS 16.4 or
 later), so the switch says how to add it; the install manifest opens the arcade full screen for that.
 
@@ -680,7 +683,7 @@ clueless/                 Clueless Crosswords: shapes and the filler (grid.js), 
 tumbler/                  Tumbler Rumble's runs, the replay check and the boards (/api/tumbler; the rules are public/tumbler-engine.js)
 spinsolve/                Spin & Solve levels, adult banks, packs and requests (/api/spinsolve)
 trivia/                   Know-It-All questions, packs, Open Trivia DB download, rooms (/api/trivia)
-arcade/                   Arcade-wide pieces: Comm Center, adult levels (ARKS ID only), high scores, profiles, stats and the error log, Wordless hints, notifications (push.js)
+arcade/                   Arcade-wide pieces: Comm Center, adult levels (ARKS ID only), high scores, profiles, stats and the error log, Wordless hints, notifications (push.js, and the list of them, bell.js)
 
 words/                    Dictionaries, baked into the image (see above)
 

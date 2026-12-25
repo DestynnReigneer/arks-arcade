@@ -23,7 +23,7 @@
   const SECTIONS = ['home', 'newOnline', 'newLocal', 'waiting', 'invite', 'game'];
   const show = id => {
     for (const s of SECTIONS) $(s).classList.toggle('hidden', s !== id);
-    if (id !== 'game') { adultMode(false); Blip.musicPlaying(false); }
+    if (id !== 'game') { adultMode(false); Blip.musicPlaying(false); ArcadeBell.showing(); }
   };
   const adultMode = on => document.documentElement.classList.toggle('adult-mode', !!on);
 
@@ -472,6 +472,7 @@
     adultMode(g.dictionary === 'adult');
     if (g.status === 'waiting') { paintWaiting(g); startPoll(); return; }
     show('game');
+    if (!S.key) ArcadeBell.showing([`ww-${g.id}`], `/crisscross.html?game=${g.id}`);
     adultMode(g.dictionary === 'adult');
     // A move on the TV counts as a game being played (adults' night keeps going).
     if (TV && (changedGame || S.movesSeen !== g.moves.length)) ArcadeTV.played();
@@ -1155,14 +1156,18 @@
 
   // ---- start ---------------------------------------------------------------------------------------------------------
   if (recall('crisscross.zoom') === 'on' && !TV) { $('boardBox').classList.add('zoomed'); $('zoomBtn').textContent = '🔍 Zoom out'; }
-  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { if (!$('home').classList.contains('hidden')) home(); });
-  api('/api/crisscross/config').then(cfg => {
+  // A game or a lobby asked for in the address (a notification, a QR code). Hearing who's playing draws the list of
+  // games again, which would take the address away before anything was opened, so that waits until this is done.
+  const asked = new URLSearchParams(location.search);
+  let opening = !!(asked.get('join') || asked.get('game'));
+  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { if (!opening && !$('home').classList.contains('hidden')) home(); });
+  api('/api/crisscross/config').then(async cfg => {
     S.config = cfg;
     buildBoard();
-    const q = new URLSearchParams(location.search);
-    if (q.get('join')) showInvite(q.get('join'));
-    else if (q.get('game')) openGame(q.get('game'));
-    else home();
+    if (!opening) return home();
+    // (Your own games open once the page knows who you are.)
+    if (typeof ArcadeProfile !== 'undefined') await ArcadeProfile.arksId().ready;
+    try { await (asked.get('join') ? showInvite(asked.get('join')) : openGame(asked.get('game'))); } finally { opening = false; }
   }).catch(e => toast(e.message, 5000));
   if (TV) {
     // Adults' night ended (Back to family, or it ran out): family words at once.

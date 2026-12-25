@@ -40,6 +40,9 @@ html.tv .tv-only { display: revert; }
 
 /* The top bar sits inside the safe area too. */
 html.tv .ah.ah-fixed { top: 24px; width: min(1100px, calc(100vw - 128px)); }
+/* A list in the top bar's menu (waffle.css) ends above the bar along the bottom. */
+html.tv .ah-menu { --ah-foot: 90px; }
+html.tv .nc-list { padding: 8px; margin: -8px; }   /* (room for the highlight around each one) */
 
 /* ---- the home page ------------------------------------------------------------------- */
 html.tv .marquee,

@@ -38,8 +38,8 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
   const fake = { users, next: 'milo', deviceOwner: null, inbox: {}, sessions: new Map(), base: '', prefills: new Map(), lastPrefill: null, photoFetches: 0,
     // The feedback inbox (v10), and what the admin does in ARKS ID's console.
     notes: [], feedbackDown: false, inboxMissing: false,
-    // Session checks: how many were asked for, and sessionDown answers them with an error.
-    sessionChecks: 0, sessionDown: false,
+    // Session checks: how many were asked for, how many of those counted as use (touch=1), and sessionDown answers them with an error.
+    sessionChecks: 0, sessionTouches: 0, sessionDown: false,
     // Status reports and events for ARKS ID's admin console (v12).
     reports: [], events: [],
     // Switches and the banner (v13): the arcade's list of games, what the
@@ -56,6 +56,10 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     // first wrote it (the arcade sends that along while the tests run, because it puts a bare page name right
     // before sending). Tests empty `pushes` as they go; this one is kept.
     addresses: [],
+    // The bell (v21): everything sent, one row per person, with who has seen what. bellCalls is every question
+    // about it. bellDown answers them with an error, and bellOld acts like a service from before the bell.
+    bell: [], bellCalls: [], bellDown: false, bellOld: false,
+    ring(key, item) { const row = { id: ++bellId, user: users[key].id, app: 'arcade', appName: 'ARKS Arcade', kind: 'turn', title: 'Chess', body: '', url: '/chess.html', tag: null, action: '', at: Date.now(), seen: false, ...item }; fake.bell.push(row); return row; },
     // An adult approves the code on their phone: the TV signs in as `tv`
     // (or as another TV account, by its key in users).
     approvePair(userCode, as = 'tv') {
@@ -78,6 +82,7 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     latest: { pair: null, unlock: null },
     adminReply(id, text) { fake.notes.find(n => n.id === id).replies.push({ id: 99, fromAdmin: true, name: 'Sam', body: text, at: Date.now() }); },
     setStage(id, stage) { fake.notes.find(n => n.id === id).stage = stage; } };
+  let bellId = 0;
   const codes = new Map(), deviceCodes = new Map();
   // The real ARKS ID gives one browser the same session each time it signs in
   // (until that session ends), so the pretend one does too: a cookie on its own
@@ -153,6 +158,13 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     // the sign-in service's console. POST /test/switches { set }.
     if (req.method === 'POST' && u.pathname === '/test/switches') { fake.set = (await readBody(req)).set || {}; return json(res, 200, { ok: true }); }
     // The same for TVs: the codes showing now, and an adult's phone saying yes.
+    if (req.method === 'POST' && u.pathname === '/test/bell') {   // { as, items, clear, down, old }
+      const b = await readBody(req);
+      if (b.clear) fake.bell = fake.bell.filter(i => i.user !== users[b.as].id);
+      for (const k of ['Down', 'Old']) if (k.toLowerCase() in b) fake['bell' + k] = b[k.toLowerCase()];
+      for (const i of b.items || []) fake.ring(b.as, i);
+      return json(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && u.pathname === '/test/next-once') { fake.once = (await readBody(req)).as || null; return json(res, 200, { ok: true }); }
     if (req.method === 'GET' && u.pathname === '/test/tv') return json(res, 200, fake.latest);
     if (req.method === 'POST' && u.pathname === '/test/tv/approve') return json(res, 200, { ok: await readBody(req).then(b => fake.approvePair(b.userCode, b.as || 'tv')) });
@@ -185,6 +197,7 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     let m = /^\/api\/session\/(s_[0-9a-f]+)$/.exec(u.pathname);
     if (req.method === 'GET' && m) {
       fake.sessionChecks++;
+      if (q.get('touch') === '1') fake.sessionTouches++;
       if (fake.sessionDown) return json(res, 500, { error: 'down' });
       const s = fake.sessions.get(m[1]);
       if (!s || !s.valid) return json(res, 200, { valid: false });
@@ -252,8 +265,32 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       const b = await readBody(req);
       fake.pushes.push(b);
       fake.addresses.push({ what: `a notification (${b.title})`, url: b.url, given: b.urlAsGiven });
+      if (fake.bellOld && ['news', 'ban', 'admin'].includes(b.kind)) return json(res, 400, { error: 'kind is one of turn, started, chat or trophy.' });
+      const who = Object.keys(users).find(k => users[k].id === b.to);
+      if (who && b.kind === 'admin' && users[who].role !== 'admin') return json(res, 400, { error: 'admin notifications only go to someone with the admin role.' });
+      if (who) {
+        if (b.tag) fake.bell = fake.bell.filter(i => i.user !== b.to || i.seen || i.tag !== b.tag);
+        fake.ring(who, { kind: b.kind || '', title: b.title, body: b.body || '', url: b.url || '/', tag: b.tag || null });
+      }
       if (fake.pushDown) return json(res, 500, { error: 'down' });
       return json(res, 200, { sent: (fake.pushSubs[b.to] || []).length });
+    }
+    // The bell (v21), for whoever's live session it is.
+    if (/^\/api\/app\/bell(\/count|\/seen)?$/.test(u.pathname)) {
+      const b = req.method === 'POST' ? await readBody(req) : Object.fromEntries(q);
+      fake.bellCalls.push({ method: req.method, path: u.pathname.slice('/api/app'.length), ...b });
+      if (fake.bellOld) return json(res, 404, { error: 'Not found.' });
+      if (fake.bellDown) return json(res, 500, { error: 'down' });
+      const s = fake.sessions.get(b.session);
+      if (!s || !s.valid) return json(res, 401, { error: "That sign-in isn't one this app holds, or it has ended." });
+      const me = users[s.key];
+      const mine = fake.bell.filter(i => i.user === me.id && ((b.kind !== 'news' && me.kind !== 'tv') || i.kind === 'news') && (i.kind !== 'admin' || me.role === 'admin'));
+      if (req.method === 'POST') for (const i of mine) if (b.tag !== undefined ? i.tag === b.tag && i.app === 'arcade' : i.id <= b.upTo) i.seen = true;
+      const fresh = mine.filter(i => !i.seen).length;
+      if (u.pathname !== '/api/app/bell') return json(res, 200, { new: fresh });
+      const items = mine.sort((x, y) => y.id - x.id).map(i => ({ id: i.id, app: i.app, appName: i.appName, kind: i.kind || null, title: i.title, body: i.body, at: i.at,
+        isNew: !i.seen, action: i.action || null, path: i.app === 'arcade' ? i.url : null, href: `https://${i.app}.example${i.url}` }));
+      return json(res, 200, { new: fresh, upTo: items.length ? items[0].id : 0, items });
     }
     // v16: a new #1 for Discord's #trophies channel.
     if (req.method === 'POST' && u.pathname === '/api/app/discord/trophy') {

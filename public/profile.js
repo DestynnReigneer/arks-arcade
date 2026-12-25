@@ -421,9 +421,7 @@ const ArcadeProfile = (() => {
       row.querySelector('.apf-sw').style.display = row.disabled ? 'none' : '';
       // On or off, nothing is written under the title: the switch speaks for itself.
       small.textContent = on ? ''
-        : st.state === 'tip' ? 'iPhones and iPads only get notifications from apps on the Home Screen. Tap Share, then Add to Home Screen, and open the Arcade from its new icon.'
-          : st.state === 'blocked' ? 'Chrome is blocking notifications. Tap the icon left of the address, then Permissions, then Notifications, and choose Allow. Then open this card again.'
-            : '';
+        : P.help(st.state, 'card');
       const dot = row.querySelector('.apf-dot');
       if (!remembered(NUDGE_KEY) && !row.disabled) { if (!dot) row.insertAdjacentHTML('beforeend', '<span class="apf-dot" aria-hidden="true"></span>'); }
       else if (dot) dot.remove();
@@ -441,7 +439,7 @@ const ArcadeProfile = (() => {
           // The phone asks "Allow notifications?" here.
           const sub = await P.turnOn(st.wanted);
           st = { state: 'on', sub, wanted: st.wanted };
-          if (!remembered(CHECK_KEY)) { remember(CHECK_KEY); remember(NUDGE_KEY); paint(); row.disabled = false; return showChromeCheck(); }
+          if (firstTime()) { paint(); row.disabled = false; return showChromeCheck(); }
         }
         remember(NUDGE_KEY);
       } catch (e) {
@@ -451,15 +449,22 @@ const ArcadeProfile = (() => {
       paint();
     };
   }
+  // (Only an Android device has the extra step.)
+  const firstTime = () => { const first = !remembered(CHECK_KEY); remember(CHECK_KEY); remember(NUDGE_KEY); return first && window.ArcadePush.android(); };
+  // They were turned on somewhere else on the page (the bell's list, arcade-bell.js).
+  function notifyTurnedOn() {
+    if (!firstTime()) return;
+    open();
+    Id.ready.then(() => showChromeCheck(() => close(get())));   // (in place of the card open() has just drawn)
+  }
   // Shown once, right after notifications are first turned on on this device.
-  function showChromeCheck() {
+  function showChromeCheck(then = showArksId) {
     const c = card();
     c.innerHTML = '<h2>One more step in Chrome</h2><p>So notifications pop up on your screen and buzz:</p>' +
       '<ol class="apf-steps"><li>Open your phone\'s <b>Settings</b>, then <b>Apps</b>, then <b>Chrome</b>, then <b>Notifications</b>.</li>' +
       '<li>Tap the Arcade\'s address, then turn on <b>Pop on screen</b>, <b>Sound</b> and <b>Vibrate</b>.</li></ol>' +
-      '<div class="apf-row"><button class="apf-btn apf-main" data-ok>Got it</button></div>' +
-      '<p>On an iPhone, add the Arcade to your Home Screen first (Share, then Add to Home Screen), and open it from there.</p>';
-    c.querySelector('[data-ok]').onclick = () => showArksId();
+      '<div class="apf-row"><button class="apf-btn apf-main" data-ok>Got it</button></div>';
+    c.querySelector('[data-ok]').onclick = () => then();
   }
 
   // ---- My feedback (2026-11-01) ----
@@ -640,5 +645,5 @@ const ArcadeProfile = (() => {
     }
   }
 
-  return { get, set, name, token, initials, guestId, onChange, open, askIfNobody, avatarEl, fillNames, openAccount, arksId: () => Id };
+  return { get, set, name, token, initials, guestId, onChange, open, askIfNobody, avatarEl, fillNames, openAccount, notifyTurnedOn, arksId: () => Id };
 })();

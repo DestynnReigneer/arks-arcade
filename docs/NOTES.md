@@ -1,11 +1,76 @@
 # Status and to-dos
 
-Last updated 2026-12-23. Update this file whenever a piece of work lands or
+Last updated 2026-12-24. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## The top bar's menu is shared, and the home page has it (2026-12-24)
+
+- **The menu behind the nine-square button is a kit file now:** `public/waffle.js` and `waffle.css`, moved out of
+  `topbar.js` and `topbar.css`. `topbar.js` still decides what's in it on a game page (`items`), and nothing about
+  it looks different there. The names games use are the same: `.ah-waffle`, `.ah-menu`, `data-key`, `data-note`,
+  `data-stay`. Every page with the top bar loads `waffle.css` after `topbar.css` and `waffle.js` before `topbar.js`.
+- **The home page has the button too,** between ? and Admin, with Full screen in it (`hub.js`). On a phone the ? moves
+  into the menu as Help. Where the browser has no full screen, Help is always in it, so it's never empty.
+- **Back closes the menu first.** Opening it adds a step to the browser's history, marked `arksMenu`, which is in
+  `POPUPS` in `topbar.js`. An item runs once that step is off again, a few milliseconds after the press, because what
+  it opens (How to play, Points) adds a step of its own. The menu stays up until the item has run, which is how Space
+  Sharks knows the Points chart came from the menu.
+- **On a TV the menu is on the screen now.** It opened past the right edge before, because the TV layout is drawn
+  half as big again and the menu's place didn't count that. The remote's arrows stay inside it (`MODALS` in `tv.js`).
+- **Tab stays inside the menu,** like in any window over a page.
+- **`--app-h`, the height you can really see, is set by `waffle.js` now.** It was in `topbar.js`, which the home page
+  doesn't load, so the home page's menu opened under Chrome's row of tabs on a phone.
+- **Half a second between the menu and the list:** when one takes the other's place, taps and clicks count again after
+  500 ms (`ah-settling`), because the second tap of a double tap landed on a notification. "Leave this game?" waits the
+  same when it comes from there. A keyboard and a remote never wait. A browser test that taps in the list uses
+  `settled(page)` first.
+- An item in the menu runs one task after the menu's own step is off, so `ArcadeBack` has heard that Back first.
+
+## The bell: a person's notifications, in that menu (2026-12-24)
+
+Built against ARKS ID contract v21. With an older ARKS ID, or without one, there's no bell.
+
+- **Files:** `arcade/bell.js` (three routes under `/api/bell`), `public/arcade-bell.js` (what the arcade adds to the
+  shared bell), and the kit's `public/bell.js`, `bell.css` and `kit/bell-server.js`. Every page with the top bar has it.
+- **Whose list:** only the sign-in cookie says (`arks.glance`), never a profile token. `glance` doesn't ask the service
+  and doesn't count as use, because every open page asks once a minute. If the service turns a sign-in down, the
+  arcade looks again at once (`recheck`) and ends it here if it's over.
+- **A TV** only gets news for everyone. The server decides: a TV's own account, or anyone on the TV app.
+- **What's on the screen doesn't light the dot.** Words with Family and Chess say which game is showing
+  (`ArcadeBell.showing(tags, path)`), with the tags their notifications go out with. A new game that sends
+  notifications should do the same.
+- **Leaving a game to open one** (`ArcadeBack.leave`): a game that keeps itself when its page closes just goes. One
+  that would be lost asks first, and says so with `ArcadeBack.losing(() => ...)`: Wordless, Rambler, Chess on one device,
+  Shuffle Scuffle and Know-It-All on your own, and the two card games on one device. The ones Back already asks about
+  (`asks`) ask here too.
+- **A game waits behind the list** the way it does behind the Points chart (`Tutorial.cover`), until the whole menu is
+  gone and "Leave this game?" is answered, not only until the list is. Tumbler Rumble and the 3D cabinet games pause
+  themselves on the page's `arcade:list` event; after Keep playing they carry on. Once a notification is really
+  opening its page, the game goes on waiting however long that page takes. If the page stays after all, the game
+  comes back: at once when someone presses Stop or Back restores the page, and otherwise on the first tap or key
+  after ten seconds.
+- **A page left open by someone else marks nothing.** The page says which profile it was opened as (`as`), and when
+  that isn't who the cookie says, "seen" does nothing. A page that never heard who's signed in leaves `as` out. It can only stop a mark; the cookie alone says whose list it is.
+- **The sign-in service being away** doesn't go in the arcade's error log (`res.locals.errorLogged`).
+- **How to allow notifications again** is in one place, `ArcadePush.help` in `push-optin.js`: Chrome's own words on
+  Android and on a computer, the Settings app on an iPhone or iPad, and plain steps in any other browser.
+- **`sw.js` tells open pages** only `{ bell: true }` when a notification comes in.
+- **New notifications:** the others in a Words with Family or Chess game hear who started it and who's first (whoever's
+  joining started it gets a line of their own), and a player hears what the admin decided about their ban, in the
+  same words as the card (the server makes the sentence for both, `banLine` in `arcade/removals.js`). Someone another
+  ban still keeps out is never told they can join. The admins' two notices and the ban answers have kinds of their own (`admin`, `ban`);
+  an older service that doesn't know them gets them once more without (`arcade/push.js`).
+- **A game's address now opens that game every time.** `crisscross.html?game=...` could land on the list of games
+  instead, when the page heard who's playing before it had read the address.
+- **How times look** is in one place, `when` in `public/bell.js` (a kit file).
+- **Browser tests:** `openPage` carries on after 10 seconds when Chromium loses track of a request. Every time it does
+  is printed at the end of the run with the page and what it was waiting for, and more than three fail the run
+  (`test/browser/quiet-reporter.js`).
+- Still to come: announcing a new game from the admin page.
 
 ## Spin & Solve on several devices (built 2026-12-05, finished 2026-12-23)
 

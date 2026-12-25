@@ -6,7 +6,7 @@
 // (a guest here) finds every adult level locked.
 
 const { test, expect } = require('@playwright/test');
-const { quietFonts } = require('./helpers');
+const { quietFonts, staying } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
 // This browser says who it is when it signs in, so a test running at the same moment can't take its turn.
@@ -38,6 +38,8 @@ test('signing out locks the adult levels for whoever uses the device next', asyn
   await page.locator('.apf [data-out]').click();
   await outDone;
   await page.waitForURL(u => new URL(u).pathname === '/');
+  // (The home page it lands on can make a quick stop at the sign-in service, which would cut off the next page.)
+  await staying(page);
 
   // The server won't take that pass anymore, from this browser or any other.
   const elsewhere = await browser.newContext();

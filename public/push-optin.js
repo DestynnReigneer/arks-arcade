@@ -10,6 +10,8 @@
 //                         being 'none' (can't here), 'tip' (an iPhone that needs
 //                         the Home Screen first), 'blocked', 'off' or 'on'
 //   ArcadePush.turnOn(wanted) / turnOff(sub)   the profile card's switch uses these
+//   ArcadePush.help(state, where)   what to do about 'tip' or 'blocked', on this device and in this browser. where
+//                         is 'list' (the bell's) or 'card' (the profile card's), for how to carry on from there
 //   ArcadePush.clear(tag) takes away a notification that's showing for tag
 window.ArcadePush = (() => {
   const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -62,7 +64,7 @@ window.ArcadePush = (() => {
     } catch (e) {
       if (Notification.permission === 'denied') throw Object.assign(new Error('blocked'), { blocked: true });
       // A plain Error is the arcade's own message; the browser's own errors get ours.
-      throw new Error(e && e.name === 'NotAllowedError' ? 'Notifications weren\'t allowed. Tap the switch again and choose Allow.'
+      throw new Error(e && e.name === 'NotAllowedError' ? 'Notifications weren\'t allowed. Try again and choose Allow.'
         // Said no without asking: a private or incognito window can't get notifications.
         : e && e.name === 'AbortError' ? 'Notifications don\'t work in incognito. Open the Arcade in a regular window and try again.'
           : e && e.name === 'Error' && e.message ? e.message : OOPS);
@@ -73,6 +75,19 @@ window.ArcadePush = (() => {
     await sub.unsubscribe();
   }
 
+  // The steps are Chrome's own names for things: Permissions on an Android device, Site settings on a computer.
+  const android = () => /Android/.test(navigator.userAgent);
+  const chrome = () => /Chrome\//.test(navigator.userAgent) && !/Edg|OPR\/|SamsungBrowser|YaBrowser|Vivaldi/.test(navigator.userAgent);
+  function help(state, where) {
+    if (state === 'tip') return 'iPhones and iPads only get notifications from apps on the Home Screen. Tap Share, then Add to Home Screen, and open the Arcade from its new icon.';
+    if (state !== 'blocked') return '';
+    if (apple()) return 'Notifications are blocked. Open Settings, then Notifications, choose the Arcade, and turn on Allow Notifications.';
+    const steps = !chrome() ? 'Your browser is blocking notifications. Open its settings for this site and allow notifications.'
+      : android() ? 'Chrome is blocking notifications. Tap the icon left of the address, then Permissions, then Notifications, and choose Allow.'
+        : 'Chrome is blocking notifications. Click the icon left of the address, then Site settings, then Notifications, and choose Allow.';
+    return `${steps} ${where === 'card' ? 'Then open this card again.' : `Then open this list again and ${android() ? 'tap' : 'click'} Turn on.`}`;
+  }
+
   async function clear(tag) {
     if (!supported()) return;
     try {
@@ -81,5 +96,5 @@ window.ArcadePush = (() => {
     } catch { /* nothing showing */ }
   }
 
-  return { clear, status, turnOn, turnOff, apple };
+  return { clear, status, turnOn, turnOff, apple, android, help };
 })();

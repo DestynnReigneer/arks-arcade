@@ -314,8 +314,22 @@ async function run({ base, root, fake, admin: ADMIN }) {
   const toSam = fake.pushes.filter(p => p.to === fake.users.sam.id), toKim = () => fake.pushes.filter(p => p.to === fake.users.kim.id);
   ok('the game starting tells whoever is first, with a link straight to it', toKim().length === 1 && toKim()[0].body === 'Everyone\'s ready, the game started. You\'re first!' &&
     toKim()[0].url === `/crisscross.html?game=${ng.data.id}` && toKim()[0].tag === `ww-${ng.data.id}`, JSON.stringify(fake.pushes));
-  ok('…and not the one who just joined', toSam.length === 0);
+  ok('…and the one whose joining started it hears who that is, never that someone "started a game with" them', toSam.length === 1 &&
+    toSam[0].body === 'Everyone\'s ready, the game started. Kim is first, I\'ll let you know when it\'s your turn.' && toSam[0].kind === 'started' && toSam[0].from === undefined, JSON.stringify(toSam));
   ok('…saying it is a new game, in Words with Family (contract v16)', toKim()[0].kind === 'started' && toKim()[0].game === 'Words with Family', JSON.stringify(toKim()[0]));
+  {
+    // Three seats, and the host starts with two in: the host pressed the button, so only the other one is told.
+    fake.pushes.length = 0;
+    const early = await cc('/games', kimCC, { method: 'POST', body: { kind: 'online', seats: 3 } });
+    await cc(`/lobby/${early.data.game.joinCode}/join`, samCC, { method: 'POST', body: {} });
+    await settle(0);
+    ok('joining a lobby that isn\'t full tells nobody', fake.pushes.length === 0, JSON.stringify(fake.pushes));
+    await cc(`/games/${early.data.id}/start`, kimCC, { method: 'POST', body: {} });
+    await settle();
+    ok('the host starting a game tells the others who started it and who is first', fake.pushes.length === 1 && fake.pushes[0].to === fake.users.sam.id &&
+      fake.pushes[0].body === 'Kim started a game with you. Kim is first, I\'ll let you know when it\'s your turn.' && fake.pushes[0].from === fake.users.kim.id, JSON.stringify(fake.pushes));
+    fake.pushes.length = 0;
+  }
   // Whoever goes first passes; the other one hears about it.
   let g = (await cc(`/games/${ng.data.id}`, kimCC)).data;
   const [first, second, secondKey] = g.you === g.turn ? [kimCC, samCC, 'sam'] : [samCC, kimCC, 'kim'];
@@ -374,7 +388,11 @@ async function run({ base, root, fake, admin: ADMIN }) {
     // The game starts and Kim (White) moves while Sam isn't looking: Sam hears it's their move.
     const samSeat = (await chessCall(`/rooms/${hostRoom.code}/join`, samCC, {})).data;
     await chessCall(`/rooms/${hostRoom.code}/ready`, samCC, { playerId: samSeat.playerId, token: samSeat.token, ready: true });
+    fake.pushes.length = 0;
     await chessCall(`/rooms/${hostRoom.code}/start`, kimCC, lobbySeat);
+    await settle();
+    ok('Chess starting tells the player who isn\'t looking who started it and who is first, and not the host', fake.pushes.length === 1 && fake.pushes[0].to === fake.users.sam.id && fake.pushes[0].kind === 'started' &&
+      fake.pushes[0].body === 'Kim started a game with you. Kim is first, I\'ll let you know when it\'s your turn.' && fake.pushes[0].tag === `chess-${hostRoom.code}`, JSON.stringify(fake.pushes));
     fake.pushes.length = 0;
     const moved = await chessCall(`/rooms/${hostRoom.code}/move`, kimCC, { ...lobbySeat, from: 'e2', to: 'e4' });
     await settle();
@@ -399,6 +417,60 @@ async function run({ base, root, fake, admin: ADMIN }) {
         heard[0].urlAsGiven === `/${page}.html?join=${host.code}` && heard[0].url === heard[0].urlAsGiven, JSON.stringify([host.code, said.status, fake.pushes]));
       await gameCall(`/${game}/rooms/${host.code}/leave`, kimCC, { playerId: host.playerId, token: host.token });
     }
+  }
+
+  console.log('\n-- notifications: a ban, for the admin and for the player --');
+  {
+    const alexCB = browser();
+    fake.next = 'alex';
+    await alexCB.call('/auth/signin?return=%2F');
+    const alexCC = await alexCB.me();
+    const as = (b, me) => (p, body) => b.call('/api' + p, { method: 'POST', body: body || {}, headers: { 'X-Profile-Token': me.token } });
+    const kimDoes = as(kimCB, kimCC), alexDoes = as(alexCB, alexCC);
+    const askBan = async () => {
+      for (const ban of [false, true]) {
+        const room = (await kimDoes('/daredevil/rooms', { name: 'Kim', level: 'kids' })).data;
+        const seat = (await alexDoes(`/daredevil/rooms/${room.code}/join`, { name: 'Alex' })).data;
+        fake.pushes.length = 0;
+        const r = await kimDoes('/removals', { game: 'daredevil', code: room.code, playerId: room.playerId, token: room.token, seat: seat.playerId, reason: 'rude', note: 'test', ban });
+        await settle(ban ? 1 : 0);
+        if (r.status >= 300) return r;
+        await kimDoes(`/daredevil/rooms/${room.code}/leave`, { playerId: room.playerId, token: room.token });
+      }
+      return (await asAdmin('/api/removals/admin/bans')).data.waiting.find(w => w.player === 'Alex');
+    };
+    const w = await askBan();
+    const toAdmin = fake.pushes[0] || {};
+    ok('someone asking for a ban tells the admins, as an admin notice', !!w && !!w.ban && fake.pushes.length === 1 && toAdmin.to === fake.users.sam.id && toAdmin.kind === 'admin' && toAdmin.title === 'For the admins' && toAdmin.url === '/admin.html#bans', JSON.stringify([w, fake.pushes]));
+    const answer = async (path, body) => { fake.pushes.length = 0; await asAdmin(`/api/removals/admin/bans/${w.ban}/${path}`, 'POST', body); await settle(); return fake.pushes; };
+    const news = async () => (await alexCB.call('/api/removals/news', { headers: { 'X-Profile-Token': alexCC.token } })).data;
+    let said = await answer('decide', { ban: true, length: '1h' });
+    const card = (await news()).answers[0] || {};
+    ok('the player hears it, in the words the card uses', said.length === 1 && said[0].to === fake.users.alex.id && said[0].kind === 'ban' &&
+      said[0].title === 'Lobby ban' && said[0].body === 'The admin banned you from every lobby for 1 hour, for being rude. You can still play on your own.' &&
+      said[0].body === `${card.line} ${card.under}`, JSON.stringify([said, card]));
+    said = await answer('end');
+    ok('and when it ends early', said.length === 1 && said[0].kind === 'ban' && said[0].body === 'Your ban is over, you can join lobbies again.', JSON.stringify(said));
+    {
+      // Two bans at once, which the pages don't make: the end of one doesn't say they can join.
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(path.join(root, 'data', 'test-arksid.db'));
+      db.exec('PRAGMA busy_timeout = 5000');
+      const cols = 'removal_id, asked_at, player_name, player_profile, player_dev, times, host_name, host_profile, host_dev, lobby, reason, other';
+      const twin = state => Number(db.prepare(`INSERT INTO lobby_bans (${cols}, state, length, decided_at) SELECT ${cols}, ?, ?, ? FROM lobby_bans WHERE id = ?`)
+        .run(state, state === 'banned' ? 'open' : null, state === 'banned' ? Date.now() : null, w.ban).lastInsertRowid);
+      const [one, two, asked] = [twin('banned'), twin('banned'), twin('waiting')];
+      const say = async (id, path, body) => { fake.pushes.length = 0; await asAdmin(`/api/removals/admin/bans/${id}/${path}`, 'POST', body); await settle(); return (fake.pushes[0] || {}).body; };
+      const said = [await say(one, 'end'), await say(asked, 'decide', { ban: false })];
+      const cards = await news();
+      ok('one of two bans ending never says they can join', said[0] === 'That ban is over. You\'re still banned from every lobby, because of another ban.' &&
+        said[1] === 'The admin decided not to ban you. You\'re still banned from every lobby, because of another ban.', JSON.stringify(said));
+      ok('nor does the card', cards.over.length > 0 && !/can join/.test(JSON.stringify([cards.over, cards.answers.filter(a => !a.banned)])), JSON.stringify(cards));
+      ok('the last one ending does', await say(two, 'end') === 'Your ban is over, you can join lobbies again.');
+      db.prepare('DELETE FROM lobby_bans WHERE id IN (?, ?, ?)').run(one, two, asked);
+      db.close();
+    }
+    ok('it\'s in their bell', (await alexCB.call('/api/bell')).data.items.some(i => i.kind === 'ban'));
   }
 
   ok('a phone can turn them off again', (await samCB.call('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub('sam').endpoint } })).status === 200 &&

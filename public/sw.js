@@ -3,7 +3,8 @@
 // The arcade's service worker: it only handles notifications (arcade/push.js).
 // It shows each one, and tapping it opens the page it points to on this arcade,
 // reusing a window that's already open. Nothing is cached, so the arcade works
-// exactly as it does without it.
+// exactly as it does without it. Pages that are open hear that one came in, so their
+// bell can look, and nothing about what it says.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -20,13 +21,14 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { /* not ours: show a plain one */ }
   const tag = typeof d.tag === 'string' ? d.tag : undefined;
-  e.waitUntil(self.registration.showNotification(String(d.title || 'Arcade').slice(0, 60), {
+  const ring = self.clients.matchAll({ type: 'window' }).then(list => { for (const c of list) c.postMessage({ bell: true }); }).catch(() => {});
+  e.waitUntil(Promise.all([ring, self.registration.showNotification(String(d.title || 'Arcade').slice(0, 60), {
     body: String(d.body || '').slice(0, 200),
     // A newer one for the same game replaces the older one, and still buzzes.
     tag, renotify: !!tag,
     icon: here('custom/brand/app-icon-192.png'),
     data: { url: here(d.url) }
-  }));
+  })]));
 });
 
 self.addEventListener('notificationclick', e => {

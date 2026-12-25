@@ -1547,7 +1547,7 @@ html.tv #joinQr { width: 220px !important; height: 220px !important; }
 
 /* ---- No scrolling while you play (2026-11-20) ----
    Words with Family's fit: the page is exactly the height you can really see
-   (--app-h, topbar.js), the board shrinks when the screen is short, and Hint and
+   (--app-h, waffle.js), the board shrinks when the screen is short, and Hint and
    I'm done sit right under the typing row. The words found take whatever room is
    left at the bottom (always enough for a row of words, the board shrinking to
    make it) and scroll inside it, so a long list never pushes a button off the

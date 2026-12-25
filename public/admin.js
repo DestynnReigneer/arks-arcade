@@ -391,11 +391,8 @@ ${theme.words.join(', ')}`;
   document.getElementById('tryAgain').addEventListener('click', () => showPin());
   // Still locked out: the setup guide's section on the .env file.
   document.getElementById('helpLink').href = 'https://github.com/DestynnReigneer/arks-arcade/blob/main/docs/SETUP.md#3-the-env-file';
-  // Oops, back to safety: back where they came from, or the arcade.
-  const goBack = () => {
-    if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
-    else location.href = '/';
-  };
+  // Oops, back to safety: the arcade.
+  const goBack = () => { location.href = '/'; };
   document.getElementById('nopeBack').addEventListener('click', goBack);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('gateNope').hidden && !lockScreen.classList.contains('hidden')) goBack(); });
 

@@ -298,6 +298,8 @@
   // ?join=CODE (the Lobbies list on the home page). Your profile finds your seat; anyone
   // else sees the lobby's details first, the same as from List Hosted Games.
   async function openRoom(code) {
+    // (Your own seat opens once the page knows who you are.)
+    if (typeof ArcadeProfile !== 'undefined') await ArcadeProfile.arksId().ready;
     if (profileToken()) {
       try { return enterRoom(await api(`/api/chess/rooms/${code}/seat`, {}, profileHeaders())); } catch { /* not in it yet */ }
     }
@@ -383,6 +385,7 @@
     if (S.es) { S.es.close(); S.es = null; }
     S.room = null;
     S.snap = null;
+    ArcadeBell.showing();
     try { sessionStorage.removeItem('chess.room'); } catch { /* unavailable */ }
   }
 
@@ -418,6 +421,7 @@
     S.lastMove = snap.lastMove;
     S.ended = snap.ended;
     if (snap.phase === 'lobby') { renderLobby(snap); show('lobby'); return; }
+    ArcadeBell.showing([`chess-${S.room.code}`, `chat-chess-${S.room.code}`], `/chess.html?room=${S.room.code}`);
     show('game');
     $('gameChat').classList.remove('hidden');
     S.gameChat.render(snap.chat, { muted: snap.muted });
@@ -943,6 +947,8 @@
 
   // Back: from a game (or its results, or the two-phone lobby) to the setup
   // screen, asking first if moves have been played, and from there to the arcade.
+  const midGame = () => S.mode !== 'room' && !$('game').classList.contains('hidden') && !!S.state && !S.ended && S.moves.length > 0;
+  ArcadeBack.losing(midGame);
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden'),
     back: () => {
@@ -952,7 +958,7 @@
       backToSetup();
     },
     // A game on two phones is saved, so leaving it needs no question.
-    busy: () => S.mode !== 'room' && !$('game').classList.contains('hidden') && !!S.state && !S.ended && S.moves.length > 0,
+    busy: midGame,
     question: () => 'Leave this game? It ends here and won\'t be saved.'
   });
 

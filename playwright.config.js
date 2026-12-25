@@ -14,7 +14,7 @@ module.exports = defineConfig({
   timeout: 30000,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  reporter: [['list'], ['./test/browser/quiet-reporter.js'], ...(process.env.CI ? [['html', { open: 'never' }]] : [])],
   use: {
     baseURL: `http://localhost:${PORT}`,
     browserName: 'chromium',

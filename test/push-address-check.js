@@ -80,6 +80,25 @@ const noAccount = () => lines.every(l => !/u_secret_account|\bp1\b/.test(l));
   await tell(push, '/chess.html');
   check('…a different answer gets its own line', lines.length === 3 && /\/push\/send answered 429/.test(lines[2]));
 
+  // A newer kind the service doesn't know goes out once more without it. Any other 400 is a no.
+  reset();
+  push = fresh();
+  const kinds = [];
+  arks.client.appCall = async (m, p, b) => { kinds.push(b.kind); return answer(p, b); };
+  answer = (p, b) => (b.kind === 'admin' ? { status: 400, data: { error: 'kind is one of turn, started, chat or trophy.' } } : { status: 200, data: { sent: 1 } });
+  got = [await push.tell('p1', { title: 'x', body: 'x', url: '/admin.html', kind: 'admin' })];
+  check('an older sign-in service still gets the admins their notice, without the kind it doesn\'t know', got[0] === 1 && kinds.length === 2 && kinds[0] === 'admin' && kinds[1] === undefined && lines.length === 0);
+  kinds.length = 0;
+  answer = () => ({ status: 400, data: { error: 'admin notifications only go to someone with the admin role.' } });
+  got = [await push.tell('p1', { title: 'x', body: 'x', url: '/admin.html', kind: 'admin' })];
+  check('…and someone who isn\'t an admin anymore is not told another way', got[0] === 0 && kinds.length === 1);
+  kinds.length = 0;
+  answer = () => ({ status: 400, data: { error: 'kind is one of nothing.' } });
+  await push.tell('p1', { title: 'x', body: 'x', url: '/', kind: 'turn' });
+  await push.tell('p1', { title: 'x', body: 'x', url: '/', kind: 'ban' });
+  check('…it is tried once more at most, and only for the newer kinds', kinds.join() === 'turn,ban,');
+  arks.client.appCall = async (m, p, b) => { calls.push({ p, url: b.url, has: 'url' in b && b.url !== undefined, given: b.urlAsGiven }); return answer(p); };
+
   reset();
   push = fresh();
   answer = () => ({ status: 500, data: {} });

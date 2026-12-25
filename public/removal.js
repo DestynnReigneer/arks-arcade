@@ -498,12 +498,11 @@ window.ArcadeRemoval = (() => {
       for (const r of d.removals || []) await showOne(r);
       // The admin's answer to a ban, then a ban that's over, each shown once.
       for (const a of d.answers || []) {
-        if (a.banned) await tell(`The admin banned you from every lobby ${a.how}${a.why ? ', ' + a.why : ''}.`, 'You can still play on your own.');
-        else await tell('The admin decided not to ban you.', 'You can join lobbies again.');
+        await tell(a.line, a.under);
         await call(`/bans/${a.id}/told`, {}).catch(() => {});
       }
       for (const o of d.over || []) {
-        await tell('You can join lobbies again.');
+        await tell(o.line, o.under);
         await call(`/bans/${o.id}/told`, { over: true }).catch(() => {});
       }
     } catch { /* nothing to show */ }
