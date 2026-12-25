@@ -74,7 +74,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
   // An arcade profile from before, with the same name: it gets linked.
   const { DatabaseSync } = require('node:sqlite');
   const file = path.join(root, 'data', 'test-arksid.db');
-  const db = new DatabaseSync(file);
+  const db = new DatabaseSync(file, { timeout: 5000 });
   db.prepare("INSERT INTO arcade_profiles (id, name, avatar, status, pin_hash, pin_salt) VALUES ('abcdefabcdef0001', 'Milo', 'emoji:🦖', 'approved', 'x', 'y')").run();
   db.close();
   const milo = browser();
@@ -454,7 +454,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
     {
       // Two bans at once, which the pages don't make: the end of one doesn't say they can join.
       const { DatabaseSync } = require('node:sqlite');
-      const db = new DatabaseSync(path.join(root, 'data', 'test-arksid.db'));
+      const db = new DatabaseSync(path.join(root, 'data', 'test-arksid.db'), { timeout: 5000 });
       db.exec('PRAGMA busy_timeout = 5000');
       const cols = 'removal_id, asked_at, player_name, player_profile, player_dev, times, host_name, host_profile, host_dev, lobby, reason, other';
       const twin = state => Number(db.prepare(`INSERT INTO lobby_bans (${cols}, state, length, decided_at) SELECT ${cols}, ?, ?, ? FROM lobby_bans WHERE id = ?`)
