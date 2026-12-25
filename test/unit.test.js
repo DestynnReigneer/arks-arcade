@@ -619,6 +619,22 @@ async function run() {
   const notMine = pd.players[1].hand[0];
   ok('you can only play your own cards on your turn', (() => { try { PD.play(pd, 'b', notMine); return false; } catch (e) { return e.status === 409; } })());
   ok('action cards wear funny names', PD.view({ kind: 'wild4', color: null, variant: 0 }, 'filthy').name.length > 3);
+  {
+    const g = PD.createGame({ players: [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bob' }], drinking: true, level: 'adult' });
+    const gift = Object.keys(g.cards).find(c => g.cards[c].kind === 'gift' && g.cards[c].color === g.color);
+    const other = Object.keys(g.cards).find(c => c !== gift);
+    for (const pile of [g.deck, g.discard, ...g.players.map(p => p.hand)]) if (pile.length > 1 && pile.includes(gift)) pile.splice(pile.indexOf(gift), 1);
+    g.players[0].hand = [gift, other];
+    ok('Uh-Oh: a Gift is lit when there\'s another card to give', PD.snapshot(g, 'a').playable.includes(gift));
+    g.players[0].hand = [gift];
+    ok('Uh-Oh: a Gift isn\'t lit as the last card in a hand', !PD.snapshot(g, 'a').playable.includes(gift));
+    let said = '';
+    try { PD.play(g, 'a', gift, { target: 'b' }); } catch (e) { said = e.message; }
+    ok('Uh-Oh: and playing it says why', said === 'You don\'t have another card to give, so draw one.', said);
+    PD.removePlayer(g, 'b');
+    ok('Uh-Oh: the last one there wins because everyone else left', g.winner === 'a' && g.log.at(-1) === 'Everyone else left, so Ann wins! 🏆' && !g.callouts.some(c => /Everyone else drinks/.test(c.text)), g.log.at(-1));
+  }
+
   const PDC = require(path.join(ROOT, 'partdeux/cards.js'));
   const pdKinds = ['skip', 'draw2', 'reverse', 'nope', 'gift', 'wild', 'wild4'];
   ok('every action card has names at every level', Object.keys(PDC.LEVELS).every(lv => pdKinds.every(k => PDC.FLAVOR[lv][k] && PDC.FLAVOR[lv][k].length >= 3)));

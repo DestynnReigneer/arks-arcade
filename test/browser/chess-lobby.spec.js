@@ -97,6 +97,11 @@ test('Chess: creating a lobby, finding it, Ready, the chat and starting', async 
   await expect(joiner.locator('#lobbyChat .lb-emo-grid button').first()).toBeVisible();
   expect(await joiner.locator('#lobbyChat .lb-emo-tabs button').count()).toBeGreaterThanOrEqual(6);
   await joiner.locator('#lobbyChat .lb-emo-tabs button[data-id="food"]').click();
+  // Big enough for a finger, 44 pixels each way.
+  for (const what of ['tabs', 'grid']) {
+    const box = await joiner.locator(`#lobbyChat .lb-emo-${what} button`).first().boundingBox();
+    expect(Math.min(box.width, box.height), what).toBeGreaterThanOrEqual(43.9);
+  }
   await joiner.locator('#lobbyChat .lb-emo-grid button', { hasText: '🍕' }).click();
   await joiner.locator('#lobbyChat input').press('Enter');
   await expect(host.locator('#lobbyChat .lb-line').last()).toHaveText('Milo 🍕');

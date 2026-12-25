@@ -182,7 +182,7 @@ window.LobbyUI = (() => {
       if (newest === lastId) return;
       lastId = newest;
       lines.replaceChildren();
-      if (!messages.length) lines.append(make('div', 'lb-sys', 'Nothing said yet. Say hi!'));
+      if (!messages.length) lines.append(make('div', 'lb-sys', 'Nobody has said anything yet. Say hi!'));
       for (const m of messages) {
         if (m.system) { lines.append(make('div', 'lb-sys', m.text)); continue; }
         const row = make('div', 'lb-line');
