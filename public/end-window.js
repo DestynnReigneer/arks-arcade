@@ -116,6 +116,7 @@ window.ArcadeEnd = (() => {
       timer = null;
       if (mine !== gen) return;
       cfg = { ...opts };
+      if (P() && P().askSignIn) P().askSignIn();
       tab = cfg.scores ? (cfg.scores.tab || (cfg.scores.tabs && cfg.scores.tabs[0] && cfg.scores.tabs[0].id) || null) : null;
       startSave(mine);
       // A game that ends under the Points chart (points.js) keeps its results until the chart closes, so the
@@ -228,6 +229,7 @@ window.ArcadeEnd = (() => {
     const same = key && [...card.querySelectorAll('button')].find(b => `${b.className}|${b.dataset.i || ''}|${b.textContent}` === key);
     if (same) same.focus({ preventScroll: true }); else focusStart();
   }
+  window.addEventListener('arcade:signin', () => { if (cfg && view === 'main') render(); });
   function draw() {
     card.replaceChildren();
     card.classList.toggle('ew-scores-view', view === 'scores');
@@ -245,6 +247,9 @@ window.ArcadeEnd = (() => {
     if (cfg.detail) left.appendChild(el('div', 'ew-detail', cfg.detail));
     const line = saveLine();
     if (line) left.appendChild(line);
+    // A page left open after its sign-in ended (profile.js).
+    const gone = P() && P().signInEnded ? P().signInEnded() : '';
+    if (gone) left.appendChild(el('div', 'ew-saved ew-plain ew-signin', gone));
 
     const right = el('div', 'ew-right');
     // A game with no Play again (a daily puzzle) has its extra button in the first place, and so does

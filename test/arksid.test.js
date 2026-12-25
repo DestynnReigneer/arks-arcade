@@ -39,7 +39,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
         const text = await res.text();
         let data = null;
         try { data = JSON.parse(text); } catch { data = text; }
-        return { status: res.status, data, url: target, location: res.headers.get('location') };
+        return { status: res.status, data, url: target, location: res.headers.get('location'), cookies: res.headers.getSetCookie() };
       }
       throw new Error('too many redirects');
     }
@@ -74,7 +74,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
   // An arcade profile from before, with the same name: it gets linked.
   const { DatabaseSync } = require('node:sqlite');
   const file = path.join(root, 'data', 'test-arksid.db');
-  const db = new DatabaseSync(file);
+  const db = new DatabaseSync(file, { timeout: 5000 });
   db.prepare("INSERT INTO arcade_profiles (id, name, avatar, status, pin_hash, pin_salt) VALUES ('abcdefabcdef0001', 'Milo', 'emoji:🦖', 'approved', 'x', 'y')").run();
   db.close();
   const milo = browser();
@@ -454,7 +454,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
     {
       // Two bans at once, which the pages don't make: the end of one doesn't say they can join.
       const { DatabaseSync } = require('node:sqlite');
-      const db = new DatabaseSync(path.join(root, 'data', 'test-arksid.db'));
+      const db = new DatabaseSync(path.join(root, 'data', 'test-arksid.db'), { timeout: 5000 });
       db.exec('PRAGMA busy_timeout = 5000');
       const cols = 'removal_id, asked_at, player_name, player_profile, player_dev, times, host_name, host_profile, host_dev, lobby, reason, other';
       const twin = state => Number(db.prepare(`INSERT INTO lobby_bans (${cols}, state, length, decided_at) SELECT ${cols}, ?, ?, ? FROM lobby_bans WHERE id = ?`)
@@ -492,6 +492,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
   const home = (await asAdmin('/api/comm/admin/home-games')).data;
   ok('the admin page says the sign-in service can switch games too', home.arksId === true);
   for (let i = 0; i < 40 && !fake.features; i++) await wait(250);
+  ok('it hands over its own Discord address once, and a blank one says there is none', JSON.stringify(fake.discordAddresses) === '[""]', JSON.stringify(fake.discordAddresses));
   const chessF = (fake.features || []).find(x => x.key === 'game.chess');
   ok('the arcade tells it every game, named, each on for everyone by default',
     !!fake.features && fake.features.every(x => x.key.startsWith('game.') && x.group === 'Games') && fake.features.length >= 14 &&
@@ -556,9 +557,24 @@ async function run({ base, root, fake, admin: ADMIN }) {
   }
 
   console.log('\n-- signing out --');
+  const miloPage = (await milo.me()).profile.id, still = async (b, id) => (await b.call(`/api/arksid/still?as=${id}`)).data;
+  ok('a page left open hears that its person is still signed in', JSON.stringify(await still(milo, miloPage)) === '{"on":true,"same":true}');
+  ok('…but not for somebody else, and not without saying who', (await still(milo, 'nobody')).same === false && (await milo.call('/api/arksid/still')).data.same === false);
+  {
+    // The page belongs to someone else, and Milo is the one signed in: asking says so, and isn't Milo using the arcade.
+    const db = new (require('node:sqlite').DatabaseSync)(path.join(root, 'data', 'test-arksid.db')), age = () => db.prepare('UPDATE arcade_signins SET checked_at = checked_at - 600000').run();
+    const used = () => JSON.stringify(db.prepare('SELECT token_hash, used_at FROM arcade_signins ORDER BY token_hash').all());
+    const touches = fake.sessionTouches, checks = fake.sessionChecks, before = used();
+    let last = null;
+    for (let i = 0; i < 4; i++) { age(); last = await milo.call('/api/arksid/now'); }
+    ok('…and when somebody else is signed in, it says who, and nothing more', JSON.stringify(Object.keys(last.data.who)) === '["id","name"]' && last.data.who.id === miloPage);
+    ok('…without counting as them using the arcade', fake.sessionChecks > checks && fake.sessionTouches === touches && used() === before && last.cookies.length === 0);
+    db.close();
+  }
   const out = await milo.call('/auth/signout', { method: 'POST', follow: false });
   ok('signing out ends the arcade sign-in only, and stays on the arcade (contract v19)', out.data.next === '/');
   ok('…and the device is signed out', (await milo.me()).signedIn === false);
+  ok('…and a page left open hears that too', (await still(milo, miloPage)).same === false);
 
   console.log('\n-- an adult pass ends with the sign-in it was made for --');
   {

@@ -7,6 +7,32 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## A page left open says when its sign-in ended (2026-12-25)
+
+- `watchSignIn` in `public/profile.js` asks when someone comes back to the page, when another tab changes who's playing,
+  and every two minutes while the page is on the screen. A line under the top bar then says scores won't count for that
+  person, with Sign in, or Play as whoever is signed in now. Nothing else on the page changes, because a game could be
+  going, and the button asks first about a game that would be lost.
+- `GET /api/arksid/still?as=<profile id>` only glances at what the arcade already knows. When it says no,
+  `GET /api/arksid/now` makes sure and says who's signed in instead. Neither counts as anyone using the arcade: with Milo
+  signed in, Alex's old page asking `/api/arksid/me` would have kept Milo signed in.
+- The line waits while a game is going (`ArcadeBack.inside`, or `wouldLose` in Wordless) or a window is open, and ignores
+  taps for its first half second. The card at the end of a game says the same sentence (`ArcadeProfile.signInEnded`).
+- TVs and pages nobody was signed in on never ask.
+
+## Feedback is posted in the arcade's own Discord channel again (2026-12-25)
+
+Built against contract v23 of the sign-in service.
+
+- Feedback goes to the sign-in service's inbox, so that's what posts about it on Discord, and it only knew its own channel.
+  The arcade hands it the address in `DISCORD_WEBHOOK_URL` now when it starts (`arcade/discord-address.js`), so feedback
+  shows up in the arcade's channel. Nothing changes in `.env` or the compose file.
+- Theme requests, trivia requests and recovery warnings are still posted by the arcade itself, exactly as before.
+- The arcade never waits for it. When the service can't be reached, or is an older one, it tries again after a minute, then a
+  little later each time up to an hour, and says nothing. An address the service turns down gets one line in the log,
+  without the address. Without a sign-in service nothing is handed over.
+- Tests: `test/discord-address.test.js`.
+
 ## Announcing a new game, and who lost 1st place (2026-12-24)
 
 Built against ARKS ID contract v22.

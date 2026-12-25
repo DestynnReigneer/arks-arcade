@@ -91,7 +91,7 @@ async function run({ base, root }) {
   {
     // A new game's `<id>_scores` table, made straight in the test database.
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(path.join(root, 'data', 'test.db'));
+    const db = new DatabaseSync(path.join(root, 'data', 'test.db'), { timeout: 5000 });
     db.exec(`CREATE TABLE IF NOT EXISTS laterball_scores (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, initials TEXT NOT NULL,
       profile_name TEXT, score INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
     const id = Number(db.prepare('INSERT INTO laterball_scores (day, initials, score) VALUES (?, ?, ?)').run('2026-11-01', 'LTR', 4321).lastInsertRowid);

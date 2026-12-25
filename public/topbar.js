@@ -450,7 +450,9 @@ window.ArcadeBack = (() => {
   // (The top bar's menu can have two, and takes its own off: waffle.js.)
   if (popupUp() && !history.state.arksMenu) { skipPops++; history.back(); }
 
-  return { setup, sync, back, ask, leave, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); } };
+  return { setup, sync, back, ask, leave, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); },
+    // A game that would be lost is on the screen (`losing`). Wordless has no menu of its own to go back to, so it only says this.
+    get wouldLose() { try { return !!wouldLose && !!wouldLose(); } catch { return false; } } };
 })();
 
 // The home page's quick menu (press and hold a game card) opens a game at one spot:

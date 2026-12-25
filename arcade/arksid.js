@@ -336,18 +336,19 @@ function createArksId({ client, now = Date.now, profiles }) {
   // sign-in keeps working until it would have ended anyway.
   // within: how old the last check may be, in milliseconds (a TV showing an
   // unlock code asks every couple of seconds).
-  async function current(req, { fresh = false, within = CHECK_MS } = {}) {
+  // quiet: a page left open is asking, so it doesn't count as anyone using the arcade.
+  async function current(req, { fresh = false, within = CHECK_MS, quiet = false } = {}) {
     const token = readCookie(req, COOKIE);
     if (!token || token.length > 100) return null;
     const row = db.db.prepare('SELECT * FROM arcade_signins WHERE token_hash = ?').get(hash(token));
     if (!row) return null;
-    db.db.prepare('UPDATE arcade_signins SET used_at = ? WHERE token_hash = ?').run(now(), row.token_hash);
+    if (!quiet) db.db.prepare('UPDATE arcade_signins SET used_at = ? WHERE token_hash = ?').run(now(), row.token_hash);
     // fresh: the person just changed something on their ARKS ID account page,
     // so ask now instead of waiting for the next check (at most every 5 seconds).
     const due = now() - row.checked_at > Math.min(within, CHECK_MS) || (fresh && now() - row.checked_at > 5000);
     if (client && (due || now() >= row.expires_at)) {
       let s = null;
-      try { s = await client.session(row.session_id, true); } catch { /* unreachable */ }
+      try { s = await client.session(row.session_id, !quiet); } catch { /* unreachable */ }
       const user = s && s.valid ? cleanUser(s.user) : null;
       if (s && (!s.valid || !user || user.id !== row.user_id)) { tvAdult.delete(row.user_id); end(token); endSession(row.session_id); return null; }
       // Losing touch with ARKS ID puts a TV back in family mode.
@@ -629,6 +630,18 @@ function createArksId({ client, now = Date.now, profiles }) {
         if (me.tv) Object.assign(out, { tv: true, adult: !!me.adultMode, adultMode: me.adultMode });
       }
       res.json(out);
+    });
+
+    // For a page left open, which asks now and then whether the person it was opened as is still the one signed in.
+    // Neither question keeps anyone signed in, whoever that is by now. The first is only a glance at what the arcade
+    // already knows. When it says no, the second makes sure, and says who's signed in instead.
+    router.get('/api/arksid/still', (req, res) => {
+      const me = client ? glance(req) : null;
+      res.set('Cache-Control', 'no-store').json({ on: !!client, same: !!me && me.profileId === String(req.query.as || '') });
+    });
+    router.get('/api/arksid/now', async (req, res) => {
+      const me = client ? await current(req, { quiet: true }) : null;
+      res.set('Cache-Control', 'no-store').json({ on: !!client, who: me ? { id: me.profile.id, name: profiles.pub(me.profile).name } : null });
     });
 
     // A person's photo or team picture, fetched from ARKS ID server to server

@@ -69,6 +69,7 @@ const ArcadeProfile = (() => {
       try { localStorage.removeItem('arksid.signedOut'); } catch { /* no storage */ }
       set({ id: me.profile.id, name: me.profile.name, avatar: me.profile.avatar, token: me.token,
         boardShow: me.profile.boardShow, initials: me.profile.initials, arksid: true, role: me.role, adult: me.adult });
+      if (!onTv && !me.tv) watchSignIn(me.profile);
     } else {
       if (cur && (!cur.guest || (me.deviceChecked && !me.guestAllowed))) set(null);
       if (onTv) return Id;
@@ -147,8 +148,95 @@ const ArcadeProfile = (() => {
     forgetAdultUnlocks({ seats: !me.signedIn });
     location.reload();
   }
+  // A page can stay open after its sign-in ended (another tab signed out, someone else signed in, or it ran out). It
+  // still shows that person's name, but its scores don't count for them anymore. So it asks when someone comes back to
+  // it, and every two minutes while it's on the screen, and says so in a line under the top bar. The line waits while a
+  // game is going or a window is open, and nothing else on the page changes by itself.
+  const ASK_EVERY = 2 * 60 * 1000, ASK_GAP = 5000;
+  // What the line says, for the card at the end of a game (end-window.js), which has it too: someone who only presses
+  // Play again never gets to the menu where the line shows. '' while all is well.
+  let ended = '', askSignIn = () => {};
+  const setEnded = text => { if (text === ended) return; ended = text; window.dispatchEvent(new CustomEvent('arcade:signin')); };
+  function watchSignIn(mine) {
+    let askedAt = Date.now(), asking = false, told = '';
+    async function ask() {
+      if (asking || Id.leaving || document.hidden || Date.now() - askedAt < ASK_GAP) return;
+      asking = true; askedAt = Date.now();
+      try {
+        const quick = await fetch('/api/arksid/still?as=' + encodeURIComponent(mine.id), { cache: 'no-store' });
+        const still = quick.ok ? await quick.json() : null;
+        if (!still || still.on !== true) return;
+        if (still.same === true) { told = ''; setEnded(''); hideLine(); return; }
+        // The glance can be behind. This answer decides, and neither counts as anyone using the arcade.
+        const res = await fetch('/api/arksid/now', { cache: 'no-store' });
+        const answer = res.ok ? await res.json() : null;
+        if (!answer || answer.on !== true || answer.who === undefined || Id.leaving) return;
+        const now = answer.who;
+        if (now && now.id === mine.id) { told = ''; setEnded(''); hideLine(); return; }
+        const news = now ? now.id : 'nobody';
+        if (told === news) return;
+        told = news;
+        const says = now ? `${now.name} is signed in on this device now, so scores here won't count for ${mine.name}.`
+          : `You're signed out, so your scores won't count for ${mine.name}.`;
+        setEnded(says);
+        showLine(now, says);
+      } catch { /* offline: ask again later */ } finally { asking = false; }
+    }
+    askSignIn = ask;
+    document.addEventListener('visibilitychange', ask);
+    window.addEventListener('focus', ask);
+    // Another tab signed out, or someone else signed in there.
+    window.addEventListener('storage', e => { if (e.key === KEY && (get() || {}).id !== mine.id) { askedAt = 0; setTimeout(ask, 300); } });
+    setInterval(ask, ASK_EVERY);
+  }
+  let line = null, lineTimer = null, shownAt = 0;
+  const hideLine = () => { clearInterval(lineTimer); if (line) { line.remove(); line = null; } };
+  const WINDOWS = '[role="dialog"], [aria-modal="true"], .overlay, .modal, .ah-menu.open';
+  const onScreen = el => el.getClientRects().length > 0 && (el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden');
+  const inTheWay = () => (!!window.ArcadeBack && (ArcadeBack.inside || ArcadeBack.wouldLose)) || [...document.querySelectorAll(WINDOWS)].some(onScreen);
+  // Shows the line when nothing's in the way, right under the top bar (which can move, like when a phone is turned).
+  function placeLine() {
+    if (!line) return;
+    const wait = inTheWay();
+    if (!wait) {
+      // (On a phone held sideways a game's header can have no box of its own, only the bar in it.)
+      const under = Math.max(0, ...[...document.querySelectorAll('header, .ah-bar')].map(b => b.getBoundingClientRect().bottom));
+      line.style.top = Math.round(under + 8) + 'px';
+      if (line.style.display === 'none') shownAt = performance.now();
+    }
+    line.style.display = wait ? 'none' : 'flex';
+  }
+  function showLine(now, says) {
+    hideLine();
+    line = document.createElement('div');
+    line.className = 'signin-line';
+    line.setAttribute('role', 'status');
+    line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);z-index:45;box-sizing:border-box;width:min(440px,calc(100vw - 24px));display:none;align-items:center;gap:10px;padding:10px 8px 10px 14px;border-radius:14px;border:1px solid #ffd23f;background:#1c1033;color:#fff;font:600 15px/1.35 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.5)';
+    // It can come up where a tap was about to land, so for half a second taps on it don't count.
+    line.addEventListener('click', e => { if (e.detail > 0 && performance.now() - shownAt < 500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    const text = document.createElement('span');
+    text.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere';
+    text.textContent = says;
+    const btn = (label, css) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = 'min-height:44px;border-radius:10px;font:inherit;cursor:pointer;' + css; return b; };
+    const go = btn(now ? `Play as ${now.name}` : 'Sign in', 'max-width:40%;padding:6px 12px;border:0;background:#ffd23f;color:#1c1033;font-weight:800;overflow-wrap:anywhere');
+    const shut = btn('✕', 'min-width:44px;padding:0;border:0;background:transparent;color:inherit');
+    shut.setAttribute('aria-label', 'Close');
+    shut.onclick = hideLine;
+    go.onclick = async () => {
+      // A game that would be lost asks first.
+      if (window.ArcadeBack && ArcadeBack.leave && !(await ArcadeBack.leave())) return;
+      Id.leaving = true;
+      if (now) location.reload(); else location.href = '/auth/signin?return=' + here();
+    };
+    line.append(text, go, shut);
+    document.body.appendChild(line);
+    placeLine();
+    lineTimer = setInterval(placeLine, 400);
+  }
+
   async function signOut() {
     let next = '/';
+    Id.leaving = true;
     // Noted first, so leaving the page before the answer comes back still counts.
     try { localStorage.setItem('arksid.signedOut', '1'); } catch { /* no storage */ }
     try { next = (await (await fetch('/auth/signout', { method: 'POST' })).json()).next || '/'; } catch { /* go home */ }
@@ -645,5 +733,5 @@ const ArcadeProfile = (() => {
     }
   }
 
-  return { get, set, name, token, initials, guestId, onChange, open, askIfNobody, avatarEl, fillNames, openAccount, notifyTurnedOn, arksId: () => Id };
+  return { get, set, name, token, initials, guestId, onChange, open, askIfNobody, avatarEl, fillNames, openAccount, notifyTurnedOn, arksId: () => Id, signInEnded: () => ended, askSignIn: () => askSignIn() };
 })();
