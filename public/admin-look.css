@@ -101,3 +101,13 @@
 .blurb-row .blurb-count { font-size: 11px; color: var(--dim, #a993c4); padding-top: 10px; min-width: 52px; text-align: right; }
 .blurb-row .blurb-orig { grid-column: 2 / -1; font-size: 12px; color: var(--dim, #a993c4); }
 @media (max-width: 600px) { .blurb-row { grid-template-columns: minmax(0, 1fr) auto; } .blurb-row label { grid-column: 1 / -1; padding: 0; } .blurb-row .blurb-orig { grid-column: 1 / -1; } }
+
+/* Announcing a new game (admin-announce.js): the choices on the page, and the card that asks before it's sent. */
+#announceBox [hidden] { display: none; }
+#announceWhat { margin-top: 12px; }
+#announceWhat .arm-field > span { display: block; font-size: 11px; color: var(--text); opacity: .6; margin-bottom: 4px; }
+#announceForm textarea, #announceForm select { font-size: 16px; }
+#announceForm .small-btn, #announceAgain { min-height: 44px; padding: 10px 22px; font-size: 15px; }
+#announceMsg { line-height: 1.5; margin: 10px 0 0; }
+#announceAgain { margin-top: 10px; }
+.announce-say { border: 1px solid #4a3a70; border-radius: 12px; padding: 10px 12px; overflow-wrap: anywhere; }

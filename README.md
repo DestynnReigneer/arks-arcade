@@ -635,6 +635,7 @@ Visit `/admin.html`. With ARKS ID sign-in on, an admin signed in there goes stra
 - Profiles: rename or remove a profile (their old scores stay on the boards), and with ARKS ID on, move a profile's link to another account. A request left over from before profiles needed ARKS ID can be turned down (or, with ARKS ID on, approved)
 - See whether adult levels are on (they need ARKS ID)
 - Home page games: reorder them, hide them, or turn one off while it's being worked on (it stays on the home page, faded, under a "Pardon our dust" sign)
+- Announce a new game, or something new in one (only with ARKS ID, contract v22 or newer): choose devices, Discord or both. Only people who can open the game hear about it on their devices, and the same thing never goes out twice within 30 days
 - Comm Center: the feedback inbox (with screenshots, the page and device each message came from, and a Copy for chat button), announcements, high-score boards, Spin & Solve and Know-It-All packs and requests
 
 **Boards:**

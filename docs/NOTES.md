@@ -7,6 +7,38 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Announcing a new game, and who lost 1st place (2026-12-24)
+
+Built against ARKS ID contract v22.
+
+- **Announce a new game** is on the admin page's Arcade tab (`public/admin-announce.js`, `arcade/announce.js`). The
+  admin chooses a game, and either the game itself (the words are always the same) or something in it (they write up
+  to 200 characters). A card then shows the words, asks where they go (Devices, Discord or Both), and sends them after
+  a second press. Without ARKS ID the section isn't there.
+- **Who hears about it:** the game's own switch goes along (`feature: game.<id>`), so ARKS ID only tells people who
+  can open the game. Everyone in a Discord channel can read a post, so for a game that isn't open to everyone the card
+  starts on Devices and says why. "Everyone" is asked fresh each time (`closedNow` in `arcade/switches.js`): as nobody
+  signed in, and as up to ten kids, teens and TVs signed in here. A kid who isn't signed in here can't be asked about. When any of
+  those questions gets no answer, that counts as not everyone, and the card says it couldn't check.
+- **Not twice:** the tag is `news-<game>`, or that and a fingerprint of the words for something new in it. When it went
+  out in the last 30 days, or only admins can open the game, or no Discord channel gets News, the admin reads that
+  nothing was sent.
+- **An older ARKS ID** (before v22) would skip over where it goes and send a Discord-only announcement to every
+  device. So the arcade asks first, with news that has no tag, which every version turns down (`ready`). If the
+  answer isn't one it knows, the page says ARKS ID needs its update and nothing goes out.
+- **Trophies say who lost 1st place** (`lost`) for every game that sends one, and Rambler says who took it now.
+  `firstPlace` in `arcade/trophies.js` reads it from the same list the trophy page shows, before the new score is saved.
+  A new game that sends a trophy asks it the same way. Guests have no id, and your own id is left out.
+- **A tie doesn't take 1st place anymore** in the games that share `arcade/scores.js`, and in Wordless. It used to be
+  announced as taken, on the home page and on Discord, though the trophy page kept whoever was there first. A
+  Campaign in Tower Defense that catches up and then goes past says so once, when it goes past.
+- **High-score posts say "took 1st place on"** instead of "took #1 on". Older ones are shown that way too (`rowToPost` in
+  `arcade/comm.js`); the saved rows stay as they were.
+- **Small fixes:** a score of 1 is "1 point" (`comm.many`), and Shuffle Scuffle's trophy says "family words, all time"
+  instead of "family daily", because it's the best score of all the daily sets.
+- **Tests:** `test/first-place-check.js` (every game's round of scores), `test/announce.test.js` and
+  `test/browser/announce.spec.js`.
+
 ## The top bar's menu is shared, and the home page has it (2026-12-24)
 
 - **The menu behind the nine-square button is a kit file now:** `public/waffle.js` and `waffle.css`, moved out of
@@ -70,7 +102,6 @@ Built against ARKS ID contract v21. With an older ARKS ID, or without one, there
 - **Browser tests:** `openPage` carries on after 10 seconds when Chromium loses track of a request. Every time it does
   is printed at the end of the run with the page and what it was waiting for, and more than three fail the run
   (`test/browser/quiet-reporter.js`).
-- Still to come: announcing a new game from the admin page.
 
 ## Spin & Solve on several devices (built 2026-12-05, finished 2026-12-23)
 

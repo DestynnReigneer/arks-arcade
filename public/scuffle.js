@@ -368,7 +368,7 @@
         const r = await api(`/api/scuffle/solo/${id}/save`, who);
         st.saved = true;
         // Celebrations are real: the banner only says #1 when the board says so.
-        if (r.dayRank === 1 && window.Fx) { Fx.banner(r.allRank === 1 ? 'BEST EVER!' : 'TOP OF TODAY!', 'You\'re #1', { ms: 2200 }); Fx.burst({ count: 200, coins: 30 }); }
+        if (r.dayRank === 1 && window.Fx) { Fx.banner(r.allRank === 1 ? 'BEST EVER!' : 'TOP OF TODAY!', 'You\'re in 1st place', { ms: 2200 }); Fx.burst({ count: 200, coins: 30 }); }
         return { rank: r.dayRank, where: 'for today', id: r.id };
       } : null,
       noSave: daily ? 'Your score is on today\'s board.' : 'Free play scores don\'t go on the board. Try the daily letters for that.',

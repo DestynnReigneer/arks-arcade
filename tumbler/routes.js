@@ -28,6 +28,7 @@ const SLACK_MS = process.env.NODE_ENV === 'test' && process.env.TUMBLER_SLACK_MS
 // Runs that were never finished are forgotten after a day.
 const KEEP_RUNS_MS = 24 * 60 * 60 * 1000;
 const { boardWho } = require('../arcade/board-who');
+const { firstPlace } = require('../arcade/trophies');
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 db.db.exec(`
@@ -134,6 +135,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy } = {}) {
   const as = boardWho({ profileToken, name, avatar, initials, playedBy });
   const { profile } = as;
   const ini = as.initials;
+  const first = firstPlace('tumbler', 'pops');
   const info = db.db.prepare(`INSERT INTO tumbler_scores (run_id, day, initials, profile_id, profile_name, profile_avatar, score, level, pins, best_streak, rules)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(run.id, run.day, ini, profile ? profile.id : null,
     as.name, as.avatar, run.score, run.level, run.pins, run.best_streak, RULES_VERSION);
@@ -147,10 +149,10 @@ function save(id, { initials, name, avatar, profileToken, playedBy } = {}) {
   if (allRank === 1) {
     const shout = profile ? (profiles().boardName(profile.id) || {}).label || profile.name : as.name || ini;
     comm.safePost({
-      trophy: { game: 'Tumbler Rumble', profileId: profile ? profile.id : null, name: shout, score: `${run.score.toLocaleString('en-US')} locks`, url: '/tumbler.html' },
+      trophy: { game: 'Tumbler Rumble', profileId: profile ? profile.id : null, name: shout, score: comm.many(run.score, 'lock'), lost: first && first.profileId, url: '/tumbler.html' },
       kind: 'highscore', emoji: '🔓', game: 'tumbler',
       title: `${shout} set the best Tumbler Rumble score ever`,
-      body: `${shout} popped ${run.score.toLocaleString('en-US')} locks in a row on Tumbler Rumble without a miss, the best anyone has done. Think you can pop more?`
+      body: `${shout} popped ${comm.many(run.score, 'lock')} in a row on Tumbler Rumble without a miss, the best anyone has done. Think you can pop more?`
     });
   }
   return { id: scoreId, dayRank, allRank, score: run.score };

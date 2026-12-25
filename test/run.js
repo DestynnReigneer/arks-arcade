@@ -172,7 +172,8 @@ function resetTestDb() {
     'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm',
     'test-renew.db', 'test-renew.db-journal', 'test-renew.db-wal', 'test-renew.db-shm',
     'test-hold.db', 'test-hold.db-journal', 'test-hold.db-wal', 'test-hold.db-shm',
-    'test-jackpot.db', 'test-jackpot.db-journal', 'test-jackpot.db-wal', 'test-jackpot.db-shm']) {
+    'test-jackpot.db', 'test-jackpot.db-journal', 'test-jackpot.db-wal', 'test-jackpot.db-shm',
+    'test-first.db', 'test-first.db-journal', 'test-first.db-wal', 'test-first.db-shm']) {
     try { fs.unlinkSync(path.join(dir, f)); } catch { /* not there */ }
   }
 }
@@ -263,6 +264,11 @@ ${'='.repeat(60)}`);
     const bellResult = await require('./bell.test.js').run({ base: TD_BASE, fake, fetch });
     total += bellResult.pass + bellResult.fail;
     failed += bellResult.fail;
+    // Announcing a new game from the admin page, and who lost 1st place, on the same arcade.
+    console.log(`\n${'='.repeat(60)}\n  announce\n${'='.repeat(60)}`);
+    const announceResult = await require('./announce.test.js').run({ base: TD_BASE, offBase: BASE, fake, fetch, admin: 'test-admin-token' });
+    total += announceResult.pass + announceResult.fail;
+    failed += announceResult.fail;
     // Limits last as long as a server does, so the tests that use one up get a
     // server of their own, on its own database.
     console.log(`\n${'='.repeat(60)}\n  limits\n${'='.repeat(60)}`);

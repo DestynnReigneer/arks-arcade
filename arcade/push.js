@@ -31,8 +31,8 @@ function createPush({ arks }) {
   // Tells the person behind an arcade profile something, on every phone they
   // turned notifications on. Never throws, and nobody waits for it: a game
   // move doesn't fail because a phone couldn't be reached.
-  // It also says what kind of news it is (turn, started, chat; news, ban and admin only go to devices and the
-  // bell), who it's from and which game, so ARKS ID can send it to the person's phone, to Discord's #turns channel, or both, as they chose.
+  // It also says what kind of news it is (turn, started, chat, news, ban, admin), who it's from and which game, so
+  // ARKS ID can send it to the person's devices, to Discord, or both, as they chose.
   const accountOf = profileId => {
     const p = db.db.prepare("SELECT arksid_user FROM arcade_profiles WHERE id = ? AND status = 'approved'").get(String(profileId || ''));
     return p && p.arksid_user ? p.arksid_user : null;
@@ -84,15 +84,19 @@ function createPush({ arks }) {
       .then(r => (NEWER.includes(extra.kind) && r && r.status === 400 && /^kind is one of/i.test((r.data || {}).error || '') ? send({ ...extra, kind: undefined }) : r))
       .then(r => (refused('/push/send', 'a notification', r).status === 200 ? Number(r.data.sent) || 0 : 0)).catch(() => 0);
   }
-  // A new #1 on an all-time board, for Discord's #trophies channel (v16). Never throws.
-  function trophy({ game, profileId, name, score, board, url }) {
+  // A new 1st place on an all-time leaderboard, for Discord (v16). `lost` is the profile that was in 1st place until
+  // now (v22), so the sign-in service can tell that person the way they chose. Never throws.
+  function trophy({ game, profileId, name, score, board, url, lost }) {
     const who = profileId ? accountOf(profileId) : null;
-    const page = pagePath('A new #1 for the trophy channel', url);
+    const page = pagePath('A new 1st place for the trophy channel', url);
     if (!page.ok) return Promise.resolve(false);
     const body = { game: String(game).slice(0, 40), score: String(score), url: page.url, ...asGiven(url) };
     if (board) body.board = String(board).slice(0, 40);
     if (who) body.who = who; else body.name = String(name || 'Someone').slice(0, 30);
-    return arks.client.appCall('POST', '/discord/trophy', body).then(r => refused('/discord/trophy', 'a new #1 for the trophy channel', r).status === 200 && !!r.data.posted).catch(() => false);
+    // Beating your own score loses nobody anything, and a guest has no account to tell.
+    const loser = lost ? accountOf(lost) : null;
+    if (loser && loser !== who) body.lost = loser;
+    return arks.client.appCall('POST', '/discord/trophy', body).then(r => refused('/discord/trophy', 'a new 1st place for the trophy channel', r).status === 200 && !!r.data.posted).catch(() => false);
   }
 
   function routes() {

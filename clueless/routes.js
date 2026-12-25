@@ -34,6 +34,7 @@ const MIN_MS_PER_SQUARE = process.env.NODE_ENV === 'test' && process.env.CLUELES
   ? Number(process.env.CLUELESS_MIN_MS_PER_SQUARE) : 300;
 const KEEP_RUNS_MS = 3 * 24 * 60 * 60 * 1000;
 const { boardWho, isTv } = require('../arcade/board-who');
+const { firstPlace } = require('../arcade/trophies');
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 db.db.exec(`
@@ -367,6 +368,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
     throw fail(`You already have a time on the ${label} board for this day. Only your first finish of the day counts, because the puzzle stays the same all day.`, 409);
   }
   const reveals = revealedOf(run).length;
+  const first = firstPlace('clueless', run.level);
   const info = db.db.prepare(`INSERT INTO clueless_scores (day, level, who, initials, profile_id, profile_name, profile_avatar, time_ms, checks, reveals)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(run.day, run.level, who, ini, profile ? profile.id : null,
     as.name, as.avatar, run.time_ms, run.checks, reveals);
@@ -379,7 +381,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   if (allRank === 1) {
     const shout = profile ? (profiles().boardName(profile.id) || {}).label || profile.name : as.name || ini;
     comm.safePost({
-      trophy: { game: 'Clueless Crosswords', profileId: profile ? profile.id : null, name: shout, score: clock(run.time_ms), board: label, url: '/clueless.html' },
+      trophy: { game: 'Clueless Crosswords', profileId: profile ? profile.id : null, name: shout, score: clock(run.time_ms), board: label, lost: first && first.profileId, url: '/clueless.html' },
       kind: 'highscore', emoji: '📰', game: 'clueless',
       title: `${shout} set the fastest Clueless Crosswords ${label} time ever`,
       body: `${shout} solved the ${label} crossword in ${clock(run.time_ms)}, the quickest anyone has done it. Today's puzzle is waiting if you want a go.`

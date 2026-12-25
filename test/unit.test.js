@@ -2317,6 +2317,12 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-jackpot.db' }, encoding: 'utf8' });
     for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok(label, passed, extra || '');
   }
+  // Who was in 1st place until now, for every game that sends a trophy, in its own process and database too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/first-place-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-first.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok('1st place: ' + label, passed, extra || '');
+  }
   // How long a ban lasts and how much is left, in words (arcade/removals.js), in its own process too.
   {
     const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/ban-times-check.js')],
