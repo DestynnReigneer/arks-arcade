@@ -16,6 +16,7 @@
 //   fly(page)     sends the next ball on its way and stops while it's still undecided 
 //   missed(facts) the facts once that ball has counted as missed
 //   line(facts)   the line under the paused game and in the kept record
+//   longest       sets up the longest thing the waiting game can say after a missed ball, and answers it (optional)
 //   miss          what the waiting game says after a ball on its way counted as missed
 //   lines(page)   the game's line for the numbers the maintainer approved it with, and its singulars
 //   now(page)     where the ball is, in the game's own word (optional)
@@ -49,6 +50,7 @@ const GAMES = [
     fly: page => page.evaluate(() => { const g = CabTest.game; CabTest.manual(true); for (let k = 0; k < 900 && g.phase !== 'pitch'; k++) CabTest.step(1 / 30); CabTest.tick(0.1); return g.phase; }),
     flying: 'pitch',
     miss: 'Your last pitch counted as a strike.',
+    longest: page => page.evaluate(() => { const g = CabTest.game; g.pitches += 2 - g.strikes; g.strikes = 2; return 'Your last pitch was strike three, so that\'s an out.'; }),
     missed: f => Object.assign({}, f, { strikes: f.strikes + 1, pitches: f.pitches + 1 }),
     line: f => `Paused with ${f.runs} ${f.runs === 1 ? 'run' : 'runs'} and ${f.outs} ${f.outs === 1 ? 'out' : 'outs'}`,
     lines: page => page.evaluate(() => { const g = CabTest.game; return [g.pausedLine({ runs: 4, outs: 2 }), g.pausedLine({ runs: 1, outs: 1 }), g.pausedLine({ runs: 0, outs: 0 })]; }),
@@ -491,6 +493,7 @@ for (const G of LIST) {
       await page.locator('.cab-go').click();
       await G.play(page);
       // (with a ball on its way, so the line is the longest it gets)
+      const says = G.longest ? await G.longest(page) : G.miss;
       expect(await G.fly(page)).toBe(G.flying);
       await page.goBack();
       await expect.poll(() => phase(page)).toBe('held');
@@ -510,7 +513,7 @@ for (const G of LIST) {
       // The paused line is whole inside the game, and nothing of the game's own stands over it (the Launcher's
       // Power meter is put away while the game waits).
       await inside('.cab-msg');
-      await expect(page.locator('.cab-msg')).toContainText(G.miss);
+      await expect(page.locator('.cab-msg')).toContainText(says);
       await expect(page.locator('.cab-smeter')).toBeHidden();
       const [line, btns] = [await page.locator('.cab-msg').boundingBox(), await page.locator('.held-btns').boundingBox()];
       expect(line.y + line.height).toBeLessThanOrEqual(btns.y + 0.5);

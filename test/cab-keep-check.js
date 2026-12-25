@@ -190,8 +190,9 @@ for (const [name, def] of Object.entries(GAMES)) {
     for (let w = Math.floor(A.rnd() * 240 * 3.4); w > 0; w--) g.update(H, true);
     if (!(g.levelUpT > 0)) continue;
     g.press();
-    if (g.ballSt && g.undecided()) freeSaid++;
-    for (let i = 0; i < 240 * 7; i++) g.update(H, true);
+    // (asked all the way down: the next level starts while the ball is still falling)
+    if (g.undecided()) freeSaid++;
+    for (let i = 0; i < 240 * 7; i++) { g.update(H, true); if (g.undecided()) freeSaid++; }
     if (g.ups !== 1 || g.ballSt || !g.carObjs.some(c => c.lit)) continue;
     landed++;
     const d = g.freeze();
