@@ -352,8 +352,6 @@
   let opening = 0;
   let here = false;               // the levels have answered, or been given up on
   let looked = false;             // a puzzle already under way on this device has been looked for
-  // Only the server saying a puzzle isn't there means it's gone. Anything else is a bad connection, and it's still there.
-  const lost = e => { if (e.status === 404) return null; throw e; };
   async function openLevel(lv, md = mode) {
     const ticket = ++opening;
     level = lv; mode = md;
@@ -379,7 +377,7 @@
     looked = !!key && !had;
     if (had) {
       try {
-        const state = await api(`/api/clueless/run/${had}`).catch(lost);
+        const state = await ArcadeKit.savedRun(`/api/clueless/run/${had}`);
         if (ticket !== opening) return;
         looked = true;
         if (!state) throw new Error('gone');
@@ -425,13 +423,14 @@
       // A puzzle already under way couldn't be looked for (today's date never came, or the connection dropped). It is
       // now, before a new one could be put over it.
       if (!looked) {
+        $('coverBtn').textContent = 'Loading…';
         if (!today) learn(await ArcadeKit.levels('/api/clueless/levels').catch(() => { throw new Error(NOT_HERE); }));
         if (ticket !== opening) return;
         await openLevel(level);
         if (ticket + 1 !== opening) return;
         if (!looked) throw new Error(NOT_HERE);
         ticket = opening;
-        if (run) { busy = false; if (run.paused) await setPaused(false); else showState(); return; }
+        if (run) { busy = false; if (run.paused) await setPaused(false); else if (!run.finished) showState(); return; }
       }
       const state = await api('/api/clueless/start', mode === 'free' ? { level, free: true } : { level, profileToken: token() });
       if (state.level !== level || ticket !== opening) return;
@@ -445,6 +444,7 @@
       Blip.unlock();
     } catch (e) {
       toast(e.message, 4000);
+      if ($('coverBtn').textContent === 'Loading…') $('coverBtn').textContent = 'Start';
     } finally { busy = false; }
   }
 

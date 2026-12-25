@@ -128,9 +128,9 @@ for (const [game, [, other]] of Object.entries(LEVELS)) {
     return { before, starts: () => starts };
   }
   // Fails the first `times` requests that match, then lets the rest through.
-  async function failing(page, url, times) {
+  async function failing(page, url, times, answer = r => r.abort()) {
     let n = 0;
-    await page.route(url, route => (route.request().method() === 'GET' && n++ < times ? route.abort() : route.continue()));
+    await page.route(url, route => (route.request().method() === 'GET' && n++ < times ? answer(route) : route.continue()));
     return () => n;
   }
 
@@ -143,18 +143,29 @@ for (const [game, [, other]] of Object.entries(LEVELS)) {
     expect(await saved(page)).toEqual(it.before);
   });
 
-  for (const [what, url, times] of [['the levels never came', `**/api/${game}/levels`, 3], ['the puzzle itself didn\'t load', `**/api/${game}/run/*`, 2]]) {
+  // Each of these happens twice, so the first Start says so and the second one finds the puzzle.
+  const run = `**/api/${game}/run/*`;
+  const BAD = {
+    'the levels never came': [`**/api/${game}/levels`, 3, r => r.abort()],
+    'the levels were cut off part way': [`**/api/${game}/levels`, 3, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"day":"20' })],
+    'the puzzle itself didn\'t load': [run, 2, r => r.abort()],
+    'the puzzle was cut off part way': [run, 2, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"runId":"' })],
+    'the arcade was restarting': [run, 2, r => r.fulfill({ status: 502, body: 'Bad gateway' })]
+  };
+  for (const [what, [url, times, answer]] of Object.entries(BAD)) {
     test(`${game}: when ${what}, Start brings back the puzzle under way`, async ({ page }) => {
       const it = await underWay(page);
-      const asked = await failing(page, url, times);
+      const asked = await failing(page, url, times, answer);
       await page.reload();
-      await expect(page.locator('#coverBtn')).toHaveText('Start');
+      const start = page.locator('#coverBtn');
+      await expect(start).toHaveText('Start');
       await expect.poll(asked).toBeGreaterThan(0);
       await page.waitForLoadState('networkidle');
-      await page.locator('#coverBtn').click();
-      if (times === 2) {
+      await start.click();
+      if (url === run) {
         await expect(page.getByText('Your puzzle didn\'t load. Check your connection, then try again.')).toBeVisible();
-        await page.locator('#coverBtn').click();
+        await expect(start).toHaveText('Start');
+        await start.click();
       }
       await expect(page.locator('#cover')).toBeHidden();
       await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
@@ -162,4 +173,33 @@ for (const [game, [, other]] of Object.entries(LEVELS)) {
       expect(it.starts(), 'the same puzzle, not a new one').toBe(0);
     });
   }
+
+  test(`${game}: a puzzle the arcade trips over every time doesn't keep anyone from a new one`, async ({ page }) => {
+    const it = await underWay(page);
+    await failing(page, run, 99, r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Something broke."}' }));
+    await page.reload();
+    const start = page.locator('#coverBtn');
+    await expect(start).toHaveText('Start');
+    await page.waitForLoadState('networkidle');
+    await start.click();
+    await expect(page.getByText('Your puzzle didn\'t load. Check your connection, then try again.')).toBeVisible();
+    expect(it.starts()).toBe(0);
+    await start.click();
+    await expect(page.locator('#cover')).toBeHidden();
+    expect(it.starts()).toBe(1);
+  });
+
+  test(`${game}: with no connection at all, Start says so and can be pressed again`, async ({ page }) => {
+    const it = await underWay(page);
+    await failing(page, `**/api/${game}/levels`, 99, r => r.abort());
+    await page.reload();
+    const start = page.locator('#coverBtn');
+    await expect(start).toHaveText('Start');
+    await page.waitForLoadState('networkidle');
+    await start.click();
+    await expect(page.getByText('Your puzzle didn\'t load. Check your connection, then try again.')).toBeVisible();
+    await expect(start).toHaveText('Start');
+    expect(await saved(page)).toEqual(it.before);
+    expect(it.starts()).toBe(0);
+  });
 }
