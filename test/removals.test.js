@@ -43,7 +43,13 @@ async function run({ base }) {
     { game: 'trivia', title: 'Know-It-All', make: { name: 'Host', settings: {} }, players: s => s.players },
     { game: 'partdeux', title: 'Uh-Oh: Part Deux', make: { name: 'Host', level: 'kids' }, players: s => s.players },
     { game: 'daredevil', title: 'Dare Devil', make: { name: 'Host', level: 'kids' }, players: s => s.players },
-    { game: 'spinsolve', title: 'Spin & Solve', make: { name: 'Host', level: 'kids' }, players: s => s.seats }
+    { game: 'spinsolve', title: 'Spin & Solve', make: { name: 'Host', level: 'kids' }, players: s => s.seats },
+    // The word games' lobbies have no chat, so the log is the removal's own line.
+    // stale: what a removed player's page could still send.
+    { game: 'rambler', title: 'Rambler', make: { name: 'Host' }, players: s => s.players, noChat: true,
+      stale: [['settings', { size: 5 }], ['start', {}], ['words', { words: ['CAT'] }], ['ready', {}], ['next', {}], ['leave', {}]] },
+    { game: 'scuffle', title: 'Shuffle Scuffle', make: { name: 'Host', settings: {} }, players: s => s.players, noChat: true,
+      stale: [['settings', { settings: { rounds: 3 } }], ['start', {}], ['word', { word: 'cat' }], ['done', {}], ['next', {}], ['leave', {}]] }
   ];
 
   for (const K of KINDS) {
@@ -53,7 +59,7 @@ async function run({ base }) {
     const mine = (await sam.post(`/${K.game}/rooms/${room.code}/join`, { name: 'Sam' })).data;
     const view = () => host.call(`/${K.game}/rooms/${room.code}?playerId=${room.playerId}&token=${room.token}`);
     ok('a guest joined', !!mine.playerId, JSON.stringify(mine).slice(0, 200));
-    await sam.post(`/${K.game}/rooms/${room.code}/chat`, { ...seat(mine), text: 'you all stink' });
+    if (!K.noChat) await sam.post(`/${K.game}/rooms/${room.code}/chat`, { ...seat(mine), text: 'you all stink' });
     const ask = (who, s, extra) => who.post('/removals', { game: K.game, code: room.code, ...seat(s), seat: mine.playerId, ...extra });
 
     ok('the old way without a reason is gone', (await host.post(`/${K.game}/rooms/${room.code}/remove`, { ...seat(room), seat: mine.playerId })).status === 404);
@@ -71,6 +77,12 @@ async function run({ base }) {
     ok('a screenshot that isn\'t a picture is refused', r.status === 400, JSON.stringify(r.data));
     r = await ask(sam, mine, why);
     ok('someone who isn\'t the host is refused', r.status === 403);
+    r = await ask({ post: host.post }, { playerId: room.playerId, token: mine.token }, why);
+    ok('the host\'s seat with someone else\'s token is refused', r.status === 403);
+    r = await host.post('/removals', { game: K.game, code: room.code, ...seat(room), seat: room.playerId, ...why });
+    ok('the host can\'t remove themselves', r.status === 400 && r.data.error === 'Choose someone else in the game.', JSON.stringify(r.data));
+    r = await host.post('/removals', { game: K.game, code: room.code, ...seat(room), seat: { id: mine.playerId }, ...why });
+    ok('a seat that isn\'t text is nobody\'s', r.status === 400, JSON.stringify(r.data));
     ok('nobody was removed by any of those', K.players((await view()).data).some(p => p.id === mine.playerId));
 
     // (Only Chess adds a screenshot here: a guest's are counted by address too, three a day.)
@@ -80,8 +92,17 @@ async function run({ base }) {
     const id = r.data.id;
     const after = (await view()).data;
     ok('the player is out of the lobby', !K.players(after).some(p => p.id === mine.playerId));
-    ok('the lobby\'s chat says so', after.chat.some(m => m.system && m.text === 'Sam was removed.'));
-    ok('their seat stops working', (await sam.post(`/${K.game}/rooms/${room.code}/chat`, { ...seat(mine), text: 'hello?' })).status === 403);
+    if (K.noChat) ok('everyone still in the lobby reads who was removed', !!after.notice && after.notice.text === 'Sam was removed.', JSON.stringify(after.notice));
+    else ok('the lobby\'s chat says so', after.chat.some(m => m.system && m.text === 'Sam was removed.'));
+    if (K.noChat) {
+      const tried = [];
+      for (const [path, more] of K.stale) tried.push([path, (await sam.post(`/${K.game}/rooms/${room.code}/${path}`, { ...seat(mine), ...more })).status]);
+      const q = `playerId=${mine.playerId}&token=${mine.token}`;
+      tried.push(['the room', (await sam.call(`/${K.game}/rooms/${room.code}?${q}`)).status], ['live updates', (await sam.call(`/${K.game}/rooms/${room.code}/events?${q}`)).status]);
+      ok('their seat stops working, for everything', tried.every(t => t[1] === 403), JSON.stringify(tried));
+      ok('…and changed nothing', JSON.stringify((await view()).data.settings) === JSON.stringify(after.settings) && K.players((await view()).data).length === 1);
+      ok('removing the same seat again is refused', (await ask(host, room, why)).status === 400);
+    } else ok('their seat stops working', (await sam.post(`/${K.game}/rooms/${room.code}/chat`, { ...seat(mine), text: 'hello?' })).status === 403);
 
     const news = (await sam.call('/removals/news')).data.removals;
     const card = news.find(n => n.id === id);
@@ -89,7 +110,7 @@ async function run({ base }) {
       JSON.stringify(news));
     ok('…and never the note', !JSON.stringify(news).includes('kept swearing'));
     const log = (await sam.call(`/removals/${id}/chat`)).data;
-    ok('they can open the chat log, with times', Array.isArray(log.lines) && log.lines.some(m => m.name === 'Sam' && m.text === 'you all stink' && m.at > 0), JSON.stringify(log).slice(0, 300));
+    ok('they can open the chat log, with times', Array.isArray(log.lines) && (K.noChat ? log.lines.length === 1 && log.lines[0].at > 0 : log.lines.some(m => m.name === 'Sam' && m.text === 'you all stink' && m.at > 0)), JSON.stringify(log).slice(0, 300));
     const last = log.lines[log.lines.length - 1];
     ok('the log ends with the removal', last.system && last.text === 'Host removed Sam for swearing.', JSON.stringify(last));
     const pic = await sam.call(`/removals/${id}/picture`, { raw: true });
@@ -114,6 +135,32 @@ async function run({ base }) {
     ok('someone else marking it seen does nothing', (await jo.post(`/removals/${id}/seen`)).status === 200);
     const again = (await sam.post(`/${K.game}/rooms/${room.code}/join`, { name: 'Sam' }));
     ok('the removed player can join again', again.status < 300 && !!again.data.playerId, JSON.stringify(again.data).slice(0, 200));
+  }
+
+  console.log('\n-- the word games: a profile is removed, asked about, and a game that has started --');
+  for (const [game, title, make] of [['rambler', 'Rambler', { name: 'x' }], ['scuffle', 'Shuffle Scuffle', { name: 'x', settings: {} }]]) {
+    const Dee = await person(`Word Dee ${game}`), Sal = await person(`Word Sal ${game}`);
+    const room = (await Dee.post(`/${game}/rooms`, make)).data;
+    const sit = async () => (await Sal.post(`/${game}/rooms/${room.code}/join`, { name: 'Sal' })).data;
+    const remove = (s, extra = {}) => Dee.post('/removals', { game, code: room.code, ...seat(room), seat: s.playerId, reason: 'away', note: 'never answers', ...extra });
+    const first = await sit();
+    const r = await remove(first);
+    ok(`${game}: a signed-in host removes a signed-in player`, r.status === 200, JSON.stringify([room, first, r.data]).slice(0, 300));
+    const news = (await browser(Sal.headers0).call('/removals/news')).data.removals.find(n => n.id === r.data.id);
+    ok(`${game}: the player is told on any device they're signed in on`, !!news && news.lobby === title && news.why === 'because you were away or not playing', JSON.stringify(news));
+    const guestThere = browser();
+    for (const [k, v] of Sal.jar) guestThere.jar.set(k, v);
+    ok(`${game}: a guest on that person's device isn't shown it`, !(await guestThere.call('/removals/news')).data.removals.length);
+    ok(`${game}: the host finds it on their list from another device`, (await browser(Dee.headers0).call('/removals/hosted')).data.removals.some(x => x.id === r.data.id && x.lobby === title));
+    const second = await sit();
+    const before = (await Dee.post('/removals/before', { game, code: room.code, ...seat(room), seat: second.playerId })).data;
+    ok(`${game}: the second time, the host is reminded and can ask for a ban`, !!before.again && before.canAskBan === true, JSON.stringify(before));
+    // Remove Player is the lobby's: once the game starts, the arcade says so, and nobody goes anywhere.
+    const started = await Dee.post(`/${game}/rooms/${room.code}/start`, seat(room));
+    const late = await remove(second);
+    ok(`${game}: once the game has started, nobody is removed`, started.status === 200 && late.status === 409 && late.data.error === 'The game has already started.', JSON.stringify([started.status, late.data]));
+    ok(`${game}: …and the player still has their seat`, (await Sal.call(`/${game}/rooms/${room.code}?playerId=${second.playerId}&token=${second.token}`)).status === 200);
+    for (const [who, s] of [[Sal, second], [Dee, room]]) await who.post(`/${game}/rooms/${room.code}/leave`, seat(s));
   }
 
   console.log('\n-- removals: profiles, and the reasons with no "for" --');

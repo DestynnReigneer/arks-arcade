@@ -1327,6 +1327,11 @@ function openStream() {
   S.stream = new EventSource(url);
   S.freshRoom = true;
   S.stream.addEventListener('state', e => applyRoomState(JSON.parse(e.data)));
+  // The card saying who removed them and why comes from removal.js.
+  S.stream.addEventListener('removed', () => {
+    backToSetup();
+    if (window.ArcadeRemoval) ArcadeRemoval.news(); else say($('setupMsg'), 'The host removed you from the lobby.', 'err');
+  });
   // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
   S.stream.addEventListener('moved', () => {
     backToSetup();
@@ -1339,7 +1344,12 @@ function openStream() {
   stream.onerror = () => {
     fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`).then(r => {
       if (S.stream !== stream) return;
-      if (r.status === 404 || r.status === 403) { backToSetup(); say($('setupMsg'), 'That game has ended.', 'err'); } else again();
+      if (r.status !== 404 && r.status !== 403) { again(); return; }
+      backToSetup();
+      say($('setupMsg'), 'That game has ended.', 'err');
+      // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
+      // This shows the card then, and nothing when there's no removal to tell about.
+      if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.news();
     }).catch(again);
   };
 }
@@ -1457,6 +1467,15 @@ function renderLobby(snap) {
       `<span class="dot"></span><span class="nm"></span>` +
       (p.isHost ? '<span class="tag">Host</span>' : '');
     row.querySelector('.nm').textContent = p.name + (p.id === snap.you?.id ? ' (you)' : '');
+    // The host can take someone out of the lobby. removal.js asks why first.
+    if (snap.youAreHost && !snap.screen && !p.isHost) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lb-mute arm-remove';   // (hidden for a kid's or a teen's device, removal.js)
+      b.textContent = 'Remove Player';
+      b.onclick = () => ArcadeRemoval.ask({ game: 'rambler', ...S.creds, seat: p.id, name: p.name });
+      row.appendChild(b);
+    }
     roster.appendChild(row);
   }
   if (!snap.players.length) roster.innerHTML = '<div class="note">Nobody yet. Scan the code to join.</div>';

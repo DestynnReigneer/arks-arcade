@@ -7,6 +7,27 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Remove Player in Rambler and Shuffle Scuffle (2026-12-25)
+
+Neither game had any of it before. Both only had the part that keeps a banned player out of a lobby, and the part that
+moves a kid out when the host switches to the unfiltered words.
+
+- **It's the same Remove Player as the other lobbies,** with the same card and the same words: `find` and `remove` in
+  `scuffle/rooms.js`, `findSeat` and `removePlayer` in `rambler/rooms.js`, registered with `arcade/removals.js`.
+- **Only in the lobby,** like Chess, Know-It-All and the card games. Once the first round starts the arcade answers "The game
+  has already started." Rambler goes back to its lobby between rounds, so the host can remove someone there. Shuffle
+  Scuffle never goes back to its lobby, so there it's only before the first round. A lobby a TV hosts has no button.
+- **Seats remember more now:** the player's profile, their device's key, and whether the host's device is a kid's or a
+  teen's. All of it survives a restart. Shuffle Scuffle's page sends who's signed in when it makes or joins a lobby,
+  which it didn't before, so a removal or a ban follows a profile and not only the device.
+- **There's no chat in these two lobbies,** so everyone still there reads "Sam was removed." where the page already says
+  such things (`notice`), and the chat log has only the removal's own line.
+- **A device that was asleep** when its player was removed asks for its card when it wakes up and finds the seat gone (403).
+  The other games say "That game has ended." then, and show the card the next time a page opens.
+- **Not decided: chat while waiting** in these two lobbies. Nothing was built for it.
+- Tests: `test/removals.test.js`, `test/tv-party-arksid.test.js` (kids' devices), `test/restart.test.js`, and
+  `test/browser/remove-player.spec.js` and `join-reload.spec.js`.
+
 ## A page left open says when its sign-in ended (2026-12-25)
 
 - `watchSignIn` in `public/profile.js` asks when someone comes back to the page, when another tab changes who's playing,
@@ -931,7 +952,7 @@ Five small things, none of them with new wording.
     available." with the rest of that line, and an open one gets its join card, under the card that says who
     removed them. The skipped link is forgotten as soon as the room answers the seat, so a game that ends
     later in the same visit gets only the pop-up, as before, and a page with no link never does this. The
-    same spec covers both cases (Shuffle Scuffle has no Remove Player, so only the first there).
+    same spec covers both cases.
 - **A table's and a seat's token are compared in constant time** with `sameSecret` (the kit's compare, through
   `arcade/security.js`): `arcade/party-tables.js` (both card games), and `authenticate` in Chess, Know-It-All,
   Shuffle Scuffle and Rambler, and the device key of a Words with Family game on one device. What's accepted
@@ -1143,7 +1164,7 @@ From the maintainer's second preview, with every line approved. Remove Player us
 the host says why, and the removal is written down.
 
 - **`arcade/removals.js`** holds the rules for every game with Remove Player (Chess, Know-It-All, Uh-Oh: Part Deux,
-  Dare Devil). Each game registers its own `remove(code, playerId, token, seat, made)`, and `POST /api/removals` is
+  Dare Devil, Spin & Solve, and since 2026-12-25 Rambler and Shuffle Scuffle). Each game registers its own `remove(code, playerId, token, seat, made)`, and `POST /api/removals` is
   the only way in: the games' own `/rooms/:code/remove` routes are gone, so a removal can't skip the reason.
 - **The card** (`public/removal.js`, `ArcadeRemoval.ask`): a reason (eleven, as a list), What happened? when the
   reason is Other, a note for the admin, an optional screenshot (shrunk in the page, checked like a feedback

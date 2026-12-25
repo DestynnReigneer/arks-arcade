@@ -119,8 +119,6 @@ for (const g of GAMES) {
 // another page. The link the device opens then still gets its turn: the line that says the game isn't
 // available, or the lobby's join card. (The page used to stop at the setup screen with only a short pop-up.)
 for (const [g, how] of GAMES.flatMap(g => [[g, 'closed'], [g, 'removed']])) {
-  // (Shuffle Scuffle has no Remove Player.)
-  if (how === 'removed' && g.id === 'scuffle') continue;
   const what = how === 'closed' ? 'a saved seat in a lobby that closed doesn\'t stop the link from saying so' : 'a player removed while away gets the lobby\'s join card from the link';
   test(`${g.title}: ${what}`, async ({ page, request }) => {
     test.skip(test.info().project.name !== 'phone', 'once is enough, and each game only lets one visitor make so many lobbies');

@@ -1,7 +1,8 @@
 'use strict';
 
 // A host taking a player out of a lobby, for every game that has Remove Player
-// (Chess, Know-It-All and the party card games). One place for the rules, so no
+// (Chess, Know-It-All, the party card games, Spin & Solve, Rambler and Shuffle
+// Scuffle). One place for the rules, so no
 // game has its own copy:
 //
 //   - The host has to say why: one of the reasons below, what happened when the

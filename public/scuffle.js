@@ -50,6 +50,8 @@
     fresh: false         // the next snapshot is the first one since joining
   };
   const pinHeaders = () => (S.pin ? { 'X-Adult-Pin': S.pin } : {});
+  // Who's making or joining a lobby, so a removal or a ban follows the right person.
+  const whoHeaders = () => ({ ...pinHeaders(), ...(token() ? { 'X-Profile-Token': token() } : {}) });
   // On a TV, the unfiltered list follows adults' night, with the TV's adult pass.
   const unlocked = () => (TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk);
   const show = id => { for (const s of ['setup', 'lobby', 'play', 'reveal']) $(s).classList.toggle('hidden', s !== id); };
@@ -199,7 +201,7 @@
         enterRoom(await api('/api/scuffle/rooms', {
           name: (ArcadeTV.state.tv && ArcadeTV.state.tv.name) || 'TV', screen: true,
           settings: { rounds: S.rounds, seconds: S.seconds, dictionary: S.dict }
-        }, pinHeaders()));
+        }, whoHeaders()));
         return;
       }
       if (S.mode === 'host') {
@@ -207,7 +209,7 @@
         const r = await api('/api/scuffle/rooms', {
           name: $('hostName').value || myName(),
           settings: { rounds: S.rounds, seconds: S.seconds, dictionary: S.dict }
-        }, pinHeaders());
+        }, whoHeaders());
         enterRoom(r);
       }
     } catch (e) { $('setupMsg').textContent = e.message; }
@@ -275,7 +277,7 @@
     $('detailsMsg').textContent = '';
     try {
       if (window.ArcadeRemoval && !(await ArcadeRemoval.mayEnter())) return;   // waiting on the admin, or banned: the card says so
-      const r = await api(`/api/scuffle/rooms/${l.code}/join`, { name: token() ? myName() : $('joinName').value || myName() });
+      const r = await api(`/api/scuffle/rooms/${l.code}/join`, { name: token() ? myName() : $('joinName').value || myName() }, whoHeaders());
       closeDetails(); enterRoom(r);
     } catch (e) { $('detailsMsg').textContent = e.message; }
   }
@@ -438,6 +440,13 @@
     S.es = new EventSource(`/api/scuffle/rooms/${code}/events?${q}`);
     S.fresh = true;
     S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
+    // The card saying who removed them and why comes from removal.js.
+    S.es.addEventListener('removed', () => {
+      leaveRoom();
+      show('setup');
+      paintSetup();
+      if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.');
+    });
     // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => {
       leaveRoom();
@@ -451,10 +460,14 @@
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/scuffle/rooms/${code}?${q}`).then(r => {
-        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); toast('That game has ended.'); reopenLink(); } else again();
+        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); toast('That game has ended.'); reopenLink(); tellRemoved(r.status); } else again();
       }).catch(again);
     };
   }
+
+  // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
+  // This shows the card then, and nothing when there's no removal to tell about.
+  function tellRemoved(status) { if (status === 403 && window.ArcadeRemoval) ArcadeRemoval.news(); }
 
   // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
   function reopenLink() {
@@ -527,6 +540,15 @@
       li.textContent = p.name;
       if (p.id === snap.you) li.insertAdjacentHTML('beforeend', '<span class="tag">you</span>');
       if (p.name === snap.hostName && !snap.screen) li.insertAdjacentHTML('beforeend', '<span class="tag">host</span>');
+      // The host can take someone out of the lobby. removal.js asks why first.
+      if (snap.host && !snap.screen && p.id !== snap.you) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lb-mute arm-remove';   // (hidden for a kid's or a teen's device, removal.js)
+        b.textContent = 'Remove Player';
+        b.onclick = () => ArcadeRemoval.ask({ game: 'scuffle', ...S.room, seat: p.id, name: p.name });
+        li.appendChild(b);
+      }
       list.appendChild(li);
     }
     if (!snap.players.length) list.innerHTML = '<li class="offline">Nobody yet. Scan the code to join.</li>';

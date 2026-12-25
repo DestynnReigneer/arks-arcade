@@ -233,14 +233,16 @@ async function run({ base, fake }) {
     const elsewhere = browser();
     const sneaky = await elsewhere.post('/api/removals', { game: 'chess', code: lobby.code, playerId: lobby.playerId, token: lobby.token, seat: sat.playerId, reason: 'rude', note: 'test' });
     ok('a kid\'s host seat can\'t remove from another device either', sneaky.status === 403, JSON.stringify(sneaky.data));
-    for (const [game, make] of [['trivia', { name: 'Milo', settings: {} }], ['partdeux', { name: 'Milo', level: 'kids' }], ['daredevil', { name: 'Milo', level: 'kids' }], ['spinsolve', { name: 'Milo', level: 'kids' }]]) {
+    for (const [game, make] of [['trivia', { name: 'Milo', settings: {} }], ['partdeux', { name: 'Milo', level: 'kids' }], ['daredevil', { name: 'Milo', level: 'kids' }], ['spinsolve', { name: 'Milo', level: 'kids' }], ['rambler', { name: 'Milo' }], ['scuffle', { name: 'Milo', settings: {} }]]) {
       const l = (await kid.post(`/api/${game}/rooms`, make)).data;
       const g = (await guest.post(`/api/${game}/rooms/${l.code}/join`, { name: 'Visitor' })).data;
       const t = await elsewhere.post('/api/removals', { game, code: l.code, playerId: l.playerId, token: l.token, seat: g.playerId, reason: 'rude', note: 'test' });
+      const own = await kid.post('/api/removals', { game, code: l.code, playerId: l.playerId, token: l.token, seat: g.playerId, reason: 'rude', note: 'test' });
+      ok(`${game}: …or from the kid's own`, own.status === 403, JSON.stringify(own.data));
       ok(`${game}: a kid's host seat can't remove from another device`, !!l.code && !!g.playerId && t.status === 403, JSON.stringify([l, g, t.data]).slice(0, 240));
     }
     // A lobby an adult or a guest made, passed on to a kid when its host leaves: the kid's seat can't remove either.
-    for (const [game, make] of [['trivia', { name: 'First', settings: {} }], ['partdeux', { name: 'First', level: 'kids' }], ['daredevil', { name: 'First', level: 'kids' }]]) {
+    for (const [game, make] of [['trivia', { name: 'First', settings: {} }], ['partdeux', { name: 'First', level: 'kids' }], ['daredevil', { name: 'First', level: 'kids' }], ['rambler', { name: 'First' }], ['scuffle', { name: 'First', settings: {} }]]) {
       const first = browser(), third = browser();
       const l = (await first.post(`/api/${game}/rooms`, make)).data;
       const k = (await kid.post(`/api/${game}/rooms/${l.code}/join`, { name: 'Milo' })).data;

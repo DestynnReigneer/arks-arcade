@@ -60,7 +60,9 @@ function newPlayer(r, name) {
 }
 
 // screen: this device (a TV) hosts and shows the game, and doesn't play.
-function create({ name, settings, screen = false }) {
+// profile: { id, name } when the host has one.
+// kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
+function create({ name, settings, screen = false, profile = null, kid = false }) {
   if (rooms.size >= MAX_ROOMS) sweep();
   if (rooms.size >= MAX_ROOMS) throw fail('Too many games running right now. Try again later.', 503);
   const r = {
@@ -69,13 +71,15 @@ function create({ name, settings, screen = false }) {
     lastActivity: Date.now(), history: []
   };
   if (screen) {
-    r.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true };
+    r.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true, kid: !!kid };
     r.hostId = r.screen.id;
     rooms.set(r.code, r);
     store.saveNow(r.code, pack(r));
     return { code: r.code, playerId: r.screen.id, token: r.screen.token };
   }
   const host = newPlayer(r, name || 'Host');
+  host.profileId = profile ? profile.id : null;
+  host.kid = !!kid;
   r.players.push(host);
   r.hostId = host.id;
   rooms.set(r.code, r);
@@ -92,9 +96,9 @@ function pack(r) {
     code: r.code, settings: r.settings, phase: r.phase, hostId: r.hostId,
     players: r.players.map(p => ({
       id: p.id, token: p.token, name: p.name, score: p.score, found: [...p.found], roundScore: p.roundScore,
-      done: p.done, joinedAt: p.joinedAt, kid: !!p.kid
+      done: p.done, joinedAt: p.joinedAt, kid: !!p.kid, profileId: p.profileId || null, dev: p.dev || null
     })),
-    screen: r.screen ? { id: r.screen.id, token: r.screen.token, name: r.screen.name } : null,
+    screen: r.screen ? { id: r.screen.id, token: r.screen.token, name: r.screen.name, kid: !!r.screen.kid } : null,
     rounds: r.rounds, index: r.index, endsAt: r.endsAt, firstFull: r.firstFull, history: r.history,
     lastActivity: r.lastActivity
   };
@@ -113,9 +117,10 @@ function restore(now = Date.now()) {
       players: data.players.map(p => ({
         id: String(p.id), token: String(p.token), name: cleanName(p.name, 'Player'), score: Number(p.score) || 0,
         found: new Map(Array.isArray(p.found) ? p.found : []), roundScore: Number(p.roundScore) || 0, done: !!p.done,
-        clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p)
+        clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p),
+        profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null
       })),
-      screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true } : null,
+      screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid } : null,
       rounds: Array.isArray(data.rounds) ? data.rounds : [], index: Number.isInteger(data.index) ? data.index : -1,
       endsAt: Number(data.endsAt) || 0, firstFull: data.firstFull || null, timer: null, clients: new Set(),
       lastActivity: Number(data.lastActivity) || savedAt, history: Array.isArray(data.history) ? data.history : []
@@ -151,15 +156,47 @@ const requireHost = (r, p) => { if (r.hostId !== p.id) throw fail('Only the host
 
 // Joining is open any time, even mid-game: a latecomer starts on zero.
 // kid: this device is a kid's or a teen's (arcade/adult-join.js), so it leaves if the game turns adult.
-function join(code, name, kid = false) {
+// profile: { id, name } when the person joining has one.
+// dev: the key of the device joining (arcade/removals.js), kept with the seat.
+function join(code, name, kid = false, profile = null, dev = null) {
   const r = room(code);
   if (r.players.length >= MAX_PLAYERS) throw fail(`That game is full (${MAX_PLAYERS} players).`, 409);
   const p = newPlayer(r, name);
   p.kid = !!kid;
+  p.profileId = profile ? profile.id : null;
+  p.dev = dev || null;
   r.players.push(p);
   touch(r);
   return { code: r.code, playerId: p.id, token: p.token };
 }
+
+// Who a seat is, for the host asking (arcade/removals.js).
+function find(code, playerId, token, target) {
+  const r = room(code);
+  const h = authenticate(r, playerId, token);
+  requireHost(r, h);
+  const t = r.players.find(p => p.id === target);
+  if (!t || t.id === r.hostId) throw fail('Choose someone else in the game.');
+  return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
+}
+
+// The host taking someone out of the lobby. Only through arcade/removals.js, which has
+// checked the host's reason and note: made() writes the record.
+function remove(code, playerId, token, target, made) {
+  const who = find(code, playerId, token, target);
+  const r = room(code);
+  if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
+  const done = made ? made({ ...who, room: r.code }) : null;
+  r.players = r.players.filter(p => p.id !== target);
+  for (const c of [...r.clients]) {
+    if (c.playerId !== target) continue;
+    try { c.res.write(`event: removed\ndata: ${JSON.stringify(done ? { removal: done.id } : {})}\n\n`); c.res.end(); } catch { /* gone */ }
+    r.clients.delete(c);
+  }
+  r.notice = { id: makeId(), at: Date.now(), text: `${who.player.name} was removed.` };
+  touch(r);
+}
+require('../arcade/removals').register('scuffle', { title: 'Shuffle Scuffle', find, remove });
 
 function updateSettings(code, playerId, token, settings = {}) {
   const r = room(code);
@@ -372,6 +409,6 @@ const cameBack = restore();
 if (cameBack) console.log(`Shuffle Scuffle picked ${cameBack} room${cameBack === 1 ? '' : 's'} back up.`);
 
 module.exports = {
-  MAX_PLAYERS, create, join, updateSettings, start, word, done, next, leave, snapshot, room, authenticate,
+  MAX_PLAYERS, create, join, remove, updateSettings, start, word, done, next, leave, snapshot, room, authenticate,
   subscribe, cleanSettings, lobbies, _rooms: rooms
 };
