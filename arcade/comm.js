@@ -89,7 +89,9 @@ const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 const gameOrNull = g => (GAMES.includes(g) ? g : null);
 
 function rowToPost(r) {
-  return { id: r.id, kind: r.kind, emoji: r.emoji, title: r.title, body: r.body, game: r.game, createdAt: r.created_at };
+  // High scores posted before 2026-12-24 were saved with "took #1 on".
+  const title = r.kind === 'highscore' ? r.title.replace(' took #1 on ', ' took 1st place on ') : r.title;
+  return { id: r.id, kind: r.kind, emoji: r.emoji, title, body: r.body, game: r.game, createdAt: r.created_at };
 }
 
 function rowToFeedback(r) {

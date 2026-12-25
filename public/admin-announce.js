@@ -51,7 +51,7 @@
   }
 
   // The card: the words, where they go, and the last chance to stop.
-  function ask(game, text, everyone) {
+  function ask(game, text, { everyone, unknown }) {
     let where = everyone ? 'both' : 'devices', sending = false, open = true;
     const c = card({ onClose: () => { open = false; } });
     const title = `Announce ${game.name}?`;
@@ -85,7 +85,7 @@
     c.box.setAttribute('aria-label', title);
     c.box.append(make('h2', '', title), make('div', 'announce-say', text),
       pills('Where to send it', [['devices', 'Devices'], ['discord', 'Discord'], ['both', 'Both']], where, v => { where = v; about(); }), note,
-      ...(everyone ? [] : [make('p', '', `Not everyone can open ${game.name}, and anyone in the Discord channel can read what's posted there.`)]),
+      ...(everyone ? [] : [make('p', '', `${unknown ? `I couldn't check who can open ${game.name}` : `Not everyone can open ${game.name}`}, and anyone in the Discord channel can read what's posted there.`)]),
       c.foot(err, make('p', '', 'You can\'t take it back once it\'s sent.'), row));
     about();
     c.focus(cancel);
@@ -103,8 +103,7 @@
       say('');
       $('announceBtn').disabled = true;
       try {
-        const { everyone } = await api('/' + game.id);
-        ask(game, text, everyone);
+        ask(game, text, await api('/' + game.id));
       } catch (e) { say(e.message, false); }
       $('announceBtn').disabled = false;
     };

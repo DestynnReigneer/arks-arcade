@@ -62,6 +62,8 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     // News to everyone (v22): every try at it, the tags already announced, and whether a Discord channel gets news.
     // newsOld acts like v21 (it skips over `where`), and newsAnswer is an error status to answer the real send with.
     news: [], announced: new Set(), newsChannel: true, newsOld: false, newsAnswer: 0,
+    // Which questions about the switches get an error instead: a function of the session asked about ('' for nobody).
+    switchesFail: null,
     ring(key, item) { const row = { id: ++bellId, user: users[key].id, app: 'arcade', appName: 'ARKS Arcade', kind: 'turn', title: 'Chess', body: '', url: '/chess.html', tag: null, action: '', at: Date.now(), seen: false, ...item }; fake.bell.push(row); return row; },
     // An adult approves the code on their phone: the TV signs in as `tv`
     // (or as another TV account, by its key in users).
@@ -346,6 +348,7 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       return json(res, 200, { ok: true, count: fake.features.length });
     }
     if (req.method === 'GET' && u.pathname === '/api/app/switches') {
+      if (fake.switchesFail && fake.switchesFail(q.get('session') || '')) return json(res, 500, { error: 'down' });
       const s = fake.sessions.get(q.get('session'));
       const user = s && s.valid ? users[s.key] : null;
       const switches = {}, decided = [];

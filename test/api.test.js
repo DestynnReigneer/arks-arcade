@@ -993,7 +993,7 @@ async function run({ base, root }) {
   ok('…and a blank name counts as no name', (await wl('/scores/dino', 'POST', { name: '   ', score: 5, board: 'run' })).status === 400);
   ok('a guest\'s new #1 is announced under their name',
     (await wl('/scores/chess', 'POST', { name: 'Robin', score: 4999, board: 'easy' })).data.rank === 1 &&
-    (await wl('/comm/posts')).data.some(p => p.title.startsWith('Robin took #1') && p.game === 'chess'));
+    (await wl('/comm/posts')).data.some(p => p.title.startsWith('Robin took 1st place on Chess') && p.game === 'chess'));
 
   // ---- two-phone chess -------------------------------------------------------------
   // (The lobby, invites and chat have their own suite, test/chess.test.js.)
@@ -1249,7 +1249,7 @@ async function run({ base, root }) {
   await spinPost(`/run/${adultRun.id}/next`, {}, '246810');
   ok('an adult game saves to the Adult board', (await spinPost(`/run/${adultRun.id}/save`, { initials: 'XXX' }, '246810')).data.board === 'adult');
   ok('the adult score board is open to everyone', (await wl('/scores/spinsolve?board=adult')).data.some(r => r.initials === 'XXX'));
-  ok('…and adult #1s are never announced', !(await wl('/comm/posts')).data.some(p => p.title.includes('XXX took #1 on Spin')));
+  ok('…and adult #1s are never announced', !(await wl('/comm/posts')).data.some(p => p.title.includes('XXX took 1st place on Spin')));
 
   // ---- Know-It-All (trivia) --------------------------------------------------------
   const tcfg = (await wl('/trivia/config')).data;

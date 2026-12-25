@@ -176,7 +176,7 @@ function announce(g, game, key, points, profile, name, who, first) {
   comm.safePost({
     trophy: { game: g.label, profileId: profile ? profile.id : null, name: shout, score: g.lowerIsBetter ? shown(g, points) : comm.many(points, 'point'), lost: first && first.profileId, board: Object.keys(g.boards).length > 1 ? g.boards[key] : '', url: `/${game}.html` },
     kind: 'highscore', emoji: '🏆', game,
-    title: `${shout} took #1 on ${g.label}${where}`,
+    title: `${shout} took 1st place on ${g.label}${where}`,
     body: `${shout} just set the top score on ${g.label}${where} with ${shown(g, points)}. Think you can beat it?`
   });
 }

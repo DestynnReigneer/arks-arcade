@@ -88,7 +88,7 @@ function createPush({ arks }) {
   // now (v22), so the sign-in service can tell that person the way they chose. Never throws.
   function trophy({ game, profileId, name, score, board, url, lost }) {
     const who = profileId ? accountOf(profileId) : null;
-    const page = pagePath('A new #1 for the trophy channel', url);
+    const page = pagePath('A new 1st place for the trophy channel', url);
     if (!page.ok) return Promise.resolve(false);
     const body = { game: String(game).slice(0, 40), score: String(score), url: page.url, ...asGiven(url) };
     if (board) body.board = String(board).slice(0, 40);
@@ -96,7 +96,7 @@ function createPush({ arks }) {
     // Beating your own score loses nobody anything, and a guest has no account to tell.
     const loser = lost ? accountOf(lost) : null;
     if (loser && loser !== who) body.lost = loser;
-    return arks.client.appCall('POST', '/discord/trophy', body).then(r => refused('/discord/trophy', 'a new #1 for the trophy channel', r).status === 200 && !!r.data.posted).catch(() => false);
+    return arks.client.appCall('POST', '/discord/trophy', body).then(r => refused('/discord/trophy', 'a new 1st place for the trophy channel', r).status === 200 && !!r.data.posted).catch(() => false);
   }
 
   function routes() {

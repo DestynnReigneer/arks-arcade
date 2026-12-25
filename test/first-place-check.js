@@ -119,6 +119,13 @@ function round(label, board, save, shown) {
     ok('Campaign: and only once, however far it goes on', count(() => { save(ben, 120, mine); save(ben, 900, mine); }) === 0, last());
   }
 
+  // The home page's posts, and the ones saved in the old words.
+  comm.post({ kind: 'highscore', title: 'Ana took #1 on Snake', game: 'snake' });
+  comm.post({ kind: 'announcement', title: 'Who took #1 on Friday?' });
+  const titles = comm.listPosts(100).map(p => p.title);
+  ok('posts say "took 1st place on", older ones too', titles.includes('Ana took 1st place on Snake') && titles.some(t => /^Ben took 1st place on Rambler/.test(t)), titles);
+  ok('…and the admin\'s own words stay as they were', titles.includes('Who took #1 on Friday?'), titles);
+
   ok('nobody hears about the adult leaderboards', (() => {
     const before = sent.length;
     scores.save('trivia', { ...as(ana), score: 100, board: 'adult' });

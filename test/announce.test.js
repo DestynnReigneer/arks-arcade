@@ -17,7 +17,7 @@ async function run({ base, offBase, fake, fetch: bare, admin }) {
   }
   const api = '/api/admin/announce';
   const send = (body, o) => go(api, { body: { game: 'sharks', what: 'new', where: 'both', ...body }, ...o });
-  const fresh = () => { fake.news = []; fake.announced.clear(); fake.set = {}; fake.newsChannel = true; fake.newsOld = false; fake.newsAnswer = 0; fake.pushDown = false; fake.bellOld = false; };
+  const fresh = () => { fake.news = []; fake.announced.clear(); fake.set = {}; fake.newsChannel = true; fake.newsOld = false; fake.newsAnswer = 0; fake.pushDown = false; fake.bellOld = false; fake.switchesFail = null; };
 
   console.log('\n-- announcing: who can, and when --');
   fresh();
@@ -86,6 +86,15 @@ async function run({ base, offBase, fake, fetch: bare, admin }) {
   ok('one kids can\'t open starts on devices only', (await go(`${api}/sharks`)).data.everyone === false);
   fake.set = {};
   ok('…and the answer is always the one from right now', (await go(`${api}/sharks`)).data.everyone === true);
+  const asked = async () => show((await go(`${api}/sharks`)).data);
+  fake.switchesFail = () => true;
+  ok('when ARKS ID can\'t be asked who can open it, that isn\'t everyone', await asked() === '{"everyone":false,"unknown":true}', await asked());
+  fake.switchesFail = session => session !== '';
+  ok('…and one question without an answer is enough', await asked() === '{"everyone":false,"unknown":true}', await asked());
+  fake.set = { 'game.sharks': { roles: { guest: false } } };
+  ok('…unless another one already says no', await asked() === '{"everyone":false,"unknown":false}', await asked());
+  fake.set = {}; fake.switchesFail = null;
+  ok('…and once it answers again, it\'s everyone', await asked() === '{"everyone":true,"unknown":false}', await asked());
   ok('a game that isn\'t in the arcade is a 404', (await go(`${api}/nope`)).status === 404);
   const home = (await go('/api/comm/admin/home-games')).data;
   const closed = list => go('/api/comm/admin/home-games', { body: { order: home.order, hidden: home.hidden, closed: list, sort: home.sort } });

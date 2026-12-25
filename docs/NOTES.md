@@ -18,7 +18,8 @@ Built against ARKS ID contract v22.
 - **Who hears about it:** the game's own switch goes along (`feature: game.<id>`), so ARKS ID only tells people who
   can open the game. Everyone in a Discord channel can read a post, so for a game that isn't open to everyone the card
   starts on Devices and says why. "Everyone" is asked fresh each time (`closedNow` in `arcade/switches.js`): as nobody
-  signed in, and as up to ten kids, teens and TVs signed in here. A kid who isn't signed in here can't be asked about.
+  signed in, and as up to ten kids, teens and TVs signed in here. A kid who isn't signed in here can't be asked about. When any of
+  those questions gets no answer, that counts as not everyone, and the card says it couldn't check.
 - **Not twice:** the tag is `news-<game>`, or that and a fingerprint of the words for something new in it. When it went
   out in the last 30 days, or only admins can open the game, or no Discord channel gets News, the admin reads that
   nothing was sent.
@@ -31,6 +32,8 @@ Built against ARKS ID contract v22.
 - **A tie doesn't take 1st place anymore** in the games that share `arcade/scores.js`, and in Wordless. It used to be
   announced as taken, on the home page and on Discord, though the trophy page kept whoever was there first. A
   Campaign in Tower Defense that catches up and then goes past says so once, when it goes past.
+- **High-score posts say "took 1st place on"** instead of "took #1 on". Older ones are shown that way too (`rowToPost` in
+  `arcade/comm.js`); the saved rows stay as they were.
 - **Small fixes:** a score of 1 is "1 point" (`comm.many`), and Shuffle Scuffle's trophy says "family words, all time"
   instead of "family daily", because it's the best score of all the daily sets.
 - **Tests:** `test/first-place-check.js` (every game's round of scores), `test/announce.test.js` and

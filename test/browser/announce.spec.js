@@ -76,13 +76,19 @@ test('something new in a game goes out in the admin\'s own words', async ({ page
   await expect(page.locator('#announceText')).toBeHidden();
 });
 
-test('a game not everyone can open starts on devices', async ({ page }) => {
-  await page.route('**/api/admin/announce/sharks', route => route.fulfill({ json: { everyone: false } }));
+test('a game not everyone can open starts on devices, and so does one nobody could check', async ({ page }) => {
+  let unknown = false;
+  await page.route('**/api/admin/announce/sharks', route => route.fulfill({ json: { everyone: false, unknown } }));
   await openAdmin(page);
   await page.locator('#announceGame').selectOption('sharks');
   await box(page).getByRole('button', { name: 'Announce', exact: true }).click();
   await expect(card(page).getByRole('radio', { name: 'Devices' })).toHaveAttribute('aria-checked', 'true');
   await expect(card(page)).toContainText('Not everyone can open Space Sharks, and anyone in the Discord channel can read what\'s posted there.');
+  unknown = true;
+  await page.keyboard.press('Escape');
+  await box(page).getByRole('button', { name: 'Announce', exact: true }).click();
+  await expect(card(page).getByRole('radio', { name: 'Devices' })).toHaveAttribute('aria-checked', 'true');
+  await expect(card(page)).toContainText('I couldn\'t check who can open Space Sharks, and anyone in the Discord channel can read what\'s posted there.');
 });
 
 test('an older ARKS ID, one that\'s away, and none at all', async ({ page }) => {

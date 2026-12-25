@@ -550,7 +550,7 @@ app.post('/api/leaderboard', leaderboardLimiter, (req, res) => {
     comm.safePost({
       trophy: { game: 'Wordless', profileId: profile ? profile.id : null, name: shout, score: comm.many(result.score, 'point'), board: level, lost: first && first.profileId, url: '/wordless.html' },
       kind: 'highscore', emoji: '🏆', game: 'wordless',
-      title: `${shout} took #1 on Wordless ${level}`,
+      title: `${shout} took 1st place on Wordless ${level}`,
       body: `${shout} just set the top Wordless ${level} score: ${comm.many(result.score, 'point')} in ${guesses} guess${guesses === 1 ? '' : 'es'}. Think you can beat it?`
     });
   }

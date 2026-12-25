@@ -50,23 +50,28 @@ let current = null;
 function createArcadeSwitches({ client, now = Date.now }) {
   if (!client || !client.appCall) return null;
   const sw = createSwitches({ call: (method, p, body) => client.appCall(method, p, body), features: gameFeatures, now });
-  // The same questions with nothing kept, for an answer that has to be right now.
-  const fresh = createSwitches({ call: (method, p, body) => client.appCall(method, p, body), features: gameFeatures, now, ttlMs: 0 });
   const banner = createBanner({ call: (method, p) => client.appCall(method, p), now });
 
   // Which games are closed for this person (their ARKS ID session id), or for
   // nobody signed in (null).
-  async function closedFor(sessionId, from = sw) {
-    const own = homeGames.get().closed;
+  async function closedFor(sessionId) {
     let answer = null;
-    try { answer = await from.forSession(sessionId || null); } catch { /* the arcade's own */ }
-    if (!answer) return own;
+    try { answer = await sw.forSession(sessionId || null); } catch { /* the arcade's own */ }
+    return answer ? closedIn(answer) : homeGames.get().closed;
+  }
+  // The same, asked right now with nothing kept from before. -> null when ARKS ID couldn't be asked.
+  async function closedNow(sessionId) {
+    const once = createSwitches({ call: (method, p, body) => client.appCall(method, p, body), features: gameFeatures, now });
+    try { const answer = await once.forSession(sessionId || null); return answer && closedIn(answer); } catch { return null; }
+  }
+  function closedIn(answer) {
+    const own = homeGames.get().closed;
     return homeGames.GAMES.filter(id => (answer.decided.includes(keyOf(id)) ? answer.switches[keyOf(id)] === false : own.includes(id)));
   }
 
   current = {
-    closedFor: sessionId => closedFor(sessionId),
-    closedNow: sessionId => closedFor(sessionId, fresh),
+    closedFor,
+    closedNow,
     banner: () => banner.get(),
     // The admin page saved: ask afresh for the banner too.
     changed: () => { banner.forget(); return sw.changed(); },

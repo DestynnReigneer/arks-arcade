@@ -5,8 +5,9 @@
 // service there's nobody to send it, so the admin page doesn't show it.
 //
 //   GET  /api/admin/announce         { on, ready, message, games: [{ id, name }] }
-//   GET  /api/admin/announce/:game   { everyone }  can everyone open it? If not, the page starts on devices only,
-//                                                  because anyone in a Discord channel reads what's posted there
+//   GET  /api/admin/announce/:game   { everyone, unknown }  can everyone open it? If not, or if ARKS ID couldn't be
+//                                                  asked (unknown), the page starts on devices only, because anyone
+//                                                  in a Discord channel reads what's posted there
 //   POST /api/admin/announce         { game, what: 'new' | 'update', text, where: 'both' | 'discord' | 'devices' }
 //                                    -> { sent, message }
 //
@@ -46,13 +47,16 @@ function createAnnounce({ arks }) {
   }
 
   // Can everyone open this game? Asked as nobody signed in, and as the kids, teens and TVs signed in here now.
+  // One question that gets no answer is enough not to know, and that never counts as everyone.
   async function everyone(id) {
     const now = switches.current();
-    if (!now) return true;
+    if (!now) return { everyone: false, unknown: true };
     const sessions = db.db.prepare(`SELECT s.session_id AS id FROM arcade_signins s JOIN arcade_id_accounts a ON a.user_id = s.user_id
       WHERE a.role IN ('kid', 'teen') AND s.expires_at > ? GROUP BY s.user_id ORDER BY MAX(s.used_at) DESC LIMIT 10`).all(Date.now()).map(r => r.id);
     const closed = await Promise.all([null, ...sessions].map(s => now.closedNow(s)));
-    return !closed.some(list => list.includes(id));
+    if (closed.some(list => list && list.includes(id))) return { everyone: false, unknown: false };
+    const unknown = closed.some(list => !list);
+    return { everyone: !unknown, unknown };
   }
 
   const router = express.Router();
@@ -70,7 +74,7 @@ function createAnnounce({ arks }) {
 
   router.get('/:game', async (req, res) => {
     if (!homeGames.GAMES.includes(req.params.game)) return res.status(404).json({ error: 'That game isn\'t in the arcade.' });
-    res.json({ everyone: await everyone(req.params.game) });
+    res.json(await everyone(req.params.game));
   });
 
   router.post('/', async (req, res) => {

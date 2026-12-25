@@ -120,8 +120,8 @@ function announceTopScore(saved, who, board, first) {
   comm.safePost({
     trophy: { game: 'Rambler', profileId: who.playerId, name, score: comm.many(saved.score, 'point'), board, lost: first && first.profileId, url: '/rambler.html' },
     kind: 'highscore', emoji: '🏆', game: 'rambler',
-    title: `${name} took #1 on Rambler ${board}`,
-    body: `${name} just set the top score on the ${board} board with ${comm.many(saved.score, 'point')}. Think you can beat it?`
+    title: `${name} took 1st place on Rambler ${board}`,
+    body: `${name} just set the top score on the ${board} leaderboard with ${comm.many(saved.score, 'point')}. Think you can beat it?`
   });
 }
 
