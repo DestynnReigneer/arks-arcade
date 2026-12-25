@@ -558,6 +558,9 @@
     }
   }
   function padPress(button) {
+    // A page that's waiting for the next one to open goes on when someone presses something (bell.js), and it only
+    // hears keys and taps, so a controller's press is passed on as a key that does nothing else.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified' }));
     // The end window is up: the controller waits, like the keys and taps.
     if (ArcadeEnd.isOpen) return;
     if (busyElsewhere()) { if (!$('scores').classList.contains('hidden')) closeScores(); return; }

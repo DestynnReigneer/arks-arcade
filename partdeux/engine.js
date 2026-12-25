@@ -161,6 +161,9 @@ function canPlay(game, card) {
   return card.kind === t.kind;
 }
 
+// A Gift gives away one of your other cards, so it can't be the last one in your hand.
+const lastGift = (p, card) => card.kind === 'gift' && p.hand.length === 1;
+
 function drawCards(game, p, n) {
   for (let i = 0; i < n; i++) { const c = take(game); if (c) p.hand.push(c); }
 }
@@ -205,6 +208,7 @@ function play(game, pid, cardId, options = {}) {
   const card = game.cards[cardId];
   if (!canPlay(game, card)) throw fail(game.pendingDraw ? 'You have to draw, or bounce it with a Nope.' : 'That doesn\'t match the color or number.', 409);
   if ((card.kind === 'wild' || card.kind === 'wild4') && !COLORS.includes(options.color)) throw fail('Pick a color.');
+  if (lastGift(p, card)) throw fail('You don\'t have another card to give, so draw one.', 409);
   let gift = null;
   if (card.kind === 'gift') {
     const to = player(game, options.target);
@@ -297,12 +301,12 @@ function pass(game, pid) {
   return game;
 }
 
-function win(game, p) {
+function win(game, p, { left = false } = {}) {
   game.phase = 'over';
   game.winner = p.id;
   game.pendingDraw = 0;
-  say(game, `${p.name} is out of cards and wins! 🏆`);
-  if (game.drinking) callout(game, null, `${p.name} wins! Everyone else drinks 🍻`);
+  say(game, left ? `Everyone else left, so ${p.name} wins! 🏆` : `${p.name} is out of cards and wins! 🏆`);
+  if (game.drinking && !left) callout(game, null, `${p.name} wins! Everyone else drinks 🍻`);
   return game;
 }
 
@@ -311,7 +315,7 @@ function removePlayer(game, pid) {
   if (idx < 0) return game;
   const [gone] = game.players.splice(idx, 1);
   game.deck.unshift(...gone.hand);
-  if (game.players.length < 2 && game.phase !== 'over') return win(game, game.players[0]);
+  if (game.players.length < 2 && game.phase !== 'over') return win(game, game.players[0], { left: true });
   if (idx < game.turn) game.turn--;
   game.turn %= game.players.length;
   game.drew = null;
@@ -346,7 +350,7 @@ function snapshot(game, viewerId, { allHands = false } = {}) {
     players: game.players.map(p => ({ id: p.id, name: p.name, cards: p.hand.length })),
     hand: me ? me.hand.map(v) : [],
     hands: allHands ? Object.fromEntries(game.players.map(p => [p.id, p.hand.map(v)])) : undefined,
-    playable: me && viewerId === turnId ? me.hand.filter(c => (!game.drew || game.drew === c) && canPlay(game, game.cards[c])) : [],
+    playable: me && viewerId === turnId ? me.hand.filter(c => (!game.drew || game.drew === c) && canPlay(game, game.cards[c]) && !lastGift(me, game.cards[c])) : [],
     log: game.log.slice(-8), callouts: game.callouts,
     fx: game.fx, jokes: game.jokes
   };

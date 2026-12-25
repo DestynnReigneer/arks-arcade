@@ -350,7 +350,8 @@
   const playing = () => !!run && !run.paused && !run.finished && !busy;
 
   let opening = 0;
-  let here = false;               // the levels have answered
+  let here = false;               // the levels have answered, or been given up on
+  let looked = false;             // a puzzle already under way on this device has been looked for
   async function openLevel(lv, md = mode) {
     const ticket = ++opening;
     level = lv; mode = md;
@@ -373,10 +374,13 @@
     // started today, or the free play crossword you were on.
     const key = md === 'free' ? freeKey(lv) : today && currentKey(today, lv);
     const had = key && recall(key);
+    looked = !!key && !had;
     if (had) {
       try {
-        const state = await api(`/api/clueless/run/${had}`);
+        const state = await ArcadeKit.savedRun(`/api/clueless/run/${had}`);
         if (ticket !== opening) return;
+        looked = true;
+        if (!state) throw new Error('gone');
         if (!(md === 'free' && state.finished)) {
           load(state);
           took(state);
@@ -384,7 +388,7 @@
           return;
         }
       } catch { /* gone: start fresh */ }
-      store(key, null);
+      if (ticket === opening && looked) store(key, null);
     }
     if (ticket !== opening) return;
     if (md === 'free') {
@@ -410,11 +414,24 @@
   }
   $('newBoardBtn').addEventListener('click', newBoard);
 
+  const NOT_HERE = 'Your puzzle didn\'t load. Check your connection, then try again.';
   async function begin() {
     if (busy) return;
     busy = true;
-    const ticket = opening;
+    let ticket = opening;
     try {
+      // A puzzle already under way couldn't be looked for (today's date never came, or the connection dropped). It is
+      // now, before a new one could be put over it.
+      if (!looked) {
+        $('coverBtn').textContent = 'Loading…';
+        if (!today) learn(await ArcadeKit.levels('/api/clueless/levels').catch(() => { throw new Error(NOT_HERE); }));
+        if (ticket !== opening) return;
+        await openLevel(level);
+        if (ticket + 1 !== opening) return;
+        if (!looked) throw new Error(NOT_HERE);
+        ticket = opening;
+        if (run) { busy = false; if (run.paused) await setPaused(false); else if (!run.finished) showState(); return; }
+      }
       const state = await api('/api/clueless/start', mode === 'free' ? { level, free: true } : { level, profileToken: token() });
       if (state.level !== level || ticket !== opening) return;
       today = state.day;
@@ -427,6 +444,7 @@
       Blip.unlock();
     } catch (e) {
       toast(e.message, 4000);
+      if ($('coverBtn').textContent === 'Loading…') $('coverBtn').textContent = 'Start';
     } finally { busy = false; }
   }
 
@@ -822,7 +840,7 @@
   setPencil(false);
   paintLevels();
   build();
-  api('/api/clueless/levels').then(info => {
+  function learn(info) {
     today = info.day;
     penalties = info.penalties;
     const s = ms => `+${Math.round(ms / 1000)}s`;
@@ -830,5 +848,6 @@
     $('costCheckWord').textContent = s(penalties.checkWord);
     $('costCheckPuzzle').textContent = s(penalties.checkPuzzle);
     document.querySelectorAll('.cost-reveal').forEach((el, k) => { el.textContent = k ? `${s(penalties.reveal)} a letter` : s(penalties.reveal); });
-  }).catch(() => {}).finally(() => { here = true; return openLevel(level); }).then(ready);
+  }
+  ArcadeKit.levels('/api/clueless/levels').then(learn).catch(() => {}).finally(() => { here = true; return openLevel(level); }).then(ready);
 })();

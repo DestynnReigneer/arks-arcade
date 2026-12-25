@@ -511,12 +511,15 @@
     if (g.phase === 'over') showOver(g);
   }
 
+  // A Gift gives away one of your other cards, so it can't be the last one in your hand.
+  const lastGift = (c, cards) => c.kind === 'gift' && cards.length === 1;
   // On one phone the server sends every hand; work out what can be played here.
   function playableLocal(g, cards) {
     if (g.phase === 'over' || g.turn !== S.viewer) return [];
     return cards.filter(c => {
       if (g.drew && g.drew !== c.id) return false;
       if (g.pendingDraw) return c.kind === 'nope';
+      if (lastGift(c, cards)) return false;
       if (c.kind === 'wild' || c.kind === 'wild4') return true;
       if (c.color === g.color) return true;
       if (c.kind === 'num') return g.top.kind === 'num' && g.top.value === c.value;
@@ -564,7 +567,10 @@
     $('sheetQuip').textContent = c.quip || '';
     $('sheetRule').textContent = c.rule;
     const g = G();
-    $('sheetWhy').textContent = g.turn !== me() ? '' : g.pendingDraw ? 'Right now only a Nope can bounce the draw.' : 'This one doesn\'t match the color or number right now.';
+    $('sheetWhy').textContent = g.turn !== me() ? '' : g.pendingDraw ? 'Right now only a Nope can bounce the draw.'
+      : g.drew && g.drew !== c.id ? 'After drawing you can only play the card you drew.'
+      : lastGift(c, myHand()) ? 'You don\'t have another card to give, so draw one.'
+      : 'This one doesn\'t match the color or number right now.';
     $('cardSheet').classList.remove('hidden');
   }
 

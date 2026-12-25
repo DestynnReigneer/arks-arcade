@@ -149,5 +149,40 @@ const ArcadeKit = (() => {
     };
   }
 
-  return { $, toast, earlyStart, readMs, joke, api, boardWho, onTvDevice, NO_NAME, renderScores, loadScores, saveScore };
+  // An answer that hasn't come after ten seconds counts as lost.
+  function soon(asked) {
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('No answer in ten seconds.')), 10000); });
+    return Promise.race([asked, late]).finally(() => clearTimeout(timer));
+  }
+  // What a daily game needs before its puzzle can be found (today's date). A lost answer is asked for once more. One cut
+  // off part way comes through as nothing at all, so it counts as lost too.
+  async function levels(path) {
+    const once = async () => {
+      const info = await soon(api(path));
+      if (!info.day) throw new Error('No date in the answer.');
+      return info;
+    };
+    try { return await once(); } catch { return once(); }
+  }
+  // A puzzle saved on this device. -> what the server has, or null when it's gone. Only the server saying so means it's
+  // gone: a bad connection is an error, and the puzzle is still there. (One the arcade itself trips over three times
+  // is given up on, or nobody could start another.)
+  const tripped = new Map();
+  async function savedRun(path) {
+    try {
+      const state = await soon(api(path));
+      if (!state.runId) throw new Error('Only part of the answer came.');
+      return state;
+    } catch (e) {
+      if (e.status === 404) return null;
+      if (e.status === 500) {
+        tripped.set(path, (tripped.get(path) || 0) + 1);
+        if (tripped.get(path) >= 3) return null;
+      }
+      throw e;
+    }
+  }
+
+  return { $, toast, earlyStart, levels, savedRun, readMs, joke, api, boardWho, onTvDevice, NO_NAME, renderScores, loadScores, saveScore };
 })();

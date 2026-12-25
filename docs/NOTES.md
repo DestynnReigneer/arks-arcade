@@ -185,6 +185,12 @@ a level before the levels answered only changes the choice now: a Start there us
 puzzle over the one a guest had under way, and Clueless could throw that start away.
 `test/browser/early-start.spec.js` holds the levels back to check all of it.
 
+A bad connection doesn't cost a guest the puzzle they're on. The levels are asked for twice, ten seconds at most each
+time (`ArcadeKit.levels`). If today's date or the saved puzzle still couldn't be read, Start looks for it again before
+it starts anything new, and says "Your puzzle didn't load" if it can't. A saved puzzle is only forgotten when the
+server says it's gone (404), or trips over it (500) three times, so nobody is stuck with one that can't be opened
+(`ArcadeKit.savedRun`).
+
 ## An idle connection stays open for 65 seconds (2026-12-24)
 
 - The server used to hang up on a connection after about 6 quiet seconds, and a request sent at that same moment was
