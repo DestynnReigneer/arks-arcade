@@ -79,7 +79,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
   // ---- rooms ----------------------------------------------------------------------
   const createLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many new games at once.' } });
   const creds = req => [req.params.code, (req.body || {}).playerId, (req.body || {}).token];
-  // Who someone is in the family comes from the X-Profile-Token header, never the address.
+  // For the list, who is asking comes from the X-Profile-Token header. A seat is whoever removals.enter() says.
   const profileOf = req => require('../arcade/profiles').verify(req.get('X-Profile-Token')) || null;
   const listLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
   const seatLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
@@ -95,9 +95,9 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
       requireLevel(settings.level, req);
       // screen: this device (a TV) shows the game and doesn't play.
       const kid = await require('../arcade/adult-join').kid(req);
-      await require('../arcade/removals').enter(req, res);
+      const profile = await require('../arcade/removals').enter(req, res);
       res.status(201).json(rooms.create({ name: body.name, settings, screen: body.screen === true,
-        profile: profileOf(req), device: req.get('X-Trivia-Device'), kid }));
+        profile, device: req.get('X-Trivia-Device'), kid }));
     } catch (e) { next(e); }
   });
   // Guests don't need an ARKS ID adult pass to join an adult game. With ARKS ID on,
@@ -108,8 +108,8 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
       const r = rooms.room(req.params.code);
       const kid = await require('../arcade/adult-join').kid(req);
       require('../arcade/adult-join').refuse(kid, !!bank.LEVELS[r.settings.level].adult);
-      await require('../arcade/removals').enter(req, res);
-      res.json(rooms.join(req.params.code, (req.body || {}).name, profileOf(req), req.get('X-Trivia-Device'), req.arcadeDev, kid));
+      const profile = await require('../arcade/removals').enter(req, res);
+      res.json(rooms.join(req.params.code, (req.body || {}).name, profile, req.get('X-Trivia-Device'), req.arcadeDev, kid));
     } catch (e) { next(e); }
   });
   // Taking turns: another player on this device, or taking one off again.

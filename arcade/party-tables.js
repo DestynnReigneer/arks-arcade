@@ -303,7 +303,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const t = room(code);
     hostOnly(t, authenticate(t, playerId, token));
     const x = t.players.get(String(target || ''));
-    if (!x || !x.token || x.id === t.hostId) throw fail('Choose someone else in the game.');
+    if (!x) throw fail('That player already left.', 400);
+    if (!x.token || x.id === t.hostId) throw fail('Choose someone else in the game.', 400);
     if (on) t.muted.add(x.id); else t.muted.delete(x.id);
     touch(t);
   }
@@ -315,7 +316,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     hostOnly(t, h);
     if (playing(t)) throw fail('The game has already started.', 409);
     const x = t.players.get(String(target || ''));
-    if (!x || !x.token || x.id === t.hostId) throw fail('Choose someone else in the game.');
+    if (!x) throw fail('That player already left.', 400);
+    if (!x.token || x.id === t.hostId) throw fail('Choose someone else in the game.', 400);
     const done = made ? made({ host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null }, room: t.id }) : null;
     for (const id of controlled(t, x)) t.players.delete(id);
     t.muted.delete(x.id);
@@ -496,7 +498,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const h = authenticate(t, playerId, token);
     hostOnly(t, h);
     const x = t.players.get(String(target || ''));
-    if (!x || !x.token || x.id === t.hostId) throw fail('Choose someone else in the game.');
+    if (!x) throw fail('That player already left.', 400);
+    if (!x.token || x.id === t.hostId) throw fail('Choose someone else in the game.', 400);
     return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null } };
   }
   require('./removals').register(game, { title, find, remove });

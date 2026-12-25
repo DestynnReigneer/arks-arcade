@@ -3,9 +3,9 @@
 // /api/chess: games on two phones. Playing the computer and pass-and-play
 // happen entirely in the browser and never touch the server.
 //
-// A seat is proven with its playerId and token. Who someone is in the family
-// comes from the X-Profile-Token header, never the address: it's what lets a
-// seat follow its profile to another device.
+// A seat is proven with its playerId and token. Whose it is comes from the sign-in when a lobby is
+// made or joined (arcade/removals.js). For the list and for finding your seat on another device it
+// comes from the X-Profile-Token header, never the address.
 
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
@@ -42,16 +42,16 @@ const wrap = fn => (req, res, next) => { try { res.json(fn(req, res)); } catch (
 router.post('/rooms', createLimiter, async (req, res, next) => {
   try {
     const kid = await require('../arcade/adult-join').kid(req);
-    await removals.enter(req, res);
-    res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile: profileOf(req), ip: req.ip, kid }));
+    const profile = await removals.enter(req, res);
+    res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile, ip: req.ip, kid }));
   } catch (e) { next(e); }
 });
 
 router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
   try {
     const kid = await require('../arcade/adult-join').kid(req);
-    await removals.enter(req, res);
-    res.json(rooms.join(req.params.code, b(req).name, profileOf(req), req.arcadeDev, kid));
+    const profile = await removals.enter(req, res);
+    res.json(rooms.join(req.params.code, b(req).name, profile, req.arcadeDev, kid));
   } catch (e) { next(e); }
 });
 

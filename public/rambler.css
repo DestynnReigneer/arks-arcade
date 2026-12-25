@@ -338,7 +338,7 @@ textarea:focus { outline: none; border-color: var(--accent); }
   flex: 0 0 auto;
 }
 .roster .who.away .dot { background: var(--dim); }
-.roster .who .nm { flex: 1; }
+.roster .who .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .roster .who .tag {
   font-size: 10px;
   letter-spacing: 1px;

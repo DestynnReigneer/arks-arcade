@@ -101,8 +101,10 @@ async function run({ base }) {
       tried.push(['the room', (await sam.call(`/${K.game}/rooms/${room.code}?${q}`)).status], ['live updates', (await sam.call(`/${K.game}/rooms/${room.code}/events?${q}`)).status]);
       ok('their seat stops working, for everything', tried.every(t => t[1] === 403), JSON.stringify(tried));
       ok('…and changed nothing', JSON.stringify((await view()).data.settings) === JSON.stringify(after.settings) && K.players((await view()).data).length === 1);
-      ok('removing the same seat again is refused', (await ask(host, room, why)).status === 400);
     } else ok('their seat stops working', (await sam.post(`/${K.game}/rooms/${room.code}/chat`, { ...seat(mine), text: 'hello?' })).status === 403);
+
+    r = await ask(host, room, why);
+    ok('removing someone who already left says so', r.status === 400 && r.data.error === 'That player already left.', JSON.stringify(r.data));
 
     const news = (await sam.call('/removals/news')).data.removals;
     const card = news.find(n => n.id === id);

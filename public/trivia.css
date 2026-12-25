@@ -26,6 +26,8 @@
 .people li { padding: 9px 4px; border-bottom: 1px solid var(--border); font-size: 15px; }
 .people li .tag { font-size: 11px; color: var(--accent); margin-left: 6px; }
 .people li.offline { opacity: 0.5; }
+/* Beside someone who's away, the host's buttons still work, so only the name fades. */
+.people li.offline:has(.lb-mute) { opacity: 1; color: color-mix(in srgb, currentColor 50%, transparent); }
 
 /* ---- the question ---- */
 .q-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-family: var(--show-font); font-size: 12px; letter-spacing: 1.5px; color: var(--muted); }
