@@ -479,11 +479,11 @@ async function enter(req, res) {
   if (admin) return seatProfile(req);
   throw Object.assign(fail(bannedLine(b), 403), { banned: true });
 }
-// A signed-in person is their own profile, whatever the page sent beside the sign-in. A TV and a device
-// that isn't signed in are who the profile token says.
+// The same answer as who(): a signed-in device is its own profile, whatever the page sent beside the
+// sign-in, and a device that isn't signed in is who the profile token says.
 function seatProfile(req) {
   const me = req.arcadeMe || null;
-  const p = me && !me.tv ? me.profile : profileOf(req);
+  const p = me ? me.profile : profileOf(req);
   return p ? { id: p.id, name: p.name } : null;
 }
 

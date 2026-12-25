@@ -468,7 +468,7 @@
   // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
   // The card says so then. The game has only ended when there's no removal to tell about.
   function tellGone(status) {
-    const ended = () => toast('That game has ended.');
+    const ended = () => { if (!S.room) toast('That game has ended.'); };   // (not once they've joined another lobby)
     if (status === 403 && window.ArcadeRemoval) ArcadeRemoval.news().then(told => { if (!told) ended(); }, ended); else ended();
   }
 

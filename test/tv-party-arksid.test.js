@@ -381,6 +381,14 @@ async function run({ base, fake }) {
       ok('a ban from a seat like that keeps them out of every game, with the token or without it', asked.data.asked === true && tries.every(t => t === 403), JSON.stringify([asked.data, tries]));
       const waiting = (await boss.call('/api/removals/admin/bans')).data.waiting.find(x => x.id === asked.data.id);
       if (waiting) await boss.post(`/api/removals/admin/bans/${waiting.ban}/decide`, { ban: false });
+      // A TV that joins as a player is its own profile too, the same way.
+      const sitTv = async h => tv.post(`/api/rambler/rooms/${lobbies.rambler.code}/join`, { name: 'Someone' }, h);
+      await out('rambler', (await sitTv({})).data.playerId);
+      const tvAsked = await out('rambler', (await sitTv({})).data.playerId, { ban: true });
+      const tvTries = [(await sitTv({})).status, (await sitTv(await profileOf(tv))).status];
+      ok('a ban keeps a TV out the same way', tvAsked.data.asked === true && tvTries.join() === '403,403', JSON.stringify([tvAsked.data, tvTries]));
+      const tvWaiting = (await boss.call('/api/removals/admin/bans')).data.waiting.find(x => x.id === tvAsked.data.id);
+      if (tvWaiting) await boss.post(`/api/removals/admin/bans/${tvWaiting.ban}/decide`, { ban: false });
       for (const game of games) await kim.post(`/api/${game}/rooms/${lobbies[game].code}/leave`, seatOf(lobbies[game]));
     }
 

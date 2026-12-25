@@ -26,7 +26,7 @@ function makeRoutes({ tables, config }) {
   const limiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many new games at once.' } });
   const creds = req => [req.params.code, (req.body || {}).playerId || req.query.playerId, (req.body || {}).token || req.query.token];
   const token = req => req.get('X-Table-Token');
-  // Who someone is in the family comes from the X-Profile-Token header, never the address.
+  // For the list, who is asking comes from the X-Profile-Token header. A seat is whoever removals.enter() says.
   const profileOf = req => require('./profiles').verify(req.get('X-Profile-Token')) || null;
   const listLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
   const seatLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });

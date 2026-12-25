@@ -10,8 +10,8 @@ order they were clicked, and keep the rest pinned here.
 ## Whose seat it is, and a tidier Remove Player card (2026-12-25)
 
 - **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game
-  keeps it with the seat, so a removal or a ban always follows them. A TV, and a device that isn't signed in, are still
-  who the profile token says. New games: use what `enter()` answers, don't read the header again.
+  keeps it with the seat, so a removal or a ban always follows them. A device that isn't signed in is who the profile
+  token says. New games: use what `enter()` answers, don't read the header again.
 - **The box being typed in stays in sight.** On a sideways phone the card's buttons covered it. It now scrolls clear of
   them, and again when the keyboard opens.
 - **A double tap on Remove Player** no longer chooses a reason on the card it opens.

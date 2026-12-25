@@ -520,11 +520,10 @@ window.ArcadeRemoval = (() => {
       c.focus(ok);
     });
   }
-  let showing = false;
-  // Answers whether there was a removal to tell about.
-  async function news() {
-    if (showing) return true;
-    showing = true;
+  let showing = null;
+  // Answers whether there was a removal to tell about. Asked again while it's still finding out, both get the same answer.
+  const news = () => (showing || (showing = tellNews().finally(() => { showing = null; })));
+  async function tellNews() {
     let told = false;
     try {
       const d = await call('/news');
@@ -540,7 +539,6 @@ window.ArcadeRemoval = (() => {
         await call(`/bans/${o.id}/told`, { over: true }).catch(() => {});
       }
     } catch { /* nothing to show */ }
-    showing = false;
     return told;
   }
 

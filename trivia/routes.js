@@ -79,7 +79,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
   // ---- rooms ----------------------------------------------------------------------
   const createLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many new games at once.' } });
   const creds = req => [req.params.code, (req.body || {}).playerId, (req.body || {}).token];
-  // Who someone is in the family comes from the X-Profile-Token header, never the address.
+  // For the list, who is asking comes from the X-Profile-Token header. A seat is whoever removals.enter() says.
   const profileOf = req => require('../arcade/profiles').verify(req.get('X-Profile-Token')) || null;
   const listLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
   const seatLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });

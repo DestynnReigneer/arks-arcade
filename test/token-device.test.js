@@ -99,6 +99,7 @@ async function run({ base, fake, fetch: bare, admin: ADMIN }) {
     { what: 'a Know-It-All lobby', ask: (t, c) => ask('/api/trivia/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), settings: { level: 'kids', count: 5 } } }), as: seated('trivia'), signIn: true },
     { what: 'an Uh-Oh: Part Deux lobby', ask: (t, c) => ask('/api/partdeux/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), level: 'kids' } }), as: seated('partdeux'), signIn: true },
     { what: 'a Dare Devil lobby', ask: (t, c) => ask('/api/daredevil/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), level: 'kids' } }), as: seated('daredevil'), signIn: true },
+    { what: 'a Spin & Solve lobby', ask: (t, c) => ask('/api/spinsolve/rooms', { method: 'POST', token: t, cookie: c, body: { name: guest(), level: 'kids' } }), as: seated('spinsolve'), signIn: true },
     { what: 'a Words with Family lobby', ask: (t, c) => ask('/api/crisscross/games', { method: 'POST', token: t, cookie: c, body: { kind: 'online', seats: 2, dictionary: 'kids' } }), as: r => r.status === 201 || r.status === 200 }
   ];
   for (const w of WAYS) {
