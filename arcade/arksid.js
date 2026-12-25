@@ -631,6 +631,13 @@ function createArksId({ client, now = Date.now, profiles }) {
       res.json(out);
     });
 
+    // Is the person this page was opened as still the one signed in? For a page left open, which asks now and then,
+    // so it's only a glance: it doesn't ask the sign-in service, and it doesn't keep anyone signed in.
+    router.get('/api/arksid/still', (req, res) => {
+      const me = client ? glance(req) : null;
+      res.set('Cache-Control', 'no-store').json({ on: !!client, same: !!me && me.profileId === String(req.query.as || '') });
+    });
+
     // A person's photo or team picture, fetched from ARKS ID server to server
     // and served from here, so the page never loads anything from another
     // site. Only for someone signed in with ARKS ID or the admin: guests see

@@ -556,9 +556,13 @@ async function run({ base, root, fake, admin: ADMIN }) {
   }
 
   console.log('\n-- signing out --');
+  const miloPage = (await milo.me()).profile.id, still = async (b, id) => (await b.call(`/api/arksid/still?as=${id}`)).data;
+  ok('a page left open hears that its person is still signed in', JSON.stringify(await still(milo, miloPage)) === '{"on":true,"same":true}');
+  ok('…but not for somebody else, and not without saying who', (await still(milo, 'nobody')).same === false && (await milo.call('/api/arksid/still')).data.same === false);
   const out = await milo.call('/auth/signout', { method: 'POST', follow: false });
   ok('signing out ends the arcade sign-in only, and stays on the arcade (contract v19)', out.data.next === '/');
   ok('…and the device is signed out', (await milo.me()).signedIn === false);
+  ok('…and a page left open hears that too', (await still(milo, miloPage)).same === false);
 
   console.log('\n-- an adult pass ends with the sign-in it was made for --');
   {

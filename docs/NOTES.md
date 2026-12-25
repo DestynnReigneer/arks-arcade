@@ -7,6 +7,16 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## A page left open says when its sign-in ended (2026-12-25)
+
+- `watchSignIn` in `public/profile.js` asks when someone comes back to the page, when another tab changes who's playing,
+  and every two minutes while the page is on the screen. A line under the top bar then says scores won't count for that
+  person, with Sign in, or Play as whoever is signed in now. Nothing else on the page changes, because a game could be
+  going, and the button asks first about a game that would be lost.
+- `GET /api/arksid/still?as=<profile id>` only glances at what the arcade already knows, so a page left open keeps nobody
+  signed in. The full answer (`/api/arksid/me`) decides before anything is shown.
+- TVs and pages nobody was signed in on never ask.
+
 ## Announcing a new game, and who lost 1st place (2026-12-24)
 
 Built against ARKS ID contract v22.

@@ -1,0 +1,76 @@
+'use strict';
+
+// A page left open after its sign-in ended says so, instead of showing the person's name while their scores go down as
+// a guest's. Another tab signs out, or someone else signs in there, and this page notices when you come back to it.
+
+const { test, expect } = require('@playwright/test');
+const { quietFonts, signOutTo, staying } = require('./helpers');
+
+const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
+const as = who => ({ name: 'fake_as', value: who, url: `http://127.0.0.1:${PORT + 1}` });
+async function signIn(page, path) {
+  await page.goto('/auth/signin?return=' + encodeURIComponent(path));
+  await page.waitForURL(u => new URL(u).pathname === path);
+  await staying(page);
+}
+const line = page => page.locator('.signin-line');
+// What coming back to a page does, without the wait between two questions.
+const comeBack = page => page.evaluate(() => { const real = Date.now; Date.now = () => real() + 6000; window.dispatchEvent(new Event('focus')); Date.now = real; });
+
+test('a page left open says when its sign-in ended', async ({ context, page }) => {
+  await context.addCookies([as('alex')]);
+  await quietFonts(page);
+  await signIn(page, '/sudoku.html');
+  const name = await page.evaluate(() => ArcadeProfile.name());
+  // Still signed in: nothing shows, and asking is all it does.
+  const quick = page.waitForResponse(r => new URL(r.url()).pathname === '/api/arksid/still');
+  await comeBack(page);
+  expect(await (await quick).json()).toEqual({ on: true, same: true });
+  await expect(line(page)).toHaveCount(0);
+
+  const other = await context.newPage();
+  await quietFonts(other);
+  await other.goto('/sudoku.html');
+  await staying(other);
+  await signOutTo(other, '/sudoku.html');
+
+  await page.bringToFront();
+  await expect(line(page)).toHaveText(new RegExp(`You're signed out, so your scores won't count for ${name}\\.`));
+  // It fits the screen, under the top bar.
+  const box = await line(page).boundingBox(), bar = await page.locator('header').first().boundingBox(), size = page.viewportSize();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+  expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/signed-out-${test.info().project.name}.png` });
+
+  // Closed, it stays closed for the same news.
+  await line(page).getByRole('button', { name: 'Close' }).click();
+  await comeBack(page);
+  await page.waitForTimeout(500);
+  await expect(line(page)).toHaveCount(0);
+
+  // Someone else signs in there: that's news, and the button makes the page theirs.
+  await context.addCookies([as('milo')]);
+  await signIn(other, '/sudoku.html');
+  const next = await other.evaluate(() => ArcadeProfile.name());
+  await page.bringToFront();
+  await comeBack(page);
+  await expect(line(page)).toContainText(`${next} is signed in on this device now, so scores here won't count for ${name}.`);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/someone-else-${test.info().project.name}.png` });
+  await line(page).getByRole('button', { name: `Play as ${next}` }).click();
+  await page.waitForLoadState('load');
+  await staying(page);
+  expect(await page.evaluate(() => ArcadeProfile.name())).toBe(next);
+  await expect(line(page)).toHaveCount(0);
+});
+
+test('a page nobody was signed in on never asks', async ({ page }) => {
+  await quietFonts(page);
+  let asked = 0;
+  page.on('request', r => { if (new URL(r.url()).pathname === '/api/arksid/still') asked++; });
+  await page.goto('/sudoku.html');
+  await staying(page);
+  await comeBack(page);
+  await page.waitForTimeout(300);
+  expect(asked).toBe(0);
+});
