@@ -307,6 +307,32 @@ async function run({ base }) {
   ok('the size limit counts bytes', (await api('/api/paused/sharks', 'PUT', { state: { junk: '\u20ac'.repeat(20000) } }, Ana.h)).status === 413);
   await api('/api/paused/sharks', 'DELETE', null, Ana.h);
 
+  // Two devices, each with a game of their own paused: the newest opens, and the other waits behind it.
+  const pauseOn = (stamp, stage, more = {}) => api('/api/paused/snake', 'PUT', { state: { v: 1, stage }, detail: `Game ${stage}`, stamp, replaces: [], ...more }, Cy.h);
+  const waits = async () => (await api('/api/paused/snake', 'GET', null, Cy.h)).data.paused;
+  const pick = async stamp => (await api(`/api/paused/snake?stamp=${stamp}`, 'DELETE', null, Cy.h)).data.had;
+  await pauseOn('phone1', 1);
+  await pauseOn('laptop1', 2);
+  ok('the newest of two paused games is the one that opens', (await waits()).stamp === 'laptop1' && (await mine(Cy)).filter(g => g.game === 'snake').length === 1 &&
+    (await mine(Cy)).find(g => g.game === 'snake').detail === 'Game 2');
+  ok('picking it up opens the way to the other, which was never erased', await pick('laptop1') && (await waits()).stamp === 'phone1' && (await waits()).state.stage === 1);
+  await pauseOn('laptop2', 2, { replaces: ['laptop1'] });
+  ok('pausing it again leaves both as they were', (await waits()).stamp === 'laptop2');
+  await pauseOn('laptop3', 2, { replaces: ['laptop2', 'laptop1'] });
+  ok('the same game kept again is still one game', await pick('laptop3') && (await waits()).stamp === 'phone1' && await pick('phone1') && (await waits()) === null);
+  await pauseOn('phone2', 3);
+  await pauseOn('laptop4', 4, { older: true });
+  ok('a game that turns out to be the older of two waits behind the newer one', (await waits()).stamp === 'phone2' && await pick('phone2') && (await waits()).stamp === 'laptop4');
+  ok('a copy that waited can be picked up only once too', await pick('laptop4') && !(await pick('laptop4')) && (await waits()) === null);
+  for (let i = 1; i <= 8; i++) await pauseOn(`pile${i}x`, i);
+  let pile = 0;
+  while (await waits()) { await pick((await waits()).stamp); if (++pile > 20) break; }
+  ok('games can\'t pile up without end', pile === 4, String(pile));
+  await pauseOn('oldpage1', 5, { replaces: undefined });
+  await pauseOn('oldpage2', 6, { replaces: undefined });
+  ok('a page from before keeps one game, as it always did', await pick('oldpage2') && (await waits()) === null);
+  ok('a list of copies that isn\'t one is refused', (await pauseOn('badlist1', 7, { replaces: 'laptop1' })).status === 400 && (await pauseOn('badlist1', 7, { replaces: ['<b>'] })).status === 400 && (await waits()) === null);
+
   return { pass, fail };
 }
 

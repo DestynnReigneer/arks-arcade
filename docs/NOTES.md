@@ -7,6 +7,20 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Two paused games: the newest opens, and the other waits (2026-12-26)
+
+Someone signed in can have a game paused on each of two devices, for example when both pages were open before either
+was paused, or one device had no connection. The later one used to take the other's place without a word. Now the newest
+opens, and the other is set aside with the profile and opens once the newest is picked up or ended.
+
+- **On the arcade** (`arcade/paused.js`): `aside` on the row of `paused_games`, up to three, newest first. The Continue row
+  still shows one line for each game. The column is new and the version before ignores it.
+- **The page says which copies are its own game** (`replaces`, in `public/paused.js`): the stamps the same game was kept
+  under before. So pausing again takes the place of its own copy and never of another game, and the same moment can't be
+  kept twice. A page from before this sends none and works as it did.
+- **Starting a new game** erases the paused game on the screen, after asking, and only that one.
+- Tests: `test/continue.test.js` and `test/browser/pause-two.spec.js`.
+
 ## Whose seat it is, and a tidier Remove Player card (2026-12-25)
 
 - **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game
