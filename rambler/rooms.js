@@ -226,7 +226,8 @@ const chat = require('../arcade/room-chat').create('rambler');
 // screen: this device (a TV) hosts and shows the game, and doesn't play.
 // person: the host's own profile, { id, name }, when they have one (profile here is the word list).
 // kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
-function createRoom({ hostName, size, profile, durationSec, screen = false, person = null, kid = false }) {
+// dev: the key of the device making it, for a ban (arcade/removals.js).
+function createRoom({ hostName, size, profile, durationSec, screen = false, person = null, kid = false, dev = null }) {
   if (rooms.size >= MAX_ROOMS) {
     sweep();
     if (rooms.size >= MAX_ROOMS) throw fail('Too many rooms open right now.', 503);
@@ -263,6 +264,7 @@ function createRoom({ hostName, size, profile, durationSec, screen = false, pers
   const host = addPlayer(room, hostName || 'Host');
   host.profileId = person ? person.id : null;
   host.kid = !!kid;
+  host.dev = dev || null;
   room.hostId = host.id;
   store.saveNow(room.code, pack(room));
   return { room, player: host };
@@ -448,6 +450,7 @@ function lobbies() {
 }
 
 function startRound(code, id, suppliedToken) {
+  require('../arcade/removals').tidy('rambler', code);
   const room = requireRoom(code);
   const player = authenticate(room, id, suppliedToken);
   requireHost(room, player);
@@ -554,6 +557,7 @@ function finishRound(room) {
 }
 
 function resetToLobby(code, id, suppliedToken) {
+  require('../arcade/removals').tidy('rambler', code);
   const room = requireRoom(code);
   const player = authenticate(room, id, suppliedToken);
   requireHost(room, player);
@@ -634,6 +638,10 @@ function closeRoom(room) {
   store.remove(room.code);
   chat.clear(room.code);
 }
+
+// The seats a ban can take someone out of.
+require('../arcade/removals').waiting('rambler', () => [...rooms.values()].filter(room => room.state !== 'playing').flatMap(room => [...room.players.values()].map(p => (
+  { code: room.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: room.clients, leave: () => leaveRoom(room.code, p.id, p.token) }))));
 
 function sweep() {
   const cutoff = Date.now() - ROOM_TTL_MS;

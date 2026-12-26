@@ -445,7 +445,7 @@
       leaveRoom();
       show('setup');
       paintSetup();
-      if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.');
+      if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.');
     });
     // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => {
@@ -469,7 +469,7 @@
   // The card says so then. The game has only ended when there's no removal to tell about.
   function tellGone(status) {
     const ended = () => { if (!S.room) toast('That game has ended.'); };   // (not once they've joined another lobby)
-    if (status === 403 && window.ArcadeRemoval) ArcadeRemoval.news().then(told => { if (!told) ended(); }, ended); else ended();
+    if (status === 403 && window.ArcadeRemoval) ArcadeRemoval.out().then(told => { if (!told) ended(); }, ended); else ended();
   }
 
   // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)

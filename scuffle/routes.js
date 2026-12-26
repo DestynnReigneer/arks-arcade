@@ -76,7 +76,7 @@ router.post('/rooms', roomLimit, async (req, res, next) => {
     const kid = await adultJoin.kid(req);
     const profile = await require('../arcade/removals').enter(req, res);
     // screen: a TV hosts the room and shows it; it doesn't play.
-    res.status(201).json(rooms.create({ name: body(req).name, settings, screen: body(req).screen === true, profile, kid }));
+    res.status(201).json(rooms.create({ name: body(req).name, settings, screen: body(req).screen === true, profile, kid, dev: req.arcadeDev }));
   } catch (e) { next(e); }
 });
 // A phone signed in to ARKS ID as a kid, a teen or a TV can't join a room on the unfiltered list.

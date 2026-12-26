@@ -6,7 +6,7 @@
 
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { quietFonts, openPage, nextStep } = require('./helpers');
+const { quietFonts, openPage, nextStep, settled, signOutTo } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
 const shot = async (page, name) => {
@@ -224,4 +224,148 @@ test('an adult host asks for a ban the second time, the admin answers, and the p
 
   expect(errors, 'page errors').toEqual([]);
   await Promise.all(ctxs.map(c => c.close()));
+});
+
+const fake = (p, body) => fetch(`http://localhost:${PORT + 1}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+// Signed in on a browser of its own, as one of the pretend sign-in service's people.
+async function signIn(ctx, page, as, where) {
+  await quietFonts(page);
+  await ctx.addCookies([{ name: 'fake_as', value: as, url: `http://127.0.0.1:${PORT + 1}` }]);
+  await page.goto('/auth/signin?return=' + encodeURIComponent(where));
+  await page.waitForURL(u => new URL(u).pathname === where);
+  const tut = page.locator('.tut-x');
+  if (await tut.isVisible().catch(() => false)) await tut.click();
+}
+
+test('from the host asking for a ban to the admin\'s notification, the admin page and the answer; and the player leaves the other lobby they were in', async ({ browser }) => {
+  test.slow();
+  const phone = test.info().project.name === 'phone';
+  const [as, host, name] = phone ? ['kim', 'Kim', 'Zoe'] : ['alex', 'Alex', 'Zack'];
+  const ctxs = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+  const [hostPage, player, adminPage] = await Promise.all(ctxs.map(c => c.newPage()));
+  const errors = [];
+  for (const p of [hostPage, player, adminPage]) p.on('pageerror', e => errors.push(e.message));
+
+  // The admin has the arcade open at home, signed in, with nothing new.
+  await fake('/test/bell', { clear: true, as: 'sam', items: [] });
+  await signIn(ctxs[2], adminPage, 'sam', '/');
+  await signIn(ctxs[0], hostPage, as, '/partdeux.html');
+
+  // The player, a guest, waits in a Shuffle Scuffle lobby on this page, and joins the host's lobby in another tab.
+  await quietFonts(player);
+  await openPage(player, '/scuffle.html');
+  await player.getByRole('button', { name: /Play as a guest/ }).click();
+  await player.getByRole('button', { name: 'Play', exact: true }).click();
+  const post = async (page, path, body) => (await page.evaluate(async ([p, b]) => {
+    const t = ArcadeProfile.token();
+    const res = await fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { 'X-Profile-Token': t } : {}) }, body: JSON.stringify(b) });
+    return res.json();
+  }, [path, body]));
+  const other = await post(adminPage, '/api/scuffle/rooms', { name: 'x', settings: {} });
+  await openPage(player, `/scuffle.html?join=${other.code}`);
+  await player.locator('#joinName').fill(name);
+  await player.locator('#joinBtn').click();
+  await expect(player.locator('#lobby')).toBeVisible();
+
+  // The host makes a lobby, and removes them twice. The first is quick; the second is the card, with the ban.
+  await hostPage.locator('#modeSeg [data-mode="host"]').click();
+  await nextStep(hostPage);
+  await hostPage.locator('#goBtn').click();
+  await expect(hostPage.locator('#lobby')).toBeVisible();
+  const code = await hostPage.evaluate(async () => {
+    const d = await fetch('/api/partdeux/lobbies', { headers: { 'X-Profile-Token': ArcadeProfile.token() } }).then(r => r.json());
+    return d.lobbies.filter(l => l.mine).pop().code;
+  });
+  for (const ban of [false, true]) {
+    await post(player, `/api/partdeux/rooms/${code}/join`, { name });
+    await hostPage.getByRole('button', { name: 'Remove Player' }).click();
+    const card = hostPage.getByRole('dialog', { name: ban ? `Remove ${name} again?` : `Remove ${name}?` });
+    await card.getByRole('radio', { name: 'Cheating' }).click();
+    await card.getByLabel('Add a note for the admin').fill('looks things up');
+    if (ban) await card.getByRole('radiogroup', { name: `Ask the admin to ban ${name}?` }).getByRole('radio', { name: 'Yes' }).click();
+    else await expect(player.locator('#lobby')).toBeVisible();
+    await card.getByRole('button', { name: ban ? 'Remove and ask for a ban' : `Remove ${name}` }).click();
+    await expect(card).toBeHidden();
+    // (Nothing about the first removal waits for them, so the page in the other lobby only has the ban to tell about.)
+    if (!ban) await player.evaluate(async () => { const d = await (await fetch('/api/removals/news')).json(); for (const r of d.removals) await fetch(`/api/removals/${r.id}/seen`, { method: 'POST' }); });
+  }
+
+  // The player is out of the other lobby at once, and reads why.
+  const why = player.getByRole('dialog', { name: `${host} removed you from the lobby for cheating, and asked the admin to ban you.` });
+  await expect(why).toBeVisible();
+  await expect(player.locator('#lobby')).toBeHidden();
+  await expect(player.locator('#setup')).toBeVisible();
+  await shot(player, 'other-lobby-banned');
+  await why.getByRole('button', { name: 'OK' }).click();
+
+  // The admin's notification: the line in the menu's list, and tapping it opens the ban. (The dot on the menu can take
+  // up to a minute, because pages ask how many are new that often. bell.spec.js checks it.)
+  await adminPage.locator('.ah-waffle').click();
+  await adminPage.locator('.ah-menu [data-key="bell"]').click();
+  const line = adminPage.locator('.nc-item', { hasText: `${host} asked to ban ${name} from the Uh-Oh: Part Deux lobby. ${name} stays out of every lobby until you decide.` });
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText('For the admins');
+  await settled(adminPage);
+  await shot(adminPage, 'admin-bell');
+  await line.click();
+  await adminPage.waitForURL(u => new URL(u).pathname === '/admin.html' && new URL(u).hash === '#bans');
+  const wait = adminPage.locator('.arm-wait', { hasText: `${host} asked to ban ${name}` }).last();
+  await expect(wait).toBeInViewport();
+  await shot(adminPage, 'admin-from-bell');
+  await wait.getByRole('button', { name: `Ban ${name}` }).click();
+  await expect(adminPage.locator('.arm-log')).toContainText(`You banned ${name} for 5 minutes. ${host} asked for it.`);
+  await player.reload();
+  await expect(player.getByRole('dialog', { name: 'The admin banned you from every lobby for 5 minutes, for cheating.' })).toBeVisible();
+
+  expect(errors, 'page errors').toEqual([]);
+  await Promise.all(ctxs.map(c => c.close()));
+});
+
+test('a banned person who signs out can\'t come back as a guest, and is told what a guest there can do', async ({ browser }) => {
+  test.skip(test.info().project.name !== 'phone', 'the sizes are set here, so one project is enough');
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await signIn(ctx, page, 'alex', '/scuffle.html');
+  // A host asks for the ban from another device.
+  const kimCtx = await browser.newContext(), kim = await kimCtx.newPage();
+  await signIn(kimCtx, kim, 'kim', '/scuffle.html');
+  const api = (p, path, body) => p.evaluate(async ([u, b]) => (await fetch(u, { method: b ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': ArcadeProfile.token() || '' }, body: b ? JSON.stringify(b) : undefined })).json(), [path, body]);
+  const room = await api(kim, '/api/trivia/rooms', { settings: {} });
+  let done;
+  for (const ban of [false, true]) {
+    const s = await api(page, `/api/trivia/rooms/${room.code}/join`, {});
+    done = await api(kim, '/api/removals', { game: 'trivia', code: room.code, playerId: room.playerId, token: room.token, seat: s.playerId, reason: 'rude', note: 'a test', ban });
+  }
+  expect(done.asked).toBe(true);
+
+  await signOutTo(page, '/scuffle.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('.apf')).toBeHidden();
+  await page.locator('#modeSeg [data-mode="host"]').click();
+  await nextStep(page);
+  await page.locator('#goBtn').click();
+  const card = page.getByRole('dialog', { name: /^Guests can't join or create lobbies on this device for (60|59) more minutes\. Sign in to use one now, or play on your own\.$/ });
+  await expect(card).toBeVisible();
+  for (const [w, h] of [[320, 568], [568, 320], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(200);
+    await expect(card.getByRole('button', { name: 'OK' })).toBeInViewport({ ratio: 1 });
+    await shot(page, `guest-wait-${w}x${h}`);
+  }
+  await card.getByRole('button', { name: 'OK' }).click();
+  await expect(page.locator('#lobby')).toBeHidden();
+  // The person who signs in there next isn't kept out. (The ban is ended after, so the other tests' Alex can join lobbies.)
+  await signIn(ctx, page, 'kim', '/scuffle.html');
+  expect((await api(page, '/api/removals/banned')).banned).toBe(false);
+  const admin = await browser.newContext();
+  await admin.request.post('/api/admin/login', { data: { password: 'browser-test-admin' } });
+  const w = (await (await admin.request.get('/api/removals/admin/bans')).json()).waiting.find(x => x.id === done.id);
+  await admin.request.post(`/api/removals/admin/bans/${w.ban}/decide`, { data: { ban: false }, headers: { Origin: `http://localhost:${PORT}` } });
+  // Alex reads what's waiting for them, so the other tests' pages don't open with it.
+  await signIn(ctx, page, 'alex', '/scuffle.html');
+  const news = await api(page, '/api/removals/news');
+  for (const r of news.removals) await api(page, `/api/removals/${r.id}/seen`, {});
+  for (const a of news.answers) await api(page, `/api/removals/bans/${a.id}/told`, {});
+  for (const c of [ctx, kimCtx, admin]) await c.close();
 });

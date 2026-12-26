@@ -483,7 +483,8 @@ router.post('/rooms', roomLimiter, async (req, res, next) => {
       // screen: a TV hosts the room and shows the board; it doesn't play.
       screen: body.screen === true,
       person,
-      kid
+      kid,
+      dev: req.arcadeDev
     });
     res.status(201).json({
       code: room.code,
