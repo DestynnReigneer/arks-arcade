@@ -535,6 +535,9 @@
     hint: 'Press OK on Play, then the arrows on the remote move the paddle and OK launches the ball. On a game controller, the D-pad or left stick moves, A, X, R1 or the right trigger launches, and Start pauses.'
   });
 
+  // A ball on the paddle in the middle of a game waits for somebody to launch it (tv-idle.js).
+  TvIdle.waits(() => (tvPlaying && state === 'ready' ? 'launch' : null));
+
   // Back: a game that's started is paused and kept, and waits on the start screen. From the start screen,
   // Back goes to the arcade. After a game has ended, Back goes to a fresh start screen.
   ArcadeBack.setup({

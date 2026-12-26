@@ -1118,16 +1118,17 @@
     if (e.key === 'Enter') { e.preventDefault(); playWord(); }
     if (e.key === 'Escape') $('recallBtn').click();
   });
+  // For the TV's screen saver (tv-idle.js): a game going, which always waits for somebody's word.
+  const going = () => !$('game').classList.contains('hidden') && !!S.view && !S.view.over;
+  TvIdle.page(going);
+  TvIdle.waits(() => (going() ? `${S.view.id} ${(S.view.moves || []).length}` : null));
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('crisscross');
 
   // Back: every other screen goes back to your games. Games are kept, so
   // nothing needs asking. From your games, Back goes to the arcade.
-  ArcadeBack.setup({
-    atMenu: () => !$('home').classList.contains('hidden'), back: home,
-    busy: () => !$('game').classList.contains('hidden') && !(S.view && S.view.over)
-  });
+  ArcadeBack.setup({ atMenu: () => !$('home').classList.contains('hidden'), back: home });
 
   // ---- how to play ---------------------------------------------------------------------------------------------------
   const help = Tutorial.create('crisscross', [

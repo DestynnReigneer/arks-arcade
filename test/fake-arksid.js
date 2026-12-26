@@ -25,7 +25,8 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     den: { id: 'u_tv00000002', name: 'Den TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'pink', image: null, art: null } },
     kitchen: { id: 'u_tv00000003', name: 'Kitchen TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'gold', image: null, art: null } },
     playroom: { id: 'u_tv00000004', name: 'Playroom TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'teal', image: null, art: null } },
-    attic: { id: 'u_tv00000005', name: 'Attic TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'violet', image: null, art: null } }
+    attic: { id: 'u_tv00000005', name: 'Attic TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'violet', image: null, art: null } },
+    garage: { id: 'u_tv00000006', name: 'Garage TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'violet', image: null, art: null } }
   };
   // The pictures, as ARKS ID serves them: real 1-pixel pictures, so a browser can draw them.
   const WEBP = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=', 'base64');

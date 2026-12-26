@@ -7,16 +7,22 @@
 //
 //   'busy'       a game is going, a clip is playing, or the TV is being set up
 //   'lobby:412'  a lobby is open and waiting for players
+//   'wait:7'     a game that waits for somebody to do something, and has no clock
+//                that can run out on them: Chess, Sudoku, a turn in a card game
 //   'still:2'    a menu, a paused game, the card at the end of a game
 //   null         this page hasn't said where it is, which counts as busy
 //
-// The number only matters when it changes: someone joined the lobby or wrote in
-// its chat, or a clip turned up. The app counts its minutes again from there.
+// The screen saver comes after 5 minutes of 'still', and after 30 of 'lobby' or
+// 'wait'. The number only matters when it changes: someone joined the lobby or
+// wrote in its chat, somebody took their turn on another device, or a clip
+// turned up. The app counts its minutes again from there.
 //
 // Most games say nothing new here. A game played on the TV itself has told
 // TvPlay when it's being played, and the others told ArcadeBack where their menu
 // is. A page with neither calls TvIdle.page(() => true while it's being used),
-// or TvIdle.page() when it's always just a page to look at.
+// or TvIdle.page() when it's always just a page to look at. A game that waits for
+// people says so with TvIdle.waits(() => null while it doesn't, or a few words
+// that change with every turn).
 
 (function (root, factory) {
   const core = factory();
@@ -27,10 +33,12 @@
   //   page: null, or { busy } from TvIdle.page
   //   play: null, or { active } from TvPlay
   //   back: null, or { menu, busy } from ArcadeBack (busy undefined when the game never said)
+  //   waits: null, or the words from TvIdle.waits
   function decide(s) {
     if (s.setup || s.media) return 'busy';
     if (s.lobby != null) return `lobby:${mark(s.lobby, s.clips)}`;
     const still = `still:${(s.clips || 0) % 10000}`;
+    if (s.waits != null && !(s.reading && (s.page || s.play))) return `wait:${mark(s.waits, s.clips)}`;
     if (s.page) return s.page.busy ? 'busy' : still;
     // How to play stops a game that's played on the TV itself, so it's a page to read.
     if (s.play) return s.play.active && !s.reading ? 'busy' : still;
@@ -52,7 +60,7 @@
     const doc = root.document;
     const LOBBIES = '#lobby, #lobbyScreen, #waiting';
     const shown = e => !!e && !e.closest('[hidden], .hidden') && e.getClientRects().length > 0;
-    let page = null;
+    let page = null, back = null, waits = null;
 
     function look() {
       const lobby = [...doc.querySelectorAll(LOBBIES)].find(shown);
@@ -62,7 +70,8 @@
         lobby: lobby ? lobby.textContent.replace(/\s+/g, ' ') : null,
         page: page ? { busy: !!page() } : null,
         play: root.TvPlay ? root.TvPlay.where() : null,
-        back: root.ArcadeBack ? root.ArcadeBack.where() : null,
+        back: back ? { menu: !!back.atMenu(), busy: back.busy ? !!back.busy() : undefined } : null,
+        waits: waits ? waits() : null,
         ended: !!(root.ArcadeEnd && root.ArcadeEnd.has),
         reading: typeof Tutorial !== 'undefined' && !!Tutorial.open,   // eslint-disable-line no-undef
         clips: typeof ArcadeMedia !== 'undefined' ? ArcadeMedia.shown() : 0   // eslint-disable-line no-undef
@@ -70,7 +79,12 @@
     }
     // Anything that goes wrong while looking is no answer, so the screen saver stays away.
     root.arksTvIdle = () => { try { return decide(look()); } catch { return null; } };
-    return { decide, page: busy => { page = busy || (() => false); } };
+    return {
+      decide,
+      page: busy => { page = busy || (() => false); },
+      back: options => { back = options; },   // (from ArcadeBack.setup, topbar.js)
+      waits: fn => { waits = fn; }
+    };
   }
 
   return { decide, mark, start };

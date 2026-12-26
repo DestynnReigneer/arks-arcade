@@ -725,6 +725,7 @@
   // progress is kept, so nothing needs asking), and from the paused puzzle,
   // or one that's done, Back goes to the arcade.
   ArcadeBack.setup({ atMenu: () => !run || !!run.paused || !!run.finished, back: () => setPaused(true) });
+  TvIdle.waits(() => (playing() ? 'puzzle' : null));   // (it only ever waits for the next number: tv-idle.js)
 
   // ---- start -----------------------------------------------------------------------------------------
   const ready = ArcadeKit.earlyStart($('coverBtn'));   // Start pressed before the puzzle is here

@@ -747,6 +747,9 @@
     question: () => (S.snap && S.snap.isScreen ? 'End this game for everyone?' : 'Leave this game?')
   });
 
+  // For the TV's screen saver (tv-idle.js): whoever's turn it is, the game waits for them.
+  TvIdle.waits(() => (S.snap && S.snap.game && !$('game').classList.contains('hidden') && !ArcadeEnd.has ? `${S.snap.game.turn} ${S.snap.game.deckCount} ${S.snap.game.top && S.snap.game.top.id}` : null));
+
   // ---- wiring ---------------------------------------------------------------------------------
 
   for (const b of $('modeSeg').querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode);

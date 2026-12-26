@@ -432,6 +432,7 @@ window.ArcadeBack = (() => {
 
   function setup(options) {
     cfg = options;
+    if (window.TvIdle) window.TvIdle.back(options);   // (the TV's screen saver asks where the game is, too)
     // A reload while in a game leaves our old entry behind; step off it so a
     // single Back from the menu still leaves for the arcade.
     if (ours(history.state)) {
@@ -450,10 +451,7 @@ window.ArcadeBack = (() => {
   // (The top bar's menu can have two, and takes its own off: waffle.js.)
   if (popupUp() && !history.state.arksMenu) { skipPops++; history.back(); }
 
-  // For the TV's screen saver (tv-idle.js): on the game's menu, or in the middle of a game. null until the game has said.
-  const where = () => (cfg ? { menu: atMenu(), busy: cfg.busy ? !!cfg.busy() : undefined } : null);
-
-  return { setup, sync, back, ask, leave, where, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); },
+  return { setup, sync, back, ask, leave, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); },
     // A game that would be lost is on the screen (`losing`). Wordless has no menu of its own to go back to, so it only says this.
     get wouldLose() { try { return !!wouldLose && !!wouldLose(); } catch { return false; } } };
 })();

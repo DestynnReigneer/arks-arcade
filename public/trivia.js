@@ -876,6 +876,10 @@
     question: 'Quit this game? It ends here and won\'t be saved.'
   });
 
+  // For the TV's screen saver (tv-idle.js): a question has its clock. The answer, and whoever's turn it is to say they're
+  // ready, wait for somebody.
+  TvIdle.waits(() => ($('play').classList.contains('hidden') || ArcadeEnd.has || raf ? null : `${$('qProgress').textContent} ${$('nextBtn').textContent}`));
+
   // ---- boot --------------------------------------------------------------------------------------
   setMode(S.mode);
   renderNames();

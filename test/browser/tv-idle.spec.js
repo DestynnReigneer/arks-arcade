@@ -19,6 +19,7 @@ test.beforeEach(({}, info) => {
   info.setTimeout(120000);
 });
 
+const WAITS = /^wait:\d{1,4}$/;
 const answer = page => page.evaluate(() => window.arksTvIdle());
 
 // Setting the TV up once, for every test here. The code on the screen has to stay until somebody has scanned it.
@@ -86,7 +87,7 @@ test('Dino Dash: a paused run stands still', async ({ page }) => {
   expect(await answer(page)).toBe('still:0');
 });
 
-test('How to play over a game stands still, and Sudoku and Clueless are busy until they\'re paused', async ({ page }) => {
+test('How to play over a game stands still, and Sudoku and Clueless wait for you until they\'re paused', async ({ page }) => {
   await open(page, '/snake.html');
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => SnakeTest.state())).toBe('playing');
@@ -97,7 +98,7 @@ test('How to play over a game stands still, and Sudoku and Clueless are busy unt
     await openPage(page, path);
     expect(await answer(page), `${path} before Start`).toBe('still:0');
     await page.evaluate(() => document.getElementById('coverBtn').click());
-    await expect.poll(() => answer(page), { message: `${path} being played`, timeout: 15000 }).toBe('busy');
+    await expect.poll(() => answer(page), { message: `${path} being played`, timeout: 15000 }).toMatch(WAITS);
     await page.evaluate(() => ArcadeBack.back());
     await expect.poll(() => answer(page), { message: `${path} paused` }).toBe('still:0');
   }
@@ -110,17 +111,63 @@ test('Wordless: still until the first letter', async ({ page }) => {
   await expect(page.locator('#difficultyOverlay')).toBeHidden();
   expect(await answer(page)).toBe('still:0');
   await page.keyboard.press('a');
-  expect(await answer(page)).toBe('busy');
+  expect(await answer(page)).toMatch(WAITS);
 });
 
-test('Words with Family: setting up a game stands still, and the game is busy', async ({ page }) => {
+test('Words with Family: setting up a game stands still, and the game waits for a word', async ({ page }) => {
   await open(page, '/crisscross.html');
   await page.evaluate(() => document.getElementById('newBotBtn').click());
   await expect(page.locator('#newLocal')).toBeVisible();
   expect(await answer(page)).toBe('still:0');
   await page.evaluate(() => document.getElementById('localGo').click());
   await expect(page.locator('#game')).toBeVisible();
+  expect(await answer(page)).toMatch(WAITS);
+});
+
+test('Chess: a game waits for the next move, and says so differently once there was one', async ({ page }) => {
+  await open(page, '/chess.html');
+  await page.evaluate(() => { document.querySelector('[data-mode="local"]').click(); document.getElementById('goBtn').click(); });
+  await expect(page.locator('#game')).toBeVisible();
+  const before = await answer(page);
+  expect(before).toMatch(WAITS);
+  await page.waitForTimeout(3000);
+  expect(await answer(page)).toBe(before);
+  await page.locator('#board [data-sq="52"]').click();
+  await page.locator('#board [data-sq="36"]').click();
+  await expect.poll(() => answer(page)).not.toBe(before);
+  expect(await answer(page)).toMatch(WAITS);
+});
+
+test('Brick Breaker: a ball waiting on the paddle in the middle of a game waits', async ({ page }) => {
+  await open(page, '/bricks.html');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => answer(page)).toMatch(WAITS);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => BricksTest.state())).toBe('playing');
   expect(await answer(page)).toBe('busy');
+});
+
+test('Know-It-All with the remote: a question has its clock, and the answer waits for Next', async ({ page }) => {
+  await open(page, '/trivia.html');
+  await page.evaluate(() => { document.querySelector('[data-mode="solo"]').click(); document.getElementById('goBtn').click(); });
+  await expect(page.locator('#play')).toBeVisible();
+  await expect.poll(() => answer(page)).toBe('busy');
+  await page.locator('#answers button').first().click();
+  await expect(page.locator('#nextBtn')).toBeVisible();
+  await expect.poll(() => answer(page)).toMatch(WAITS);
+});
+
+test('Uh-Oh: Part Deux: a turn waits, and Spin & Solve waits when it has no turn timer', async ({ page }) => {
+  await open(page, '/partdeux.html');
+  await page.evaluate(() => { document.querySelector('[data-mode="local"]').click(); document.getElementById('goBtn').click(); });
+  await expect(page.locator('#game')).toBeVisible();
+  expect(await answer(page)).toMatch(WAITS);
+  await openPage(page, '/spinsolve.html');
+  await page.evaluate(() => { document.querySelector('[data-mode="solo"]').click(); document.getElementById('goBtn').click(); });
+  await expect(page.locator('#game')).toBeVisible();
+  await expect.poll(() => answer(page)).toMatch(WAITS);
+  await page.evaluate(() => document.getElementById('spinBtn').click());
+  expect(await answer(page)).toBe('busy');   // (the wheel)
 });
 
 // The TV opens a lobby, a phone joins it, and the game starts.
@@ -153,18 +200,67 @@ test('Shuffle Scuffle: a lobby says so, and changes when someone joins', async (
   await page.locator('#startBtn').click();
   await expect(page.locator('#play')).toBeVisible();
   expect(await answer(page)).toBe('busy');
-  // Between two rounds everyone looks at how it went. That's still the game.
+  // Between two rounds everyone looks at how it went, and it waits for Next.
   await page.locator('#doneBtn').click();
   await expect(page.locator('#reveal')).toBeVisible();
-  expect(await answer(page)).toBe('busy');
+  expect(await answer(page)).toMatch(WAITS);
   await ctx.close();
+});
+
+test('Dare Devil: a card with a timer is busy until it runs out, and then it waits', async ({ page }) => {
+  // Every card gets a two-second dare.
+  await page.route('**/api/daredevil/**', async route => {
+    const got = await route.fetch();
+    const text = await got.text().catch(() => '');
+    if (!/json/.test(got.headers()['content-type'] || '')) return route.fulfill({ response: got });
+    const data = JSON.parse(text);
+    const fix = o => { if (!o || typeof o !== 'object') return; for (const k of Object.keys(o)) { if (k === 'text' && typeof o[k] === 'string') o[k] = 'Hum for 2 seconds. A 2-second dare.'; else fix(o[k]); } };
+    fix(data);
+    return route.fulfill({ response: got, json: data });
+  });
+  await open(page, '/daredevil.html');
+  await page.evaluate(() => { document.querySelector('[data-mode="tvremote"]').click(); document.getElementById('goBtn').click(); });
+  await expect(page.locator('#game')).toBeVisible();
+  expect(await answer(page)).toMatch(WAITS);
+  await page.evaluate(() => document.getElementById('deckBtn').click());
+  await expect(page.locator('#dctLabel')).toContainText('timer starts in');
+  expect(await answer(page)).toBe('busy');
+  await page.evaluate(() => document.getElementById('dctGo').click());
+  await expect(page.locator('#dctLabel')).toHaveText('Go!');
+  expect(await answer(page)).toBe('busy');
+  await expect(page.locator('#dctLabel')).toHaveText('Time!', { timeout: 10000 });
+  await expect.poll(() => answer(page)).toMatch(WAITS);
+});
+
+test('Spin & Solve: calling a letter has its clock', async ({ page }) => {
+  await open(page, '/spinsolve.html');
+  await page.evaluate(() => { document.querySelector('[data-mode="solo"]').click(); document.getElementById('goBtn').click(); });
+  await expect(page.locator('#game')).toBeVisible();
+  // (Spins until the wheel lands on money.)
+  await expect(async () => {
+    await page.evaluate(() => { const b = document.getElementById('spinBtn'); if (!b.disabled) b.click(); });
+    await expect(page.locator('#letterView')).toBeVisible({ timeout: 9000 });
+  }).toPass({ timeout: 60000 });
+  expect(await answer(page)).toBe('busy');
+});
+
+test('Rambler on one device: passing it on waits, and the round has its clock', async ({ page }) => {
+  await open(page, '/rambler.html');
+  await page.evaluate(() => document.querySelector('.mode[data-mode="turns"]').click());
+  await page.evaluate(() => { document.querySelectorAll('#setupScreen input[type="text"], #setupScreen input:not([type])').forEach((e, i) => { if (!e.value) { e.value = ['Kim', 'Sam'][i] || ''; e.dispatchEvent(new Event('input', { bubbles: true })); } }); });
+  await page.evaluate(() => document.getElementById('startBtn').click());
+  await expect(page.locator('#gateScreen')).toBeVisible();
+  expect(await answer(page)).toMatch(WAITS);
+  await page.evaluate(() => document.querySelector('#gateScreen button').click());
+  await expect(page.locator('#playScreen')).toBeVisible();
+  await expect.poll(() => answer(page)).toBe('busy');
 });
 
 test('Dare Devil with the remote: the card at the end stands still', async ({ page }) => {
   await open(page, '/daredevil.html');
   await page.evaluate(() => { document.querySelector('[data-mode="tvremote"]').click(); document.querySelector('#lengthSeg [data-v="quick"]').click(); document.getElementById('goBtn').click(); });
   await expect(page.locator('#game')).toBeVisible();
-  expect(await answer(page)).toBe('busy');
+  expect(await answer(page)).toMatch(WAITS);
   await page.evaluate(async () => {
     const wait = ms => new Promise(next => setTimeout(next, ms));
     for (let i = 0; i < 600 && !ArcadeEnd.has; i++) {
