@@ -886,7 +886,9 @@ for (const [width, height] of [[960, 540], [1280, 720]]) {
       for (const want of reach) expect(met.some(t => t.includes(want)), `${want} in ${met.join(' | ')}`).toBe(true);
     };
     expect(await seen()).toBe('');
-    await walk(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'Tab', 'Tab', 'Tab'], ['Play again', 'Next level', 'High scores', 'Back to setup', 'Guest', '✕']);
+    // (Tab goes from ✕ through everyone in "Who played?", however many the tests before this one signed in. Guest is last.)
+    const people = await page.locator('.ew-person').count();
+    await walk(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', ...Array(people + 1).fill('Tab')], ['Play again', 'Next level', 'High scores', 'Back to setup', 'Guest', '✕']);
     // Back at the top, the card's first words are on it too.
     await walk(Array(5).fill('ArrowUp'), ['✕']);
     expect(await page.evaluate(() => document.querySelector('.ew-title').getBoundingClientRect().top - document.querySelector('.ew-card').getBoundingClientRect().top)).toBeGreaterThan(0);
