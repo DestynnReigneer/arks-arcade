@@ -76,7 +76,7 @@ router.post('/rooms', roomLimit, async (req, res, next) => {
     const kid = await adultJoin.kid(req);
     const profile = await require('../arcade/removals').enter(req, res);
     // screen: a TV hosts the room and shows it; it doesn't play.
-    res.status(201).json(rooms.create({ name: body(req).name, settings, screen: body(req).screen === true, profile, kid }));
+    res.status(201).json(rooms.create({ name: body(req).name, settings, screen: body(req).screen === true, profile, kid, dev: req.arcadeDev }));
   } catch (e) { next(e); }
 });
 // A phone signed in to ARKS ID as a kid, a teen or a TV can't join a room on the unfiltered list.
@@ -90,6 +90,10 @@ router.post('/rooms/:code/join', roomLimit, async (req, res, next) => {
     res.json(rooms.join(req.params.code, body(req).name, kid, profile, req.arcadeDev));
   } catch (e) { next(e); }
 });
+// The lobby's chat, and the host's Mute.
+const talkLimit = limiter(40, 1, 'Slow down a little, then try again.');
+router.post('/rooms/:code/chat', talkLimit, wrap(req => { rooms.say(...creds(req), body(req).text); return { ok: true }; }));
+router.post('/rooms/:code/mute', limiter(120, 1, 'Slow down a little, then try again.'), wrap(req => { rooms.mute(...creds(req), body(req).seat, !!body(req).on); return { ok: true }; }));
 // Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
 router.post('/rooms/:code/settings', (req, res, next) => {
   try {

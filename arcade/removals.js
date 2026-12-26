@@ -46,9 +46,8 @@
 // length the admin picks, or Don't ban. Games played alone are never part of
 // it. A ban follows the player's profile, and a guest's follows their device:
 // a ban made for a profile never keeps out someone else on the same device, and
-// a guest's ban never keeps out someone signed in there. (So a banned profile
-// that signs out is a guest again, and a banned guest who signs in is that
-// person.) An admin is never kept out, and can't be asked about. The admin is
+// a guest's ban never keeps out someone signed in there. (A banned guest who
+// signs in is that person.) An admin is never kept out, and can't be asked about. The admin is
 // asked once a day about one player, whichever host asks first; other hosts
 // can still remove that player. Only the admin decides or ends a ban.
 //
@@ -59,6 +58,17 @@
 // nothing more, because they were already told they can join again. A new ask
 // about a player whose wait ended takes that same request up again, so the
 // admin's page has one request per player.
+//
+// Signing out isn't a way around a ban: for an hour after a banned person was last
+// signed in on a device, a guest there has to sign in to use a lobby. Nobody is
+// told a ban is why, since the guest can be someone else. Anyone else signing in
+// there ends it at once, and it never goes by the address, so other devices in the
+// same house aren't touched. (Another browser or a private window still gets a
+// banned person in as a guest: there's nothing to tell them apart by.)
+//
+// A ban also takes the player out of any other lobby they're sitting in, in every
+// game, when the ban is asked for and when it's given. A game that's being played
+// is left alone until it's over: they're out before the next one starts (tidy()).
 //
 // Every lobby's create and join call enter(req, res) themselves, so there is no
 // address to spell differently and slip past.
@@ -160,6 +170,15 @@ db.db.exec(`
   CREATE INDEX IF NOT EXISTS lobby_bans_player ON lobby_bans (player_profile, player_dev);
 `);
 
+// The devices a banned person was last signed in on: the device's key, whose ban, and when they were last there.
+db.db.exec(`
+  CREATE TABLE IF NOT EXISTS lobby_ban_devices (
+    dev TEXT PRIMARY KEY,
+    profile TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+`);
+
 db.db.exec(`
   CREATE TABLE IF NOT EXISTS removal_pictures (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -253,6 +272,12 @@ const games = new Map();
 function register(game, { title, find, remove, chat = true }) {
   games.set(game, { title, find, remove, chat });
 }
+
+// The seats a ban can take someone out of: in a lobby, or on the last game's scores. seats() answers a list of
+// { code, id, profileId, dev, clients, leave }: clients are the room's live updates, and leave() is what the game
+// does when that player leaves by themselves (the next player becomes the host, or the lobby closes).
+const waitingSeats = new Map();
+function waiting(game, seats) { waitingSeats.set(game, seats); }
 
 // ---- the card's answers -----------------------------------------------------------------------------
 // The same three lines the card shows in red, in the order it checks them.
@@ -443,6 +468,59 @@ function banFor(w, now = Date.now()) {
   return db.db.prepare("SELECT * FROM lobby_bans WHERE state IN ('waiting', 'banned') AND ended_at IS NULL AND (player_profile = ? OR player_dev = ?) ORDER BY id DESC")
     .all(w.profileId || '-', w.dev || '-').find(b => isBanned(b, w) && running(b, now)) || null;
 }
+// ---- signing out, and lobbies they're already in ------------------------------------------------------
+const SIGNED_OUT_MS = 60 * 60 * 1000;
+// Someone signed in was seen on this device: a banned person is written down with it, anyone else clears it.
+function sawHere(w, now = Date.now()) {
+  if (!w.dev || !w.profileId) return;
+  if (banFor(w, now)) db.db.prepare('INSERT INTO lobby_ban_devices (dev, profile, at) VALUES (?, ?, ?) ON CONFLICT (dev) DO UPDATE SET profile = excluded.profile, at = excluded.at').run(w.dev, w.profileId, now);
+  else db.db.prepare('DELETE FROM lobby_ban_devices WHERE dev = ?').run(w.dev);
+}
+// Until when a guest on this device has to sign in to use a lobby, or null.
+function guestsWait(w, now = Date.now()) {
+  if (!w.dev || w.profileId || w.signedIn) return null;
+  const r = db.db.prepare('SELECT profile, at FROM lobby_ban_devices WHERE dev = ?').get(w.dev);
+  const b = r && banFor({ profileId: r.profile }, now);
+  if (!b) return null;
+  const over = b.state === 'waiting' ? b.asked_at + WAIT_MS : b.ends_at;
+  const until = Math.min(r.at + SIGNED_OUT_MS, over == null ? Infinity : over);
+  return until > now ? until : null;
+}
+const guestsLine = (until, now = Date.now()) => `Guests can't join or create lobbies on this device ${left(until, now)}. Sign in to use one now, or play on your own.`;
+// Someone is signing out of the arcade on this device (arcade/arksid.js), so the hour starts now.
+function signingOut(req, res, profileId) {
+  if (!profileId || !banFor({ profileId })) return;
+  req.arcadeDev = readDev(req);
+  sawHere({ profileId, dev: seat(req, res) });
+}
+
+// An admin is let in whatever ban they or their device have, so their seat is left alone too.
+const letIn = new Set();
+const seatKey = s => (s.profileId ? `p:${s.profileId}` : `d:${s.dev}`);
+function takeOut(s) {
+  for (const c of [...(s.clients || [])]) {
+    if (c.playerId !== s.id) continue;
+    try { c.res.write('event: removed\ndata: {"banned":true}\n\n'); c.res.end(); } catch { /* gone */ }
+  }
+  try { s.leave(); } catch { /* they left, or the lobby closed, in the meantime */ }
+}
+const mayStay = s => letIn.has(seatKey(s)) || isAdminProfile(s.profileId);
+// The ban that was just asked for or given: out of every lobby they're sitting in.
+function clearOut(b) {
+  if (!b || !running(b)) return;
+  for (const [game, seats] of waitingSeats) {
+    try { for (const s of seats()) if (isBanned(b, s) && !mayStay(s)) takeOut(s); }
+    catch (e) { console.error(`A ban couldn't be checked in the ${game} lobbies: ${e.message}`); }   // the ban itself stands
+  }
+}
+// Before a room's next game: whoever was banned during the last one is out. Every game that can play again in
+// the same room calls it.
+function tidy(game, code) {
+  const seats = waitingSeats.get(game);
+  if (!seats) return;
+  for (const s of seats()) if (s.code === String(code || '').toUpperCase() && !mayStay(s) && banFor(s)) takeOut(s);
+}
+
 // Is the person a ban was for kept out by another one right now?
 const stillOut = b => !!banFor({ profileId: b.player_profile, dev: b.player_dev });
 const bannedLine = (b, now = Date.now()) => (b.state === 'waiting' ? 'You\'re banned from every lobby until the admin reviews the ban.'
@@ -472,12 +550,16 @@ function removedToday(host, player, now = Date.now()) {
 async function enter(req, res) {
   seat(req, res);
   await signedIn(req);   // so who() knows the account behind a sign-in, and no token beside it speaks for someone else
-  const b = banFor(who(req));
-  if (!b) return seatProfile(req);
+  const w = who(req);
+  sawHere(w);
+  const b = banFor(w);
+  const until = b ? null : guestsWait(w);
+  if (!b && !until) return seatProfile(req);
   let admin = false;
   try { admin = await require('./admin-session').isAdminNow(req); } catch { admin = false; }
-  if (admin) return seatProfile(req);
-  throw Object.assign(fail(bannedLine(b), 403), { banned: true });
+  if (admin) { letIn.add(seatKey(w)); return seatProfile(req); }
+  letIn.delete(seatKey(w));
+  throw Object.assign(fail(b ? bannedLine(b) : guestsLine(until), 403), { banned: true });
 }
 // The same answer as who(): a signed-in device is its own profile, whatever the page sent beside the
 // sign-in, and a device that isn't signed in is who the profile token says.
@@ -514,6 +596,7 @@ function sweep(now = Date.now()) {
   // A removal that a waiting or running ban points at stays, however old: the admin still has to read it.
   db.db.prepare(`DELETE FROM removals WHERE at < ? AND id NOT IN (SELECT removal_id FROM lobby_bans
     WHERE state = 'waiting' OR (state = 'banned' AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > ?)))`).run(now - KEEP_MS, now);
+  db.db.prepare('DELETE FROM lobby_ban_devices WHERE at < ?').run(now - SIGNED_OUT_MS);
   db.db.prepare('DELETE FROM removal_pictures WHERE removal_id NOT IN (SELECT id FROM removals)').run();
   roomAgain();
 }
@@ -594,6 +677,12 @@ function routes({ requireAdmin, isAdminNow }) {
       }
       return made;
     });
+    // Out of any other lobby they're sitting in too, and their device is remembered in case they sign out.
+    if (asked) {
+      const b = banOfRemoval(made.id);
+      if (b && b.player_dev) sawHere({ profileId: b.player_profile, dev: b.player_dev });
+      clearOut(b);
+    }
     // already: the player was waiting on the admin or banned, so no new ask was recorded.
     return { ok: true, id: made ? made.id : null, asked, already };
   }));
@@ -626,6 +715,7 @@ function routes({ requireAdmin, isAdminNow }) {
   router.get('/news', readLimiter, wrap((req, res) => {
     seat(req, res);
     const w = who(req);
+    sawHere(w);
     const rows = db.db.prepare(`SELECT ${COLS} FROM removals WHERE seen = 0 AND at > ? AND (player_profile = ? OR player_dev = ?) ORDER BY id`)
       .all(Date.now() - KEEP_MS, w.profileId || '-', w.dev || '-').filter(r => isPlayer(r, w));
     // The admin's answer to a ban, and a ban that's over, each shown once.
@@ -657,12 +747,17 @@ function routes({ requireAdmin, isAdminNow }) {
       db.db.prepare("UPDATE lobby_bans SET asked_at = asked_at - ? WHERE id = ? AND state = 'waiting'").run(WAIT_MS + 60000, Number(req.params.id) || 0);
       return { ok: true };
     }));
+    // The same for the hour after a banned person signed out.
+    router.post('/test/age-devices', wrap(() => { db.db.prepare('UPDATE lobby_ban_devices SET at = at - ?').run(SIGNED_OUT_MS); return { ok: true }; }));
   }
   // Is this person kept out of lobbies right now? (The pages ask before offering a lobby.)
   router.get('/banned', readLimiter, wrap(async req => {
-    const b = banFor(who(req));
-    if (!b || await isAdminNow(req)) return { banned: false };
-    return { banned: true, line: bannedLine(b) };
+    const w = who(req);
+    sawHere(w);
+    const b = banFor(w);
+    const until = b ? null : guestsWait(w);
+    if ((!b && !until) || await isAdminNow(req)) return { banned: false };
+    return { banned: true, line: b ? bannedLine(b) : guestsLine(until) };
   }));
   router.post('/:id/seen', readLimiter, wrap(req => {
     const r = row(req.params.id);
@@ -761,6 +856,8 @@ function routes({ requireAdmin, isAdminNow }) {
     // told goes back to 0: someone already told "you can join again" when the wait ended is told about the ban too.
     db.db.prepare("UPDATE lobby_bans SET state = 'banned', length = ?, decided_at = ?, ends_at = ?, told = 0 WHERE id = ? AND state = 'waiting'").run(length[0], now, endsFor(length[0], now), b.id);
     tellBan(b, `${banLine(length[0], whyYouOf(b.reason))} You can still play on your own.`);
+    // (The day's wait can have ended before the answer, so they may be in a lobby again.)
+    clearOut(banRow(b.id));
     return { ok: true };
   }));
   router.post('/admin/bans/:id/end', requireAdmin, wrap(req => {
@@ -814,5 +911,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, WAIT_MS, register, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, banLine, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, WAIT_MS, register, waiting, tidy, signingOut, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, banLine, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };
