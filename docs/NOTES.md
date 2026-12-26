@@ -92,6 +92,34 @@ Built against contract v23 of the sign-in service.
   without the address. Without a sign-in service nothing is handed over.
 - Tests: `test/discord-address.test.js`.
 
+## A Tower Defense Campaign follows the person (2026-12-26)
+
+Signed in, a Campaign goes on from the level it reached on any of your devices. It used to be on one device only, unlike a
+level paused partway, which already followed.
+
+- **It's kept with the profile like a paused game** (`towers-campaign1` to `3` in `GAMES` of `arcade/paused.js`), each of the
+  three by itself. They're `quiet`: on the game's own setup screen behind Continue, and not in the Continue row.
+- **The setup screen still reads the copy on the device,** which follows the profile's (`lookForCampaigns` in
+  `public/towers.js`). `shared` on that copy says it's been handed over: one that's gone from the profile was finished or
+  started over on another device, so it goes from here too.
+- **A Campaign a device had from before** is handed over the next time Tower Defense opens. If the profile already has one,
+  the older waits behind it and opens once that one is finished or started over.
+- Tests: `test/browser/towers-campaign-follows.spec.js` and `test/continue.test.js`.
+
+## Two paused games: the newest opens, and the other waits (2026-12-26)
+
+Someone signed in can have a game paused on each of two devices, for example when both pages were open before either
+was paused, or one device had no connection. The later one used to take the other's place without a word. Now the newest
+opens, and the other is set aside with the profile and opens once the newest is picked up or ended.
+
+- **On the arcade** (`arcade/paused.js`): `aside` on the row of `paused_games`, up to three, newest first. The Continue row
+  still shows one line for each game. The column is new and the version before ignores it.
+- **The page says which copies are its own game** (`replaces`, in `public/paused.js`): the stamps the same game was kept
+  under before. So pausing again takes the place of its own copy and never of another game, and the same moment can't be
+  kept twice. A page from before this sends none and works as it did.
+- **Starting a new game** erases the paused game on the screen, after asking, and only that one.
+- Tests: `test/continue.test.js` and `test/browser/pause-two.spec.js`.
+
 ## Announcing a new game, and who lost 1st place (2026-12-24)
 
 Built against ARKS ID contract v22.

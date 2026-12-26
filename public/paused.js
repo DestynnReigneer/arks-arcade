@@ -13,6 +13,9 @@
 // (arcade/paused.js). A guest's stays on the device, for 30 days: after that it's cleared away the next
 // time any game looks for a paused one (the maintainer, 2026-12-07).
 //
+// When two devices each have a game paused, the newest opens and the arcade sets the other aside: it opens once
+// the newest is picked up or ended, so nothing is erased without asking.
+//
 // Each frozen copy gets a stamp. Picking a game up names the stamp: the first to ask
 // gets it, and a second tab or another device is told it's gone.
 //
@@ -38,6 +41,11 @@ window.ArcadePaused = (() => {
   const keyFor = (game, who) => `paused.${game}.${who}`;
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
   const write = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: the arcade's copy still works */ } };
+  // The stamps of the copies this page's game was kept as before (and of the kept copy it's showing), so the arcade
+  // can tell this game frozen again from another one.
+  const kept = new Map();
+  const wasKept = k => kept.get(k) || [];
+  const nowKept = (k, rec) => kept.set(k, [...new Set([rec.stamp, ...(rec.replaces || [])])].slice(0, 12));
   const url = game => `/api/paused/${encodeURIComponent(game)}`;
   const newStamp = () => {
     const a = new Uint8Array(12);
@@ -74,11 +82,12 @@ window.ArcadePaused = (() => {
     return p;
   }
 
-  function send(game, k, rec, t) {
+  // older: the arcade already has a newer one, so this one waits behind it.
+  function send(game, k, rec, t, older = false) {
     return inLine(() => fetch(url(game), {
       method: 'PUT', keepalive: true,
       headers: { 'Content-Type': 'application/json', 'X-Profile-Token': t },
-      body: JSON.stringify({ state: rec.state, detail: rec.detail, stamp: rec.stamp })
+      body: JSON.stringify({ state: rec.state, detail: rec.detail, stamp: rec.stamp, replaces: rec.replaces || [], ...(older ? { older: true } : {}) })
     }).then(r => {
       if (!r.ok) return;
       const now = read(k);
@@ -88,11 +97,13 @@ window.ArcadePaused = (() => {
 
   // deviceOnly: kept on this device and not handed to the arcade yet (the game does that while it's still
   // waiting to hear whether the game it picked up was its to take).
-  function keep(game, state, detail = '', who = owner(), { deviceOnly = false } = {}) {
+  // older: a game from before the one the arcade has, which stays the one that opens.
+  function keep(game, state, detail = '', who = owner(), { deviceOnly = false, older = false } = {}) {
     const k = keyFor(game, who), t = deviceOnly ? '' : online(who);
-    const rec = { state, detail: String(detail), at: Date.now(), stamp: newStamp(), sent: false };
+    const rec = { state, detail: String(detail), at: Date.now(), stamp: newStamp(), sent: false, replaces: older ? [] : wasKept(k) };
+    nowKept(k, rec);
     write(k, rec);
-    if (t) send(game, k, rec, t);
+    if (t) send(game, k, rec, t, older);
     return rec.stamp;
   }
 
@@ -105,19 +116,24 @@ window.ArcadePaused = (() => {
     const who = owner(), k = keyFor(game, who), t = online(who), here = read(k);
     const local = here && here.state && here.stamp ? here : null;
     if (!local && here) write(k, null);
+    if (local) nowKept(k, local);
     if (!t) return local;
     try {
       const r = await inLine(() => fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' }));
       if (!r.ok) return local;
       const { paused, gone } = await r.json();
       const theirs = paused && paused.state && paused.stamp ? { state: paused.state, detail: paused.detail || '', at: paused.at || 0, stamp: paused.stamp, sent: true } : null;
-      const take = rec => { write(k, rec); return rec; };
+      const take = rec => { write(k, rec); if (rec) nowKept(k, rec); return rec; };
       if (!local) return theirs ? take(theirs) : null;
       // This device's copy was picked up or ended somewhere else.
       if (local.stamp === gone) return take(theirs);
       if (theirs && theirs.stamp === local.stamp) return take({ ...local, sent: true });
-      // One this device froze and never got to hand over: the newer of the two is the game.
-      if (!local.sent && !(theirs && theirs.at > local.at)) { send(game, k, local, t); return local; }
+      // One this device froze and never got to hand over: the newer of the two opens, and the arcade keeps the other.
+      if (!local.sent) {
+        const older = !!theirs && theirs.at > local.at;
+        send(game, k, local, t, older);
+        if (!older) return local;
+      }
       return take(theirs);
     } catch { return local; }
   }
@@ -142,6 +158,7 @@ window.ArcadePaused = (() => {
     const k = keyFor(game, who), local = read(k);
     // Another tab on this device got to it first.
     if (!local || local.stamp !== stamp) return false;
+    nowKept(k, local);
     write(k, null);
     // (or is getting to it right now)
     if (!(await only(stamp))) return false;
@@ -156,11 +173,12 @@ window.ArcadePaused = (() => {
     } catch { return true; }
   }
 
-  // Throws the paused game away, wherever it's kept.
+  // Throws the paused game away, wherever it's kept: the one this page has, never one it hasn't shown.
   function clear(game, who = owner()) {
-    const t = online(who);
-    write(keyFor(game, who), null);
-    if (t) inLine(() => fetch(url(game), { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } })).catch(() => { /* gone from this device at least */ });
+    const t = online(who), k = keyFor(game, who);
+    const [stamp] = wasKept(k);
+    write(k, null);
+    if (t && stamp) inLine(() => fetch(`${url(game)}?stamp=${encodeURIComponent(stamp)}`, { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } })).catch(() => { /* gone from this device at least */ });
   }
 
   // Before a new game takes a paused one's place. On a TV, the TV's own card, which has two answers.
