@@ -7,6 +7,15 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## 8-Bit characters on the Train Station's light board (2026-12-26)
+
+- Each car's circle on the light board has one of the 32 8-Bit characters, where its first letter was. Each car starts with a
+  different one, and the admin chooses others under ARKS Train Station cars (`character` in `arcade/train-cars.js`).
+- **A picture the admin added stays,** and takes the character's place as before.
+- A lit car's character lights up and hops. It holds still for someone who keeps avatars still, or whose device asks for less
+  motion.
+- Tests: `test/cabinet.test.js` and `test/browser/train.spec.js`.
+
 ## 24-hour time, and small things (2026-12-26)
 
 - Turning notifications on and turning them off each have a limit of their own, so someone who tried too often to turn them

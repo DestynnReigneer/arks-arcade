@@ -15,6 +15,9 @@
     d -= 2 * L; var b = d / R; return { x: -L - R * Math.sin(b), z: -R * Math.cos(b), h: -Math.PI / 2 + b };
   }
   function wrap(v) { return ((v % P) + P) % P; }
+  // The person playing keeps avatars still, or their device asks for less motion (the same rule as avatars.js).
+  var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
+  function stillBits() { return document.documentElement.classList.contains('avatars-still') || !!(calm && calm.matches); }
   // The other way around: for a spot on the ground, how far along the track its nearest point is, and how far it is from the rails' center line.
   function along(x, z) {
     if (Math.abs(x) <= L) return z >= 0 ? { d: x + L, off: Math.abs(z - R) } : { d: 2 * L + Math.PI * R + (L - x), off: Math.abs(z + R) };
@@ -126,10 +129,13 @@
           x.fillStyle = '#120626'; x.fillRect(0, 0, w, h);
           x.strokeStyle = col; x.lineWidth = 14; x.strokeRect(7, 7, w - 14, h - 14);
           x.fillStyle = col; x.beginPath(); x.arc(w / 2, 128, 82, 0, 7); x.fill();
-          var pic = self0.carPics && self0.carPics[i];
+          var pic = self0.carPics && self0.carPics[i], bit = self0.carBits && self0.carBits[i];
           if (pic) {
             // the car's picture in the circle, inside a ring of the car's color
             x.save(); x.beginPath(); x.arc(w / 2, 128, 74, 0, 7); x.clip(); x.drawImage(pic, w / 2 - 74, 54, 148, 148); x.restore();
+          } else if (bit) {
+            // its 8-Bit character stands in front of a dark circle, on a plane of its own (below)
+            x.fillStyle = '#1e1a30'; x.beginPath(); x.arc(w / 2, 128, 74, 0, 7); x.fill();
           } else {
             x.fillStyle = '#120626'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 104px Orbitron, sans-serif'; x.fillText(cdef[0][0], w / 2, 134);
           }
@@ -140,7 +146,13 @@
         var tile = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.05), new THREE.MeshBasicMaterial({ map: tex, color: 0x2e2e3a }));
         var bx = -5.67 + i * 1.62; tile.position.set(bx, 2.2, -R - 2.44); tile.userData.noShadow = true; s.add(tile);
         var lampM = CAB.glow(sz[2], 0.1), lamp = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16), lampM); lamp.position.set(bx, 0.85, -R - 2.38); s.add(lamp);
-        self0.board.push({ tile: tile, lamp: lampM, flash: 0 });
+        var bitImg = self0.carBits && self0.carBits[i], hop = null;
+        if (bitImg && !(self0.carPics && self0.carPics[i])) {
+          var btex = CAB.canvasTex(256, 256, function (x, w, h) { x.clearRect(0, 0, w, h); x.imageSmoothingEnabled = false; x.drawImage(bitImg, 0, 0, w, h); });
+          hop = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.86), new THREE.MeshBasicMaterial({ map: btex, transparent: true, depthWrite: false }));
+          hop.position.set(bx, 2.48, -R - 2.42); hop.userData.noShadow = true; s.add(hop);
+        }
+        self0.board.push({ tile: tile, lamp: lampM, flash: 0, bit: hop });
       });
       var roof = new THREE.Mesh(CAB.rbox(14.4, 0.35, 3.6, 0.12), CAB.shiny(0x8a1c5a)); roof.position.set(0, 4.35, -R - 3.0); s.add(roof);
       var sign = CAB.label('ARKS TRAIN STATION', '#ffd23f', 1.9, null, true); sign.position.set(0, 5.5, -R - 3.2); s.add(sign);
@@ -291,6 +303,8 @@
         var bd = this.board[bi], on = carObjs[bi].lit; bd.flash = Math.max(0, bd.flash - dt * 1.2);
         var pulse = this.bonus ? 0.5 + 0.5 * Math.sin(this.t * 10 + bi * 0.8) : 0.85 + 0.15 * Math.sin(this.t * 3 + bi);
         var lv = on ? pulse + bd.flash * 0.6 : 0.22;
+        // its character lights up with it and hops, unless the person playing keeps avatars still
+        if (bd.bit) { var lb = on ? lv : 0.42; bd.bit.material.color.setRGB(lb, lb, lb); bd.bit.position.y = 2.48 + (on && !stillBits() && (this.t + bi * 0.1) % 0.8 >= 0.4 ? 0.05 : 0); }
         bd.tile.material.color.setRGB(lv, lv, lv); bd.lamp.emissiveIntensity = on ? 2.2 + 2.5 * bd.flash + (this.bonus ? 1.5 * pulse : 0) : 0.12;
       }
       // a ball that landed settles on the floor, then rolls out the open back of the car and drops off

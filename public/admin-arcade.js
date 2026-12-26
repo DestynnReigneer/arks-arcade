@@ -615,12 +615,15 @@
       const name = document.createElement('input'); name.maxLength = 12; name.value = c.name; name.className = 'train-name'; name.setAttribute('aria-label', `Car ${i + 1}'s name`);
       const kind = document.createElement('select'); kind.className = 'train-kind'; kind.setAttribute('aria-label', `How hard car ${i + 1} is`);
       CAR_KINDS.forEach(([v, label]) => { const o = document.createElement('option'); o.value = v; o.textContent = label; o.selected = v === c.kind; kind.appendChild(o); });
-      // The car's picture, for the circle on the station's light board.
-      const pic = document.createElement('img');
-      pic.alt = '';
+      // What's in the car's circle on the station's light board: its 8-Bit character, or a picture in its place.
+      const who = document.createElement('select'); who.className = 'train-character'; who.setAttribute('aria-label', `Car ${i + 1}'s character`);
+      Avatars.SETS.find(s => s.id === 'bit').items.forEach(({ id, name: label }) => { const o = document.createElement('option'); o.value = id; o.textContent = label; o.selected = id === c.character; who.appendChild(o); });
+      who.hidden = !!c.picture;
+      const pic = document.createElement(c.picture ? 'img' : 'span');
       pic.className = 'train-pic';
-      pic.style.cssText = 'width:36px;height:36px;border-radius:50%;object-fit:cover;border:1px solid var(--border)';
-      if (c.picture) pic.src = c.picture; else pic.style.visibility = 'hidden';
+      pic.style.cssText = 'width:36px;height:36px;border-radius:50%;object-fit:cover;border:1px solid var(--border);overflow:hidden';
+      if (c.picture) { pic.alt = ''; pic.src = c.picture; } else Avatars.put(pic, c.character);
+      who.onchange = () => { if (!c.picture) Avatars.put(pic, who.value); };
       const file = document.createElement('input');
       file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
       const pick = document.createElement('button');
@@ -634,7 +637,7 @@
           say($('trainCarsMsg'), `Car ${i + 1}'s picture is saved. Live in next new train game.`);
         } catch (e) { say($('trainCarsMsg'), e.message, false); }
       };
-      row.append(n, name, kind, pic, pick, file);
+      row.append(n, name, kind, pic, who, pick, file);
       if (c.picture) {
         const drop = document.createElement('button');
         drop.type = 'button'; drop.className = 'small-btn'; drop.textContent = 'Remove picture';
@@ -665,7 +668,7 @@
   }
   // Saved by the Game settings tab's one Save (saveGameSettings below).
   async function saveTrainCars() {
-    const cars = [...$('trainCars').children].map(row => ({ name: row.querySelector('.train-name').value.trim(), kind: row.querySelector('.train-kind').value }));
+    const cars = [...$('trainCars').children].map(row => ({ name: row.querySelector('.train-name').value.trim(), kind: row.querySelector('.train-kind').value, character: row.querySelector('.train-character').value }));
     renderTrainCars((await api('/train-cars', { method: 'POST', body: { cars } })).cars);
   }
 

@@ -487,7 +487,13 @@ async function run({ base, root, fake, admin: ADMIN }) {
     ok('stopped from the account page, it\'s off, and asking doesn\'t turn it on', await on() === false && fake.pushSubs[fake.users.sam.id].length === 0);
     fake.pushSubs[fake.users.sam.id] = kept;
   }
-  // Trying to turn them on too often never keeps anyone from turning them off, or asking.
+  ok('a phone can turn them off again', (await samCB.call('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub('sam').endpoint } })).status === 200 &&
+    fake.pushSubs[fake.users.sam.id].length === 0);
+  await samCB.call('/api/push/subscribe', { method: 'POST', body: { subscription: sub('sam2') } });
+  ok('…and on once more', fake.pushSubs[fake.users.sam.id].length === 1, JSON.stringify(fake.pushSubs[fake.users.sam.id]));
+  await samCB.call('/auth/signout', { method: 'POST' });
+  ok('signing out on a phone stops its notifications', fake.pushSubs[fake.users.sam.id].length === 0, JSON.stringify(fake.pushSubs[fake.users.sam.id]));
+  // (Last, because it uses up the tries this address has.) Trying to turn them on too often never keeps anyone from turning them off, or asking.
   {
     const from = { method: 'POST', body: { subscription: sub('x').endpoint } };
     let last = 0;
@@ -496,11 +502,6 @@ async function run({ base, root, fake, admin: ADMIN }) {
       (await kimCB.call('/api/push/check', { method: 'POST', body: { endpoint: sub('kim').endpoint } })).data.on === true &&
       (await kimCB.call('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub('kim').endpoint } })).status === 200, String(last));
   }
-  ok('a phone can turn them off again', (await samCB.call('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub('sam').endpoint } })).status === 200 &&
-    fake.pushSubs[fake.users.sam.id].length === 0);
-  await samCB.call('/api/push/subscribe', { method: 'POST', body: { subscription: sub('sam2') } });
-  await samCB.call('/auth/signout', { method: 'POST' });
-  ok('signing out on a phone stops its notifications', fake.pushSubs[fake.users.sam.id].length === 0, JSON.stringify(fake.pushSubs[fake.users.sam.id]));
 
   console.log('\n-- game switches and the banner from the sign-in service --');
   const wait = ms => new Promise(r => setTimeout(r, ms));

@@ -3,12 +3,13 @@
 // The eight cars on ARKS Train Station's train: each has a name (on its side and on the light board) and how hard it
 // is to land in (easy cars are long and worth 5, medium 15, hard ones short and worth 40). The admin page's Arcade tab
 // names them. Until then the train uses the made-up names below, so the repo never carries anyone's real names.
-// Each car can also have a picture (2026-11-13), shown in the circle on the station's light board instead of the name's
-// first letter. The admin page shrinks it to a small square JPEG before sending it, and it's kept in the settings
+// Each car has an 8-Bit character (2026-12-26) in its circle on the station's light board, or a picture of the admin's own
+// (2026-11-13) in its place. The admin page shrinks it to a small square JPEG before sending it, and it's kept in the settings
 // table (never in the repo).
 
 const crypto = require('crypto');
 const db = require('../db');
+const Avatars = require('../public/avatars');
 
 const PICS = 'train_car_pictures';
 const MAX_PICTURE = 120 * 1024;   // bytes of JPEG; a 256-pixel square is about 30 KB
@@ -19,6 +20,8 @@ const DEFAULTS = [
   { name: 'Comet', kind: 'easy' }, { name: 'Blaze', kind: 'hard' }, { name: 'Pixel', kind: 'easy' }, { name: 'Rocket', kind: 'med' },
   { name: 'Nova', kind: 'easy' }, { name: 'Turbo', kind: 'hard' }, { name: 'Jinx', kind: 'easy' }, { name: 'Zap', kind: 'med' }
 ];
+const CHARACTERS = ['bit:5', 'bit:9', 'bit:2', 'bit:30', 'bit:31', 'bit:28', 'bit:17', 'bit:27'];   // until the admin chooses others
+const isCharacter = id => typeof id === 'string' && id.startsWith('bit:') && Avatars.valid(id);
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,11}$/u;
 
 const pictures = () => { const p = db.getSetting(PICS, null); return Array.isArray(p) && p.length === 8 ? p : Array(8).fill(null); };
@@ -28,9 +31,10 @@ const pictureUrl = (i, p) => (p && p.v ? `/api/train-cars/${i + 1}/picture?v=${p
 function get() {
   const saved = db.getSetting(KEY, null);
   const pics = pictures();
-  const cars = !Array.isArray(saved) || saved.length !== 8 ? DEFAULTS.map(c => ({ ...c })) : saved.map((c, i) => ({
+  const cars = !Array.isArray(saved) || saved.length !== 8 ? DEFAULTS.map((c, i) => ({ ...c, character: CHARACTERS[i] })) : saved.map((c, i) => ({
     name: typeof c.name === 'string' && NAME_RE.test(c.name) ? c.name : DEFAULTS[i].name,
-    kind: KINDS.includes(c.kind) ? c.kind : DEFAULTS[i].kind
+    kind: KINDS.includes(c.kind) ? c.kind : DEFAULTS[i].kind,
+    character: isCharacter(c.character) ? c.character : CHARACTERS[i]
   }));
   return cars.map((c, i) => ({ ...c, picture: pictureUrl(i, pics[i]) }));
 }
@@ -69,11 +73,14 @@ function picture(n) {
 
 function set(cars) {
   if (!Array.isArray(cars) || cars.length !== 8) throw Object.assign(new Error('The train has exactly 8 cars.'), { status: 400 });
+  const now = get();
   const clean = cars.map((c, i) => {
     const name = String((c && c.name) || '').trim();
     if (!NAME_RE.test(name)) throw Object.assign(new Error(`Car ${i + 1}'s name should be 1 to 12 letters, numbers or spaces.`), { status: 400 });
     if (!KINDS.includes(c.kind)) throw Object.assign(new Error(`Car ${i + 1} should be easy, medium or hard.`), { status: 400 });
-    return { name, kind: c.kind };
+    // (An admin page left open from before this sends none, and changes none.)
+    if (c.character !== undefined && !isCharacter(c.character)) throw Object.assign(new Error(`Choose one of the 8-Bit characters for car ${i + 1}.`), { status: 400 });
+    return { name, kind: c.kind, character: c.character || now[i].character };
   });
   db.setSetting(KEY, clean);
   return get();
