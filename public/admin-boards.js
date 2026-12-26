@@ -25,7 +25,7 @@
   const game = () => games.find(g => g.id === $('boardsGame').value);
   const valueOf = (unit, v) => (unit === 'time' ? clock(v) : `${Number(v).toLocaleString('en-US')} pts`);
   const nice = d => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
-  const when = t => (t ? new Date(t.replace(' ', 'T') + 'Z').toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const when = t => (t ? new Date(t.replace(' ', 'T') + 'Z').toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '');
 
   function fillGames() {
     const sel = $('boardsGame'), was = sel.value;

@@ -7,6 +7,27 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## 8-Bit characters on the Train Station's light board (2026-12-26)
+
+- Each car's circle on the light board has one of the 32 8-Bit characters, where its first letter was. Each car starts with a
+  different one, and the admin chooses others under ARKS Train Station cars (`character` in `arcade/train-cars.js`).
+- **A picture the admin added stays,** and takes the character's place as before.
+- A lit car's character lights up and hops. It holds still for someone who keeps avatars still, or whose device asks for less
+  motion.
+- **Adding a picture works now.** The page opened it in a way the arcade's own security rules block, so every picture got "That
+  file isn't a picture." The rules didn't change.
+- Adding a picture to one car keeps what the admin typed and chose for the others and hasn't saved yet.
+- Tests: `test/cabinet.test.js`, `test/browser/train.spec.js` and `test/browser/train-cars.spec.js`.
+
+## 24-hour time, and small things (2026-12-26)
+
+- Turning notifications on and turning them off each have a limit of their own, so someone who tried too often to turn them
+  on can still turn them off (`arcade/push.js`).
+- CI checks that no commit of a pull request carries a real email address (`scripts/check-commits.js`, from the shared kit).
+- Every time on the screen is like 14:05 now, never AM or PM: the home page, the bell, bans and removals, the TV and the
+  admin page. In code that's `{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }`, and a check in `test/unit.test.js`
+  fails when a page shows a time any other way.
+
 ## Whose seat it is, and a tidier Remove Player card (2026-12-25)
 
 - **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game
@@ -63,6 +84,7 @@ Built against contract v24 of the sign-in service.
 - Only a clear no does that. When the service is away, is an older one or doesn't answer, everything stays as it was.
 - The browser has its subscription a moment before the service knows about it, so turning on, turning off and asking take turns,
   in every tab (`navigator.locks`). The browser's own question comes before that, so a list never waits for its answer.
+  A turn lasts 20 seconds at most, and someone only asking waits 5 for one, then shows what the browser says.
 - Someone else signing in on a device starts with notifications off there, instead of getting the last person's switch.
 - Tests: `test/arksid.test.js` and "stopped from the account page" in `test/browser/notify-switch.spec.js`.
 
@@ -71,7 +93,7 @@ Built against contract v24 of the sign-in service.
 Built against contract v23 of the sign-in service.
 
 - Feedback goes to the sign-in service's inbox, so that's what posts about it on Discord, and it only knew its own channel.
-  The arcade hands it the address in `DISCORD_WEBHOOK_URL` now when it starts (`arcade/discord-address.js`), so feedback
+  The arcade hands it the address in `DISCORD_WEBHOOK_URL` now when it starts (`kit/discord-address.js`), so feedback
   shows up in the arcade's channel. Nothing changes in `.env` or the compose file.
 - Theme requests, trivia requests and recovery warnings are still posted by the arcade itself, exactly as before.
 - The arcade never waits for it. When the service can't be reached, or is an older one, it tries again after a minute, then a

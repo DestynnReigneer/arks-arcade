@@ -31,6 +31,19 @@ test('playing ARKS Train Station and saving the points', async ({ page, isMobile
   // The cars carry the arcade's names (from /api/train-cars), not just the ones in the code.
   const names = (await (await page.request.get('/api/train-cars')).json()).cars.map(c => c.name).join();
   expect(await page.evaluate(() => CabTest.game.carObjs.map(c => c.name).join())).toBe(names);
+  // Each car's 8-Bit character stands in its circle. Lit ones hop, and hold still for someone who keeps avatars still.
+  expect(await page.evaluate(() => CabTest.game.board.filter(b => b.bit && b.bit.material.map).length)).toBe(8);
+  const hops = still => page.evaluate(on => {
+    document.documentElement.classList.toggle('avatars-still', on);
+    const g = CabTest.game, seen = new Set();
+    g.carObjs[0].lit = true;
+    for (let i = 0; i < 20; i++) { CabTest.step(0.1); seen.add(g.board[0].bit.position.y.toFixed(3)); }
+    g.carObjs[0].lit = false;
+    document.documentElement.classList.remove('avatars-still');
+    return seen.size;
+  }, still);
+  expect(await hops(false)).toBe(2);
+  expect(await hops(true)).toBe(1);
   // Drop all 15 balls a second and a half apart, until the game ends (All Aboard would add 15 more, so stop after 60).
   const played = await page.evaluate(() => {
     const g = CabTest.game; let n = 0;

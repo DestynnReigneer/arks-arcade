@@ -96,7 +96,7 @@ window.ArcadeRemoval = (() => {
   }
 
   const day = at => new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-  const time = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const time = at => new Date(at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const stamp = at => `${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time(at)}`;
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 

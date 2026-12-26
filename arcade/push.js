@@ -103,13 +103,12 @@ function createPush({ arks }) {
     const router = express.Router();
     router.use('/api/push', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
     // Turning them on and off, from one address.
-    router.use(['/api/push/subscribe', '/api/push/unsubscribe'], rateLimit({
-      windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
-      message: { error: 'Too many tries, wait a few minutes, then try again.' }
-    }));
-    // Looking is cheaper, and a whole house can share one address.
-    router.use('/api/push/check', rateLimit({ windowMs: 10 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false,
-      message: { error: 'Too many tries, wait a few minutes, then try again.' } }));
+    // Each has a count of its own, so someone who tried to turn them on too often can still turn them off. Looking is
+    // cheaper, and a whole house can share one address.
+    for (const [what, limit] of [['subscribe', 30], ['unsubscribe', 30], ['check', 300]]) {
+      router.use('/api/push/' + what, rateLimit({ windowMs: 10 * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false,
+        message: { error: 'Too many tries, wait a few minutes, then try again.' } }));
+    }
     const signedIn = async (req, res) => {
       let me = null;
       try { me = await arks.current(req); } catch { /* treated as signed out */ }
