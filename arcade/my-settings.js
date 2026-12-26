@@ -14,11 +14,17 @@ const db = require('../db');
 const profiles = () => require('./profiles');
 
 // Every setting there is, with the choices it has. (Space Sharks: Auto shoot, the safe time after a hit in seconds,
-// and the game speed.)
+// and the game speed. egg-...: which of the home page's easter eggs they've found, so a hint is never for one of
+// those.)
 const CHOICES = {
   'sharks-auto-shoot': [true, false],
   'sharks-safe-time': [1, 2, 3],
-  'sharks-speed': ['normal', 'fast', 'fastest']
+  'sharks-speed': ['normal', 'fast', 'fastest'],
+  'egg-ship': [true, false],
+  'egg-light': [true, false],
+  'egg-tower': [true, false],
+  'egg-crab': [true, false],
+  'egg-wave': [true, false]
 };
 const NAMES = Object.keys(CHOICES);
 const allowed = (name, value) => Object.hasOwn(CHOICES, name) && CHOICES[name].includes(value);

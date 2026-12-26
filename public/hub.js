@@ -851,11 +851,22 @@
     b.className = 'pal';
     b.title = f.name;
     b.setAttribute('aria-label', `${f.name}: ${f.cmd}`);
+    b.dataset.tall = f.px ? (f.px.length / Math.max(f.px.length, f.px[0].length)).toFixed(2) : 1;   // how much of its square it fills
     if (f.url) { const img = document.createElement('img'); img.src = f.url; img.alt = ''; b.appendChild(img); }
     else b.innerHTML = pixelSvg(f.px);
-    b.onclick = () => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); runCommand(f.cmd); };
+    b.onclick = () => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); trick(f.cmd); };
     return b;
   }
+  // Most tricks happen right away. One that covers the page or loads it again (a clip, /help, /respawn) waits a
+  // moment, and is left out when another friend is pressed meanwhile, so it can't get in the way of pressing them all.
+  let waiting = null;
+  function trick(cmd) {
+    clearTimeout(waiting);
+    const covers = !COMMANDS[cmd] || ['/help', '/feedback', '/respawn'].includes(cmd);
+    if (covers && $('spriteRow').children.length > 1) waiting = setTimeout(() => runCommand(cmd), 1100);
+    else runCommand(cmd);
+  }
+  document.addEventListener('arcade:tower', () => clearTimeout(waiting));
   function placeCharacters(sprites) {
     const friends = sprites.length
       ? sprites.slice(0, 6).map((sp, i) => {
@@ -868,10 +879,11 @@
     document.body.appendChild(wall);
     friends.forEach((f, i) => {
       const b = friendButton(f);
+      b.dataset.friend = i;
       b.style.left = i % 2 ? 'calc(50% + 395px)' : 'calc(50% - 455px)';
       b.style.top = `${330 + i * 320}px`;
       wall.appendChild(b);
-      $('spriteRow').appendChild(friendButton(f));
+      $('spriteRow').appendChild(friendButton(f)).dataset.friend = i;
     });
   }
 

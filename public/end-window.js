@@ -184,6 +184,7 @@ window.ArcadeEnd = (() => {
   function close() {
     if (!view) return;
     view = null;
+    if (window.ArcadeCrab) ArcadeCrab.gone();
     layer.hidden = true;
     delete document.body.dataset.endWindow;
     sync();
@@ -237,7 +238,7 @@ window.ArcadeEnd = (() => {
     x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close');
     x.addEventListener('click', closeTop);
     card.appendChild(x);
-    if (view === 'scores') return renderScores();
+    if (view === 'scores') { if (window.ArcadeCrab) ArcadeCrab.gone(); return renderScores(); }
 
     const left = el('div', 'ew-left');
     left.appendChild(el('div', 'ew-title', cfg.title || 'Game over'));
@@ -263,6 +264,24 @@ window.ArcadeEnd = (() => {
     if (cfg.setup) row.appendChild(button('ew-setup', cfg.setupLabel || '⚙️ Back to setup', () => { const fn = cfg.setup; clear(); fn(); }));
     if (row.children.length) right.appendChild(row);
     card.append(left, right);
+    visitor();
+  }
+
+  // Someone likes a score with the same number three times in a row, like 12,220 or 5,000 (egg-crab.js, only loaded
+  // for one of those). It waits until the score is saved, and until the TV's "Who played?" is answered.
+  const TRIPLE = /(\d)(?:[,.:]?\1){2,}/;
+  let asked = false;
+  function visitor() {
+    const score = card.querySelector('.ew-score');
+    if (!score || !cfg || (save && /pick|saving/.test(save.state)) || !TRIPLE.test(score.textContent) || !/[1-9]/.test(score.textContent)) return;
+    if (window.ArcadeCrab) { ArcadeCrab.visit(cfg, layer, card, score); return; }
+    if (asked) return;
+    asked = true;
+    const s = document.createElement('script');
+    s.src = 'egg-crab.js';
+    s.onload = () => { if (view === 'main') visitor(); };
+    s.onerror = () => { asked = false; s.remove(); };
+    document.head.appendChild(s);
   }
 
   function saveLine() {

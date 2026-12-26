@@ -1,11 +1,46 @@
 # Status and to-dos
 
-Last updated 2026-12-24. Update this file whenever a piece of work lands or
+Last updated 2026-12-26. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Six new easter eggs (2026-12-26)
+
+All drawn in code, with sounds from `blip.js` while Sound is on. The README doesn't mention them on purpose.
+
+- **Files:** `public/eggs.js` is on the home page and only decides when one shows. `eggs-show.js` (pictures, hints, jokes),
+  `egg-kit.js` (drawing, sounds, finds), `eggs.css`, `blip.js` and `my-settings.js` are asked for when one is about to show, so
+  an ordinary visit loads one small file and keeps one timer. `egg-crab.js` is asked for by `end-window.js` once a
+  score has the same number three times in a row.
+- **Message in a bottle:** about 1 in 30 openings of the home page, beside the logo at the bottom. It's the only place hints
+  come from (`HINTS`), and a hint is only for an egg this page has and this person hasn't found. Someone who found all of them
+  gets no bottle. The bottle has no hint of its own, because hints only come in it.
+- **The flying ship:** about 1 in 20 openings, never with a bottle. It stops beside INSERT COIN for 10 seconds and brings one of
+  the 36 `JOKES`. A device hears all of them before one comes back.
+- **The lighthouse:** 00:00, 11:11 and 22:22 by the device's clock, until the minute is over.
+- **The friend tower:** all the pixel friends pressed within 5 seconds, a second more for each one past four, and 8 to begin with
+  where they're spread out (a computer's page, a TV). It takes any number of the owner's pictures from two up. A trick that covers
+  the page (a clip, `/help`, `/respawn`) now waits a second, and is left out if another friend is pressed meanwhile.
+- **The crab:** on the end card, never before it. It walks along the card's top edge, takes no tap or key, and goes the moment the
+  card closes. On a TV it waits until "Who played?" is answered.
+- **The big wave:** the logo at the bottom, held for 3 seconds and let go (a finger, the mouse, Enter, Space or OK). The page goes
+  up to the games with it when they're out of sight, and back after. Nothing under the top bar can be pressed until the games
+  have been still for half a second, and a press that started before that doesn't count however late it ends (`shield`).
+- **Finds** are kept as `egg-ship`, `egg-light`, `egg-tower`, `egg-crab` and `egg-wave` in `profile_settings`
+  (`arcade/my-settings.js`) for someone signed in, and on the device for a guest.
+- **Nothing comes by itself while a card, a menu or a question is open** (`busy` in `eggs.js`). A new kind of window without
+  `role="dialog"` goes on its list (`OPEN`).
+- **Still:** for the Movement switch (`avatars-still`) and a device that asks for less motion, each one has a version that
+  doesn't move. The wave then only changes the page's colors for two seconds.
+- **On a TV** the friends and the logo have a row of their own under the games now (`#chin` in `tv.css`), the ship and the
+  lighthouse go beside the title, and the arrows reach all of them.
+- **A new egg:** its show in `eggs-show.js`, when it comes in `eggs.js`, its hint in `HINTS`, and its name in `CHOICES`.
+- **Tests:** `test/eggs.test.js` and `test/browser/eggs.spec.js`. The browser tests choose what `Math.random` answers while the
+  page opens (0 brings a bottle, 0.04 a ship, 0.99 nothing).
+- **Not checked:** a real finger holding the logo on a phone or a tablet, and holding OK in the TV app.
 
 ## Chat while waiting in the Rambler and Shuffle Scuffle lobbies (2026-12-26)
 

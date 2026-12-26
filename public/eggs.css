@@ -1,0 +1,119 @@
+/* The easter eggs' looks (egg-kit.js asks for this file when one is about to show). Everything here stays under the top
+   bar's menu, the cards and the questions, and only what can be pressed takes a tap. */
+.egg-layer { position: absolute; top: 0; height: 100%; z-index: 30; overflow: hidden; pointer-events: none; }
+.egg-layer *, .egg-sea *, .egg-veil * { box-sizing: border-box; }
+.egg-spark { position: absolute; width: 5px; height: 5px; pointer-events: none; }
+
+/* ---- the ship ---- */
+.egg-layer .egg-ship { position: absolute; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; border-radius: 10px; }
+.egg-layer .egg-ship:disabled { pointer-events: none; cursor: default; }
+.egg-ship:focus-visible, .egg-bottle:focus-visible { outline: 3px solid #ffd23f; outline-offset: 4px; border-radius: 10px; }
+.egg-ship::before, .egg-bottle::before { content: ""; position: absolute; inset: -6px; }   /* a little more room for a finger */
+.egg-bob { position: relative; display: block; animation: egg-bob 2.4s ease-in-out infinite alternate; }
+.egg-bob svg, .egg-bottle svg, .egg-chest svg, .egg-house svg { display: block; }
+@keyframes egg-bob { from { transform: translateY(-2px) rotate(-2deg); } to { transform: translateY(3px) rotate(2deg); } }
+.egg-anchor { position: absolute; left: 26%; top: 88%; width: 2px; height: 13px; background: #c9d1e0; transform-origin: top; transition: transform .5s; }
+.egg-anchor::after { content: ""; position: absolute; left: -5px; bottom: -4px; width: 12px; height: 7px; border: 2px solid #c9d1e0; border-top: 0; border-radius: 0 0 12px 12px; }
+.sailing .egg-anchor { transform: scaleY(0); }
+.egg-trail { position: absolute; right: 80%; top: 22%; width: 150px; height: 60%; opacity: 0; filter: blur(7px); border-radius: 50%; transition: opacity .8s;
+  background: linear-gradient(180deg, rgba(255,46,196,.5), rgba(138,63,252,.5) 50%, rgba(0,255,194,.5));
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000); }
+.sailing .egg-trail { opacity: 1; }
+
+/* ---- the bottle, in the page's bottom part, right of the logo ---- */
+#chin { position: relative; }
+.egg-sea { position: absolute; left: calc(50% + 64px); bottom: 0; width: 100px; height: 76px; overflow: hidden; }
+.egg-sea.alone { position: relative; left: auto; margin: 0 auto; }
+.egg-sea .egg-bottle { position: absolute; left: 30px; bottom: 6px; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; transform: translateX(110px) rotate(18deg); }
+.egg-sea.here .egg-bottle { transform: rotate(18deg); transition: transform 2.6s cubic-bezier(.2,.6,.3,1); }
+.egg-sea.in .egg-bottle svg { animation: egg-float 2.6s ease-in-out infinite alternate; }
+@keyframes egg-float { from { transform: translateY(-2px) rotate(-7deg); } to { transform: translateY(4px) rotate(7deg); } }
+.egg-water { position: absolute; left: 0; right: 0; bottom: 4px; height: 12px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='12'%3E%3Cg fill='none' stroke-width='2'%3E%3Cpath d='M0 3q8-4 16 0t16 0' stroke='%2300ffc2'/%3E%3Cpath d='M0 9q8-4 16 0t16 0' stroke='%238a3ffc'/%3E%3C/g%3E%3C/svg%3E") repeat-x; }
+.egg-sea.in .egg-water { animation: egg-tide 2.2s linear infinite; }
+@keyframes egg-tide { to { background-position-x: 32px; } }
+
+/* ---- the note, and the joke ---- */
+.egg-veil { position: fixed; inset: 0; z-index: 950; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 4, 10, .5);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.egg-card { position: relative; width: 100%; max-width: 400px; }
+.egg-x { position: absolute; top: -4px; right: -4px; z-index: 2; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 2px solid #00ffc2; background: #1a0b33; color: #f5eaff; font: 700 15px/1 system-ui, sans-serif; cursor: pointer; }
+.egg-x:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+.egg-paper { position: relative; margin: 14px 8px; padding: 30px 24px; background: #ffe9b8; color: #3b2208; border: 3px solid #c79a5a; border-width: 0 3px; text-align: center; animation: egg-unroll .5s ease-out; }
+.egg-paper::before, .egg-paper::after { content: ""; position: absolute; left: -11px; right: -11px; height: 16px; border-radius: 8px; background: #e8c98d; border: 2px solid #c79a5a; }
+.egg-paper::before { top: -8px; }
+.egg-paper::after { bottom: -8px; }
+@keyframes egg-unroll { from { transform: scaleY(.05); opacity: 0; } }
+.egg-hint { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.35; text-wrap: balance; }
+.egg-joke .egg-card { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.egg-says { width: 100%; padding: 24px 40px 20px; border-radius: 16px; background: #1a0b33; border: 2px solid #00ffc2; text-align: center; opacity: 0; transform: scale(.6); }
+.landed .egg-says { opacity: 1; transform: none; transition: transform .3s cubic-bezier(.3,1.5,.5,1), opacity .2s; }
+.egg-ask { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.35; color: #f5eaff; text-wrap: balance; }
+.egg-tell { margin: 10px 0 0; font-size: 20px; font-weight: 800; line-height: 1.3; color: #ffd23f; text-wrap: balance; visibility: hidden; }
+.told .egg-tell { visibility: visible; }
+.egg-chest { position: relative; }
+.egg-chest .wide, .landed .egg-chest .shut { display: none; }
+.landed .egg-chest .wide { display: block; }
+.egg-chute { position: absolute; left: 50%; bottom: 82%; width: 84px; margin-left: -42px; opacity: 0; }
+.dropping .egg-chute { opacity: 1; }
+.dropping .egg-x { opacity: 0; }
+
+/* ---- the lighthouse ---- */
+.egg-dark { position: absolute; inset: 0; background: rgba(6, 2, 16, .3); }
+.egg-house { position: absolute; overflow: hidden; }
+.egg-house span { display: block; }
+.egg-lamp { position: absolute; width: 0; height: 0; mix-blend-mode: screen; }
+.egg-glow { position: absolute; left: -44px; top: -44px; width: 88px; height: 88px; border-radius: 50%; background: radial-gradient(circle, rgba(255,236,160,.8), rgba(255,236,160,0) 70%); }
+.egg-beam { position: absolute; left: 0; top: calc(var(--long) * -.15); width: var(--long); height: calc(var(--long) * .3); transform-origin: 0 50%; transform: rotate(126deg);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%); background: radial-gradient(circle at 0 50%, rgba(255,236,160,.45), rgba(255,236,160,0) 70%); animation: egg-sweep 4.2s ease-in-out infinite alternate; }
+.egg-beam.thin { top: calc(var(--long) * -.07); height: calc(var(--long) * .14); opacity: .7; }
+@keyframes egg-sweep { from { transform: rotate(168deg); } to { transform: rotate(84deg); } }
+
+/* ---- the friend tower ---- */
+.egg-friend { position: absolute; transform-origin: 50% 100%; filter: drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
+.egg-friend img, .egg-friend svg { display: block; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+.egg-flag { position: absolute; width: 2px; height: 28px; background: #d9b48a; }
+.egg-flag i { position: absolute; left: 2px; top: 0; width: 22px; height: 13px; background: #00ffc2; clip-path: polygon(0 0, 100% 12%, 82% 50%, 100% 88%, 0 100%); transform-origin: left; animation: egg-wag .35s ease-in-out infinite alternate; }
+@keyframes egg-wag { from { transform: skewY(-9deg); } to { transform: skewY(9deg) scaleX(.88); } }
+
+/* ---- the big wave ---- */
+.egg-shield { position: fixed; inset: 0; z-index: 38; touch-action: pan-y; }
+.egg-wave { position: fixed; left: 0; right: 0; top: 0; height: 230px; z-index: 37; pointer-events: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='44'%3E%3Cg fill='none' stroke-width='5'%3E%3Cpath d='M0 14q30-20 60 0t60 0' stroke='%2300ffc2'/%3E%3Cpath d='M0 26q30-20 60 0t60 0' stroke='%238a3ffc'/%3E%3Cpath d='M0 38q30-20 60 0t60 0' stroke='%23ff2ec4' stroke-opacity='.6'/%3E%3C/g%3E%3C/svg%3E") repeat-x 0 0,
+    linear-gradient(180deg, transparent 14px, rgba(0,255,194,.34) 26px, rgba(138,63,252,.26) 45%, rgba(255,46,196,.1) 75%, transparent);
+  animation: egg-roll .8s linear infinite; }
+@keyframes egg-roll { to { background-position: 120px 0, 0 0; } }
+.egg-tint { position: fixed; inset: 0; z-index: 37; pointer-events: none; opacity: .28; background: linear-gradient(160deg, #00ffc2, #2e9bff 55%, #00ffc2); }
+
+/* ---- the crab on the end card ---- */
+.egg-crab { position: absolute; left: 0; top: 0; z-index: 2; width: 38.4px; height: 26.4px; pointer-events: none; }
+.egg-crab span { position: absolute; left: 0; top: 0; }
+.egg-crab svg { display: block; }
+.egg-crab .shut, .egg-crab.snip .open { display: none; }
+.egg-crab.snip .shut { display: block; }
+.egg-crab .leg { position: absolute; bottom: 0; width: 2.4px; height: 6px; background: #ff5e6e; transform-origin: top; transform: rotate(24deg); }
+.egg-crab .leg.right { transform: rotate(-24deg); }
+.egg-crab.walk .leg { animation: egg-step .18s linear infinite alternate; }
+.egg-crab.walk .leg:nth-of-type(even) { animation-direction: alternate-reverse; }
+@keyframes egg-step { from { transform: rotate(-26deg); } to { transform: rotate(26deg); } }
+.ew-score .egg-line { position: absolute; bottom: 2px; height: 4px; border-radius: 2px; pointer-events: none; background: #ff2ec4; }
+.ew-score .egg-line.c1 { background: #ffd23f; }
+.ew-score .egg-line.c2 { background: #8a3ffc; }
+
+/* On a TV the highlight's own style would take these out of their places. */
+html.tv .egg-layer .egg-ship:focus, html.tv .egg-sea .egg-bottle:focus, html.tv .egg-veil .egg-x:focus { position: absolute; }
+html.tv .egg-sea { left: calc(100% + 22px); width: 112px; overflow: visible; }
+html.tv .egg-sea:not(.here) { overflow: hidden; }
+html.tv .egg-sea.alone { position: absolute; }
+
+/* Still: the Movement switch (avatars-still), or the device asks for less motion. */
+.avatars-still .egg-bob, .avatars-still .egg-sea.in .egg-bottle svg, .avatars-still .egg-sea.in .egg-water, .avatars-still .egg-paper,
+.avatars-still .egg-flag i, .avatars-still .egg-beam { animation: none; }
+.avatars-still .egg-sea .egg-bottle, .avatars-still .landed .egg-says, .avatars-still .egg-anchor { transition: none; }
+.avatars-still .egg-sea .egg-bottle { transform: rotate(18deg); }
+@media (prefers-reduced-motion: reduce) {
+  .egg-bob, .egg-sea.in .egg-bottle svg, .egg-sea.in .egg-water, .egg-paper, .egg-flag i, .egg-beam { animation: none; }
+  .egg-sea .egg-bottle, .landed .egg-says, .egg-anchor { transition: none; }
+  .egg-sea .egg-bottle { transform: rotate(18deg); }
+}
