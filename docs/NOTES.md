@@ -1,11 +1,70 @@
 # Status and to-dos
 
-Last updated 2026-12-24. Update this file whenever a piece of work lands or
+Last updated 2026-12-26. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Space Sharks: the whirlpool, the pilot fish and the wreck (2026-12-26)
+
+Three original parts took the places of the tow beam, the two ships and the swim-by.
+The power-ups, combos, specials, Old Ironjaw and the regular stages are as they were, so where an
+older section below still talks about the three that went, this one counts.
+
+- **The whirlpool** (`stepPool`, `bendShots`, `poolDrag` in `public/sharks-engine.js`, `whirlpool` in `sharks.js`): a
+  hammerhead stops off to one side of the ship and spins one open below itself. It takes 1.1 seconds to open, stays 3.4,
+  and there's never more than one.
+  - **One is due as soon as stage 3 starts** (`whirlT`), and again about 30 seconds of fighting after one opened. The first
+    hammerhead in its place goes then. With none left, one more swims in for it from the side, twice a stage at the most
+    (`late`), and the stage waits for that. Until it's all the way open, shots bounce off the hammerhead, or a quick
+    player would never see one open. It's always 95 to 135 units off to the side of the ship.
+  - **While it's open its hammerhead is a bigger target** (`WHIRL_R`, 32 units, and drawn that big), so a single shot takes
+    it out from 40 to 100 units to either side. It was 70 to 90.
+  - It drags the ship at up to 150 units a second. The arrows move it at 250, so steering away always works. A finger or
+    the mouse has the ship lag about 20 units toward it (`HEAVY`), so holding still isn't enough close by.
+  - Shots near it bend around the middle at the speed they had, and one that gets within 14 units is swallowed (8 at the
+    most). Neither costs the combo. A ship right underneath gets a red lane and "Look out!", then every
+    shot it swallowed comes straight down, each one a hit like any other shot. From the words to the first shot is 1.2 real
+    seconds at every game speed (`warnFor`).
+  - A mouse that slides off the game keeps steering to where it left while one is open (`lastMouse` in `sharks.js`).
+  - Shooting the hammerhead closes it, and a frozen hammerhead's whirlpool stands still. When a hammerhead is ready,
+    about four dives in ten are given to one on purpose, or whirlpools would hardly ever be seen in a full school.
+- **The pilot fish** (`movePilot`): from stage 2 a bubble drifts across, 8 seconds into the stage, while the sharks
+  still swim in. One that nobody pops is followed by another in 20 seconds, and after a fish swims off it's 75. Shooting
+  it counts as a hit and pays nothing. The fish eats a shot that's about to hit the ship, then chews for 14 seconds: its
+  cheeks are full, crumbs fall, and a ring around it runs down until it can eat again. It's drawn bigger on a small
+  screen (`fishSize`). It fetches a capsule more than 60 units away once every 90 seconds at the most. Both waits are
+  what keep the game as hard as it was. It swims off when a ship is lost, not when a power-up or a shield takes the hit.
+- **The wreck** (`makeWreck`, `stepWreck`, stages 5, 15, 25 and so on): ten walls with a gap and 36 pearls on the way
+  through, about 15 seconds. Nothing shoots. Bumping a wall drops 3 pearls, once a wall. It gets a little faster and the
+  gaps a little narrower at 15 and 25. No step of the way is wider than the arrows can steer. The pay is the same as
+  before: 100 each, 7,500 for all 36, never multiplied. The end window counts the pearls (`g.pearls`) when there are any.
+- **A paused game is version 5.** Versions 2 to 4 still open (`fromV4`): a second ship, or one a hammerhead had, goes to
+  the spare ships, up to nine, and a bonus stage starts over in the wreck, unless it was already paid for. Every new field
+  is checked. A game picked up at the very start of a stage says which stage it is again.
+- **As hard as before:** three computer players played 100 games each the old way and the new way, with the same seeds.
+  | Player | Average score, old and new | Middle score | Average stage | Minutes |
+  |---|---|---|---|---|
+  | Slow to react | 192,145 and 190,438 | 171,190 and 176,160 | 27.2 and 27.8 | 8.4 and 8.6 |
+  | Quicker | 212,108 and 219,026 | 210,910 and 216,550 | 29.8 and 30.5 | 8.9 and 9.1 |
+  | Never goes for a capsule | 99,249 and 163,824 | 65,630 and 108,720 | 15.9 and 20.9 | 5.3 and 6.6 |
+
+  The last one is the simple bot from before. Its average is pulled up by a few very long games, which the fetched capsules
+  make a little likelier. At Fastest (60 games) the quicker one scores about a tenth more than before.
+- **The server takes a score up to 99,999,999** (it was 9,999,999, and the best game a computer player had was 2.7 million, too
+  close for a very long game). The page, the end window, the leaderboards and the TV all have room for it.
+- **Who sees what:** in 40 games of 7 minutes by each of four kinds of player, everyone who got to stage 3 saw a whirlpool open
+  by stage 4 and nearly everyone popped the bubble by then. Before, it was 2 to 19 of the 40 for the whirlpool.
+- **Less motion:** on a device that asks for it, the whirlpool turns slowly with a steady lane, the stars don't rush by in
+  the wreck, and the new parts don't shake the screen.
+- **The big words wait while the game is paused** (`bannerShown`), since "Paused" is written in the same place.
+- **The end window on a TV** (every game, `end-window.css`) sits in the middle of the screen, inside the outer 5% some TVs
+  cut off. It measured the screen in the wrong pixels before, and could end below it. A long list of High scores slides
+  inside the card with the remote's up and down.
+- **Tests:** `test/unit.test.js` ("space sharks"), `test/points.test.js`, `test/browser/sharks-own.spec.js`, and the wreck
+  with the remote in `tv-games.spec.js`.
 
 ## Chat while waiting in the Rambler and Shuffle Scuffle lobbies (2026-12-26)
 
@@ -549,6 +608,9 @@ the top bar's menu (the waffle). The maintainer went through every line on 2026-
   `tv-games.spec.js` (the remote's arrows scroll the chart, OK and Back close it; results wait under it).
 
 ## Space Sharks: power-ups, a boss shark, two new sharks, combos and specials (2026-12-13, specials 2026-12-14)
+
+(The tow beam, the two ships and the swim-by named below are gone since 2026-12-26; the section at the top has what took
+their places.)
 
 The maintainer picked these on 2026-12-13. Everything is in `public/sharks-engine.js` (its top comment tells the
 whole game again) and drawn in `public/sharks.js`; all of it is our own design, drawn in code. **The maintainer went over
@@ -1367,6 +1429,9 @@ the host says why, and the removal is written down.
   card's two lines and the keys in `towers-build.spec.js`. `TowersTest` gained `game`, `build` and `pick`.
 
 ## Space Sharks, a new game (2026-12-07)
+
+(The tow beam, the two ships and the swim-by named below are gone since 2026-12-26; the section at the top has what took
+their places.)
 
 The maintainer asked for a space shooter with no last stage and a leaderboard, and picked the name. It's our own
 game: the sharks, the formations, the paths, the music and the look are made here.

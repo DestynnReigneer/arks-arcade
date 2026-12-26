@@ -220,7 +220,7 @@ test('Space Sharks: a game that is played ends in the window', async ({ page }) 
   await page.keyboard.up(' ');
   await page.evaluate(() => {
     const g = SharksTest.game(), E = SharksTest.engine;
-    g.ships = 1; g.player.twin = false; g.player.inv = 0;
+    g.ships = 1; g.player.inv = 0;
     g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 });
   });
   await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });

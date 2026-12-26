@@ -30,18 +30,21 @@
   let coverPaused = false; // paused because the top bar's menu opened over it
   const COUNT_EACH = 0.8;
   const live = () => state === 'playing' || state === 'counting';
+  let lastMouse = null;    // where the mouse was when it slid off the game, for as long as nothing else steers
   let pointerX = null;     // where a finger or mouse wants the ship (world units)
   let keys = { left: false, right: false };
   let fireQueued = false, fireHeld = false, touching = false, finger = null;
   let auto = false;        // Auto shoot is on: the ship shoots as if the button were held down
   let counted = false;
   let bolts = [], rings = [];   // lightning jumping between sharks, and rings spreading from a burst or a comet
+  let crumbs = [], crumbAt = 0; // what falls out of the pilot fish's mouth while it chews
+  let leaving = [];             // pilot fish swimming off after their ship was lost
   const now = () => performance.now() / 1000;
   const mult = () => E.comboOf(g.chain);
   // How much bigger words are drawn on a small screen (as in draw()).
   const bigNow = () => Math.min(1.8, Math.max(1, 0.85 / scale()));
   // Floating words: their font, and the highest a word's middle can be. Above that is the band at the top (the
-  // combo at its biggest pulse with its bar, the boss's name and bar, the swim-by's count).
+  // combo at its biggest pulse with its bar, the boss's name and bar, the wreck's pearls).
   const floatFont = () => `700 ${11 * bigNow()}px system-ui, sans-serif`;
   const floatTop = () => { const b = bigNow(); return 18 + 22.5 * b; };
   // A label floating up. One that would land on another moves up above it, or down when that would reach the band.
@@ -79,8 +82,8 @@
     state = 'ready'; coverPaused = false;
     showOptions();
     counted = false;
-    particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = [];
-    fireQueued = false; touching = false; finger = null;
+    particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = []; leaving = []; crumbs = [];
+    fireQueued = false; touching = false; finger = null; lastMouse = null;
     $('pauseBtn').textContent = '⏸';
     shell.hideOver();
     document.body.dataset.state = 'ready';
@@ -175,7 +178,13 @@
     $('ships').textContent = g.ships > 0 ? `🚀×${g.ships}` : '–';
     fitIn($('best'), fmt(shell.best('classic')));
   }
+  const bannerShown = () => !!banner && live();
   function say(title, text, secs = 1.6) { banner = { title, text, t: secs, dur: secs }; }
+  function sayStage() {
+    if (g.boss) say(`Stage ${g.stage}: ${E.BOSS_NAME}`, 'Shoot off its fins, and hit its mouth when the jaws open!', 2.6);
+    else if (g.bonus) say(`Stage ${g.stage}: The wreck`, `Nothing can hurt you, collect all ${E.BONUS_COUNT} pearls!`, 2.8);
+    else say(`Stage ${g.stage}`, E.stageName(g.stage));
+  }
 
   function wantStart() {
     if (state === 'paused') { pause(false); return; }
@@ -237,7 +246,7 @@
     last = now;
     if (state === 'counting' && !help.isOpen) {
       // Nothing moves during the count but your own ship, so you can get it where you want it.
-      const p = g.player, edge = E.SHIP_R + (p.twin ? E.TWIN : 0);
+      const p = g.player, edge = E.SHIP_R;
       if (p.alive) {
         if (pointerX != null) p.x += Math.max(-E.DRAG_SPEED * dt, Math.min(E.DRAG_SPEED * dt, pointerX - p.x));
         else p.x += ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * E.SHIP_SPEED * dt;
@@ -245,18 +254,31 @@
       }
       const was = Math.ceil(count / COUNT_EACH);
       count -= dt;
-      if (count <= 0) { state = 'playing'; takeChoices(); Blip.tone(880, 0.16, { type: 'square', volume: 0.04 }); }
+      if (count <= 0) { state = 'playing'; takeChoices(); if (g.phase === 'intro') sayStage(); Blip.tone(880, 0.16, { type: 'square', volume: 0.04 }); }
       else if (Math.ceil(count / COUNT_EACH) !== was) Blip.tone(440, 0.08, { type: 'square', volume: 0.035 });
     }
     if (state === 'playing' && !help.isOpen) {
       const input = { fire: fireQueued, hold: fireHeld || touching || auto || (TvPlay.on && tvPlaying) };
       fireQueued = false;
-      if (pointerX != null) input.x = pointerX;
+      // (A mouse that slid off the game keeps the ship where it left while a whirlpool is open, or the whirlpool would
+      // take a ship nobody is steering.)
+      const to = pointerX != null ? pointerX : g.pool ? lastMouse : null;
+      if (to != null) input.x = to;
       else input.move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       E.step(g, dt, input);
       react();
-      scroll += dt;
+      // The wreck rushes by, so the stars do too (not on a device that asks for less motion).
+      scroll += dt * (g.phase === 'bonus' && !calmly() ? 4 : 1);
     }
+    if (state === 'playing' && g.pilot && g.pilot.chew > 0 && !calmly() && (crumbAt -= dt) <= 0) {
+      crumbAt = 0.3;
+      const k = fishSize(), a = g.pilot.ang;
+      crumbs.push({ x: g.pilot.x + Math.cos(a) * 10 * k, y: g.pilot.y + Math.sin(a) * 10 * k + 2, vx: (Math.random() - 0.5) * 24, life: 0.7 });
+    }
+    for (const q of crumbs) { q.x += q.vx * dt; q.y += 38 * dt; q.life -= dt; }
+    crumbs = crumbs.filter(q => q.life > 0);
+    for (const f of leaving) { f.life -= dt; f.x += f.side * 70 * dt; f.y -= 150 * dt; }
+    leaving = leaving.filter(f => f.life > 0);
     for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
     particles = particles.filter(p => p.life > 0);
     // Words drift up until the band at the top, and one that drifts into a word stopped above it stops under it.
@@ -323,7 +345,7 @@
         Blip.tone([1400 - ev.n * 90, 500], 0.06, { type: 'sawtooth', volume: 0.03 + ev.power / 3000 });
         burst(ev.x2, ev.y2, '#e8fbff', 6);
       } else if (ev.t === 'combo') { bump = 1; Blip.tune([[784, 0.06], [1175, 0.12]], { type: 'square', volume: 0.05 }); }
-      else if (ev.t === 'tink') { if (now() - tinkAt > 0.07) { tinkAt = now(); Blip.tone(1400, 0.03, { type: 'square', volume: 0.02 }); } }
+      else if (ev.t === 'tink') { if (ev.spin) burst(ev.x, ev.y + 12, '#ffffff', 4); if (now() - tinkAt > 0.07) { tinkAt = now(); Blip.tone(1400, 0.03, { type: 'square', volume: 0.02 }); } }
       else if (ev.t === 'bossHurt') { Blip.tone([500, 250], 0.08, { type: 'sawtooth', volume: 0.05 }); burst(ev.x, ev.y, '#ff4f7a', 8); }
       else if (ev.t === 'finOff') {
         shake = 8; Blip.noise(0.3, 0.14); burst(ev.x, ev.y, '#ffd23f', 30); burst(ev.x, ev.y, '#ffffff', 14);
@@ -343,33 +365,48 @@
         if (ev.frozen) { burst(ev.x, ev.y, '#ffffff', 12); burst(ev.x, ev.y, SPECIAL_COLORS.comet, 12); Blip.tone([2400, 1200], 0.08, { type: 'triangle', volume: 0.04 }); }
         if ((ev.moving || mult() > 1) && ev.points) float({ x: ev.x, y: ev.y, text: `+${fmt(ev.points)}`, life: 0.9, color: COLORS[ev.kind] });
       } else if (ev.t === 'dive') Blip.tone([900, 380], 0.28, { type: 'triangle', volume: 0.025 });
-      else if (ev.t === 'beam') Blip.tone([180, 520], 0.6, { type: 'sawtooth', volume: 0.04 });
+      else if (ev.t === 'whirl') Blip.tone([180, 520], 0.8, { type: 'sawtooth', volume: 0.04 });
+      else if (ev.t === 'gulp') { if (now() - tinkAt > 0.07) { tinkAt = now(); Blip.tone([340, 150], 0.08, { type: 'triangle', volume: 0.04 }); } }
+      else if (ev.t === 'under') {
+        Blip.tune([[880, 0.08], [660, 0.08], [880, 0.08], [660, 0.08]], { type: 'square', volume: 0.05 });
+        float({ x: g.player.x, y: E.SHIP_Y - 36, text: 'Look out!', life: 0.9, color: '#ffffff' });
+      } else if (ev.t === 'spit') { Blip.noise(0.3, 0.1); if (!calmly()) shake = Math.max(shake, 4); }
+      else if (ev.t === 'poolShut') { rings.push({ x: ev.x, y: ev.y, r: 46, life: 0.35, dur: 0.35, color: '45,226,230' }); burst(ev.x, ev.y, '#c86bff', 12); }
+      else if (ev.t === 'bubble') Blip.tune([[523, 0.06], [784, 0.08]], { type: 'triangle', volume: 0.025 });
+      else if (ev.t === 'pilot') {
+        Blip.tune([[784, 0.06], [988, 0.06], [1319, 0.06], [1568, 0.16]], { type: 'triangle', volume: 0.06 });
+        burst(ev.x, ev.y, '#9ff6ff', 22);
+        float({ x: ev.x, y: ev.y - 28, text: 'Pilot fish!', life: 1.4, color: PILOT });
+      } else if (ev.t === 'yum') {
+        Blip.tune([[500, 0.04], [700, 0.06]], { type: 'square', volume: 0.045 });
+        burst(ev.x, ev.y, '#ff8fb5', 8);
+        float({ x: ev.x, y: ev.y - 20, text: 'Yum!', life: 0.8, color: PILOT });
+      } else if (ev.t === 'pilotOff') leaving.push({ x: ev.x, y: ev.y, side: ev.x < E.W / 2 ? 1 : -1, life: 1.6 });
+      else if (ev.t === 'pearl') { Blip.tone(620 + ev.n * 18, 0.07, { type: 'triangle', volume: 0.045 }); burst(ev.x, ev.y, '#ffffff', 5); }
+      else if (ev.t === 'bump') {
+        Blip.noise(0.2, 0.12); Blip.tone([200, 90], 0.2, { type: 'sawtooth', volume: 0.05 });
+        if (!calmly()) shake = Math.max(shake, 7);
+        burst(ev.x, ev.y - 6, '#a9b8da', 18); burst(ev.x, ev.y, '#ffd6f0', ev.lost * 4);
+        float({ x: ev.x, y: E.SHIP_Y - 34, text: ev.lost ? `−${plural(ev.lost, 'pearl')}` : 'Bump!', life: 1.2, color: '#ff8fb5' });
+      }
       else if (ev.t === 'died') {
         flash = 1; shake = 10;
         Blip.noise(0.35, 0.16);
         burst(ev.x, ev.y, '#ffffff', 30);
         burst(ev.x, ev.y, '#ff4f7a', 18);
-      } else if (ev.t === 'captured') {
-        Blip.tune([[660, 0.12], [520, 0.12], [390, 0.12], [260, 0.3]], { type: 'triangle', volume: 0.06 });
-        say('Ship captured!', g.ships > 0 ? 'Shoot that hammerhead to get it back.' : '', 2.2);
-      } else if (ev.t === 'rescue') Blip.tune([[392, 0.08], [523, 0.08], [659, 0.08], [784, 0.2]], { type: 'square', volume: 0.05 });
-      else if (ev.t === 'twin') { Blip.tune([[523, 0.08], [784, 0.08], [1047, 0.22]], { type: 'square', volume: 0.06 }); say('Two ships!', 'You have double the shots now.', 1.6); }
-      else if (ev.t === 'extra') { Blip.tune([[784, 0.07], [988, 0.07], [1319, 0.2]], { type: 'square', volume: 0.06 }); float({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 34, text: '🚀 Extra ship!', life: 1.4, color: '#2de2e6' }); }
-      else if (ev.t === 'stage') {
-        if (ev.boss) say(`Stage ${ev.stage}: ${E.BOSS_NAME}`, 'Shoot off its fins, and hit its mouth when the jaws open!', 2.6);
-        else say(ev.bonus ? `Stage ${ev.stage}: Swim-by` : `Stage ${ev.stage}`, ev.bonus ? `Nothing can hurt you, hit all ${E.BONUS_COUNT} sharks!` : ev.name, ev.bonus ? 2.4 : 1.6);
-      }
+      } else if (ev.t === 'extra') { Blip.tune([[784, 0.07], [988, 0.07], [1319, 0.2]], { type: 'square', volume: 0.06 }); float({ x: Math.max(60, Math.min(E.W - 60, g.player.x)), y: E.SHIP_Y - 34, text: '🚀 Extra ship!', life: 1.4, color: '#2de2e6' }); }
+      else if (ev.t === 'stage') sayStage();
       else if (ev.t === 'cleared') Blip.tune([[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.25]], { type: 'square', volume: 0.06 });
       else if (ev.t === 'tally') {
         Blip.tune(ev.perfect ? [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.1], [1319, 0.3]] : [[523, 0.1], [659, 0.2]], { type: 'square', volume: 0.06 });
-        say(ev.perfect ? `Perfect! All ${ev.total} sharks!` : `You hit ${ev.hits} of ${ev.total} sharks`, `+${fmt(ev.bonus)} bonus`, 3);
+        say(ev.perfect ? `Perfect! All ${ev.total} pearls!` : `You got ${ev.hits} of ${ev.total} pearls`, `+${fmt(ev.bonus)} bonus`, 3);
       } else if (ev.t === 'over') {
         state = 'over';
         document.body.dataset.state = 'over';
         banner = null;
         shell.over({
           score: g.score, board: 'classic',
-          detail: `Cleared ${plural(g.stage - 1, 'stage')} and took out ${plural(g.kills, 'shark')}. ${E.hitRate(g)}% of your shots hit.`,
+          detail: `Cleared ${plural(g.stage - 1, 'stage')}${g.pearls ? ',' : ' and'} took out ${plural(g.kills, 'shark')}${g.pearls ? ` and collected ${plural(g.pearls, 'pearl')}` : ''}. ${E.hitRate(g)}% of your shots hit.`,
           lost: 'The sharks got your last ship!', delay: 500
         });
       }
@@ -631,6 +668,132 @@
     ctx.restore();
   }
 
+  // How big the pilot fish is drawn: bigger on a small screen, so what it's doing can be seen on a phone.
+  const fishSize = () => Math.min(1.8, Math.max(1.25, 1.6 / scale()));
+  // While it chews, it's a little see-through, crumbs fall from its mouth, and a ring around it runs down with the time
+  // until it can eat again.
+  function chewing(ctx, f, k) {
+    const left = f.chew / E.PILOT_CHEW, r = 15 * k, top = -Math.PI / 2;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,6,16,0.7)';
+    ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = PILOT; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(f.x, f.y, r, top, top + Math.PI * 2 * left); ctx.stroke();
+  }
+  // The pilot fish, nose toward +x: yellow with dark bands. full: its cheeks are stuffed while it chews.
+  const PILOT = '#ffd23f';
+  function pilotFish(ctx, f, now, k = 1, full = false) {
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    // (It never swims upside down: facing left, it's the mirror image.)
+    ctx.rotate(f.ang);
+    if (Math.cos(f.ang) < 0) ctx.scale(1, -1);
+    ctx.scale(k, k);
+    const wag = Math.sin(now * (calmly() ? 5 : 16)) * 2;
+    ctx.fillStyle = PILOT; ctx.strokeStyle = '#1b2247'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(-14, -5 + wag); ctx.lineTo(-12, wag * 0.5); ctx.lineTo(-14, 5 + wag); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3, -4); ctx.lineTo(1, -8); ctx.lineTo(4, -4); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0, 9, 5.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (full) { const chew = calmly() ? 0 : Math.sin(now * 14) * 0.6; ctx.beginPath(); ctx.ellipse(5, 1, 5.2, 5.8 + chew, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = '#1b2247';
+    for (const x of [-4.5, -0.5]) ctx.fillRect(x - 1.1, -4.6, 2.2, 9.2);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(5.6, -1.6, 1.9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#10101e'; ctx.beginPath(); ctx.arc(6.1, -1.6, 0.9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // The bubble it's stuck in.
+  function bubble(ctx, b, now) {
+    const y = b.y + Math.sin(now * 2) * (calmly() ? 0 : 3);
+    pilotFish(ctx, { x: b.x, y, ang: b.dir > 0 ? 0 : Math.PI }, now, 1.3);
+    const shine = ctx.createRadialGradient(b.x - 6, y - 7, 1, b.x, y, E.BUBBLE_R);
+    shine.addColorStop(0, 'rgba(255,255,255,0.45)'); shine.addColorStop(0.5, 'rgba(159,246,255,0.12)'); shine.addColorStop(1, 'rgba(159,246,255,0.3)');
+    ctx.fillStyle = shine; ctx.strokeStyle = '#9ff6ff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(b.x, y, E.BUBBLE_R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(b.x, y, 14, 3.6, 4.5); ctx.stroke();
+  }
+
+  // The whirlpool: it grows while it opens, and holds the shots it swallowed where you can count them. Underneath, a
+  // dashed lane shows where not to be; it turns red, and so does the middle, when those shots are about to come back.
+  function whirlpool(ctx, now, big) {
+    const o = g.pool, calm = calmly();
+    const e = g.enemies.find(x => x.id === o.id), cold = !!e && e.frozen > 0;
+    const grow = Math.min(1, o.t / E.POOL_WARM), force = E.poolForce(g), size = o.t <= E.POOL_WARM ? 0.25 + 0.75 * grow * grow * (3 - 2 * grow) : 0.6 + 0.4 * force;
+    const red = o.warn > 0 || o.spit > 0, spin = cold ? 0 : now * (calm ? 1.2 : 5);
+    const top = o.y + 40 * size, bottom = E.SHIP_Y + 16;
+    if (!cold) {
+      const pulse = calm ? 0.8 : 0.6 + Math.sin(now * 14) * 0.4;
+      ctx.save();
+      if (red) {
+        const lane = ctx.createLinearGradient(0, top, 0, bottom);
+        lane.addColorStop(0, `rgba(255,56,96,${0.5 * pulse})`); lane.addColorStop(1, `rgba(255,56,96,${0.28 * pulse})`);
+        ctx.fillStyle = lane; ctx.fillRect(o.x - E.POOL_UNDER, top, E.POOL_UNDER * 2, bottom - top);
+      }
+      ctx.setLineDash([7, 7]); ctx.lineDashOffset = calm ? 0 : now * 30;
+      ctx.lineWidth = 1.8 * big; ctx.strokeStyle = red ? '#ff8fb5' : `rgba(159,246,255,${0.25 + 0.4 * grow})`;
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(o.x + s * E.POOL_UNDER, top); ctx.lineTo(o.x + s * E.POOL_UNDER, bottom); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(o.x, o.y); ctx.scale(size, size);
+    if (cold) ctx.globalAlpha = 0.4;
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 62);
+    glow.addColorStop(0, '#000000'); glow.addColorStop(0.3, red ? 'rgba(130,16,50,0.9)' : 'rgba(60,20,120,0.9)'); glow.addColorStop(1, 'rgba(45,226,230,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, 62, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      ctx.strokeStyle = red ? (i % 2 ? '#ff8fb5' : '#ff3860') : i % 2 ? '#2de2e6' : '#c86bff';
+      ctx.beginPath();
+      for (let k = 0; k <= 26; k++) { const a = spin + i * Math.PI / 2 + k * 0.13, r = 12 + k * 1.7; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#05050b'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff36b'; ctx.lineWidth = 3;
+    const n = o.fed + o.spit;
+    for (let i = 0; i < n; i++) { const a = spin * 0.7 + i * Math.PI * 2 / n; ctx.beginPath(); ctx.arc(0, 0, 9, a, a + 0.42); ctx.stroke(); }
+    ctx.restore();
+    // Streaks beside the ship, flying the way it's being dragged.
+    const drag = g.player.alive ? E.poolDrag(g) : 0, way = Math.sign(drag);
+    if (Math.abs(drag) > 20) {
+      ctx.strokeStyle = '#2de2e6'; ctx.lineWidth = 2 * big; ctx.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        const k = calm ? 0.25 + i * 0.12 : (now * 1.6 + i / 4) % 1, x = g.player.x + way * (16 + k * 40), y = E.SHIP_Y - 10 + i * 6;
+        ctx.globalAlpha = 0.8 * (1 - k); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + way * 11, y); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.lineCap = 'butt';
+  }
+
+  // The wreck: the sunken ship's ribs going by behind, its walls with portholes and a torn edge at each side of the
+  // gap (and a hole where your ship went through one), and the pearls.
+  function wreck(ctx, now) {
+    ctx.strokeStyle = 'rgba(116,134,173,0.16)'; ctx.lineWidth = 9;
+    for (let y = (g.wreck.d * 0.5) % 110 - 110; y < E.H + 60; y += 110) { ctx.beginPath(); ctx.moveTo(-6, y - 34); ctx.quadraticCurveTo(E.W / 2, y + 60, E.W + 6, y - 34); ctx.stroke(); }
+    const h = E.WALL_H;
+    E.wreckWalls(g).forEach((w, i) => {
+      if (w.y < -h - 4 || w.y > E.H + h + 4) return;
+      for (const side of [-1, 1]) {
+        const out = side < 0 ? -4 : E.W + 4, inn = w.x + side * w.half + (w.hit === side ? side * 30 : 0);
+        if (side < 0 ? inn < out + 6 : inn > out - 6) continue;
+        const steel = ctx.createLinearGradient(0, w.y - h, 0, w.y + h);
+        steel.addColorStop(0, '#8a9cc4'); steel.addColorStop(0.5, '#55658c'); steel.addColorStop(1, '#263250');
+        ctx.fillStyle = steel; ctx.strokeStyle = w.hit === side ? '#ff8fb5' : '#c4d0ec'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(out, w.y - h);
+        for (const [dx, dy] of [[6, -1], [0, -0.5], [9, -0.1], [1, 0.4], [10, 1]]) ctx.lineTo(inn + side * dx, w.y + dy * h);
+        ctx.lineTo(out, w.y + h); ctx.closePath(); ctx.fill(); ctx.stroke();
+        for (let k = 0, x = inn + side * 28; side < 0 ? x > 6 : x < E.W - 6; x += side * 38, k++) {
+          ctx.fillStyle = (i + k) % 3 ? '#0a1022' : '#ffd98a'; ctx.strokeStyle = '#c4d0ec'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(x, w.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+      }
+    });
+    for (const q of E.wreckPearls(g)) {
+      if (q.got || q.y < -10 || q.y > E.H + 10) continue;
+      const shine = ctx.createRadialGradient(q.x - 2.5, q.y - 2.5, 0, q.x, q.y, 7.5);
+      shine.addColorStop(0, '#ffffff'); shine.addColorStop(0.6, '#ffd6f0'); shine.addColorStop(1, '#c86bff');
+      ctx.fillStyle = shine; ctx.beginPath(); ctx.arc(q.x, q.y, 7, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
   // A power-up's picture, about 14 units across, centered on (0, 0): a fan of shots, two arrows up, a ring, a burst.
   function powerIcon(ctx, kind, color, level = 1) {
     ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
@@ -752,20 +915,21 @@
 
   // Blast shots' timer, or null while they're off. In its last 5 seconds it blinks, a bit over once a second, and
   // then it's gone, with no words about it. On a device that asks for less motion it turns white and stays steady.
-  // (It doesn't blink while the time isn't counting: a paused game, and between stages. In a swim-by the shots are
-  // plain and the time waits, so the timer does too, out of sight until the next stage.)
+  // (It doesn't blink while the time isn't counting: a paused game, and between stages. In the wreck nothing shoots
+  // and the time waits, so the timer does too, out of sight until the next stage.)
   const BLINK_FROM = 5, BLINK_EACH = 0.8;
   const CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const calmly = () => !!CALM && CALM.matches;
   // The ship while it's safe: how much of its safe time is left (0 to 1), and how see-through it's drawn.
   function safeLook(p, now) {
     if (!(p.inv > 0) || !p.alive || state === 'over') return null;
     const left = Math.max(0, Math.min(1, p.inv / Math.max(p.invFor || 0, p.inv)));
-    const calm = !!CALM && CALM.matches, still = calm || state !== 'playing';
+    const calm = calmly(), still = calm || state !== 'playing';
     return { left, alpha: still || Math.floor(now * 6) % 2 ? 0.35 : 1 };
   }
   function blastTimer() {
     if (!(g.blast > 0) || g.bonus) return null;
-    const ending = g.blast <= BLINK_FROM, calm = !!CALM && CALM.matches;
+    const ending = g.blast <= BLINK_FROM, calm = calmly();
     return {
       left: g.blast / E.BLAST_TIME, ending,
       dim: ending && !calm && state === 'playing' && E.blastRunning(g) && g.blast % BLINK_EACH < BLINK_EACH / 2,
@@ -799,32 +963,6 @@
     }
     ctx.globalAlpha = 1;
 
-    // tow beams, under everything else
-    for (const e of g.enemies) {
-      if ((e.state !== 'beam' && e.state !== 'haul') || e.frozen) continue;
-      const open = e.state === 'haul' || (e.t > E.BEAM_WARM && e.t < E.BEAM_WARM + E.BEAM_OPEN);
-      const top = e.y + e.r, bottom = E.SHIP_Y + 16;
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(e.x - 6, top); ctx.lineTo(e.x + 6, top); ctx.lineTo(e.x + E.BEAM_HALF, bottom); ctx.lineTo(e.x - E.BEAM_HALF, bottom);
-      ctx.closePath();
-      if (open) {
-        ctx.clip();
-        for (let y = top - 20 + ((now * 90) % 20); y < bottom; y += 20) {
-          ctx.fillStyle = 'rgba(45,226,230,0.5)'; ctx.fillRect(e.x - E.BEAM_HALF, y, E.BEAM_HALF * 2, 9);
-          ctx.fillStyle = 'rgba(255,46,196,0.4)'; ctx.fillRect(e.x - E.BEAM_HALF, y + 10, E.BEAM_HALF * 2, 9);
-        }
-      } else {
-        // warming up: a bright outline and a soft glow that pulse
-        const pulse = 0.5 + Math.sin(now * 20) * 0.5;
-        ctx.fillStyle = `rgba(45,226,230,${0.08 + pulse * 0.14})`; ctx.fill();
-        ctx.setLineDash([6, 5]);
-        ctx.strokeStyle = `rgba(159,246,255,${0.55 + pulse * 0.45})`;
-        ctx.lineWidth = 2.5 * big; ctx.stroke();
-      }
-      ctx.restore();
-    }
-
     // ink clouds: soft-edged violet blots, light enough to stand out from space, with a dotted edge so you can see
     // where they end
     for (const c of g.inks) {
@@ -843,14 +981,25 @@
       ctx.restore();
     }
 
-    // sharks, and a captured ship riding behind its hammerhead
+    // the wreck, and the whirlpool under its spinning hammerhead
+    if (g.wreck) wreck(ctx, now);
+    if (g.pool) whirlpool(ctx, now, big);
+
+    // sharks
     for (const e of g.enemies) {
       if (e.state === 'dead' || e.state === 'wait') continue;
       if (e.carry) carryGlow(ctx, e, now);
-      if (e.captive) ship(ctx, e.x - Math.cos(e.ang) * 24, e.y - Math.sin(e.ang) * 24, now, '#ff4f7a', e.ang + Math.PI / 2, false);
       if (e.kind === 'squid') squid(ctx, e, now);
       else if (e.kind === 'puffer') puffer(ctx, e, now);
-      else shark(ctx, e, now);
+      else if (e.state === 'whirl') {
+        // Drawn as big as the circle a shot can hit it in while it spins.
+        const spin = ctx.createRadialGradient(e.x, e.y, E.WHIRL_R * 0.3, e.x, e.y, E.WHIRL_R);
+        spin.addColorStop(0, 'rgba(200,107,255,0.1)'); spin.addColorStop(0.85, 'rgba(200,107,255,0.34)'); spin.addColorStop(1, 'rgba(200,107,255,0)');
+        ctx.fillStyle = spin; ctx.beginPath(); ctx.arc(e.x, e.y, E.WHIRL_R, 0, Math.PI * 2); ctx.fill();
+        // (A white edge while its whirlpool opens and shots bounce off it.)
+        if (g.pool && g.pool.t <= E.POOL_WARM + E.POOL_EASE) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(e.x, e.y, E.WHIRL_R - 4, 0, Math.PI * 2); ctx.stroke(); }
+        shark(ctx, { ...e, r: e.r * 1.6, ang: !e.frozen && !calmly() ? now * 13 : e.ang }, now);
+      } else shark(ctx, e, now);
       if (e.frozen > 0) iceBlock(ctx, e, now);
       if (E.inked(g, e)) inkedOver(ctx, e);
     }
@@ -869,53 +1018,66 @@
       ctx.strokeStyle = `rgba(${r.color},${r.life / r.dur})`; ctx.lineWidth = 3 * big * (1 - k) + 1;
       ctx.beginPath(); ctx.arc(r.x, r.y, 6 + (r.r - 6) * k, 0, Math.PI * 2); ctx.stroke();
     }
-    if (g.haul) {
-      const e = g.enemies.find(x => x.id === g.haul.id), q = Math.min(1, g.haul.t / g.haul.dur);
-      if (e) ship(ctx, g.haul.x + (e.x - g.haul.x) * q, E.SHIP_Y + (e.y + 24 - E.SHIP_Y) * q, now, '#ff4f7a', q * Math.PI * 4, false);
-    }
-    if (g.rescue) ship(ctx, g.rescue.x, g.rescue.y, now, '#3ddc84', (1 - Math.min(1, g.rescue.t / g.rescue.dur)) * Math.PI * 4, false);
+    if (g.bubble) bubble(ctx, g.bubble, now);
     if (g.boss) boss(ctx, g.boss, now);
     for (const c of g.capsules) capsule(ctx, c, now);
 
-    // shark bullets: little teeth
-    ctx.fillStyle = '#ff8fb5';
+    // shark bullets: little teeth (and your own shots, spat back out by a whirlpool)
     for (const b of g.bullets) {
+      if (b.spat) {
+        ctx.fillStyle = 'rgba(255,56,96,0.55)'; ctx.fillRect(b.x - 4 * big, b.y - 8 * big, 8 * big, 16 * big);
+        ctx.fillStyle = '#fff36b'; ctx.fillRect(b.x - 1.8 * big, b.y - 6 * big, 3.6 * big, 12 * big);
+        continue;
+      }
+      ctx.fillStyle = '#ff8fb5';
       ctx.beginPath(); ctx.moveTo(b.x - 3 * big, b.y - 5 * big); ctx.lineTo(b.x + 3 * big, b.y - 5 * big); ctx.lineTo(b.x, b.y + 5 * big); ctx.closePath(); ctx.fill();
     }
     // the ship's shots (orange and fatter while they're blast shots)
-    const hot = g.blast > 0 && !g.bonus;
+    // (One a whirlpool bent points the way it flies.)
+    const hot = g.blast > 0, bent = E.poolForce(g) > 0;
     for (const s of g.pshots) {
-      ctx.fillStyle = hot ? '#ffb15c' : '#fff36b'; ctx.fillRect(s.x - (hot ? 2 : 1.5), s.y - 7, hot ? 4 : 3, 12);
-      ctx.fillStyle = hot ? 'rgba(255,77,46,0.45)' : 'rgba(255,243,107,0.35)'; ctx.fillRect(s.x - (hot ? 4 : 3), s.y - 5, hot ? 8 : 6, 12);
+      ctx.save(); ctx.translate(s.x, s.y);
+      if (bent) ctx.rotate(Math.atan2(s.vx, s.vy));
+      ctx.fillStyle = hot ? '#ffb15c' : '#fff36b'; ctx.fillRect(hot ? -2 : -1.5, -7, hot ? 4 : 3, 12);
+      ctx.fillStyle = hot ? 'rgba(255,77,46,0.45)' : 'rgba(255,243,107,0.35)'; ctx.fillRect(hot ? -4 : -3, -5, hot ? 8 : 6, 12);
+      ctx.restore();
     }
 
-    // the ship, or both
+    // the ship
     const p = g.player;
     if (p.alive) {
       // While nothing can hit it, the ship flickers between full and faded (steady and faded on a device that asks
-      // for less motion), and a ring around it runs down with the time left, so you can see when it ends. With two
-      // ships, one wide ring goes around both, the way the shield does.
+      // for less motion), and a ring around it runs down with the time left, so you can see when it ends.
       const safe = safeLook(p, now);
-      for (const x of E.fleet(g)) {
-        ctx.globalAlpha = safe ? safe.alpha : 1;
-        ship(ctx, x, E.SHIP_Y, now);
-        ctx.globalAlpha = 1;
-      }
+      ctx.globalAlpha = safe ? safe.alpha : 1;
+      ship(ctx, p.x, E.SHIP_Y, now);
+      ctx.globalAlpha = 1;
       if (safe) {
-        const rx = 21 + (p.twin ? E.TWIN : 0), top = -Math.PI / 2;
+        const rx = 21, top = -Math.PI / 2;
         ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, rx, 21, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, rx, 21, 0, top, top + Math.PI * 2 * safe.left); ctx.stroke();
       }
     }
-    // the shield: a bubble around the ship (or both)
+    // the shield: a bubble around the ship
     if (p.alive && g.shield) {
       const pulse = 0.5 + Math.sin(now * 6) * 0.5;
       ctx.strokeStyle = `rgba(159,246,255,${0.55 + pulse * 0.4})`; ctx.lineWidth = 2;
       ctx.fillStyle = `rgba(159,246,255,${0.08 + pulse * 0.06})`;
-      ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, 18 + (p.twin ? E.TWIN : 0), 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, 18, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
+    // the pilot fish beside it, or swimming off without it
+    if (g.pilot) {
+      const full = g.pilot.chew > 0;
+      ctx.globalAlpha = full ? 0.75 : 1; pilotFish(ctx, g.pilot, now, fishSize(), full); ctx.globalAlpha = 1;
+      if (full) chewing(ctx, g.pilot, fishSize());
+    }
+    ctx.fillStyle = '#ff8fb5';
+    for (const q of crumbs) { ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2.5)); ctx.beginPath(); ctx.arc(q.x, q.y, 1.7, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    for (const f of leaving) { ctx.globalAlpha = Math.min(1, f.life * 2); pilotFish(ctx, { ...f, ang: Math.atan2(-150, f.side * 70) }, now, fishSize()); }
+    ctx.globalAlpha = 1;
 
     for (const q of particles) {
       ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2.5));
@@ -930,7 +1092,7 @@
     for (const f of floats) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }
     ctx.globalAlpha = 1;
 
-    // ships waiting their turn, bottom left; the swim-by's count, top right
+    // ships waiting their turn, bottom left; the wreck's pearls, top right
     for (let i = 0; i < Math.min(g.ships - (p.alive ? 1 : 0), 6); i++) {
       ctx.save(); ctx.translate(14 + i * 15, E.H - 12); ctx.scale(0.5, 0.5); ship(ctx, 0, 0, now, '#2de2e6', 0, false); ctx.restore();
     }
@@ -989,10 +1151,13 @@
     }
     if (g.bonus && g.phase === 'bonus') {
       ctx.textAlign = 'right'; ctx.fillStyle = '#ffd23f'; ctx.font = `700 ${12 * big}px system-ui, sans-serif`;
+      ctx.lineWidth = 4 * big; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(6,6,16,0.92)';
+      ctx.strokeText(`${g.bonusHits} of ${E.BONUS_COUNT}`, E.W - 10, 10 + 6 * big);
       ctx.fillText(`${g.bonusHits} of ${E.BONUS_COUNT}`, E.W - 10, 10 + 6 * big);
     }
 
-    if (banner && state !== 'over') {
+    // (Not while the game is paused: "Paused" is written in the same place. They're back when it goes on.)
+    if (bannerShown()) {
       const a = Math.min(1, banner.t * 3, (banner.dur - banner.t) * 5 + 0.2);
       ctx.globalAlpha = Math.max(0, a);
       ctx.textAlign = 'center';
@@ -1030,7 +1195,7 @@
     wantStart();
   });
   stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') pointerX = toWorld(e); });
-  stage.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { pointerX = null; touching = false; } });
+  stage.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { if (pointerX != null) lastMouse = pointerX; pointerX = null; touching = false; } });
   window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') touching = false; });
   // A finger steers from anywhere on the game, the score row or the empty page around them, so it needn't cover
   // the ship. The first finger down is the one that steers; a second one changes nothing.
@@ -1038,7 +1203,7 @@
   window.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || finger != null || !playArea(e.target) || help.isOpen || covered()) return;
     if (state !== 'ready' && !live() && state !== 'paused') return;
-    finger = e.pointerId; touching = true; pointerX = toWorld(e); fireQueued = true;
+    finger = e.pointerId; touching = true; lastMouse = null; pointerX = toWorld(e); fireQueued = true;
     wantStart();
   });
   window.addEventListener('pointermove', e => { if (e.pointerId === finger) pointerX = toWorld(e); });
@@ -1061,8 +1226,8 @@
       if (p ? at !== $('newBtn') : !onButton && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); resume(); }
       return;
     }
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = null; e.preventDefault(); }
-    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = null; e.preventDefault(); }
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = lastMouse = null; e.preventDefault(); }
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = lastMouse = null; e.preventDefault(); }
     else if (e.key === ' ' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!e.repeat) fireQueued = true;
@@ -1168,8 +1333,15 @@
     },
     {
       emoji: '🔨', title: 'Hammerheads',
-      html: `<p>A purple <b>hammerhead</b> takes two hits. Sometimes it stops above you and opens a tow beam. Stay out of it, or it carries your ship away.</p>
-        <p>Shoot that hammerhead and your ship comes back to fly beside you. Now you have two ships, double the shots.</p>`
+      html: `<div class="sh-snug"><p>A purple <b>hammerhead</b> takes two hits. Sometimes it stops and spins open a whirlpool that drags your ship toward it. Keep steering away.</p>
+        <p>Your shots bend around the whirlpool and hit sharks off to the side. If it drags you underneath, it spits every shot it swallowed back at you.</p>
+        <div class="tut-tip">Shoot the hammerhead and the whirlpool closes. A shot it bends or swallows never costs you your combo.</div></div>`
+    },
+    {
+      emoji: '🐟', title: 'The pilot fish',
+      html: `<div class="sh-snug"><p>From stage 2, look for a <b>bubble</b> floating by. Shoot it to let out a pilot fish, the little striped fish that swim along with sharks.</p>
+        <p>It eats shots that are about to hit you, one at a time, and needs a while to chew. Now and then it fetches a capsule you couldn't get to.</p>
+        <div class="tut-tip">It swims off when you lose a ship. Another one will come along.</div></div>`
     },
     {
       emoji: '🦈', title: 'Tougher sharks',
@@ -1200,13 +1372,15 @@
     },
     {
       emoji: '🔥', title: 'Combos',
-      html: `<p>Hit something with every shot to build a combo. Every ${E.COMBO_STEP} hits in a row raises it, up to ×${E.COMBO_MAX}, and everything you shoot down is worth that many times its points, except in the swim-by.</p>
+      html: `<p>Hit something with every shot to build a combo. Every ${E.COMBO_STEP} hits in a row raises it, up to ×${E.COMBO_MAX}, and everything you shoot down is worth that many times its points.</p>
         <p>Let a shot fly off the screen without hitting anything, or lose a ship, and it starts over. With a spread shot, one hit in the fan is enough.</p>
         <div class="tut-tip">On ${E.BOSS_NAME}, only hits on its fins and its open mouth count.</div>`
     },
     {
-      emoji: '🚀', title: 'The swim-by',
-      html: `<p>Stages 5, 15, 25 and so on are swim-bys. Nothing can hurt you. Each shark you hit pays ${E.BONUS_EACH}. Hit all ${E.BONUS_COUNT} and you get ${fmt(E.PERFECT)} instead.</p>        <div class="tut-tip">You get an extra ship at ${fmt(E.FIRST_EXTRA)} points, and another every ${fmt(E.NEXT_EXTRA)} after that.</div>`
+      emoji: '⚓', title: 'The wreck',
+      html: `<p>On stages 5, 15, 25 and so on, you race through a wrecked ship. You don't shoot here, and nothing can take your ship.</p>
+        <p>Steer through the gaps and collect the pearls. Each pearl pays ${E.BONUS_EACH}. Get all ${E.BONUS_COUNT} and you get ${fmt(E.PERFECT)} instead. Bump a wall and you drop ${E.DROPPED} pearls.</p>
+        <div class="tut-tip">You get an extra ship at ${fmt(E.FIRST_EXTRA)} points, and another every ${fmt(E.NEXT_EXTRA)} after that.</div>`
     },
     {
       emoji: '🦷', title: E.BOSS_NAME,
@@ -1247,7 +1421,7 @@
     }
   });
 
-  if (navigator.webdriver) window.SharksTest = { chosen, newGame, game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats };
+  if (navigator.webdriver) window.SharksTest = { chosen, newGame, game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats, banner: () => banner, bannerShown, fishSize, crumbs: () => crumbs, leaving: () => leaving };
 
   newGame();
   requestAnimationFrame(frame);
