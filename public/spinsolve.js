@@ -1868,6 +1868,9 @@
 
   // On a phone the setup is two steps: Game mode (with the names) and How spicy?, then the
   // rounds and the turn timer with Let's play (setup-steps.js).
+  // For the TV's screen saver (tv-idle.js): with no turn timer, a turn waits as long as it takes.
+  TvIdle.waits(() => ($('game').classList.contains('hidden') || ArcadeEnd.has || S.busy || (S.turnSecs && S.clock) || !S.state ? null : `${S.cur} ${S.state.phase} ${S.used.size}`));
+
   const steps = SetupSteps.create($('setup'), { start: $('goBtn') });
   const onStep2 = () => steps.active && steps.step === 2 && !$('setup').classList.contains('hidden');
 

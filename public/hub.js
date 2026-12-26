@@ -840,6 +840,8 @@
     t.setAttribute('y', (308.6 - m.actualBoundingBoxDescent * size / 1000).toFixed(1));
     const b = t.getBBox();
     t.ownerSVGElement.setAttribute('viewBox', `${b.x} 0 ${b.width} 445`);
+    // How wide the whole logo is at a phone's size (index.html), so it can be drawn smaller where there's less room.
+    $('lockup').style.setProperty('--lock-w', (30 + 6 + 32 * 678 / 445 + 6 + 32 * b.width / 445).toFixed(1));
     // Once trimmed, the outline fills with the mist too.
     t.ownerSVGElement.classList.add('mist-stroke');
     if (window.Mist) window.Mist.refresh();
@@ -1018,6 +1020,7 @@
   $('insertCoin').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); insertCoin(); } });
   ArcadeMedia.ready.then(info => { showBrand(info.brand || {}); placeCharacters(info.sprites || []); });
 
+  TvIdle.page();   // the home page is always just a page to look at (tv-idle.js)
   loadFeed();
   rotateQuotes();
   setInterval(loadFeed, 60000);

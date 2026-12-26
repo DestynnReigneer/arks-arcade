@@ -214,5 +214,6 @@
   $('pickProfile').onclick = () => { if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.open(); };
 
   if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => load());
+  TvIdle.page();   // always just a page to look at (tv-idle.js)
   load();
 })();

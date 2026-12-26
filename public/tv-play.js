@@ -268,6 +268,9 @@ const TvPlay = (() => {
     requestAnimationFrame(readPads);
   }
 
-  return { setup, get on() { return tvOn(); }, inApp, sendKey };
+  // For the TV's screen saver (tv-idle.js): is a game being played here? null until the game has said.
+  const where = () => (opts ? { active: active() } : null);
+
+  return { setup, where, get on() { return tvOn(); }, inApp, sendKey };
 })();
 window.TvPlay = TvPlay;

@@ -61,6 +61,16 @@ const ArcadeTV = (() => {
     });
   }
   document.documentElement.classList.add('tv');
+  // Every TV page is drawn for a screen 1920 wide (tv.css), and many TVs say they're only 960. The TV app shows them
+  // zoomed out by itself, and here another browser on such a TV is asked to do the same.
+  const view = document.querySelector('meta[name="viewport"]');
+  if (view && !inApp && window.innerWidth < 1900 && screen.width < 1900) view.content = 'width=1920';
+  // Zoomed out, a page's pixel is smaller than devicePixelRatio says. The games draw as many pixels as it asks for,
+  // which would be four times what the TV can show.
+  const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+  if (real && real.get && window.visualViewport) {
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, enumerable: true, get: () => real.get.call(window) * Math.min(1, window.visualViewport.scale) });
+  }
   // Pages loaded without tv.css in their head get it now.
   if (!document.querySelector('link[href="tv.css"]')) {
     const css = document.createElement('link');

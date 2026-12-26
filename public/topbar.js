@@ -440,6 +440,7 @@ window.ArcadeBack = (() => {
 
   function setup(options) {
     cfg = options;
+    if (window.TvIdle) window.TvIdle.back(options);   // (the TV's screen saver asks where the game is, too)
     // A reload while in a game leaves our old entry behind; step off it so a
     // single Back from the menu still leaves for the arcade.
     if (ours(history.state)) {

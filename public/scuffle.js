@@ -1032,6 +1032,9 @@
     close: () => { const up = !$('scores').classList.contains('hidden'); $('scores').classList.add('hidden'); return up; }
   });
 
+  // For the TV's screen saver (tv-idle.js): the letters have their clock, and what's shown between two rounds waits for Next.
+  TvIdle.waits(() => (!$('reveal').classList.contains('hidden') && !ArcadeEnd.has ? `${((S.room ? S.snap : S.solo) || {}).index}` : null));
+
   // ---- how to play --------------------------------------------------------------------------
   const help = Tutorial.create('scuffle', [
     {

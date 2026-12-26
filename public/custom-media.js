@@ -18,10 +18,11 @@ const ArcadeMedia = (() => {
     ['🚨', 'Important arcade announcement!']
   ];
 
-  let open = false;
+  let open = false, count = 0;   // (count: how many have turned up on this page, for tv-idle.js)
   function show(clip) {
     if (!clip || open) return;
     open = true;
+    count++;
     const [emoji, line] = BAIT[Math.floor(Math.random() * BAIT.length)];
     const wrap = document.createElement('div');
     wrap.setAttribute('role', 'dialog');
@@ -99,5 +100,5 @@ const ArcadeMedia = (() => {
     }
   });
 
-  return { ready, play, info: () => info };
+  return { ready, play, info: () => info, shown: () => count };
 })();

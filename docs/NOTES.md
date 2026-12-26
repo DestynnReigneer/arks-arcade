@@ -7,6 +7,15 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## The home page's bar on phones, and a second tab (2026-12-26)
+
+- **The profile button is 36 pixels on every phone** (it used to shrink to nothing at 360 wide), and the logo is as big as the
+  room that leaves. `hub.js` says how wide the whole logo is (`--lock-w`), and `index.html` works out the rest (`--bit`).
+- **While a game is being hosted and the page is scrolled,** the LIVE button takes the trophy's place, because both don't fit.
+- **A word solved while a second tab opens keeps its score:** only one tab at a time tells the arcade that a paused game is over
+  (`saying` in `public/paused.js`, a browser lock named after the copy).
+- Tests: `test/browser/home-header.spec.js` and "a second tab opens" in `pickup-once.spec.js`.
+
 ## Six new easter eggs (2026-12-26)
 
 All drawn in code, with sounds from `blip.js` while Sound is on. The README doesn't mention them on purpose.
@@ -229,6 +238,24 @@ Signed in as the same person on another device, you get your own seat back there
   with the seat of whoever added them.
 - Tests: `test/seats.test.js` (every game, on a server of its own), `test/restart.test.js`, `test/token-device.test.js`
   and `test/browser/seat-moves.spec.js`.
+
+## What a page tells the TV app's screen saver (2026-12-26)
+
+- **`public/tv-idle.js`**, on every page a TV can open: the TV app asks `window.arksTvIdle()` every few seconds before and while
+  its screen saver is on. `still` is a menu, a paused game or the card at the end. `lobby` is an open lobby and `wait` a game
+  that waits for somebody (Chess, Sudoku, a turn in a card game): those get 30 minutes instead of 5. `busy` is a game that moves
+  or has a clock that can run out, a clip, or the TV being set up. No answer counts as busy. Nothing on the page changes.
+- **A new game needs nothing extra** when it has `TvPlay.setup` with an `active` that's false while it's paused, or
+  `ArcadeBack.setup` with a `busy`. A page with neither calls `TvIdle.page(() => true while it's being used)`.
+- **A new game that waits for people** also calls `TvIdle.waits(() => ...)`: null while something moves or a clock runs, or a few
+  words that change with every turn. A turn taken on someone's own device then starts the 30 minutes again.
+- The number after the word is made from what the lobby says, so a new player, a Ready! or a chat message starts the 30 minutes
+  again. **Nothing in a lobby may count or change by itself** on the TV, or the 30 minutes are never up.
+- Sudoku and Clueless count the time you take, but nothing runs out, so they wait like the others. That time keeps counting.
+- **TVs that say they're 960 or 1280 wide:** the TV pages are drawn for 1920 (`tv.css`). The TV app shows them zoomed out there,
+  so they get 1920, and `tv.js` asks for the same in another browser. It also makes `devicePixelRatio` say what the TV can really
+  show, or every game would draw four times too many pixels. A TV with 1920 of its own looks the way it always has.
+- Tests: `test/tv-idle.test.js`, `test/browser/tv-idle.spec.js` and `test/browser/tv-size.spec.js`.
 
 ## The lobby chat, bans and small things from a review (2026-12-26)
 
