@@ -183,7 +183,7 @@ test('Wordless is on the TV\'s screen all at once, and the remote starts on the 
         await go('ArrowDown', 2);
         await go('ArrowRight', 7);
         await go('ArrowUp', 3);
-        await go('ArrowRight', 3);
+        await go('ArrowRight', 5);
         await go('ArrowLeft', 6);
         for (const id of ['key-enter', 'difficultyBtn', 'themeSelect', 'helpBtn', 'leaderboardBtn']) expect([...met], id).toContain(id);
         expect(await page.evaluate(() => scrollY)).toBe(0);
