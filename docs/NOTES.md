@@ -195,6 +195,10 @@ What the review of the paused games found, and how it works now (`arcade/paused.
   top.
 - `ArcadeKit`, `ArcadeProfile`, `Tutorial` and `Blip` are consts of their own scripts: check them with `typeof`, never with `window.`.
   Wordless doesn't load `arcade-kit.js` and says things in its own message line; `test/unit.test.js` checks every page for that.
+- **The end of a game gets to the arcade too.** When the arcade can't be told that a paused copy was picked up, ended or
+  thrown away, the device remembers it (`pausedover.<game>.p<profile id>`) and says so again the next time that game's page
+  looks for a paused one. A solved word would open and score once more otherwise.
+- **Going back to an older version** clears a Space Sharks game that was paused on this one, because the older page can't read it.
 - Tests: `test/continue.test.js`, `test/browser/pickup-once.spec.js`, `towers-campaign-follows.spec.js`.
 
 ## A seat in a room follows the person (2026-12-26)

@@ -168,6 +168,33 @@ window.ArcadePaused = (() => {
     })).catch(() => { /* kept on this device; sent again the next time it's looked for */ });
   }
 
+  // A copy that was picked up, ended or thrown away has to go on the arcade too. When the arcade doesn't answer, this
+  // device remembers it and says so again the next time a paused game is looked for: a word that was solved would open,
+  // and score, once more otherwise. Each one is { stamps: its copies, newest first, run }.
+  const OVER_MAX = 20;
+  const overKey = (game, who) => `pausedover.${game}.${who}`;
+  const overOf = k => { const v = read(k); return Array.isArray(v) ? v.filter(o => o && Array.isArray(o.stamps) && o.stamps.length) : []; };
+  // -> the arcade's answer about the newest copy, or about an older one that was still there. Throws without an answer.
+  async function sayOver(game, k, it, t) {
+    let first = null;
+    for (const stamp of it.stamps) {
+      const r = await fetch(`${url(game)}?stamp=${encodeURIComponent(stamp)}${it.run ? `&run=${encodeURIComponent(it.run)}` : ''}`, { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } });
+      if (!r.ok) throw new Error('not told');
+      const a = await r.json();
+      first = first || a;
+      if (a.had) { first = a; break; }
+      if (first.gone) break;
+    }
+    const left = overOf(k).filter(o => o.stamps[0] !== it.stamps[0]);
+    write(k, left.length ? left : null);
+    return first;
+  }
+  function over(game, who, t, stamps, run = '') {
+    const k = overKey(game, who), it = { stamps, run };
+    write(k, [it, ...overOf(k).filter(o => o.stamps[0] !== stamps[0])].slice(0, OVER_MAX));
+    return inLine(() => sayOver(game, k, it, t));
+  }
+
   // deviceOnly: kept on this device and not handed to the arcade yet (the game does that while it's still
   // waiting to hear whether the game it picked up was its to take).
   // older: a game from before the one the arcade has, which stays the one that opens.
@@ -204,14 +231,20 @@ window.ArcadePaused = (() => {
     if (!local && here) write(k, null);
     if (!t) return local;
     try {
-      const r = await inLine(() => fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' }));
+      const ends = overKey(game, who);
+      const r = await inLine(async () => {
+        for (const it of overOf(ends)) { try { await sayOver(game, ends, it, t); } catch { break; } }
+        return fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' });
+      });
       if (!r.ok) return local;
       const { paused, gone, went = [], waiting: rest } = await r.json();
       // A game started, and was kept, while this was being asked: what waited goes on waiting with the arcade.
       const still = read(k);
       // (Anything else that changed meanwhile, like a second look that was asked at the same time: it looks once more.)
       if ((still ? still.stamp : '') !== (local ? local.stamp : '')) return still && wasKept(k).includes(still.stamp) ? null : find(game);
-      const theirs = paused && paused.state && paused.stamp ? { state: paused.state, detail: paused.detail || '', at: paused.at || 0, stamp: paused.stamp, sent: true, ...(paused.run ? { run: paused.run, far: paused.far || 0 } : {}) } : null;
+      // (One that's over, and the arcade still couldn't be told.)
+      const isOver = !!paused && overOf(ends).some(o => o.stamps.includes(paused.stamp) || (!!o.run && o.run === paused.run));
+      const theirs = paused && paused.state && paused.stamp && !isOver ? { state: paused.state, detail: paused.detail || '', at: paused.at || 0, stamp: paused.stamp, sent: true, ...(paused.run ? { run: paused.run, far: paused.far || 0 } : {}) } : null;
       others.set(game, rest || 0);
       const take = rec => { write(k, rec); return rec; };
       if (!local) return theirs ? take(theirs) : null;
@@ -251,6 +284,7 @@ window.ArcadePaused = (() => {
     // Another tab on this device got to it first.
     if (works && (!local || local.stamp !== stamp)) return false;
     if (local) nowKept(k, local);
+    const copies = wasKept(k);
     write(k, null);
     // (or is getting to it right now)
     if (!(await only(stamp))) return false;
@@ -263,9 +297,7 @@ window.ArcadePaused = (() => {
       if (!arrived.has(stamp) && (await send(game, k, local, t)) === false) return false;
     }
     try {
-      const r = await inLine(() => fetch(`${url(game)}?stamp=${encodeURIComponent(stamp)}${run ? `&run=${encodeURIComponent(run)}` : ''}`, { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } }));
-      if (!r.ok) return true;
-      const { had, gone } = await r.json();
+      const { had, gone } = await over(game, who, t, run ? [...new Set([stamp, ...copies])] : [stamp], run);
       if (had) return true;
       // Someone got to it first. (The arcade can have it without this page having heard so: its answer got lost, or
       // the page was closing when it was kept.)
@@ -304,9 +336,10 @@ window.ArcadePaused = (() => {
   function clear(game, who = owner(), stamp = '') {
     const t = online(who), k = keyFor(game, who), here = read(k);
     if (!stamp) [stamp] = wasKept(k);
+    const run = (here && here.run) || '', copies = run && wasKept(k)[0] === stamp ? wasKept(k) : [stamp];
     if (wasKept(k).includes(stamp)) kept.delete(k);
     if (here && (here.stamp === stamp || here.sent)) write(k, null);
-    if (t && stamp) inLine(() => fetch(`${url(game)}?stamp=${encodeURIComponent(stamp)}`, { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } })).catch(() => { /* gone from this device at least */ });
+    if (t && stamp) over(game, who, t, copies, run).catch(() => { /* gone from this device at least */ });
   }
 
   // Before a new game takes a paused one's place. On a TV, the TV's own card, which has two answers.
