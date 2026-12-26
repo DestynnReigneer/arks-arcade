@@ -473,6 +473,20 @@ async function run({ base, root, fake, admin: ADMIN }) {
     ok('it\'s in their bell', (await alexCB.call('/api/bell')).data.items.some(i => i.kind === 'ban'));
   }
 
+  {
+    const on = async (c = samCB, endpoint = sub('sam').endpoint) => (await c.call('/api/push/check', { method: 'POST', body: { endpoint } })).data.on;
+    ok('a device can ask whether it\'s still on, for its own person only', await on() === true && await on(kimCB) === false && await on(samCB, '') === false);
+    ok('someone signed out can\'t ask', (await browser().call('/api/push/check', { method: 'POST', body: { endpoint: sub('sam').endpoint } })).status === 401);
+    fake.pushDown = true;
+    ok('with the sign-in service away, it can\'t say', await on() === null);
+    fake.pushDown = false; fake.pushOld = true;
+    ok('…and an older one can\'t either', await on() === null);
+    fake.pushOld = false;
+    const kept = fake.pushSubs[fake.users.sam.id];
+    fake.pushSubs[fake.users.sam.id] = [];
+    ok('stopped from the account page, it\'s off, and asking doesn\'t turn it on', await on() === false && fake.pushSubs[fake.users.sam.id].length === 0);
+    fake.pushSubs[fake.users.sam.id] = kept;
+  }
   ok('a phone can turn them off again', (await samCB.call('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub('sam').endpoint } })).status === 200 &&
     fake.pushSubs[fake.users.sam.id].length === 0);
   await samCB.call('/api/push/subscribe', { method: 'POST', body: { subscription: sub('sam2') } });

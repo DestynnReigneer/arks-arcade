@@ -122,6 +122,7 @@ test('notifications off on this device: the list still fills, and Turn on turns 
       subscribe: async o => { sub.options = { applicationServerKey: o.applicationServerKey }; on = true; window.Notification.permission = 'granted'; return sub; } }, getNotifications: async () => [] });
   });
   await page.route('**/api/push/subscribe', r => r.fulfill({ json: { ok: true } }));
+  await page.route('**/api/push/check', r => r.fulfill({ json: { on: true } }));
   const problems = await signedIn(page, FULL());
   await openList(page);
   const note = page.locator('.nc-note');

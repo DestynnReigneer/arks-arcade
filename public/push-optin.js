@@ -30,7 +30,9 @@ window.ArcadePush = (() => {
   const worker = async () => reg || (reg = await navigator.serviceWorker.register('sw.js'));
 
   // Where this device stands, for the profile card's switch.
+  let turning = null;   // while they're being turned on: this device isn't known to the sign-in service yet
   async function status() {
+    await turning;
     let info = null, key = null;
     try {
       info = await (await fetch('/api/arksid/me')).json();
@@ -44,16 +46,21 @@ window.ArcadePush = (() => {
     const wanted = toBytes(key.publicKey);
     if (sub && Notification.permission === 'granted') {
       if (same(sub.options && sub.options.applicationServerKey, wanted)) {
-        // Hand it over again: it keeps the sign-in service's copy fresh.
-        post('/api/push/subscribe', { subscription: sub.toJSON() }).catch(() => {});
-        return { state: 'on', sub, wanted };
+        // They may have been stopped from the person's account page since. Only a clear no turns them off here.
+        const { on } = await post('/api/push/check', { endpoint: sub.endpoint }).catch(() => ({}));
+        if (on !== false) return { state: 'on', sub, wanted };
       }
       await sub.unsubscribe().catch(() => {});
     }
     return { state: Notification.permission === 'denied' ? 'blocked' : 'off', wanted };
   }
   // Throws an Error whose message can be shown as it is; `blocked` is set when the browser said no for good.
-  async function turnOn(wanted) {
+  function turnOn(wanted) {
+    const done = subscribe(wanted);
+    turning = done.catch(() => {});
+    return done;
+  }
+  async function subscribe(wanted) {
     try {
       // The device asks "Allow notifications?" here.
       const r = await worker();

@@ -35,6 +35,7 @@ test('the notifications switch: the pink dot, turning it on, and the Chrome chec
     });
   });
   await page.route('**/api/push/subscribe', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+  await page.route('**/api/push/check', route => route.fulfill({ json: { on: true } }));
 
   // Sign in as Alex with ARKS ID (no photo, so other pages' profile lists don't fetch one).
   expect((await fake('/test/next-once', { as: 'alex' })).ok).toBe(true);
@@ -59,4 +60,58 @@ test('the notifications switch: the pink dot, turning it on, and the Chrome chec
   expect(await page.evaluate(() => window.__pushOn())).toBe(true);
   expect(problems, problems.join('\n')).toEqual([]);
   await ctx.close();
+});
+
+test('stopped from the account page: the switch is off at the next visit, and stays off', async ({ page }) => {
+  test.skip(test.info().project.name !== 'phone', 'once is enough');
+  await quietFonts(page);
+  const problems = watchProblems(page);
+  // This device's one subscription, kept across page loads the way a real one is.
+  await page.addInitScript(() => {
+    const get = () => localStorage.getItem('test.sub');
+    const sub = () => ({ endpoint: get(), options: { applicationServerKey: Uint8Array.from(atob('B' + 'A'.repeat(86) + '='), c => c.charCodeAt(0)).buffer },
+      toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'x', auth: 'y' } }; }, unsubscribe: async () => { localStorage.removeItem('test.sub'); return true; } });
+    Object.defineProperty(window, 'Notification', { value: { permission: 'granted', requestPermission: async () => 'granted' }, configurable: true });
+    window.PushManager = window.PushManager || function PushManager() {};
+    navigator.serviceWorker.register = async () => ({ getNotifications: async () => [], pushManager: {
+      getSubscription: async () => (get() ? sub() : null),
+      subscribe: async () => { localStorage.setItem('test.sub', 'https://push.example/' + Math.random()); return sub(); } } });
+  });
+  // The sign-in service's side: what it knows, and what it can say.
+  let known = null, handed = 0, says = () => ({ on: known !== null });
+  await page.route('**/api/push/subscribe', async r => { handed++; await new Promise(done => setTimeout(done, 300)); known = r.request().postDataJSON().subscription.endpoint; await r.fulfill({ json: { ok: true } }); });
+  await page.route('**/api/push/check', r => { const a = says(); return a ? r.fulfill({ json: a }) : r.fulfill({ status: 429, json: { error: 'Too many tries' } }); });
+  const row = page.locator('.apf-notify'), inBrowser = () => page.evaluate(() => localStorage.getItem('test.sub'));
+  const visit = async on => { await page.goto('/'); await page.evaluate(() => { ArcadeProfile.open(); }); await expect(row).toHaveAttribute('aria-checked', String(on)); };
+
+  expect((await fake('/test/next-once', { as: 'alex' })).ok).toBe(true);
+  await page.goto('/auth/signin?return=/');
+  await page.waitForURL(u => new URL(u).pathname === '/');
+  await visit(false);
+  // Something else on the page asking meanwhile doesn't undo it: the service doesn't know this device yet.
+  const seen = await page.evaluate(async () => {
+    const { wanted } = await ArcadePush.status();
+    const on = ArcadePush.turnOn(wanted);
+    const during = ArcadePush.status();
+    await on;
+    return (await during).state;
+  });
+  expect(seen).toBe('on');
+  await visit(true);
+  expect(handed, 'a visit never hands it over again').toBe(1);
+  // No answer changes nothing: the service is away, an older one, or the arcade had too many questions.
+  for (const answer of [{ on: null }, null]) { says = () => answer; await visit(true); }
+  says = () => ({ on: known !== null });
+  // Stop, on the account page.
+  known = null;
+  await visit(false);
+  expect(await inBrowser()).toBe(null);
+  await visit(false);
+  expect(handed).toBe(1);
+  // And they can turn it on again.
+  await expect(row).toBeEnabled();
+  await row.click();
+  await expect(row).toHaveAttribute('aria-checked', 'true');
+  expect(handed).toBe(2);
+  expect(problems.filter(p => !/429/.test(p)), problems.join('\n')).toEqual([]);
 });
