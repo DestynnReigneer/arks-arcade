@@ -69,6 +69,7 @@ Built against contract v24 of the sign-in service.
 - Only a clear no does that. When the service is away, is an older one or doesn't answer, everything stays as it was.
 - The browser has its subscription a moment before the service knows about it, so turning on, turning off and asking take turns,
   in every tab (`navigator.locks`). The browser's own question comes before that, so a list never waits for its answer.
+  A turn lasts 20 seconds at most, and someone only asking waits 5 for one, then shows what the browser says.
 - Someone else signing in on a device starts with notifications off there, instead of getting the last person's switch.
 - Tests: `test/arksid.test.js` and "stopped from the account page" in `test/browser/notify-switch.spec.js`.
 

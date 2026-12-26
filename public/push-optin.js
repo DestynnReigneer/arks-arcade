@@ -32,7 +32,13 @@ window.ArcadePush = (() => {
 
   // One at a time, in every tab: the browser has its subscription a moment before the sign-in service knows, and
   // asking in between would get a no and end it.
-  const alone = run => (navigator.locks ? navigator.locks.request('arcade-push', run) : run());
+  // Nothing holds the others up for long: after 20 seconds the turn is over, and late() tells whoever had it.
+  // Someone who only wants to look waits 5 seconds for a turn.
+  function alone(run, wait) {
+    let late = false;
+    const go = () => Promise.race([run(() => late), new Promise((r, no) => setTimeout(() => { late = true; no(new Error(OOPS)); }, 20000))]);
+    return navigator.locks ? navigator.locks.request('arcade-push', wait && AbortSignal.timeout ? { signal: AbortSignal.timeout(wait) } : {}, go) : go();
+  }
 
   // Where this device stands, for the profile card's switch.
   async function status() {
@@ -46,17 +52,18 @@ window.ArcadePush = (() => {
     const r = await worker().catch(() => null);
     if (!r) return { state: 'none' };
     const wanted = toBytes(key.publicKey);
-    const sub = await alone(async () => {
-      const s = await r.pushManager.getSubscription().catch(() => null);
+    const mine = () => r.pushManager.getSubscription().catch(() => null);
+    const sub = await alone(async late => {
+      const s = await mine();
       if (!s || Notification.permission !== 'granted') return null;
       if (same(s.options && s.options.applicationServerKey, wanted)) {
         // They may have been stopped from the person's account page since. Only a clear no turns them off here.
         const { on } = await post('/api/push/check', { endpoint: s.endpoint }).catch(() => ({}));
-        if (on !== false) return s;
+        if (on !== false || late()) return s;
       }
       await s.unsubscribe().catch(() => {});
       return null;
-    });
+    }, 5000).catch(async () => (Notification.permission === 'granted' ? mine() : null));   // no turn, so nothing changes
     if (sub) return { state: 'on', sub, wanted };
     return { state: Notification.permission === 'denied' ? 'blocked' : 'off', wanted };
   }
@@ -67,10 +74,12 @@ window.ArcadePush = (() => {
       const answer = await Notification.requestPermission();
       if (answer !== 'granted') throw Object.assign(new Error(answer), { name: answer === 'denied' ? 'AbortError' : 'NotAllowedError' });
       const r = await worker();
-      return await alone(async () => {
+      return await alone(async late => {
         const s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
-        try { await post('/api/push/subscribe', { subscription: s.toJSON() }); }
-        catch (e) { await s.unsubscribe().catch(() => {}); throw e; }
+        try {
+          if (!late()) await post('/api/push/subscribe', { subscription: s.toJSON() });
+          if (late()) throw new Error(OOPS);
+        } catch (e) { await s.unsubscribe().catch(() => {}); throw e; }
         return s;
       });
     } catch (e) {

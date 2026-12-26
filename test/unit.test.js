@@ -2324,6 +2324,11 @@ async function run() {
     for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok('1st place: ' + label, passed, extra || '');
   }
   // How long a ban lasts and how much is left, in words (arcade/removals.js), in its own process too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/ban-times-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed);
+  }
   // Every time people read is 24-hour time, like 14:05, never AM or PM.
   {
     const wrong = [];
@@ -2335,11 +2340,6 @@ async function run() {
       }
     }
     ok('times are 24-hour, everywhere', wrong.length === 0, wrong.join(', '));
-  }
-  {
-    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/ban-times-check.js')],
-      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
-    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed);
   }
   // Removals' screenshots store (arcade/removals.js): old rows, and telling the admins when it fills, in its own process too.
   {
