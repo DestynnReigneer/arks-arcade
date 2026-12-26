@@ -288,9 +288,9 @@ async function run({ base }) {
 
   // (A game on several devices is a room, so it isn't kept this way. One on this device is.)
   await api('/api/paused/chess-here', 'PUT', { state: { v: 1, moves: [] }, detail: 'Paused after 2 moves' }, Ana.h);
-  const chessRow = (await mine(Ana)).find(g => g.game === 'chess-here');
-  ok('a chess game on one device is in the Continue row too, and only for its owner', !!chessRow && chessRow.title === 'Chess' && chessRow.href === 'chess.html' &&
-    chessRow.detail === 'Paused after 2 moves' && !(await mine(Ben)).some(g => g.game === 'chess-here'));
+  const hereRow = (await mine(Ana)).find(g => g.game === 'chess-here');
+  ok('a chess game on one device is in the Continue row too, and only for its owner', !!hereRow && hereRow.title === 'Chess' && hereRow.href === 'chess.html' &&
+    hereRow.detail === 'Paused after 2 moves' && !(await mine(Ben)).some(g => g.game === 'chess-here'));
   await api('/api/paused/chess-here', 'DELETE', null, Ana.h);
 
   // A frozen game is handed out once: picking it up names its stamp.
