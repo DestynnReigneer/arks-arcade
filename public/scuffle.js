@@ -445,7 +445,7 @@
       leaveRoom();
       show('setup');
       paintSetup();
-      if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.');
+      if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.');
     });
     // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => {
@@ -469,7 +469,7 @@
   // The card says so then. The game has only ended when there's no removal to tell about.
   function tellGone(status) {
     const ended = () => { if (!S.room) toast('That game has ended.'); };   // (not once they've joined another lobby)
-    if (status === 403 && window.ArcadeRemoval) ArcadeRemoval.news().then(told => { if (!told) ended(); }, ended); else ended();
+    if (status === 403 && window.ArcadeRemoval) ArcadeRemoval.out().then(told => { if (!told) ended(); }, ended); else ended();
   }
 
   // (Start-up skipped the link's card for this saved seat. The seat turned out to be gone, so the link gets its turn.)
@@ -543,14 +543,18 @@
       li.textContent = p.name;
       if (p.id === snap.you) li.insertAdjacentHTML('beforeend', '<span class="tag">you</span>');
       if (p.name === snap.hostName && !snap.screen) li.insertAdjacentHTML('beforeend', '<span class="tag">host</span>');
-      // The host can take someone out of the lobby. removal.js asks why first.
+      if (p.mutedChat) li.insertAdjacentHTML('beforeend', '<span class="tag">🔇</span>');
+      // The host can mute someone's chat, or take them out of the lobby. removal.js asks why first.
       if (snap.host && !snap.screen && p.id !== snap.you) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'lb-mute arm-remove';   // (hidden for a kid's or a teen's device, removal.js)
-        b.textContent = 'Remove Player';
-        b.onclick = () => ArcadeRemoval.ask({ game: 'scuffle', ...S.room, seat: p.id, name: p.name });
-        li.appendChild(b);
+        for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat }).catch(e => toast(e.message))],
+          ['Remove Player', () => ArcadeRemoval.ask({ game: 'scuffle', ...S.room, seat: p.id, name: p.name })]]) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : '');   // (arm-remove: hidden for a kid's or a teen's device, removal.js)
+          b.textContent = label;
+          b.onclick = act;
+          li.appendChild(b);
+        }
       }
       list.appendChild(li);
     }
@@ -560,6 +564,9 @@
     $('startBtn').toggleAttribute('data-tv-start', !!snap.players.length);
     $('waitHost').classList.toggle('hidden', snap.host && !!snap.players.length);
     $('waitHost').textContent = snap.host ? 'Waiting for someone to join…' : snap.screen ? 'Waiting for the TV to start the game…' : 'Waiting for the host to start…';
+    // The chat is on everyone's own device, not on the TV.
+    $('chatPart').classList.toggle('hidden', !!snap.isScreen);
+    if (!snap.isScreen) S.lobbyChat.render(snap.chat, { muted: snap.muted });
   }
 
   function renderRoomReveal(snap) {
@@ -1045,6 +1052,7 @@
   $('detailsView').addEventListener('click', e => { if (e.target === $('detailsView')) closeDetails(); });
   $('startBtn').onclick = async () => { if (window.ArcadeStats) ArcadeStats.play(); try { await roomPost('start'); } catch (e) { toast(e.message); } };
   $('lobbyLeave').onclick = backToMenu;
+  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: text => roomPost('chat', { text }) });
   $('menuBtn').onclick = backToMenu;
   $('tiles').addEventListener('contextmenu', e => e.preventDefault());
   $('shuffleBtn').onclick = shuffle;

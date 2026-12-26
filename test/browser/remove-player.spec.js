@@ -341,12 +341,12 @@ test('several screenshots go with a removal, and the admin can delete one, or th
   await Promise.all(ctxs.map(c => c.close()));
 });
 
-// The word games' lobbies: the same card, with no chat beside it. Each one's own ids for the same steps.
+// The word games' lobbies: the same card, and the same chat while everyone waits. Each one's own ids for the same steps.
 const WORD_GAMES = [
   { title: 'Rambler', page: '/rambler.html', host: '#modeList .no-tv[data-mode="room"]', find: '#modeList [data-mode="find"]', hostName: '#nameInput', go: '#startBtn',
-    lobby: '#lobbyScreen', people: '#lobbyRoster', row: '.hosted-row', name: '#hostedName', join: '#hostedJoinBtn', setup: '#setupScreen', said: '#lobbyNotice' },
+    lobby: '#lobbyScreen', people: '#lobbyRoster', row: '.hosted-row', name: '#hostedName', join: '#hostedJoinBtn', setup: '#setupScreen', play: '#playScreen', start: '#lobbyStartBtn' },
   { title: 'Shuffle Scuffle', page: '/scuffle.html', host: '#modeSeg [data-mode="host"]', find: '#modeSeg [data-mode="join"]', hostName: '#hostName', go: '#goBtn',
-    lobby: '#lobby', people: '#lobbyPlayers', row: '.lb-row', name: '#joinName', join: '#joinBtn', setup: '#setup', said: '#toast' }
+    lobby: '#lobby', people: '#lobbyPlayers', row: '.lb-row', name: '#joinName', join: '#joinBtn', setup: '#setup', play: '#play', start: '#startBtn' }
 ];
 const hostWordGame = async (page, g, name) => {
   await page.locator(g.host).click();
@@ -406,9 +406,8 @@ for (const g of WORD_GAMES) {
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'Remove Sam the Champion' }).click();
     await expect(card).toContainText('Choose a reason first.');
-    await expect(card.getByRole('radio', { name: 'Spamming the chat' })).toHaveCount(0);
-    await expect(card).toContainText('Sam the Champion can see your screenshot, but not your note.');
-    await expect(card).not.toContainText('chat log');
+    await expect(card.getByRole('radio', { name: 'Spamming the chat' })).toHaveCount(1);
+    await expect(card).toContainText('Sam the Champion can see the chat log and your screenshot, but not your note.');
     await card.getByRole('radio', { name: 'Stalling' }).click();
     await card.getByLabel('Add a note for the admin').fill('never starts');
     await shot(host, `${id}-host-card`);
@@ -421,7 +420,7 @@ for (const g of WORD_GAMES) {
     await card.getByRole('button', { name: 'Remove Sam the Champion' }).click();
     await expect(card).toBeHidden();
     await expect(host.locator(g.people)).not.toContainText('Sam the Champion');
-    await expect(host.locator(g.said)).toContainText('Sam the Champion was removed.');
+    await expect(host.locator('#lobbyChat .lb-lines')).toContainText('Sam the Champion was removed.');
     await shot(host, `${id}-lobby-after`);
 
     // The removed player is back at the setup, with the card that says who and why.
@@ -437,8 +436,7 @@ for (const g of WORD_GAMES) {
       await shot(joiner, `${id}-removed-card-sideways`);
       await joiner.setViewportSize(usual);
     }
-    // These lobbies have no chat, so there's no chat log to open.
-    await expect(told.getByRole('button', { name: 'See the chat log' })).toHaveCount(0);
+    await expect(told.getByRole('button', { name: 'See the chat log' })).toBeVisible();
     await told.getByRole('button', { name: 'OK' }).click();
     await expect(told).toBeHidden();
     expect(joinProblems, 'joiner page problems').toEqual([]);
@@ -462,6 +460,69 @@ for (const g of WORD_GAMES) {
     await expect(joiner.getByText('That game has ended.')).toHaveCount(0);
 
     expect(hostProblems, 'host page problems').toEqual([]);
+    await Promise.all(ctxs.map(c => c.close()));
+  });
+
+  test(`${g.title}: chat while waiting, Mute, and no chat once the game starts`, async ({ browser }) => {
+    test.setTimeout(90000);
+    const at = test.info().project.name, id = g.title.split(' ')[0].toLowerCase();
+    const who = at === 'phone' ? 'Chatty' : 'Chatty2';
+    const ctxs = await Promise.all([browser.newContext(), browser.newContext()]);
+    const [host, joiner] = await Promise.all(ctxs.map(c => c.newPage()));
+    const problems = [await asGuest(host, g.page), await asGuest(joiner, g.page)];
+    await hostWordGame(host, g, who);
+    await expect(host.locator('#lobbyChat .lb-lines')).toContainText('Nobody has said anything yet. Say hi!');
+    await joinWordGame(joiner, g, who, 'Alexander the Gr');
+    await expect(host.locator('#lobbyChat .lb-lines')).toContainText('Alexander the Gr joined');
+    await joiner.getByLabel('Chat message').fill('ready to win');
+    await joiner.getByLabel('Chat message').press('Enter');
+    await expect(host.locator('#lobbyChat .lb-line').last()).toHaveText('Alexander the Gr ready to win');
+    await expect(joiner.locator('#lobbyChat .lb-line').last()).toHaveText('You ready to win');
+    await host.locator('#lobbyChat .lb-quick').getByRole('button', { name: 'GG' }).click();
+    await expect(joiner.locator('#lobbyChat .lb-line').last()).toHaveText(`${who} GG`);
+    // Typing isn't lost when the lobby is drawn again.
+    await host.getByLabel('Chat message').fill('half a thou');
+    await joiner.locator('#lobbyChat .lb-quick').getByRole('button', { name: '😂' }).click();
+    await expect(host.locator('#lobbyChat .lb-line').last()).toContainText('😂');
+    await expect(host.getByLabel('Chat message')).toHaveValue('half a thou');
+
+    // Mute, from the button beside the player.
+    const people = host.locator(g.people);
+    await people.getByRole('button', { name: 'Mute', exact: true }).click();
+    await expect(joiner.getByPlaceholder('The host muted you')).toBeDisabled();
+    await expect(people).toContainText('🔇');
+    await expect(joiner.locator('.lb-mute')).toHaveCount(0);
+
+    // Every size: the two buttons are big enough for a finger, and the whole chat is on the screen's width.
+    const usual = host.viewportSize();
+    for (const [w, h] of [[320, 568], [568, 320], [844, 390], [768, 1024], [usual.width, usual.height]]) {
+      await host.setViewportSize({ width: w, height: h });
+      await host.waitForTimeout(250);
+      expect(await host.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), `${w}x${h}: nothing runs off the side`).toBe(true);
+      const boxes = [];
+      for (const b of [people.getByRole('button', { name: 'Unmute' }), people.getByRole('button', { name: 'Remove Player' })]) {
+        await b.scrollIntoViewIfNeeded();
+        boxes.push(await b.evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, right: r.right, bottom: r.bottom + scrollY, h: r.height }; }));
+      }
+      for (const b of boxes) { expect(b.h, `${w}x${h}`).toBeGreaterThanOrEqual(36); expect(b.right, `${w}x${h}`).toBeLessThanOrEqual(w); }
+      expect(boxes[1].x >= boxes[0].right || boxes[1].y >= boxes[0].bottom, `${w}x${h}: the two buttons don't touch`).toBe(true);
+      await host.evaluate(() => scrollTo(0, 0));
+      await shot(host, `${id}-chat-${w}x${h}`);
+      const send = host.locator('#lobbyChat .lb-send');
+      await send.scrollIntoViewIfNeeded();
+      const s = await send.boundingBox();
+      expect(s.x + s.width, `${w}x${h}: Send is on the screen`).toBeLessThanOrEqual(w);
+      await shot(host, `${id}-chat-${w}x${h}-down`);
+    }
+    await people.getByRole('button', { name: 'Unmute' }).click();
+    await expect(joiner.getByPlaceholder('Say something…')).toBeEnabled();
+
+    // The game itself has no chat.
+    await host.locator(g.start).click();
+    await expect(joiner.locator(g.play)).toBeVisible();
+    await expect(joiner.locator('#lobbyChat')).toBeHidden();
+    await expect(joiner.locator('.lb-chat:visible')).toHaveCount(0);
+    for (const p of problems) expect(p, p.join('\n')).toEqual([]);
     await Promise.all(ctxs.map(c => c.close()));
   });
 

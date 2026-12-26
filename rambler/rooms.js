@@ -71,6 +71,9 @@ function snapshot(room, forPlayerId) {
     // Something everyone still in the room should read once (who was moved out, and why).
     notice: room.notice && Date.now() - room.notice.at < NOTICE_MS ? { id: room.notice.id, text: room.notice.text } : null,
     you: me ? { id: me.id, name: me.name } : null,
+    // The lobby's chat, and whether the host turned yours off.
+    muted: !!(me && me.muted),
+    chat: room.state === 'lobby' ? chat.list(room.code, forPlayerId) : [],
     settings: room.settings,
     board: room.state === 'lobby' ? null : room.board,
     boardId: room.state === 'lobby' ? null : room.boardId,
@@ -85,7 +88,8 @@ function snapshot(room, forPlayerId) {
       isHost: p.id === room.hostId,
       connected: p.clients > 0,
       wordCount: p.words.length,
-      ready: p.ready
+      ready: p.ready,
+      mutedChat: !!p.muted
     })),
     results: room.results
   };
@@ -117,7 +121,7 @@ function pack(room) {
     built: room.built || null, boardId: room.boardId, startedAt: room.startedAt, endsAt: room.endsAt,
     players: [...room.players.values()].map(p => ({
       id: p.id, token: p.token, name: p.name, words: p.words, ready: p.ready, joinedAt: p.joinedAt, kid: !!p.kid,
-      profileId: p.profileId || null, dev: p.dev || null
+      profileId: p.profileId || null, dev: p.dev || null, muted: !!p.muted
     })),
     hostId: room.hostId, results: room.results,
     screen: room.screen ? { id: room.screen.id, token: room.screen.token, name: room.screen.name, kid: !!room.screen.kid } : null
@@ -129,7 +133,7 @@ function pack(room) {
 // was last written down, because the clock stood still while the arcade was
 // away. -> how many came back.
 function restore(now = Date.now()) {
-  return store.restoreEach(({ code, data, savedAt }) => {
+  const back = store.restoreEach(({ code, data, savedAt }) => {
     const good = typeof data.code === 'string' && data.code === code && !rooms.has(code) && Array.isArray(data.players) &&
       data.settings && ['lobby', 'playing', 'results'].includes(data.state) && (data.players.length || data.screen);
     if (!good || now - (Number(data.lastActivity) || savedAt) > ROOM_TTL_MS) return false;
@@ -145,7 +149,7 @@ function restore(now = Date.now()) {
       room.players.set(String(p.id), {
         id: String(p.id), token: String(p.token), name: cleanName(p.name, 'Player'), words: Array.isArray(p.words) ? p.words : [],
         ready: !!p.ready, clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p),
-        profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null
+        profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, muted: !!p.muted
       });
     }
     if (!room.players.has(room.hostId) && !(room.screen && room.screen.id === room.hostId)) {
@@ -174,6 +178,8 @@ function restore(now = Date.now()) {
     rooms.set(code, room);
     return true;
   });
+  chat.keepOnly([...rooms.keys()]);
+  return back;
 }
 
 // ---- lifecycle -------------------------------------------------------------
@@ -213,11 +219,15 @@ const adultJoin = require('../arcade/adult-join');
 const oldKid = p => ('kid' in p ? !!p.kid : !p.adultSignin);
 const store = require('../arcade/room-store')('rambler');
 const clock = require('../arcade/room-clock');
+// The lobby has a chat while everyone waits. It isn't there during a round, and it's back, with
+// what was said before, when the host goes back to the lobby.
+const chat = require('../arcade/room-chat').create('rambler');
 
 // screen: this device (a TV) hosts and shows the game, and doesn't play.
 // person: the host's own profile, { id, name }, when they have one (profile here is the word list).
 // kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
-function createRoom({ hostName, size, profile, durationSec, screen = false, person = null, kid = false }) {
+// dev: the key of the device making it, for a ban (arcade/removals.js).
+function createRoom({ hostName, size, profile, durationSec, screen = false, person = null, kid = false, dev = null }) {
   if (rooms.size >= MAX_ROOMS) {
     sweep();
     if (rooms.size >= MAX_ROOMS) throw fail('Too many rooms open right now.', 503);
@@ -254,6 +264,7 @@ function createRoom({ hostName, size, profile, durationSec, screen = false, pers
   const host = addPlayer(room, hostName || 'Host');
   host.profileId = person ? person.id : null;
   host.kid = !!kid;
+  host.dev = dev || null;
   room.hostId = host.id;
   store.saveNow(room.code, pack(room));
   return { room, player: host };
@@ -295,6 +306,7 @@ function joinRoom(code, name, kid = false, person = null, dev = null) {
   player.kid = !!kid;
   player.profileId = person ? person.id : null;
   player.dev = dev || null;
+  chat.note(room.code, room.state === 'lobby' ? `${player.name} joined` : `${player.name} joined the game in progress`);
   broadcast(room);
   return { room, player };
 }
@@ -315,8 +327,32 @@ function leaveRoom(code, id, suppliedToken) {
   }
   // Host walked out mid-game; hand the room to whoever has been here longest.
   if (room.hostId === player.id) {
-    room.hostId = [...room.players.values()].sort((a, b) => a.joinedAt - b.joinedAt)[0].id;
+    const next = [...room.players.values()].sort((a, b) => a.joinedAt - b.joinedAt)[0];
+    room.hostId = next.id;
+    next.muted = false;   // nobody could turn the new host's messages back on
   }
+  touch(room);
+  broadcast(room);
+}
+
+// A message in the lobby's chat (arcade/room-chat.js). Everyone in the lobby can write one, until the round starts.
+function say(code, id, suppliedToken, text) {
+  const room = requireRoom(code);
+  const player = authenticate(room, id, suppliedToken);
+  if (room.state !== 'lobby') throw fail('The game has already started.', 409);
+  chat.say(room.code, { seat: player.id, name: player.screen ? 'TV' : player.name, muted: !!player.muted, family: room.settings.profile !== 'adult',
+    tell: { to: [...room.players.values()].filter(p => p.profileId && !(p.clients > 0)).map(p => p.profileId), from: player.profileId || null, game: 'Rambler', url: `/rambler.html?join=${room.code}` } }, text);
+  touch(room);
+  broadcast(room);
+}
+// The host turning someone's messages off or back on.
+function mute(code, id, suppliedToken, target, on) {
+  const room = requireRoom(code);
+  requireHost(room, authenticate(room, id, suppliedToken));
+  const player = typeof target === 'string' ? room.players.get(target) : null;
+  if (!player) throw fail('That player already left.', 400);
+  if (player.id === room.hostId) throw fail('Choose someone else in the game.', 400);
+  player.muted = !!on;
   touch(room);
   broadcast(room);
 }
@@ -349,11 +385,11 @@ function removePlayer(code, id, suppliedToken, target, made) {
     try { client.res.end(); } catch { /* gone */ }
     room.clients.delete(client);
   }
-  room.notice = { id: makePlayerId(), at: Date.now(), text: `${who.player.name} was removed.` };
+  chat.note(room.code, `${who.player.name} was removed.`);
   touch(room);
   broadcast(room);
 }
-require('../arcade/removals').register('rambler', { title: 'Rambler', find: findSeat, remove: removePlayer, chat: false });
+require('../arcade/removals').register('rambler', { title: 'Rambler', find: findSeat, remove: removePlayer });
 
 function updateSettings(code, id, suppliedToken, settings) {
   const room = requireRoom(code);
@@ -367,6 +403,7 @@ function updateSettings(code, id, suppliedToken, settings) {
   const next = normalizeSettings({ ...room.settings, ...named });
   const turningAdult = next.profile === 'adult' && room.settings.profile !== 'adult';
   if (turningAdult) moveOutForAdultWords(room);
+  if (next.profile !== 'adult' && room.settings.profile === 'adult') chat.familyNow(room.code);
   room.settings = next;
   touch(room);
   broadcast(room);
@@ -413,6 +450,7 @@ function lobbies() {
 }
 
 function startRound(code, id, suppliedToken) {
+  require('../arcade/removals').tidy('rambler', code);
   const room = requireRoom(code);
   const player = authenticate(room, id, suppliedToken);
   requireHost(room, player);
@@ -519,6 +557,7 @@ function finishRound(room) {
 }
 
 function resetToLobby(code, id, suppliedToken) {
+  require('../arcade/removals').tidy('rambler', code);
   const room = requireRoom(code);
   const player = authenticate(room, id, suppliedToken);
   requireHost(room, player);
@@ -597,7 +636,12 @@ function closeRoom(room) {
   room.clients.clear();
   rooms.delete(room.code);
   store.remove(room.code);
+  chat.clear(room.code);
 }
+
+// The seats a ban can take someone out of.
+require('../arcade/removals').waiting('rambler', () => [...rooms.values()].filter(room => room.state !== 'playing').flatMap(room => [...room.players.values()].map(p => (
+  { code: room.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: room.clients, leave: () => leaveRoom(room.code, p.id, p.token) }))));
 
 function sweep() {
   const cutoff = Date.now() - ROOM_TTL_MS;
@@ -617,7 +661,7 @@ if (cameBack) console.log(`Rambler picked ${cameBack} room${cameBack === 1 ? '' 
 
 module.exports = {
   MAX_PLAYERS,
-  createRoom, joinRoom, removePlayer, leaveRoom, getRoom, requireRoom, authenticate,
+  createRoom, joinRoom, say, mute, removePlayer, leaveRoom, getRoom, requireRoom, authenticate,
   updateSettings, startRound, submitWords, markReady, finishRound,
   resetToLobby, subscribe, snapshot, sweep, lobbies,
   get count() { return rooms.size; },

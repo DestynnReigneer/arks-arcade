@@ -44,12 +44,11 @@ async function run({ base }) {
     { game: 'partdeux', title: 'Uh-Oh: Part Deux', make: { name: 'Host', level: 'kids' }, players: s => s.players },
     { game: 'daredevil', title: 'Dare Devil', make: { name: 'Host', level: 'kids' }, players: s => s.players },
     { game: 'spinsolve', title: 'Spin & Solve', make: { name: 'Host', level: 'kids' }, players: s => s.seats },
-    // The word games' lobbies have no chat, so the log is the removal's own line.
     // stale: what a removed player's page could still send.
-    { game: 'rambler', title: 'Rambler', make: { name: 'Host' }, players: s => s.players, noChat: true,
-      stale: [['settings', { size: 5 }], ['start', {}], ['words', { words: ['CAT'] }], ['ready', {}], ['next', {}], ['leave', {}]] },
-    { game: 'scuffle', title: 'Shuffle Scuffle', make: { name: 'Host', settings: {} }, players: s => s.players, noChat: true,
-      stale: [['settings', { settings: { rounds: 3 } }], ['start', {}], ['word', { word: 'cat' }], ['done', {}], ['next', {}], ['leave', {}]] }
+    { game: 'rambler', title: 'Rambler', make: { name: 'Host' }, players: s => s.players,
+      stale: [['chat', { text: 'hello?' }], ['settings', { size: 5 }], ['start', {}], ['words', { words: ['CAT'] }], ['ready', {}], ['next', {}], ['leave', {}]] },
+    { game: 'scuffle', title: 'Shuffle Scuffle', make: { name: 'Host', settings: {} }, players: s => s.players,
+      stale: [['chat', { text: 'hello?' }], ['settings', { settings: { rounds: 3 } }], ['start', {}], ['word', { word: 'cat' }], ['done', {}], ['next', {}], ['leave', {}]] }
   ];
 
   for (const K of KINDS) {
@@ -59,7 +58,7 @@ async function run({ base }) {
     const mine = (await sam.post(`/${K.game}/rooms/${room.code}/join`, { name: 'Sam' })).data;
     const view = () => host.call(`/${K.game}/rooms/${room.code}?playerId=${room.playerId}&token=${room.token}`);
     ok('a guest joined', !!mine.playerId, JSON.stringify(mine).slice(0, 200));
-    if (!K.noChat) await sam.post(`/${K.game}/rooms/${room.code}/chat`, { ...seat(mine), text: 'you all stink' });
+    await sam.post(`/${K.game}/rooms/${room.code}/chat`, { ...seat(mine), text: 'you all stink' });
     const ask = (who, s, extra) => who.post('/removals', { game: K.game, code: room.code, ...seat(s), seat: mine.playerId, ...extra });
 
     ok('the old way without a reason is gone', (await host.post(`/${K.game}/rooms/${room.code}/remove`, { ...seat(room), seat: mine.playerId })).status === 404);
@@ -92,9 +91,8 @@ async function run({ base }) {
     const id = r.data.id;
     const after = (await view()).data;
     ok('the player is out of the lobby', !K.players(after).some(p => p.id === mine.playerId));
-    if (K.noChat) ok('everyone still in the lobby reads who was removed', !!after.notice && after.notice.text === 'Sam was removed.', JSON.stringify(after.notice));
-    else ok('the lobby\'s chat says so', after.chat.some(m => m.system && m.text === 'Sam was removed.'));
-    if (K.noChat) {
+    ok('the lobby\'s chat says so', after.chat.some(m => m.system && m.text === 'Sam was removed.'));
+    if (K.stale) {
       const tried = [];
       for (const [path, more] of K.stale) tried.push([path, (await sam.post(`/${K.game}/rooms/${room.code}/${path}`, { ...seat(mine), ...more })).status]);
       const q = `playerId=${mine.playerId}&token=${mine.token}`;
@@ -111,9 +109,9 @@ async function run({ base }) {
     ok('the removed player is told who, where and why', !!card && card.host === 'Host' && card.lobby === K.title && card.why === 'for swearing' && card.picture === shot,
       JSON.stringify(news));
     ok('…and never the note', !JSON.stringify(news).includes('kept swearing'));
-    ok('…and whether the lobby had a chat', !!card && card.hasChat === !K.noChat);
+    ok('…and whether the lobby had a chat', !!card && card.hasChat === true);
     const log = (await sam.call(`/removals/${id}/chat`)).data;
-    ok('they can open the chat log, with times', Array.isArray(log.lines) && (K.noChat ? log.lines.length === 1 && log.lines[0].at > 0 : log.lines.some(m => m.name === 'Sam' && m.text === 'you all stink' && m.at > 0)), JSON.stringify(log).slice(0, 300));
+    ok('they can open the chat log, with times', Array.isArray(log.lines) && log.lines.some(m => m.name === 'Sam' && m.text === 'you all stink' && m.at > 0), JSON.stringify(log).slice(0, 300));
     const last = log.lines[log.lines.length - 1];
     ok('the log ends with the removal', last.system && last.text === 'Host removed Sam for swearing.', JSON.stringify(last));
     const pic = await sam.call(`/removals/${id}/picture`, { raw: true });
@@ -366,10 +364,9 @@ async function run({ base }) {
     for (const p of ['/crisscross/games/', '/Crisscross/Games', '/CRISSCROSS/GAMES']) {
       ok(`…spelled ${p} too`, (await elsewhere.post(p, { seats: 2 })).status === 403);
     }
-    // Someone signed out on that person's device is a guest, not them.
+    // Someone signed out on that person's device is a guest, not them. (What signing out does is in bans.test.js.)
     const guestThere = browser();
     for (const [k, v] of Sal.jar) guestThere.jar.set(k, v);
-    ok('a guest on a banned profile\'s device isn\'t banned', (await guestThere.call('/removals/banned')).data.banned === false && (await guestThere.post(`/partdeux/rooms/${room.code}/join`, { name: 'Guest' })).status < 300);
     ok('…and isn\'t shown that person\'s card', (await guestThere.call('/removals/news')).data.removals.length === 0);
     const lobby = (await Kim.post('/crisscross/games', { seats: 2 })).data;
     ok('someone else can make a Words with Family lobby', !!lobby.id, JSON.stringify(lobby).slice(0, 160));
@@ -493,14 +490,18 @@ async function run({ base }) {
     const Two = await person('Ban Two');
     const pal = browser();
     const roomB = (await Two.post('/trivia/rooms', { name: 'x', settings: {} })).data;
-    const sitB = async () => (await pal.post(`/trivia/rooms/${roomB.code}/join`, { name: 'Pal' })).data;
-    const removeB = (t, extra = {}) => Two.post('/removals', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: t.playerId, ...why, ...extra });
+    // In the middle of a Spin & Solve game when the ban is asked for, which a ban leaves alone. (A lobby, it takes them out of.)
+    const spinB = (await Two.post('/spinsolve/rooms', { level: 'kids' })).data;
+    const sitB = async () => (await pal.post(`/spinsolve/rooms/${spinB.code}/join`, { name: 'Pal' })).data;
+    const removeB = (t, extra = {}) => Two.post('/removals', { game: 'spinsolve', code: spinB.code, ...seat(spinB), seat: t.playerId, ...why, ...extra });
     await removeB(await sitB());
-    const inB = await sitB();                       // seated in the second lobby before the ban is asked for
+    const inB = await sitB();
+    await pal.post(`/spinsolve/rooms/${spinB.code}/ready`, { ...seat(inB), ready: true });
+    await Two.post(`/spinsolve/rooms/${spinB.code}/start`, seat(spinB));
     const sitA = async () => (await pal.post(`/partdeux/rooms/${room.code}/join`, { name: 'Pal' })).data;
     await remove(await sitA());
     ok('the first host asks', (await remove(await sitA(), { ban: true })).data.asked === true);
-    const bB = (await Two.post('/removals/before', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: inB.playerId })).data;
+    const bB = (await Two.post('/removals/before', { game: 'spinsolve', code: spinB.code, ...seat(spinB), seat: inB.playerId })).data;
     ok('the second host is told the player is already waiting', bB.canAskBan === false && bB.already === 'waiting', JSON.stringify(bB));
     const onTop = await removeB(inB, { ban: true });
     ok('…and an ask on top is refused: the admin is asked once a day about one player', onTop.status === 403 && onTop.data.error === 'Another host already asked the admin about this player today.', JSON.stringify(onTop.data));

@@ -325,6 +325,12 @@ function leaveWaiting(row, state, seat, now) {
   return { result: { left: true }, view: null };
 }
 
+// The seats a ban can take someone out of (arcade/removals.js): a lobby that hasn't started. Everyone here has a
+// profile, and the page finds out the next time it asks about the game.
+require('../arcade/removals').waiting('crisscross', () => db.db.prepare("SELECT id FROM crisscross_games WHERE kind = 'online' AND status = 'waiting'").all()
+  .flatMap(({ id }) => load(id).state.players.map(p => ({ code: id, id: p.profileId, profileId: p.profileId, dev: null,
+    leave: () => { const { row, state } = load(id); const at = state.players.findIndex(x => x.profileId === p.profileId); if (state.waiting && at >= 0) leaveWaiting(row, state, at, Date.now()); } }))));
+
 const moves = {
   play: placements => (state, seat, now) => E.play(state, seat, placements, now),
   swap: tiles => (state, seat, now) => E.swap(state, seat, tiles, now),

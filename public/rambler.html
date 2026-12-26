@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Rajdhani:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="rambler.css">
+<link rel="stylesheet" href="lobby-chat.css">
 <link rel="stylesheet" href="setup-steps.css">
 <link rel="stylesheet" href="tutorial.css">
 <link rel="stylesheet" href="adult-mode.css">
@@ -226,6 +227,11 @@
     <button id="lobbyStartBtn" class="primary-btn">Start the round</button>
   </div>
   <div id="guestWaiting" class="msg hidden">Waiting for the host to start…</div>
+
+  <div id="chatPart">
+    <div class="lb-section-label">Chat</div>
+    <div id="lobbyChat"></div>
+  </div>
 
   <button id="leaveRoomBtn" class="ghost-btn" style="width:100%;margin-top:14px">Leave room</button>
 </section>
@@ -471,6 +477,8 @@
 <script src="live.js"></script>
 <script src="setup-steps.js"></script>
 <script src="arcade-kit.js"></script>
+<script src="lobby-ui.js"></script>
+<script src="longpress.js"></script>
 <script src="rambler.js"></script>
 <script src="banner.js" defer></script>
 </body>
