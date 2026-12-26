@@ -14,6 +14,8 @@ order they were clicked, and keep the rest pinned here.
 - **A picture the admin added stays,** and takes the character's place as before.
 - A lit car's character lights up and hops. It holds still for someone who keeps avatars still, or whose device asks for less
   motion.
+- **Adding a picture works now.** The page opened it in a way the arcade's own security rules block, so every picture got "That
+  file isn't a picture." The rules didn't change.
 - Adding a picture to one car keeps what the admin typed and chose for the others and hasn't saved yet.
 - Tests: `test/cabinet.test.js`, `test/browser/train.spec.js` and `test/browser/train-cars.spec.js`.
 

@@ -654,20 +654,21 @@
     });
   }
   // Any picture, cropped to its middle square and shrunk to 256 pixels, as a JPEG data: URL.
+  // (Read as a data: address, because the arcade's security rules don't let a page show a blob: one.)
   function squareJpeg(blob) {
     return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
+      const img = new Image(), reader = new FileReader();
+      const no = () => reject(new Error('That file isn\'t a picture. Try a JPG or PNG.'));
       img.onload = () => {
         const side = Math.min(img.naturalWidth, img.naturalHeight);
         const c = document.createElement('canvas');
         c.width = c.height = 256;
         c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
-        URL.revokeObjectURL(url);
         resolve(c.toDataURL('image/jpeg', 0.85));
       };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file isn\'t a picture. Try a JPG or PNG.')); };
-      img.src = url;
+      img.onerror = reader.onerror = no;
+      reader.onload = () => { img.src = reader.result; };
+      reader.readAsDataURL(blob);
     });
   }
   // Saved by the Game settings tab's one Save (saveGameSettings below).
