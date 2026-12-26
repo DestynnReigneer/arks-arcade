@@ -51,7 +51,7 @@
   }
 
   const when = iso => new Date(iso.replace(' ', 'T') + 'Z').toLocaleString(undefined,
-    { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
   // ---- inbox ------------------------------------------------------------------
 

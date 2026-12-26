@@ -7,6 +7,12 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## 24-hour time (2026-12-26)
+
+- Every time on the screen is like 14:05 now, never AM or PM: the home page, the bell, bans and removals, the TV and the
+  admin page. In code that's `{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }`, and a check in `test/unit.test.js`
+  fails when a page shows a time any other way.
+
 ## Whose seat it is, and a tidier Remove Player card (2026-12-25)
 
 - **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game

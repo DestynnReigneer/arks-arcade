@@ -2324,6 +2324,18 @@ async function run() {
     for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok('1st place: ' + label, passed, extra || '');
   }
   // How long a ban lasts and how much is left, in words (arcade/removals.js), in its own process too.
+  // Every time people read is 24-hour time, like 14:05, never AM or PM.
+  {
+    const wrong = [];
+    for (const dir of ['public', 'arcade']) {
+      for (const f of fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map(String).filter(n => /\.(js|html)$/.test(n))) {
+        fs.readFileSync(path.join(ROOT, dir, f), 'utf8').split('\n').forEach((line, i) => {
+          if (/\d ?[AP]M\b|['"` ][AP]M['"`]/.test(line) || (/hour: ?'(numeric|2-digit)'/.test(line) && !line.includes("hourCycle: 'h23'"))) wrong.push(`${dir}/${f}:${i + 1}`);
+        });
+      }
+    }
+    ok('times are 24-hour, everywhere', wrong.length === 0, wrong.join(', '));
+  }
   {
     const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/ban-times-check.js')],
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });

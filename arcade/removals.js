@@ -388,7 +388,7 @@ const banLine = (length, why) => `The admin banned you from every lobby${length 
 // What someone hears when a ban is over, or turned down, while another one still keeps them out.
 const STILL = 'You\'re still banned from every lobby, because of another ban.';
 const dateWords = at => new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-const clockWords = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const clockWords = at => new Date(at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 // Which day a ban ends on, seen from now: later today, at midnight tonight, tomorrow, or a later date.
 function endDay(ends, now) {
   const tonight = nextMidnight(now);
@@ -396,7 +396,7 @@ function endDay(ends, now) {
   if (ends === tonight) return 'midnight';
   return ends <= nextMidnight(tonight + 1000) ? 'tomorrow' : 'later';
 }
-// How much of a ban is left: "for 52 more minutes", "until 5:00 PM", "until midnight", "until tomorrow",
+// How much of a ban is left: "for 52 more minutes", "until 17:00", "until midnight", "until tomorrow",
 // "until December 15", "until the admin ends it".
 function left(ends, now = Date.now()) {
   if (ends == null) return 'until the admin ends it';
@@ -404,7 +404,7 @@ function left(ends, now = Date.now()) {
   if (mins <= 60) return mins === 1 ? 'for 1 more minute' : `for ${mins} more minutes`;
   return { today: `until ${clockWords(ends)}`, midnight: 'until midnight', tomorrow: 'until tomorrow', later: `until ${dateWords(ends)}` }[endDay(ends, now)];
 }
-// The same for the admin's table: "In 52 minutes", "Today at 5:00 PM", "At midnight", "Tomorrow", "December 15", "When you end it".
+// The same for the admin's table: "In 52 minutes", "Today at 17:00", "At midnight", "Tomorrow", "December 15", "When you end it".
 function endsWords(ends, now = Date.now()) {
   if (ends == null) return 'When you end it';
   const mins = Math.max(1, Math.ceil((ends - now) / 60000));
