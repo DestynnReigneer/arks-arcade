@@ -58,7 +58,7 @@
     try {
       const res = await fetch('/api/trophies', { headers });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'The boards didn\'t load. Try again in a moment.');
+      if (!res.ok) throw new Error(d.error || 'The leaderboards didn\'t load. Try again in a moment.');
       data = d;
       $('loadMsg').hidden = true;
       paint();
@@ -69,7 +69,7 @@
       if (card) { card.classList.add('wanted'); card.scrollIntoView({ block: 'start' }); }
     } catch (e) {
       $('loadMsg').hidden = false;
-      $('loadMsg').textContent = e.message || 'The boards didn\'t load. Try again in a moment.';
+      $('loadMsg').textContent = e.message || 'The leaderboards didn\'t load. Try again in a moment.';
     }
   }
 
@@ -82,6 +82,7 @@
     $('sGold').textContent = data.shelf.gold;
     $('sTop3').textContent = data.shelf.top3;
     $('sOn').textContent = data.shelf.on;
+    for (const [id, n, rest] of [['tGold', data.shelf.gold, 'in 1st place on'], ['tTop3', data.shelf.top3, 'top 3 on'], ['tOn', data.shelf.on, 'on']]) $(id).textContent = `leaderboard${n === 1 ? '' : 's'} you're ${rest}`;
 
     const c = $('closeCall');
     c.textContent = '';
@@ -120,7 +121,7 @@
         head.append(seg);
       }
       const best = mine.map(b => (day && b.today ? b.today.you : b.you)).filter(Boolean).sort((a, b) => a.rank - b.rank)[0];
-      head.append(el('span', 'mine', best ? `your best rank: #${best.rank}` : you ? 'not on the board yet' : ''));
+      head.append(el('span', 'mine', best ? `your best rank: #${best.rank}` : you ? 'not on the leaderboard yet' : ''));
       card.append(head);
       const how = Object.hasOwn(GROUPED, g.id) ? GROUPED[g.id] : null;
       if (how && g.boards.length > how.size * 2 && g.boards.some(b => !how.first(b))) {
@@ -149,7 +150,7 @@
       } else for (const b of g.boards) card.append(boardRow(g, b, day));
       host.append(card);
     }
-    if (!host.children.length) host.append(el('p', 'tr-note', group === 'mine' ? 'You\'re not on any leaderboards yet. Time to full send. Whatchu waitin\' on?' : 'No boards here.'));
+    if (!host.children.length) host.append(el('p', 'tr-note', group === 'mine' ? 'You\'re not on any leaderboards yet. Time to full send. Whatchu waitin\' on?' : 'No leaderboards here.'));
   }
 
   function boardRow(g, b, day) {

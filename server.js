@@ -546,6 +546,10 @@ app.post('/api/leaderboard', leaderboardLimiter, (req, res) => {
   }
   // kept: a page that closed as its word was solved (arcade/paused.js, endedBy).
   const kept = require('./arcade/paused');
+  // run: the word's own id. Its score is in already when a page that never heard the answer sends it again.
+  const run = typeof body.run === 'string' && kept.STAMP.test(body.run) ? body.run : '';
+  const before = run ? db.scoreOfRun(run, profile ? profile.id : null) : null;
+  if (before) return res.json(before);
   if (won && profile && kept.isKept(body.kept) && !kept.endedBy(profile.id, 'wordless', body.kept.stamps, body.kept.run)) {
     return res.status(409).json({ error: 'This game was picked up somewhere else.' });
   }
@@ -553,7 +557,7 @@ app.post('/api/leaderboard', leaderboardLimiter, (req, res) => {
   // A guest's name and avatar are kept like a profile's, with no profile id.
   const { firstPlace, takesFirst } = require('./arcade/trophies');
   const first = firstPlace('wordless', difficulty);
-  const result = db.insertScore({ initials, themeId, won, guesses, hintsUsed, word, elapsedMs, difficulty,
+  const result = db.insertScore({ initials, themeId, won, guesses, hintsUsed, word, elapsedMs, difficulty, run,
     profile: profile || (as.name ? { id: null, name: as.name, avatar: as.avatar } : null) });
   if (won && result.rank === 1 && takesFirst(first, result.score) && !theme.adult) {
     const level = difficulty[0].toUpperCase() + difficulty.slice(1);

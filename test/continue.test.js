@@ -410,6 +410,14 @@ async function run({ base }) {
     ok('…but not when another device went on with it', (await win(['closec1'], 'runclose3')).status === 409 && (await there()).stamp === 'closec2');
     await take('closec2', 'runclose3');
     ok('…or finished it', (await win(['closec1'], 'runclose3')).status === 409 && (await word('closec3', [], 'runclose3')).data.kept === false);
+    // The score is remembered with the word: sent again, it's the same score and not a second one.
+    const score = (run, more = {}) => api('/api/leaderboard', 'POST', { profileToken: Cy.h['X-Profile-Token'], themeId: 'classic', won: true, guesses: 2, hintsUsed: 0, word: 'crane', elapsedMs: 9000, difficulty: 'normal', run, ...more });
+    const rows = async () => (await api('/api/leaderboard?theme=all&difficulty=normal&limit=100')).data.filter(r => r.word === 'crane').length;
+    await word('closee1', [], 'runclose5');
+    const had = await rows(), one = await score('runclose5', { kept: { stamps: ['closee1'], run: 'runclose5' } }), two = await score('runclose5', { kept: { stamps: ['closee1'], run: 'runclose5' } });
+    ok('a word\'s score that\'s sent again counts once, with the same answer', one.status === 201 && two.status === 200 && two.data.id === one.data.id && two.data.score === one.data.score && (await rows()) === had + 1, JSON.stringify([one.data, two.data]));
+    const g = { profileToken: undefined, name: 'Wren' };
+    ok('…a guest\'s too, and another word\'s is its own', (await score('runguest1', g)).status === 201 && (await score('runguest1', g)).status === 200 && (await score('runguest2', g)).status === 201 && (await rows()) === had + 3);
     ok('…and one the arcade never got counts', (await win(['closed1'], 'runclose4')).status === 201);
     await word('fresh0', [], 'runfresh');
     ok('a copy that gets there twice is taken twice', (await word('fresh0', [], 'runfresh')).data.kept === true && (await take('fresh0')).data.had === true);

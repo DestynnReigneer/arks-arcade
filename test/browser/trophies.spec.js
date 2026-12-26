@@ -46,7 +46,16 @@ test('a 1st place someone takes shows on the home page\'s trophy', async ({ brow
   expect(await gold()).toBe(was + 1);
   await openPage(page, '/');
   await expect(page.locator('#trophyN')).toHaveText(shown(was + 1));
-  await expect(page.locator('#trophyLink')).toHaveAccessibleName(`Trophy Room. You're in 1st place on ${was + 1} leaderboard${was ? 's' : ''}.`);
+  const link = page.locator('#trophyLink');
+  await expect(link).toHaveAccessibleName(`Trophy Room. You're in 1st place on ${was + 1} leaderboard${was ? 's' : ''}.`);
+  // The Trophy Room counts the same way: one leaderboard, two leaderboards.
+  for (const n of [1, 2]) {
+    await page.route('**/api/trophies', async r => { const got = await r.fetch(), d = await got.json(); await r.fulfill({ response: got, json: { ...d, shelf: { ...d.shelf, gold: n, top3: n, on: n } } }); });
+    await openPage(page, '/trophies.html');
+    const s = n === 1 ? '' : 's';
+    await expect(page.locator('#shelf .tr-stat .t')).toHaveText([`leaderboard${s} you're in 1st place on`, `leaderboard${s} you're top 3 on`, `leaderboard${s} you're on`]);
+    await page.unroute('**/api/trophies');
+  }
   await ctx.close();
 });
 

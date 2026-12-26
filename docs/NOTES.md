@@ -27,14 +27,33 @@ order they were clicked, and keep the rest pinned here.
 
 - **On a TV the board is on one side and the keyboard on the other,** so the category, the hints, all six rows and the whole
   keyboard are on the screen at once, above the TV's name (`style.css`). The highlight starts on Q. Tests: `tv-size.spec.js`.
+- **Up from the top row of keys** is Hint, then New Game once the word is over, or How to play once the hints are used, so
+  a slip never lands on the theme. Down is the key it came from (`data-tv-up` and `data-tv-down` in `public/tv.js`, for any page).
+- **After the results are closed,** OK on New Game starts one (`data-new-game`) and OK anywhere else brings the results back.
+  The line that says so is in the corner, beside the TV's name.
 - **A word is over when its last guess is in,** not once the letters have turned over, so a tab opened in that second doesn't
   take it (`endWord` in `public/app.js`). The card still comes after the letters.
 - **A page that closes in that second sends the score then** (`sendWin`), so it's always the score that's kept and never the
   word. That score names the page's copies (`kept`), and the arcade decides whose word it was and saves it
   in one go (`endedBy` in `arcade/paused.js`). A TV has to ask who played first, so there the word is only over once the
   letters have turned: turned off before that, it has the word back, before its last guess.
+- **A score sent from a hidden page that got no answer** is sent once more when someone is back. Each score carries the
+  word's id (`run`, a column in `scores`), so a word counts once however often it's sent.
+- **The list of finished words** has each one twice, plain and with the copy that ended it, because the version before only
+  looks for the plain one. Going back to it keeps every finished word finished.
 - **A word that went to another device** leaves nothing typed behind, so the TV's screen saver can come on.
 - Tests: `pickup-once.spec.js`, `tv-idle.spec.js` and `test/continue.test.js`.
+
+## Wordless on small phones, and asking before a word is lost (2026-12-26)
+
+- **The whole board and keyboard fit the height that can be seen** (`--app-h`), down to 320x568, for words from 3 to 10 letters
+  and with three hints used. Under 800 tall (`wl-short`, set in `fitBoard`) the title and the theme are on one line and
+  Suggest a theme and How to play are in the menu. The tiles get smaller before the keys, which stay 40 tall. Turned sideways
+  (`wl-wide`) the board is on the left and the keys, 36 tall, on the right. The bug button is in the menu on phones.
+- **Changing the theme or the difficulty, or hiding the 🔞 themes the word is from,** asks first once there's a guess or a hint.
+- **Back closes** High scores, Suggest a theme and How hard? over a word, and stays in Wordless.
+- **The Trophy Room says leaderboards,** never just boards, and one is "1 leaderboard".
+- Tests: `test/browser/wordless-screen.spec.js`, `fit.spec.js` and `trophies.spec.js`.
 
 ## Six new easter eggs (2026-12-26)
 

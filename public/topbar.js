@@ -130,7 +130,7 @@
   const phone = () => window.matchMedia('(max-width: 640px)').matches;
   // The game's buttons the menu takes over (not on the TV, where they stay on screen).
   const gameButtons = () => (document.documentElement.classList.contains('tv') ? []
-    : [...document.querySelectorAll('body > header.top .btns button')]);
+    : [...document.querySelectorAll('body > header.top .btns button, [data-in-menu]')]);
   const isMuted = b => /🔇/.test(b.textContent) || /off/i.test(b.title || '');
   const musicOn = b => b.getAttribute('aria-pressed') !== 'false' && !b.classList.contains('off');
 
@@ -170,7 +170,7 @@
       if (b.id === 'pauseBtn' && b.textContent.trim() === '▶' && label === 'Pause') label = 'Keep going';
       // data-note shows a setting's state under its name, and data-stay keeps the menu
       // open after pressing it, so an on/off setting can be flipped and seen.
-      list.push({ key: b.id, icon: b.textContent.trim(), label, note: b.dataset.note || '',
+      list.push({ key: b.id, icon: b.dataset.icon || b.textContent.trim(), label, note: b.dataset.note || '',
         toggle: /^(On|Off)$/.test(b.dataset.note || ''), stay: 'stay' in b.dataset, run: () => b.click() });
     }
     // When a game hides the bug-report button to make room, it's here instead.

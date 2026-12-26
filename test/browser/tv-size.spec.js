@@ -193,6 +193,94 @@ test('Wordless is on the TV\'s screen all at once, and the remote starts on the 
   }
 });
 
+// Playing Wordless with the remote.
+async function wordlessOnTv(browser, words) {
+  const { context, page } = await tvAt(browser, BIG);
+  await page.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('paused')) localStorage.removeItem(k); });
+  await page.route('**/api/paused/wordless*', r => r.fulfill({ json: { paused: null, gone: '', went: [], waiting: 0, kept: true, had: true } }));
+  const theme = (id, label, list) => ({ id, label, emoji: '🔤', subject: 'word', accent: '#7dd3fc', bg: '#0f1115', font: 'sans-serif', words: list });
+  await page.route('**/api/themes*', r => r.fulfill({ json: [theme('classic', 'Classic', words), theme('space', 'Space', words)] }));
+  await page.route('**/api/wordless/hints*', r => r.fulfill({ json: { category: 'Thing', clue: 'Something you see every day', endsLike: 'banana' } }));
+  await openPage(page, '/wordless.html');
+  await page.locator(`.difficulty-choice:nth-child(${[4, 6, 8, 10].findIndex(n => words[0].length <= n) + 1})`).click();
+  await expect(page.locator('#key-q')).toBeFocused();
+  const at = () => page.evaluate(() => document.activeElement.id);
+  const type = word => page.evaluate(w => { for (const c of w) document.getElementById(`key-${c}`).click(); document.getElementById('key-enter').click(); }, word);
+  return { context, page, at, type };
+}
+test('Wordless on a TV: Up from the top row is Hint and Down is the key it came from, and with no hints left it\'s How to play', async ({ browser }) => {
+  const { context, page, at } = await wordlessOnTv(browser, ['plant']);
+  const top = [...'qwertyuiop', 'back'];
+  for (const hints of [true, false]) {
+    if (!hints) { for (let i = 0; i < 3; i++) await page.evaluate(() => document.getElementById('hintBtn').click()); await expect(page.locator('#hintBtn')).toBeDisabled(); }
+    for (const k of top) {
+      await page.locator(`#key-${k}`).focus();
+      await page.keyboard.press('ArrowUp');
+      expect(await at(), `up from ${k}`).toBe(hints ? 'hintBtn' : 'helpBtn');
+      await page.keyboard.press('ArrowDown');
+      expect(await at(), `down again to ${k}`).toBe(`key-${k}`);
+    }
+  }
+  // From Enter it's a key, then the row above, then the same.
+  await page.locator('#key-enter').focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+  expect(await at()).toBe('helpBtn');
+  // The rest up there is still in reach.
+  const met = new Set();
+  for (let i = 0; i < 5; i++) { await page.keyboard.press('ArrowRight'); met.add(await at()); }
+  for (const id of ['leaderboardBtn', 'themeSelect', 'adultBtn', 'difficultyBtn']) expect([...met]).toContain(id);
+  await context.close();
+});
+test('Wordless on a TV: a slip on the theme asks before the word is lost, and the board stays where it is as hints come in', async ({ browser }) => {
+  const { context, page, type } = await wordlessOnTv(browser, ['strawberry']);
+  const where = () => page.evaluate(() => { const r = document.getElementById('board').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; });
+  const was = await where();
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => document.getElementById('hintBtn').click()); expect(await where()).toEqual(was); }
+  await type('qqqqqqqqqq');
+  await page.waitForTimeout(3000);
+  expect(await where()).toEqual(was);
+  await page.locator('#themeSelect').focus();
+  await page.keyboard.press('Enter');
+  const card = page.locator('.tv-confirm');
+  await expect(card.locator('h2')).toHaveText('Change the theme? You\'ll lose this word.');
+  await expect(card.locator('.tv-btn')).toHaveText(['Keep playing', 'Change it']);
+  await expect(card.locator('.tv-btn').first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('#themeSelect')).toHaveValue('classic');
+  await expect(page.locator('#row-0 .tile.absent, #row-0 .tile.correct, #row-0 .tile.present')).toHaveCount(10);
+  await context.close();
+});
+test('Wordless on a TV: with the results closed, New Game starts one and OK anywhere else brings them back', async ({ browser }) => {
+  const { context, page, at, type } = await wordlessOnTv(browser, ['plant']);
+  await type('plant');
+  await expect(page.locator('.ew-card')).toBeVisible({ timeout: 10000 });
+  const line = page.locator('.ew-tvhint');
+  const close = async () => { await page.waitForTimeout(500); await page.keyboard.press('Escape'); await expect(page.locator('.ew-card')).toBeHidden(); };
+  await close();
+  await expect(line).toBeVisible();
+  // The line, the TV's name and the board are apart, inside the part every TV shows.
+  const boxes = await page.evaluate(() => ['.ew-tvhint', '#tvBar', '#board', '#keyboard'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+  const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  expect(boxes.slice(1).filter(b => over(boxes[0], b))).toEqual([]);
+  expect(boxes[0][2]).toBeLessThanOrEqual(1920 * 0.95 + 1);
+  expect(boxes[0][3]).toBeLessThanOrEqual(1080 * 0.95 + 1);
+  if (process.env.SIZE_SHOTS) await page.screenshot({ path: `${process.env.SIZE_SHOTS}/wordless-results-closed.png` });
+  await page.locator('#key-t').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.ew-card')).toBeVisible();
+  await close();
+  await page.locator('#key-t').focus();
+  await page.keyboard.press('ArrowUp');
+  expect(await at()).toBe('newGameBtn');
+  await expect(line).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.ew-card')).toBeHidden();
+  await expect(page.locator('#newGameBtn')).toBeHidden();
+  await expect(page.locator('.tile.correct')).toHaveCount(0);
+  await context.close();
+});
+
 test('a small TV\'s own browser gets the whole width too', async ({ browser }) => {
   const context = await browser.newContext({ ...SMALL[0], userAgent: TV_UA.replace(/ ARKS-TV.*/, ''), baseURL: `http://localhost:${PORT}` });
   const page = await context.newPage();
