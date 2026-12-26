@@ -197,6 +197,45 @@ test('Wordless played on for a long time without the arcade is still this device
   await one.close();
 });
 
+// The end of a word can get lost too. The device says it again the next time it looks for a paused word.
+for (const lost of ['only the end', 'the last guesses and the end']) {
+  test(`a word that was solved while the arcade missed ${lost} doesn't open or score again`, async ({ browser }) => {
+    test.slow();
+    const one = await open(browser, '/wordless.html');
+    await clean(one.page);
+    await openPage(one.page, '/wordless.html');
+    await start(one.page);
+    await wrongGuess(one.page);
+    await expect.poll(async () => ((await onArcade(one.page)).paused || {}).detail).toBe('Paused after 1 guess');
+    const word = await answer(one.page);
+    let missed = 0;
+    await one.page.route('**/api/paused/wordless*', r => {
+      const m = r.request().method();
+      if (m === 'DELETE') missed++;
+      return m === 'DELETE' || (m === 'PUT' && lost !== 'only the end') ? r.abort() : r.continue();
+    });
+    if (lost !== 'only the end') { await wrongGuess(one.page); await wrongGuess(one.page); }
+    const posted = scored(one.page);
+    await solve(one.page);
+    expect((await posted).status()).toBe(201);
+    expect(missed).toBeGreaterThan(0);
+    expect((await onArcade(one.page)).paused).not.toBe(null);
+    // The arcade still can't be told: the word isn't offered on this device.
+    const before = missed;
+    await openPage(one.page, '/wordless.html');
+    await expect.poll(() => missed).toBeGreaterThan(before);
+    await one.page.waitForTimeout(800);
+    await expect(one.page.locator('.difficulty-choice', { hasText: 'Normal' })).toBeVisible();
+    expect(await answer(one.page)).not.toBe(word);
+    // And once it can be, the word is gone there too, for every device.
+    await one.page.unroute('**/api/paused/wordless*');
+    await openPage(one.page, '/wordless.html');
+    await expect.poll(async () => (await onArcade(one.page)).paused).toBe(null);
+    expect(await one.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pausedover.')))).toEqual([]);
+    await one.close();
+  });
+}
+
 test('Chess played on for a long time without the arcade is still this device\'s', async ({ browser }) => {
   test.slow();
   const one = await open(browser, '/chess.html');
