@@ -69,6 +69,8 @@
   let revealing = false;
   let revealTimer = null;
   let startTime = 0;
+  // The hints used on this word, in order: { kind: 'clue' | 'ends' } or { kind: 'letter', at }.
+  let hintsGiven = [];
   let lastResult = null;
 
   // ---- DOM refs ----
@@ -93,6 +95,7 @@
   const leaderboardDifficultyFilter = document.getElementById('leaderboardDifficultyFilter');
   const difficultyOverlay = document.getElementById('difficultyOverlay');
   const difficultyChoices = document.getElementById('difficultyChoices');
+  const difficultyNote = document.getElementById('difficultyNote');
   const difficultyBtn = document.getElementById('difficultyBtn');
   const difficultyLabel = document.getElementById('difficultyLabel');
   const leaderboardList = document.getElementById('leaderboardList');
@@ -262,6 +265,7 @@
 
   function openDifficulty() {
     renderDifficultyChoices();
+    difficultyNote.textContent = '';
     difficultyOverlay.classList.remove('hidden');
   }
 
@@ -355,6 +359,16 @@
     revealing = false;
     lastResult = null;
     startTime = Date.now();
+    hintsGiven = [];
+    mine = ArcadePaused.owner();
+    kept = '';
+    away = 0;
+    drawWord();
+    loadPuzzle();
+    updateHintUI();
+  }
+  // An empty board and keyboard for the word being played.
+  function drawWord() {
     messageEl.textContent = "";
     newGameBtn.style.display = "none";
     ArcadeEnd.clear();
@@ -362,8 +376,120 @@
     buildKeyboard();
     fitBoard();
     updateRowDisplay(0);
-    loadPuzzle();
+  }
+
+  // ---- A word you leave is kept (paused.js) ----
+  // Going somewhere else, or closing the page, stops the word where it is and keeps it: on this device, and with the
+  // profile of someone signed in, so it opens on any of their devices. It opens by itself the next time, with the time
+  // it had, and only one page ever has it. A word with no guess and no hint yet has nothing to keep.
+  let mine = 'g:';      // whose word it is
+  let kept = '';        // the stamp of the kept copy, while the page is away
+  let away = 0;         // how long the word had been played when the page went away
+  const over = () => gameOver || guesses.length >= MAX_GUESSES || guesses[guesses.length - 1] === answer;
+  const started = () => !!answer && !over() && (guesses.length > 0 || hintsUsed > 0);
+  const freeze = () => ({
+    v: 1, theme: currentTheme.id, adult: !!currentTheme.adult, difficulty, answer, guesses, typed: guessSlots, hints: hintsGiven,
+    puzzle, elapsedMs: Math.max(0, Math.round(away))
+  });
+  const pausedLine = () => (guesses.length ? `Paused after ${guesses.length} guess${guesses.length === 1 ? '' : 'es'}` : '');
+  function leaveWord() {
+    if (kept || !started()) return;
+    away = Date.now() - startTime;
+    kept = ArcadePaused.keep('wordless', freeze(), pausedLine(), mine);
+  }
+  function comeBack() {
+    if (!kept) return;
+    const asked = kept;
+    kept = '';
+    startTime = Date.now() - away;
+    ArcadePaused.take('wordless', asked, mine).then(ok => {
+      if (ok || gameOver) return;
+      // It's being played on another device (or in another tab) now.
+      if (kept) { ArcadePaused.forget('wordless', mine); kept = ''; }
+      noWord();
+      difficultyNote.textContent = 'This game was picked up somewhere else.';
+    });
+  }
+  function noWord() {
+    answer = '';
+    guesses = [];
+    startTime = 0;
+    clearTimeout(revealTimer);
+    revealing = false;
+    openDifficulty();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leaveWord(); else comeBack(); });
+  window.addEventListener('pagehide', leaveWord);
+  window.addEventListener('pageshow', e => { if (e.persisted) comeBack(); });
+
+  // The word kept for whoever is playing, when nothing has been started here yet.
+  let looking = 0;
+  async function openKept() {
+    if (answer) return;
+    const now = ++looking, who = ArcadePaused.owner();
+    const found = await ArcadePaused.find('wordless');
+    const waiting = () => now === looking && !answer && ArcadePaused.owner() === who;
+    if (!found || !waiting()) return;
+    const d = found.state;
+    // A word from an adult theme needs this device's adult pass, like the theme does. Without it, it keeps waiting.
+    if (d && d.adult && !adult.on && !TV) {
+      try {
+        const pass = await AdultPass.get();
+        if ((await apiPost('/api/adult-check', { pin: pass })).ok) { setAdult(true, pass); await refreshThemes(); }
+      } catch { /* not on this device */ }
+      if (!adult.on) return;
+    } else if (d && d.adult && !adult.on) return;
+    if (!waiting()) return;
+    if (!thaw(d)) { ArcadePaused.clear('wordless', who); return; }
+    mine = who;
+    kept = found.stamp;
+    comeBack();
+  }
+  // Puts a kept word back on the board. False for anything that isn't a word this page could have been in the middle of.
+  function thaw(d) {
+    const theme = d && d.v === 1 && themes.find(t => t.id === d.theme);
+    const word = theme && theme.words.find(w => w === d.answer);
+    if (!word || !Object.hasOwn(DIFFICULTIES, d.difficulty)) return false;
+    const letters = w => typeof w === 'string' && w.length === word.length && /^[a-z]+$/.test(w);
+    const list = Array.isArray(d.guesses) ? d.guesses : [], hints = Array.isArray(d.hints) ? d.hints : [];
+    if (list.length >= MAX_GUESSES || !list.every(w => letters(w) && w !== word) || hints.length > MAX_HINTS || !(list.length + hints.length)) return false;
+    if (!hints.every(h => h && (h.kind === 'clue' || h.kind === 'ends' || (h.kind === 'letter' && Number.isInteger(h.at) && h.at >= 0 && h.at < word.length)))) return false;
+    if (!(d.elapsedMs >= 0 && d.elapsedMs < 366 * 864e5)) return false;
+    const text = v => (typeof v === 'string' && v ? v.slice(0, 200) : null);
+    setTheme(theme.id);
+    difficulty = d.difficulty;
+    difficultyLabel.textContent = DIFFICULTIES[difficulty].label;
+    difficultyOverlay.classList.add('hidden');
+    answer = word;
+    wordLen = word.length;
+    guesses = [];
+    revealedSlots = new Array(wordLen).fill(false);
+    revealedLetters = new Array(wordLen).fill('');
+    guessSlots = new Array(wordLen).fill('');
+    gameOver = false;
+    lastResult = null;
+    away = d.elapsedMs;
+    drawWord();
+    puzzleToken++;
+    puzzle = { category: text(d.puzzle && d.puzzle.category) || theme.subject || 'Word', clue: text(d.puzzle && d.puzzle.clue), endsLike: text(d.puzzle && d.puzzle.endsLike) };
+    hintListEl.innerHTML = '';
+    showPuzzleTitle();
+    list.forEach((guess, r) => {
+      guessSlots = guess.split('');
+      updateRowDisplay(r);
+      const result = evaluateGuess(guess);
+      result.forEach((is, c) => document.getElementById(`tile-${r}-${c}`).classList.add(is));
+      updateKeyColors(guess, result);
+      guesses.push(guess);
+    });
+    hintsGiven = [];
+    for (const h of hints) giveHint(h);
+    hintsUsed = hints.length;
+    hintsRemaining = MAX_HINTS - hintsUsed;
+    guessSlots = buildSlotsFromRevealed().map((ch, i) => ch || (Array.isArray(d.typed) && /^[a-z]$/.test(d.typed[i] || '') ? d.typed[i] : ''));
+    updateRowDisplay(guesses.length);
     updateHintUI();
+    return true;
   }
 
   // The title shows straight away (it's free); clue and ends-like wait in the
@@ -478,13 +604,12 @@
   }
 
   function useHint() {
-    if (gameOver || hintsRemaining <= 0) return;
+    if (gameOver || !answer || hintsRemaining <= 0) return;
     const kind = nextHintKind();
     if (kind === 'clue' || kind === 'ends') {
       hintsRemaining--;
       hintsUsed++;
-      if (kind === 'clue') addHintLine('🗣️', escapeHtml(puzzle.clue));
-      else addHintLine('🎵', `Ends the same way as <b>${escapeHtml(puzzle.endsLike)}</b>`);
+      giveHint({ kind });
       updateHintUI();
       return;
     }
@@ -492,14 +617,23 @@
     for (let i = 0; i < wordLen; i++) if (!revealedSlots[i]) candidates.push(i);
     if (candidates.length === 0) return;
     const idx = candidates[Math.floor(Math.random() * candidates.length)];
-    revealedSlots[idx] = true;
-    revealedLetters[idx] = answer[idx];
-    guessSlots[idx] = answer[idx];
     hintsRemaining--;
     hintsUsed++;
+    giveHint({ kind: 'letter', at: idx });
+    guessSlots[idx] = answer[idx];
     updateRowDisplay(guesses.length);
     updateHintUI();
-    addHintLine('🔤', `Letter ${idx + 1} is <b>${answer[idx].toUpperCase()}</b>`);
+  }
+  // One hint, on the screen and in the list of hints this word has had.
+  function giveHint(h) {
+    hintsGiven.push(h.kind === 'letter' ? { kind: h.kind, at: h.at } : { kind: h.kind });
+    if (h.kind === 'clue') addHintLine('🗣️', escapeHtml(puzzle.clue || ''));
+    else if (h.kind === 'ends') addHintLine('🎵', `Ends the same way as <b>${escapeHtml(puzzle.endsLike || '')}</b>`);
+    else {
+      revealedSlots[h.at] = true;
+      revealedLetters[h.at] = answer[h.at];
+      addHintLine('🔤', `Letter ${h.at + 1} is <b>${answer[h.at].toUpperCase()}</b>`);
+    }
   }
 
   function submitGuess() {
@@ -539,7 +673,7 @@
   }
 
   function handleKey(key) {
-    if (gameOver || revealing) return;
+    if (gameOver || revealing || !answer) return;
     const r = guesses.length;
     if (r >= MAX_GUESSES) return;
 
@@ -589,10 +723,8 @@
   if (typeof Tutorial !== 'undefined' && Tutorial.watch) {
     Tutorial.watch(open => Tutorial.veil([document.getElementById('board'), document.getElementById('keyboard')], open && !gameOver && !!startTime));
   }
-  // For the browser tests: how long the speed bonus has counted so far.
-  // A word that's been started is lost if the page goes somewhere else.
-  ArcadeBack.losing(() => !gameOver && guesses.length > 0);
-  if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0) };
+  // For the browser tests: how long the speed bonus has counted so far, and the word.
+  if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0), answer: () => answer };
 
   newGameBtn.addEventListener('click', newGame);
   hintBtn.addEventListener('click', useHint);
@@ -784,6 +916,11 @@
     // Ask before the first game; picking one starts it. First-timers see how
     // to play on top of it, and land on the difficulty question after.
     openDifficulty();
+    // A word someone left is opened in place of that question. Someone else picked meanwhile gets their own.
+    if (typeof ArcadeProfile !== 'undefined') {
+      ArcadeProfile.onChange(openKept);
+      ArcadeProfile.arksId().ready.then(openKept, () => {});
+    } else openKept();
     if (TV) {
       // Adults' night ended (Back to family, or it ran out): family themes at once.
       document.addEventListener('arcadetv:mode', async e => {

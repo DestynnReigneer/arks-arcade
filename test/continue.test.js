@@ -87,7 +87,7 @@ async function run({ base }) {
   const leave = (who, game, ref) => api('/api/continue/leave', 'POST', { game, ref }, who ? who.h : {});
   const ww = h => api('/api/crisscross/games', 'POST', { kind: 'online', seats: 2 }, h);
   ok('leaving needs a profile', (await leave(null, 'sudoku', 'easy')).status === 401);
-  ok('…and a game it knows', (await leave(Ana, 'wordless', 'x')).status === 400 && (await leave(Ana, '__proto__', 'x')).status === 400);
+  ok('…and a game it knows', (await leave(Ana, 'tumbler', 'x')).status === 400 && (await leave(Ana, '__proto__', 'x')).status === 400);
 
   // Ana's own lobby that nobody joined closes.
   const lobby = (await ww(Ana.h)).data;
@@ -276,7 +276,7 @@ async function run({ base }) {
   ok('ending it from the Continue row takes it away too', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
 
   // The other games that pause are kept the same way, each in its own row.
-  const ALSO = [['snake', 'Snake', 'snake.html'], ['blocks', 'Block Drop', 'blocks.html'], ['bricks', 'Brick Breaker', 'bricks.html'], ['dino', 'Dino Dash', 'dino.html'], ['towers', 'Tower Defense', 'towers.html'], ['bigswing', 'Big Swing', 'bigswing.html'], ['launcher', 'ARKS Launcher', 'launcher.html'], ['train', 'ARKS Train Station', 'train.html']];
+  const ALSO = [['wordless', 'Wordless', 'wordless.html'], ['snake', 'Snake', 'snake.html'], ['blocks', 'Block Drop', 'blocks.html'], ['bricks', 'Brick Breaker', 'bricks.html'], ['dino', 'Dino Dash', 'dino.html'], ['towers', 'Tower Defense', 'towers.html'], ['bigswing', 'Big Swing', 'bigswing.html'], ['launcher', 'ARKS Launcher', 'launcher.html'], ['train', 'ARKS Train Station', 'train.html']];
   for (const [game, label, page] of ALSO) {
     await api(`/api/paused/${game}`, 'PUT', { state: { v: 1, of: game }, detail: `Paused in ${label}` }, Ana.h);
     const row = (await mine(Ana)).find(g => g.game === game);

@@ -7,6 +7,23 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Wordless keeps the word you're in the middle of (2026-12-26)
+
+It didn't before: a reload, Back or closing the page lost the word. Now leaving stops the word where it is, and it opens
+again by itself with its guesses, its hints and the time it had.
+
+- **It's kept like a paused game** (`public/paused.js`, `wordless` in `GAMES` of `arcade/paused.js`): on the device, and with
+  the profile of someone signed in, so it's in Continue and opens on any of their devices. A guest's stays on the device
+  for 30 days.
+- **It's kept the moment the page is hidden** and picked up again the moment it's back, and a copy is only handed out
+  once. So a word that's open on two devices is only played on one of them: the other goes back to How hard? with "This
+  game was picked up somewhere else.", and there's one score.
+- **What's kept is checked** (`thaw` in `public/app.js`): the word has to be in its theme, and the colors are worked out
+  again from the guesses. A word with no guess and no hint yet isn't kept, and a solved one is gone.
+- **A word from an adult theme** opens only on a device that may play adult themes, and keeps waiting on any other. Its line
+  in Continue doesn't name the theme.
+- Tests: `test/browser/wordless-keep.spec.js` and `test/continue.test.js`.
+
 ## Whose seat it is, and a tidier Remove Player card (2026-12-25)
 
 - **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game
