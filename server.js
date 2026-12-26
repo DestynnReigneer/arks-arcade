@@ -232,6 +232,8 @@ app.use('/api/spinsolve', require('./spinsolve/routes')({ requireAdmin, notify: 
 app.use('/api/trivia', require('./trivia/routes')({ requireAdmin, notify: notifyDiscord, whoIs: arks ? req => arks.current(req) : null }));
 app.use('/api/partdeux', require('./partdeux/routes'));
 app.use('/api/daredevil', require('./daredevil/routes'));
+// Only for the test suite: whoever isn't connected to a room has been gone for a while (arcade/away.js).
+if (process.env.NODE_ENV === 'test') app.post('/api/test/away/:game/:code', (req, res) => res.json(require('./arcade/away').hurry(req.params.game, req.params.code)));
 app.use('/api/sudoku', require('./sudoku/routes').router);
 app.use('/api/scuffle', require('./scuffle/routes'));
 app.use('/api/crisscross', require('./crisscross/routes'));

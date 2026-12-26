@@ -192,13 +192,18 @@
     applyThemeSkin(theme);
   }
 
+  // True once the adult themes are in the list. Until then a word from one can't be looked up.
+  let adultHere = false;
   async function refreshThemes() {
     try {
+      const wanted = adult.on;
       themes = await apiGet('/api/themes' + adultQuery('?'), adultHeaders());
+      adultHere = wanted;
     } catch (e) {
       // A PIN changed since this tab unlocked: quietly go back to family mode.
       if (!adult.on) throw e;
       setAdult(false);
+      adultHere = false;
       themes = await apiGet('/api/themes');
     }
     populateThemeSelect();
@@ -360,9 +365,13 @@
     lastResult = null;
     startTime = Date.now();
     hintsGiven = [];
+    // (The word that was being played is given up. One that was only waiting isn't this page's to erase.)
+    if (run) ArcadePaused.clear('wordless', mine);
     mine = ArcadePaused.owner();
-    kept = '';
+    ArcadePaused.began('wordless', mine);
+    run = '';
     away = 0;
+    ended = null;
     drawWord();
     loadPuzzle();
     updateHintUI();
@@ -378,40 +387,48 @@
     updateRowDisplay(0);
   }
 
-  // ---- A word you leave is kept (paused.js) ----
-  // Going somewhere else, or closing the page, stops the word where it is and keeps it: on this device, and with the
-  // profile of someone signed in, so it opens on any of their devices. It opens by itself the next time, with the time
-  // it had, and only one page ever has it. A word with no guess and no hint yet has nothing to keep.
+  // ---- A word you're in the middle of is kept (paused.js) ----
+  // After every guess and hint, and when the page is hidden or closed: on this device, and with the profile of someone
+  // signed in, so it opens on any of their devices, with the time it had. It opens by itself the next time. Whoever
+  // opens it somewhere else has it from then on, and this page hears so at its next guess or when it's looked at
+  // again. A word with no guess and no hint yet has nothing to keep.
   let mine = 'g:';      // whose word it is
-  let kept = '';        // the stamp of the kept copy, while the page is away
-  let away = 0;         // how long the word had been played when the page went away
+  let run = '';         // the word's id among the kept ones, the same on every device
+  let away = 0;         // how long the word had been played when the page went away, or 0
+  let ended = null;     // once it's over: was it still this page's word?
   const over = () => gameOver || guesses.length >= MAX_GUESSES || guesses[guesses.length - 1] === answer;
   const started = () => !!answer && !over() && (guesses.length > 0 || hintsUsed > 0);
+  // (While a guess is turning over, its letters are still in guessSlots. The next row starts empty.)
   const freeze = () => ({
-    v: 1, theme: currentTheme.id, adult: !!currentTheme.adult, difficulty, answer, guesses, typed: guessSlots, hints: hintsGiven,
-    puzzle, elapsedMs: Math.max(0, Math.round(away))
+    v: 1, theme: currentTheme.id, adult: !!currentTheme.adult, difficulty, answer, guesses, typed: revealing ? [] : guessSlots, hints: hintsGiven,
+    puzzle, elapsedMs: Math.max(0, Math.round(away || Date.now() - startTime))
   });
   const pausedLine = () => (guesses.length ? `Paused after ${guesses.length} guess${guesses.length === 1 ? '' : 'es'}` : '');
+  function keepWord() {
+    if (!started()) return;
+    const now = run = run || ArcadePaused.newRun();
+    ArcadePaused.keep('wordless', freeze(), pausedLine(), mine, { run, lost: () => { if (run === now && !gameOver) wordGone(); } });
+  }
+  // It's being played on another device (or in another tab) now.
+  function wordGone() {
+    noWord();
+    difficultyNote.textContent = 'This game was picked up somewhere else.';
+  }
   function leaveWord() {
-    if (kept || !started()) return;
-    away = Date.now() - startTime;
-    kept = ArcadePaused.keep('wordless', freeze(), pausedLine(), mine);
+    if (away || !started()) return;
+    away = Math.max(1, Date.now() - startTime);
+    keepWord();
   }
   function comeBack() {
-    if (!kept) return;
-    const asked = kept;
-    kept = '';
+    if (!away) return;
     startTime = Date.now() - away;
-    ArcadePaused.take('wordless', asked, mine).then(ok => {
-      if (ok || gameOver) return;
-      // It's being played on another device (or in another tab) now.
-      if (kept) { ArcadePaused.forget('wordless', mine); kept = ''; }
-      noWord();
-      difficultyNote.textContent = 'This game was picked up somewhere else.';
-    });
+    away = 0;
+    keepWord();   // (this says whether it's still this page's)
   }
   function noWord() {
     answer = '';
+    run = '';
+    away = 0;
     guesses = [];
     startTime = 0;
     clearTimeout(revealTimer);
@@ -431,19 +448,23 @@
     const waiting = () => now === looking && !answer && ArcadePaused.owner() === who;
     if (!found || !waiting()) return;
     const d = found.state;
-    // A word from an adult theme needs this device's adult pass, like the theme does. Without it, it keeps waiting.
-    if (d && d.adult && !adult.on && !TV) {
+    // A word from an adult theme needs this device's adult pass, like the theme does, and the adult themes in the
+    // list. Without them (a kid's device, or the arcade didn't answer), it keeps waiting.
+    if (d && d.adult && !(adult.on && adultHere)) {
+      if (TV) return;
       try {
         const pass = await AdultPass.get();
         if ((await apiPost('/api/adult-check', { pin: pass })).ok) { setAdult(true, pass); await refreshThemes(); }
-      } catch { /* not on this device */ }
-      if (!adult.on) return;
-    } else if (d && d.adult && !adult.on) return;
+      } catch { return; }
+      if (!adult.on || !adultHere) return;
+    }
     if (!waiting()) return;
-    if (!thaw(d)) { ArcadePaused.clear('wordless', who); return; }
+    if (!thaw(d)) { ArcadePaused.clear('wordless', who, found.stamp); return; }
     mine = who;
-    kept = found.stamp;
+    run = found.run || '';
+    ArcadePaused.own('wordless', found.stamp, mine);
     comeBack();
+    if (ArcadePaused.more('wordless')) ArcadeKit.toast(ArcadePaused.MORE, 4000);
   }
   // Puts a kept word back on the board. False for anything that isn't a word this page could have been in the middle of.
   function thaw(d) {
@@ -468,7 +489,7 @@
     guessSlots = new Array(wordLen).fill('');
     gameOver = false;
     lastResult = null;
-    away = d.elapsedMs;
+    away = Math.max(1, d.elapsedMs);
     drawWord();
     puzzleToken++;
     puzzle = { category: text(d.puzzle && d.puzzle.category) || theme.subject || 'Word', clue: text(d.puzzle && d.puzzle.clue), endsLike: text(d.puzzle && d.puzzle.endsLike) };
@@ -611,6 +632,7 @@
       hintsUsed++;
       giveHint({ kind });
       updateHintUI();
+      keepWord();
       return;
     }
     const candidates = [];
@@ -623,6 +645,7 @@
     guessSlots[idx] = answer[idx];
     updateRowDisplay(guesses.length);
     updateHintUI();
+    keepWord();
   }
   // One hint, on the screen and in the list of hints this word has had.
   function giveHint(h) {
@@ -655,10 +678,12 @@
     guesses.push(guess);
     updateHintUI();
 
+
     const isWin = guess === answer;
     const isLastGuess = guesses.length === MAX_GUESSES;
 
     revealing = true;
+    keepWord();
     revealTimer = setTimeout(() => {
       revealing = false;
       if (isWin) {
@@ -738,6 +763,9 @@
   // picked under "Who played?"). The server works the score out again from what's sent.
   function endGame(won) {
     gameOver = true;
+    // (The word can have been picked up somewhere else since the last guess: then it, and its score, are there.)
+    ended = ArcadePaused.finish('wordless', mine);
+    run = '';
     const elapsedMs = Date.now() - startTime;
     const guessesUsed = guesses.length;
     const score = computeScoreClient({ won, guesses: guessesUsed, hintsUsed, elapsedMs });
@@ -756,6 +784,7 @@
         ? ` · ${r.guesses} guess${r.guesses === 1 ? '' : 'es'} · ${r.hintsUsed} hint${r.hintsUsed === 1 ? '' : 's'} · ${secs}s`
         : ''),
       save: r.won && r.score > 0 ? async who => {
+        if (!(await ended)) throw new Error('This game was picked up somewhere else.');
         const out = await apiPost('/api/leaderboard', {
           ...who, themeId: r.themeId, won: r.won, guesses: r.guesses, hintsUsed: r.hintsUsed,
           word: r.word, elapsedMs: r.elapsedMs, difficulty: r.difficulty

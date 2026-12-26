@@ -1,0 +1,283 @@
+'use strict';
+
+// One kept game is played, and scored, once (public/paused.js, app.js, chess.js): when the page that kept it was
+// closing, when the arcade's answer got lost, when a page is hidden while a pickup is on its way, and when a new game
+// starts before the kept one is found.
+
+const path = require('node:path');
+const { test, expect } = require('@playwright/test');
+const { quietFonts, openPage } = require('./helpers');
+
+const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
+const shot = async (page, name) => {
+  if (!process.env.SEAT_SHOTS) return;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(process.env.SEAT_SHOTS, `${test.info().project.name}-${name}.png`) });
+};
+const who = () => (test.info().project.name === 'phone' ? 'kim' : 'alex');
+async function open(browser, to, as = who()) {
+  const ctx = await browser.newContext();
+  await ctx.addCookies([{ name: 'fake_as', value: as, url: `http://127.0.0.1:${PORT + 1}` }]);
+  const page = await ctx.newPage();
+  await quietFonts(page);
+  await page.goto(`/auth/signin?return=${encodeURIComponent(to)}`);
+  await page.waitForURL(u => new URL(u).pathname === to);
+  await page.waitForFunction(() => typeof ArcadeProfile !== 'undefined' && !!ArcadeProfile.token());
+  return { ctx, page, close: () => ctx.close() };
+}
+const onArcade = (page, game = 'wordless') => page.evaluate(async g => (await (await fetch(`/api/paused/${g}`, { headers: { 'X-Profile-Token': ArcadeProfile.token() } })).json()), game);
+// Nothing left over from another test.
+const clean = (page, game = 'wordless') => page.evaluate(async g => {
+  const h = { 'X-Profile-Token': ArcadeProfile.token() };
+  for (let i = 0; i < 6; i++) { const d = await (await fetch(`/api/paused/${g}`, { headers: h })).json(); if (!d.paused) break; await fetch(`/api/paused/${g}?stamp=${d.paused.stamp}`, { method: 'DELETE', headers: h }); }
+  for (const k of Object.keys(localStorage)) if (k.startsWith(`paused.${g}.`)) localStorage.removeItem(k);
+}, game);
+const hide = (page, on) => page.evaluate(h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+
+const answer = page => page.evaluate(() => WordlessTest.answer()).catch(() => '');
+async function start(page) {
+  await page.locator('.difficulty-choice', { hasText: 'Normal' }).click();
+  await expect(page.locator('.board-row')).toHaveCount(6);
+}
+async function wrongGuess(page) {
+  const word = await answer(page), before = await page.locator('.tile.correct, .tile.present, .tile.absent').count();
+  const letter = 'qxzjv'.split('').find(l => !word.includes(l));
+  for (let i = 0; i < word.length; i++) await page.keyboard.press(letter);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tile.correct, .tile.present, .tile.absent')).toHaveCount(before + word.length);
+  await page.waitForTimeout(400);
+}
+const solve = async page => { for (const c of await answer(page)) await page.keyboard.press(c); await page.keyboard.press('Enter'); };
+const scored = page => page.waitForResponse(r => /api\/leaderboard/.test(r.url()) && r.request().method() === 'POST');
+const MOVED = 'This game was picked up somewhere else.';
+
+test('a page that closed on a word doesn\'t get it back after it was finished somewhere else', async ({ browser }) => {
+  test.slow();
+  const home = await open(browser, '/');
+  await clean(home.page);
+  const one = await open(browser, '/wordless.html');
+  await start(one.page);
+  await wrongGuess(one.page);
+  const word = await answer(one.page);
+  await openPage(one.page, '/trophies.html');
+  // What the page noted on its way out is what it could be sure of: that the arcade had it, it never heard.
+  const forget = () => one.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('paused.wordless.')) { const r = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...r, sent: false })); } });
+  await forget();
+  const two = await open(browser, '/wordless.html');
+  await expect.poll(() => answer(two.page)).toBe(word);
+  // Put down and picked up a few times, so it's many copies later.
+  for (let i = 0; i < 3; i++) { await hide(two.page, true); await two.page.waitForTimeout(150); await hide(two.page, false); await two.page.waitForTimeout(150); }
+  const posted = scored(two.page);
+  await solve(two.page);
+  expect((await posted).status()).toBe(201);
+  expect((await onArcade(two.page)).paused).toBe(null);
+  await openPage(one.page, '/wordless.html');
+  await one.page.waitForTimeout(700);
+  expect(await answer(one.page)).toBe('');
+  expect((await onArcade(two.page)).paused).toBe(null);
+  for (const d of [home, one, two]) await d.close();
+});
+
+test('when the arcade\'s answer to a keep gets lost, only one device plays the word', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  await openPage(one.page, '/wordless.html');
+  await start(one.page);
+  await one.page.route('**/api/paused/wordless', async r => { if (r.request().method() === 'PUT') { await r.fetch(); await r.abort(); } else await r.continue(); });
+  await wrongGuess(one.page);
+  const word = await answer(one.page);
+  await hide(one.page, true);
+  await one.page.waitForTimeout(500);
+  const two = await open(browser, '/wordless.html');
+  await expect.poll(() => answer(two.page)).toBe(word);
+  await one.page.unroute('**/api/paused/wordless');
+  await hide(one.page, false);
+  await expect(one.page.locator('#difficultyNote')).toHaveText(MOVED);
+  expect(await answer(one.page)).toBe('');
+  expect(await answer(two.page)).toBe(word);
+  await clean(two.page);
+  for (const d of [one, two]) await d.close();
+});
+
+test('a page hidden again while it asks for its word back doesn\'t hand the arcade a second one', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  await openPage(one.page, '/wordless.html');
+  await start(one.page);
+  await wrongGuess(one.page);
+  const word = await answer(one.page);
+  await hide(one.page, true);
+  await one.page.waitForTimeout(400);
+  const two = await open(browser, '/wordless.html');
+  await expect.poll(() => answer(two.page)).toBe(word);
+  await two.page.waitForTimeout(300);
+  await one.page.route('**/api/paused/wordless*', async r => { await new Promise(x => setTimeout(x, 800)); await r.continue(); });
+  await hide(one.page, false);
+  await hide(one.page, true);
+  await expect(one.page.locator('#difficultyNote')).toHaveText(MOVED);
+  const there = await onArcade(two.page);
+  expect(there.waiting).toBe(0);
+  // Played on where it was opened, it's still that device's.
+  await wrongGuess(two.page);
+  expect(await answer(two.page)).toBe(word);
+  expect((await onArcade(two.page)).paused.detail).toBe('Paused after 2 guesses');
+  await clean(two.page);
+  for (const d of [one, two]) await d.close();
+});
+
+test('a word left open on one device is in Continue on another, and solving it on both scores once', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  await openPage(one.page, '/wordless.html');
+  await start(one.page);
+  await wrongGuess(one.page);
+  await wrongGuess(one.page);
+  const word = await answer(one.page);
+  // Nothing is hidden or closed: the page is just left there.
+  const two = await open(browser, '/');
+  await expect(two.page.locator('#continue li', { hasText: 'Wordless' })).toContainText('Paused after 2 guesses');
+  await two.page.locator('#continue li', { hasText: 'Wordless' }).locator('a').click();
+  await expect.poll(() => answer(two.page)).toBe(word);
+  // The next row is empty, as it was.
+  expect(await two.page.locator('.board-row').nth(2).innerText()).toBe('');
+  await two.page.waitForTimeout(300);
+  let posts = 0;
+  for (const p of [one.page, two.page]) p.on('request', r => { if (/api\/leaderboard/.test(r.url()) && r.method() === 'POST') posts++; });
+  // The first device never heard. It solves the word anyway: that score isn't its own to save anymore.
+  await solve(one.page);
+  await expect(one.page.locator('.ew-card')).toContainText(MOVED, { timeout: 15000 });
+  await shot(one.page, 'wordless-solved-elsewhere');
+  expect(posts).toBe(0);
+  const posted = scored(two.page);
+  await solve(two.page);
+  expect((await posted).status()).toBe(201);
+  expect(posts).toBe(1);
+  for (const d of [one, two]) await d.close();
+});
+
+test('a new word started before the kept one is found doesn\'t erase it', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  await openPage(one.page, '/wordless.html');
+  await start(one.page);
+  await wrongGuess(one.page);
+  const first = await answer(one.page);
+  await openPage(one.page, '/trophies.html');
+  const two = await open(browser, '/');
+  await two.page.route('**/api/paused/wordless', async r => { if (r.request().method() === 'GET') await new Promise(x => setTimeout(x, 2500)); await r.continue(); });
+  await two.page.goto('/wordless.html');
+  await start(two.page);
+  await two.page.waitForTimeout(3200);
+  await wrongGuess(two.page);
+  await two.page.unroute('**/api/paused/wordless');
+  await two.page.waitForTimeout(300);
+  const now = await onArcade(two.page);
+  expect(now.waiting).toBe(1);
+  expect(now.paused.state.answer).toBe(await answer(two.page));
+  // Solved, and the one that waited opens next.
+  await solve(two.page);
+  await expect(two.page.locator('.ew-card')).toBeVisible({ timeout: 15000 });
+  await expect.poll(async () => ((await onArcade(two.page)).paused || { state: {} }).state.answer).toBe(first);
+  await clean(two.page);
+  for (const d of [one, two]) await d.close();
+});
+
+test('the same in a game that waits behind Continue: the paused one stays, and the page says there\'s another', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/snake.html');
+  await clean(one.page, 'snake');
+  const play = async page => {
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => page.evaluate(() => SnakeTest.state())).toBe('playing');
+    await page.waitForTimeout(400);
+    const kept = page.waitForResponse(r => /api\/paused\/snake/.test(r.url()) && r.request().method() === 'PUT');
+    await page.keyboard.press('p');
+    await kept;
+  };
+  await openPage(one.page, '/snake.html');
+  await play(one.page);
+  const first = (await onArcade(one.page, 'snake')).paused.stamp;
+  const two = await open(browser, '/');
+  await two.page.route('**/api/paused/snake', async r => { if (r.request().method() === 'GET') await new Promise(x => setTimeout(x, 2000)); await r.continue(); });
+  await two.page.goto('/snake.html');
+  await two.page.waitForFunction(() => typeof SnakeTest !== 'undefined');
+  await play(two.page);
+  await two.page.unroute('**/api/paused/snake');
+  const now = await onArcade(two.page, 'snake');
+  expect(now.waiting).toBe(1);
+  expect(now.paused.stamp).not.toBe(first);
+  await openPage(two.page, '/snake.html');
+  await expect(two.page.locator('.held-more')).toHaveText('Your other paused game opens after this one.');
+  await shot(two.page, 'snake-two-paused');
+  await clean(two.page, 'snake');
+  await openPage(two.page, '/snake.html');
+  await expect(two.page.locator('.held-more')).toBeHidden();
+  for (const d of [one, two]) await d.close();
+});
+
+test('a kept adult word isn\'t erased when the adult themes don\'t load', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  const theme = await one.page.evaluate(async () => {
+    const pass = await AdultPass.get();
+    const themes = await (await fetch('/api/themes?adult=1', { headers: { 'X-Adult-Pin': pass } })).json();
+    const t = themes.find(x => x.adult);
+    const word = t.words.find(w => w.length === 5) || t.words[0];
+    await fetch('/api/paused/wordless', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': ArcadeProfile.token() },
+      body: JSON.stringify({ state: { v: 1, theme: t.id, adult: true, difficulty: 'normal', answer: word, guesses: ['z'.repeat(word.length)], typed: [], hints: [], puzzle: {}, elapsedMs: 5000 }, detail: 'Paused after 1 guess', stamp: 'adultword1', replaces: [] }) });
+    return { id: t.id, word };
+  });
+  await one.page.route('**/api/themes?adult=1*', r => r.abort());
+  await openPage(one.page, '/wordless.html');
+  await one.page.waitForTimeout(800);
+  expect(await answer(one.page)).toBe('');
+  expect((await onArcade(one.page)).paused.stamp).toBe('adultword1');
+  await one.page.unroute('**/api/themes?adult=1*');
+  await openPage(one.page, '/wordless.html');
+  await expect.poll(() => answer(one.page)).toBe(theme.word);
+  await clean(one.page);
+  await one.close();
+});
+
+test('a paused game of Chess says which it is, opens from Continue instead of the room, and is on the screen after Back', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/chess.html');
+  await clean(one.page, 'chess-here');
+  await openPage(one.page, '/chess.html');
+  if (test.info().project.name === 'phone') await one.page.setViewportSize({ width: 320, height: 568 });
+  await one.page.locator('#levelSeg [data-level="easy"]').click();
+  await one.page.locator('#goBtn').scrollIntoViewIfNeeded();
+  await one.page.locator('#goBtn').click();
+  await one.page.locator('.sq[aria-label="e2"]').click();
+  await one.page.locator('.sq[aria-label="e4"]').click();
+  await expect.poll(() => one.page.evaluate(() => !ChessTest.thinking() && ChessTest.moves().length)).toBe(2);
+  // Kept after the move, with the page still open.
+  await expect.poll(async () => ((await onArcade(one.page, 'chess-here')).paused || {}).detail).toBe('Paused after 2 moves against the computer');
+  await one.page.locator('.ah-back').click();
+  const kept = one.page.locator('#keptBtn');
+  await expect(kept).toBeInViewport({ ratio: 1 });
+  await expect(kept).toContainText('Against the computer');
+  await shot(one.page, 'chess-kept-says-which');
+  // A lobby in this tab, left by the arcade's own name, and then the paused game's row.
+  await one.page.locator('#modeSeg [data-mode="host"]').click();
+  await expect(one.page.locator('#lobby')).toBeVisible();
+  await openPage(one.page, '/');
+  const row = one.page.locator('#continue li', { hasText: 'Paused after 2 moves against the computer' });
+  await row.locator('a').click();
+  await one.page.waitForURL(/chess\.html/);
+  await expect(kept).toBeVisible();
+  await expect(one.page.locator('#lobby')).toBeHidden();
+  await kept.click();
+  await expect.poll(() => one.page.evaluate(() => ChessTest.moves().length)).toBe(2);
+  // Without the paused game in the address, the tab still goes back to its room.
+  await openPage(one.page, '/chess.html');
+  await expect(one.page.locator('#lobby')).toBeVisible();
+  await one.page.locator('#lobbyLeave').click();
+  await clean(one.page, 'chess-here');
+  await one.close();
+});

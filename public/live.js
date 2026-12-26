@@ -25,6 +25,12 @@
 //                    another device now?
 //   ArcadeLive.elsewhere(game, code, enter)   says so, and offers the game back. The page
 //                    has left the room by then; enter(seat) is how it goes in again.
+//
+// And when someone is away from a game that's going (arcade/away.js):
+//
+//   ArcadeLive.saved()   says where the game they just left with Back can be found.
+//   ArcadeLive.hostNews(code, { name, you, lost })   says who the host is now, when that changed.
+//   ArcadeLive.away()    the small Away beside a player's name.
 
 window.ArcadeLive = (() => {
   const GAVE_UP = 2;   // EventSource.CLOSED. 0 means the browser is already trying again by itself.
@@ -67,7 +73,32 @@ window.ArcadeLive = (() => {
     } catch { /* it stays */ }
   }
 
+  // What's still open over a game this page isn't in anymore: a question (answered with its no), or the QR code.
+  function closeCards() {
+    for (const card of document.querySelectorAll('.ab-confirm, .qr-big')) card.click();
+    for (let i = 0; i < 3 && window.ArcadeRemoval && ArcadeRemoval.closeTop && ArcadeRemoval.closeTop(); i++) { /* the host's card about a player */ }
+  }
+  // (ArcadeKit is a const of its own script, not a property of window.)
+  const say = (text, ms) => { if (typeof ArcadeKit !== 'undefined') ArcadeKit.toast(text, ms); };
+  const saved = () => say('Your game is saved. Find it in Continue on the arcade\'s home page.', 4000);
+  let hostOf = '', hostIs = '';
+  function hostNews(code, { name, you, lost = false }) {
+    const now = you ? '*' : name, was = hostOf === code ? hostIs : '';
+    hostOf = code;
+    hostIs = now;
+    if (was === now || !(was || lost)) return;
+    say(you ? 'You\'re the host now.' : `${name} is the host now.`, 4000);
+  }
+  function away() {
+    const tag = document.createElement('span');
+    tag.className = 'away-tag';
+    tag.textContent = 'Away';
+    tag.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10px;line-height:1.5;font-weight:700;letter-spacing:0;background:#3a2f5e;color:#fff;vertical-align:middle';
+    return tag;
+  }
+
   async function elsewhere(game, code, enter, headers) {
+    closeCards();
     // The room's name in the address would take the game back by itself on the next reload. The page
     // can still step back to the address it was opened with (topbar.js), so that one is cleared too.
     forgetRoom();
@@ -75,8 +106,8 @@ window.ArcadeLive = (() => {
     if (!(await ArcadeBack.ask('This game was picked up somewhere else.', { yes: 'Play here', no: 'OK', settle: true }))) return;
     const seat = await mySeat(game, code, headers);
     if (seat) enter(seat);
-    else if (window.ArcadeKit) ArcadeKit.toast('This game isn\'t available.');
+    else say('This game isn\'t available.');
   }
 
-  return { retry, mySeat, wasMoved, elsewhere };
+  return { retry, mySeat, wasMoved, elsewhere, closeCards, saved, hostNews, away };
 })();

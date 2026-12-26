@@ -21,7 +21,7 @@ window.PartyLobby = (() => {
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const token = () => (typeof ArcadeProfile !== 'undefined' ? ArcadeProfile.token() : null);
   const headers = () => (token() ? { 'X-Profile-Token': token() } : {});
-  const toast = msg => (window.ArcadeKit ? ArcadeKit.toast(msg) : null);
+  const toast = msg => (typeof ArcadeKit !== 'undefined' ? ArcadeKit.toast(msg) : null);
 
   function attach({ game, title, enterRoom, creds }) {
     const API = `/api/${game}`;

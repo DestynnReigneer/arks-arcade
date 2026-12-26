@@ -2335,6 +2335,12 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('removals: ' + label, passed);
   }
+  // Paused games after going back a version and forward again (test/paused-versions-check.js).
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/paused-versions-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
+    for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('paused games: ' + label, passed);
+  }
   // The day's screenshot limit, over every way a removal can arrive (test/picture-limit-check.js).
   {
     const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/picture-limit-check.js')],

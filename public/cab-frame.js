@@ -199,7 +199,7 @@ const CabFrame = (() => {
       CAB.warm(g.scene, g.cam);
       return true;
     }
-    const heldBtns = canKeep ? Paused.buttons(heldEl, { onContinue: () => resume(), onNew: () => keeper.wantNew() }) : null;
+    const heldBtns = canKeep ? Paused.buttons(heldEl, { onContinue: () => resume(), onNew: () => keeper.wantNew(), game: g.id }) : null;
     function showHeld(on) {
       stage.classList.toggle('held', on); heldEl.hidden = !on;
       if (heldBtns) heldBtns.show(on);

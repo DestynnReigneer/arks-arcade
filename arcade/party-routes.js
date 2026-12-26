@@ -85,7 +85,7 @@ function makeRoutes({ tables, config }) {
   // Your own seat, on this device instead (seats.js).
   router.post('/rooms/:code/seat', limiter, async (req, res, next) => {
     try {
-      const profile = await seats.whose(req, res, tables.going(req.params.code));
+      const profile = await seats.whose(req, res, tables.going(req.params.code), who => tables.hasLeft(req.params.code, who));
       const kid = await adultJoin.kid(req);
       adultJoin.refuse(kid, tables.isAdult(tables.room(req.params.code).level));
       const { table, player } = tables.seatFor(req.params.code, profile, kid, req.arcadeDev);

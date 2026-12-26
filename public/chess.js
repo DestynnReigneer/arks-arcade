@@ -78,6 +78,9 @@
   }
 
   function show(screen) {
+    // (From the bottom of a scrolled-down page, what's at the top of the setup would be off the screen.)
+    // (After Back the browser puts the page where it was scrolled to before, a moment later.)
+    if (screen === 'setup' && $('setup').classList.contains('hidden')) for (const ms of [0, 60, 160]) setTimeout(() => { if (!$('setup').classList.contains('hidden')) window.scrollTo(0, 0); }, ms);
     for (const id of ['setup', 'create', 'find', 'lobby', 'game']) $(id).classList.toggle('hidden', id !== screen);
     if (screen !== 'find') stopFinding();
     const tvBoard = $('boardWrap').closest('.tv-stage');
@@ -93,7 +96,6 @@
     try {
       // Asks before the paused one goes. (Once it's gone, this is Start again.)
       if (S.held) return void paused.wantNew().then(() => { if (!S.held && !$('setup').classList.contains('hidden')) start(); });
-      paused.began();
       return newLocalGame(color);
     } catch (e) {
       $('setupMsg').textContent = e.message;
@@ -197,6 +199,7 @@
   // ---- games on this phone (computer, or pass and play) ---------------------------
 
   function newLocalGame(color) {
+    paused.began();
     leaveRoom();
     S.state = E.fromFen();
     S.history = [];
@@ -237,6 +240,8 @@
     await animateMove(played, theirs ? 520 : 200);
     if (S.state !== game) return true;   // they left the game meanwhile
     S.animating = false;
+    // (Against the computer, once it has answered: until then closing the page keeps it.)
+    if (S.mode === 'local' || S.state.turn === S.me) keepHere();
     // Pass and play turns the board around only after the move has landed.
     if (S.mode === 'local' && !S.ended) await new Promise(r => setTimeout(r, 350));
     render();
@@ -274,6 +279,7 @@
     S.ended = null;
     clearPick();
     render();
+    keepHere();
     if (S.mode === 'ai' && S.state.turn !== S.me) computerMove();
   }
 
@@ -300,11 +306,16 @@
     $('keptBtn').classList.toggle('hidden', !on);
     $('goBtn').classList.toggle('primary', !on);
     $('goBtn').classList.toggle('ghost', on);
+    if (!on) return;
+    $('keptWhat').textContent = `${S.held && S.held.mode === 'local' ? 'Two players on one device' : 'Against the computer'}${paused.more() ? `. ${ArcadePaused.MORE}` : ''}`;
   }
+  // Kept after every move (there's nothing to keep with every move taken back).
+  function keepHere() { if (here()) paused.keep(); else if (S.mode !== 'room' && S.state && !S.ended && !S.moves.length) paused.drop(); }
   const paused = ArcadePaused.keeper('chess-here', {
+    stays: true,
     at: () => (here() ? (S.away ? 'paused' : 'live') : S.held ? 'held' : S.ended && !$('game').classList.contains('hidden') ? 'over' : $('setup').classList.contains('hidden') ? 'live' : 'ready'),
     freeze: () => ({ v: 1, mode: S.mode, level: S.level, me: S.me, suggestions: S.suggestions, moves: S.played }),
-    line: () => `Paused after ${S.moves.length} move${S.moves.length === 1 ? '' : 's'}`,
+    line: () => `Paused after ${S.moves.length} move${S.moves.length === 1 ? '' : 's'} ${S.mode === 'local' ? 'on one device' : 'against the computer'}`,
     load: d => { S.held = replay(d); return !!S.held; },
     hold: () => offer(true),
     fresh: () => { S.held = null; S.state = null; S.away = false; offer(false); ArcadeEnd.clear(); show('setup'); },
@@ -341,11 +352,12 @@
     show('game');
     ArcadeEnd.clear();
     render();
+    paused.keep();   // (this says whether it's still this page's to play)
     if (S.mode === 'ai' && S.state.turn !== S.me) computerMove();
   }
   // The page is hidden or closed in the middle of a game: it's kept. Back on the page, it's picked up again.
   function stepAway() { if (here() && !S.away) { S.away = true; paused.keep(); } }
-  function stepBack() { if (S.away) { S.away = false; paused.pickUp(); } }
+  function stepBack() { if (S.away) { S.away = false; if (here()) paused.keep(); } }
   document.addEventListener('visibilitychange', () => (document.hidden ? stepAway() : stepBack()));
   addEventListener('pagehide', stepAway);
   addEventListener('pageshow', e => { if (e.persisted) stepBack(); });
@@ -358,6 +370,8 @@
   function enterRoom(r) {
     S.room = { code: r.code, playerId: r.playerId, token: r.token };
     try { sessionStorage.setItem('chess.room', JSON.stringify(S.room)); } catch { /* unavailable */ }
+    // (A reload from here on is about this game, not the paused one the page was opened for.)
+    try { const u = new URL(location.href); if (u.searchParams.has('kept')) { u.searchParams.delete('kept'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } } catch { /* it stays */ }
     S.mode = 'room';
     S.me = r.color;
     S.ended = null;
@@ -467,6 +481,8 @@
   // The room went away on its own: back to a setup that can start another game.
   function roomGone() {
     ArcadeEnd.clear();
+    // (What was still open over the game goes with it.)
+    for (const id of ['promoView', 'drawOfferView']) $(id).classList.add('hidden');
     leaveRoom();
     $('gameChat').classList.add('hidden');
     if (S.mode === 'room') setMode('ai');
@@ -849,6 +865,8 @@
     if (S.overShown === key) return;
     S.overShown = key;
     const e = S.ended;
+    // (It can have been picked up somewhere else since the last move: then it, and its score, are there.)
+    const mine = S.mode === 'room' ? Promise.resolve(true) : paused.finish();
     const won = e.winner && (S.mode === 'local' || e.winner === S.me);
     const scoring = S.mode === 'ai' && e.winner === S.me;
     const points = scoring ? winPoints() : null;
@@ -860,6 +878,7 @@
       score: points,
       detail: `Over in ${myMoves} moves.` + (e.reason === 'stalemate' ? ' Stalemate: no legal moves, but not in check, so nobody wins.' : ''),
       save: scoring ? async who => {
+        if (!(await mine)) throw new Error('This game was picked up somewhere else.');
         const r = await ArcadeKit.saveScore('chess', { ...who, score: points, board: level, detail });
         return { rank: r.rank, id: r.id, where: `on vs ${LEVEL_NAME[level] || level}` };
       } : null,
@@ -1009,6 +1028,7 @@
     render();
     showOver();
   });
+  $('promoView').addEventListener('click', e => { if (e.target === $('promoView')) $('promoView').classList.add('hidden'); });
   $('drawAccept').addEventListener('click', () => { $('drawOfferView').classList.add('hidden'); roomAct('accept-draw'); });
   $('drawDecline').addEventListener('click', () => { $('drawOfferView').classList.add('hidden'); roomAct('decline-draw'); });
   // Tapping the result line under the board brings the results back.
@@ -1061,7 +1081,8 @@
   const roomParam = (params.get('room') || params.get('join') || '').toUpperCase().slice(0, 4);
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem('chess.room') || 'null'); } catch { /* nothing saved */ }
-  if (saved && saved.code && (!roomParam || saved.code === roomParam)) {
+  // (kept: the paused game on this device, from the Continue row. The room this tab was in is in that row too.)
+  if (saved && saved.code && (roomParam ? saved.code === roomParam : !params.has('kept'))) {
     // Coming back to a two-phone game after a refresh.
     S.room = saved;
     S.mode = 'room';

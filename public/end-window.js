@@ -33,6 +33,7 @@
 //     delay: 600,                         // wait this long first (a new game cancels it)
 //   });
 //   ArcadeEnd.clear()     // a new game started, or back to setup: forget the results
+//   ArcadeEnd.setAgain(fn)   // Play again changed hands: this player can now (fn), or can't anymore (null)
 //   ArcadeEnd.close()     // put the card away (the results stay in ☰)
 //
 // rows: [{ id, name, avatar, score (text), detail }]; ArcadeEnd.boardRows(list, fmt)
@@ -65,6 +66,7 @@ window.ArcadeEnd = (() => {
   let tab = null;
   let gen = 0;             // goes up with every new game, so late answers and timers are dropped
   let timer = null;
+  let coming = null;       // what show() was given while its delay lasts
   let openedAt = 0;
   let players = null;      // the TV's "Who played?" list
   let pick = 0;
@@ -112,8 +114,10 @@ window.ArcadeEnd = (() => {
   function show(opts) {
     clearTimeout(timer);
     const mine = ++gen;
+    coming = opts = { ...opts };
     const go = () => {
       timer = null;
+      coming = null;
       if (mine !== gen) return;
       cfg = { ...opts };
       if (P() && P().askSignIn) P().askSignIn();
@@ -189,11 +193,19 @@ window.ArcadeEnd = (() => {
     sync();
   }
 
+  function setAgain(fn) {
+    if (coming) coming.again = fn;
+    if (!cfg || !!cfg.again === !!fn) return;
+    cfg.again = fn;
+    if (view === 'main') render();
+  }
+
   // A new game, or back to setup: the results go, and so does anything still on its way.
   function clear() {
     gen++;
     clearTimeout(timer);
     timer = null;
+    coming = null;
     cfg = null;
     save = null;
     close();
@@ -497,7 +509,7 @@ window.ArcadeEnd = (() => {
   window.addEventListener('scroll', () => { if (view) place(); }, { passive: true });
 
   return {
-    show, clear, close, closeTop,
+    show, clear, close, closeTop, setAgain,
     reopen: () => open('main'),
     boardRows, sharedBoard, boardWho, NO_NAME,
     get isOpen() { return !!view; },

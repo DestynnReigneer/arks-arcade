@@ -32,7 +32,7 @@ function collect(viewer = null) {
   // Rambler: a room can be joined at any time, even in the middle of a round.
   for (const l of require('../rambler/rooms').lobbies(viewer)) {
     add('rambler', {
-      adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max,
+      adult: l.adult, code: l.code, mine: !!l.mine, host: l.host, players: l.count, max: l.max,
       status: l.status === 'playing' ? 'live' : l.status,
       detail: `${l.size === 5 ? '5x5' : '4x4'} board${l.adult ? ' · Unfiltered' : ''}`
     });
@@ -42,7 +42,7 @@ function collect(viewer = null) {
   // Only lobbies: a game in progress can be saved for weeks, and it's nobody else's.
   for (const l of chess.lobbies(viewer)) {
     add('chess', {
-      code: l.code, host: l.host, players: l.count, max: l.max, status: l.status,
+      code: l.code, mine: !!l.mine, host: l.host, players: l.count, max: l.max, status: l.status,
       detail: 'Multiplayer-Multiple devices'
     });
   }
@@ -50,7 +50,7 @@ function collect(viewer = null) {
   // Spin & Solve: lobbies only, since a game that's going takes nobody new.
   for (const l of require('../spinsolve/rooms').lobbies(viewer)) {
     add('spinsolve', {
-      adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max, status: l.status,
+      adult: l.adult, code: l.code, mine: !!l.mine, host: l.host, players: l.count, max: l.max, status: l.status,
       detail: `${l.settings.rounds} round${l.settings.rounds === 1 ? '' : 's'} · ${l.settings.packLabel || l.settings.levelLabel}`
     });
   }
@@ -60,7 +60,7 @@ function collect(viewer = null) {
   const trivia = require('../trivia/rooms');
   for (const l of trivia.lobbies(viewer)) {
     add('trivia', {
-      adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max,
+      adult: l.adult, code: l.code, mine: !!l.mine, host: l.host, players: l.count, max: l.max,
       status: l.status === 'full' ? 'full' : l.status === 'playing' ? 'live' : 'open',
       detail: l.question ? `Game started · question ${l.question.index} of ${l.question.total}` : (l.adult ? l.level : 'Everyone on their own device')
     });
@@ -70,7 +70,7 @@ function collect(viewer = null) {
   for (const [game, mod] of [['partdeux', '../partdeux/tables'], ['daredevil', '../daredevil/tables']]) {
     for (const l of require(mod).lobbies(viewer)) {
       add(game, {
-        adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max, status: l.status,
+        adult: l.adult, code: l.code, mine: !!l.mine, host: l.host, players: l.count, max: l.max, status: l.status,
         detail: `${l.level[0].toUpperCase() + l.level.slice(1)} deck${l.drinking ? ' · 🍺' : ''}`
       });
     }
@@ -79,7 +79,7 @@ function collect(viewer = null) {
   // Shuffle Scuffle: latecomers can jump in mid-game, on the next word.
   for (const l of require('../scuffle/rooms').lobbies(viewer)) {
     add('scuffle', {
-      adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max,
+      adult: l.adult, code: l.code, mine: !!l.mine, host: l.host, players: l.count, max: l.max,
       status: l.status === 'playing' ? 'live' : l.status,
       detail: l.round ? `Game started · round ${l.round.index} of ${l.round.total}` : `${l.rounds} rounds · ${l.seconds}s each${l.adult ? ' · Unfiltered' : ''}`
     });
@@ -88,7 +88,7 @@ function collect(viewer = null) {
   // Words with Family: lobbies waiting for players. A game that has started is nobody else's.
   for (const l of require('../crisscross/games').lobbies(viewer)) {
     add('crisscross', {
-      adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max, status: l.status,
+      adult: l.adult, code: l.code, mine: !!l.mine, host: l.host, players: l.count, max: l.max, status: l.status,
       detail: `${l.adult ? 'Unfiltered words' : 'Family words'} · a turn whenever you're free`
     });
   }
@@ -125,7 +125,13 @@ const listLimiter = require('express-rate-limit').rateLimit({
 });
 router.get('/lobby', listLimiter, (req, res) => {
   const viewer = require('./profiles').verify(req.get('X-Profile-Token')) || null;
-  res.json({ rooms: collect(viewer), publicUrl: publicUrl() });
+  let rooms = collect(viewer);
+  // A game this person is in the middle of is in their Continue row, so it isn't here a second time.
+  if (rooms.some(r => r.mine)) {
+    const theirs = new Set(require('./continue').listFor(viewer).map(g => `${g.game}:${g.ref}`));
+    rooms = rooms.filter(r => !(r.mine && theirs.has(`${r.game}:${r.code}`)));
+  }
+  res.json({ rooms, publicUrl: publicUrl() });
 });
 
 // A QR code as SVG. Only for links to this arcade, so it can't be used to

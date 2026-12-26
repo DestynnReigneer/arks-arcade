@@ -330,6 +330,9 @@ window.ArcadeBack = (() => {
       // and Tab move between the two.
       const stay = root.querySelector('[data-stay]'), leave = root.querySelector('[data-leave]');
       const key = e => {
+        // (Two of these can be up: the keys are for the one on top.)
+        const all = document.querySelectorAll('.ab-confirm');
+        if (all[all.length - 1] !== root) return;
         e.stopPropagation();
         // (the browser's own keys stay the browser's: a reload, Back with Alt, the function keys)
         const k = String(e.key || '');

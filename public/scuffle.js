@@ -459,8 +459,10 @@
       toast('The host switched the game mode to adult, you have been removed.', 8000);
     });
     // The same person opened the game on another device (or in another tab), so this one is out of it.
-    const moved = () => { ArcadeEnd.clear(); leaveRoom(); show('setup'); paintSetup(); ArcadeLive.elsewhere('scuffle', code, enterRoom); };
+    const moved = () => { ArcadeEnd.clear(); leaveRoom(); Blip.musicPlaying(false); show('setup'); paintSetup(); ArcadeLive.elsewhere('scuffle', code, enterRoom); };
     S.es.addEventListener('taken', moved);
+    // Left with Back in another tab: the seat waits for them.
+    S.es.addEventListener('left', () => { ArcadeEnd.clear(); leaveRoom(); Blip.musicPlaying(false); show('setup'); paintSetup(); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
@@ -510,6 +512,7 @@
     adultMode(snap.settings.dictionary === 'adult');
     document.body.classList.toggle('tv-screen', !!snap.isScreen);
     if (snap.phase === 'lobby') { Blip.musicPlaying(false); return renderLobby(snap); }
+    if (!snap.screen) ArcadeLive.hostNews(snap.code, { name: snap.hostName, you: snap.host, lost: snap.lostHost });
     if (snap.phase === 'playing') {
       startRound(`room:${snap.code}:${snap.index}:${snap.endsAt}`, snap.round.letters);
       S.found = snap.mine ? snap.mine.found : [];
@@ -604,6 +607,7 @@
       const li = document.createElement('li');
       li.innerHTML = '<span></span><small></small><b></b>';
       li.firstChild.textContent = p.name + (p.id === snap.you ? ' (you)' : '');
+      if (!p.online && p.id !== snap.you) li.firstChild.append(ArcadeLive.away());
       li.children[1].textContent = `+${p.roundScore.toLocaleString('en-US')} this round`;
       li.lastChild.textContent = p.score.toLocaleString('en-US');
       ol.appendChild(li);
@@ -611,6 +615,9 @@
     $('nextBtn').classList.toggle('hidden', over || !snap.host);
     $('nextBtn').textContent = snap.index + 2 === snap.totalRounds ? 'Last round' : 'Next round';
     $('waitNext').classList.toggle('hidden', over || snap.host);
+    // (The hosting can change hands while the results are up.)
+    const again = async () => { try { await roomPost('start'); } catch (e) { toast(e.message); } };
+    if (over) ArcadeEnd.setAgain(snap.host ? again : null);
     if (S.shownReveal !== key) {
       S.shownReveal = key;
       Blip.musicPlaying(false);
@@ -627,7 +634,7 @@
           detail: order.map(x => `${x.id === snap.you ? 'You' : x.name} ${x.score.toLocaleString('en-US')}`).join(' · '),
           scores: dailyBoard(snap.settings ? snap.settings.dictionary : S.dict),
           // Only the host starts the next game; everyone else waits for it.
-          again: snap.host ? async () => { try { await roomPost('start'); } catch (e) { toast(e.message); } } : null,
+          again: snap.host ? again : null,
           setup: backToMenu
         });
       }
@@ -716,6 +723,7 @@
         li.className = [p.id === s.you ? 'me' : '', p.gotFull ? 'star' : '', p.done ? 'done' : ''].join(' ').trim();
         li.innerHTML = '<span></span><b></b>';
         li.firstChild.textContent = `${p.name} (${p.count})`;
+        if (!p.online && p.id !== s.you) li.firstChild.append(ArcadeLive.away());
         li.lastChild.textContent = p.score.toLocaleString('en-US');
         li.title = `${p.name} has found ${p.count} word${p.count === 1 ? '' : 's'}${p.gotFull ? ', including the full word' : ''}.`;
         strip.appendChild(li);
@@ -995,9 +1003,11 @@
     news.t = setTimeout(() => { $('news').textContent = ''; }, 5000);
   }
 
+  // Someone signed in keeps their seat in a game that's going when they leave it: it's in Continue on the home page.
+  const keeps = () => !!(S.room && S.snap && !S.snap.isScreen && ['playing', 'reveal'].includes(S.snap.phase) && typeof ArcadeProfile !== 'undefined' && ArcadeProfile.token());
   function backToMenu() {
     ArcadeEnd.clear();
-    if (S.room) { roomPost('leave').catch(() => {}); leaveRoom(); }
+    if (S.room) { if (keeps()) ArcadeLive.saved(); roomPost('leave').catch(() => {}); leaveRoom(); }
     S.solo = null;
     S.roundKey = null;
     Blip.musicPlaying(false);

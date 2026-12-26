@@ -66,7 +66,9 @@ function draw(game, pid) {
   requireTurn(game, pid);
   if (game.phase !== 'draw') throw fail('Finish the card you drew first.', 409);
   const raw = game.deck.shift();
-  const others = game.players.filter(p => p.id !== pid);
+  // (A card that names someone names a player who's there, unless everyone else is away.)
+  const all = game.players.filter(p => p.id !== pid), there = all.filter(p => !p.out);
+  const others = there.length ? there : all;
   const other = others[crypto.randomInt(others.length)];
   const t = cards.TYPES[raw.type];
   game.card = { ...raw, text: raw.text.replace(/\{other\}/g, other.name), emoji: t.emoji, label: t.label, points: t.points, other: other.id };
@@ -106,9 +108,25 @@ function chicken(game, pid) {
 function next(game) {
   game.card = null;
   if (!game.deck.length) return finish(game);
-  game.turn = (game.turn + 1) % game.players.length;
+  // The turns go around without the players who are away. With fewer than two left the game waits for whoever is
+  // next, instead of handing one player every card.
+  const here = game.players.filter(p => !p.out), live = here.length >= 2 ? here : game.players;
+  do game.turn = (game.turn + 1) % game.players.length; while (!live.includes(current(game)));
   game.phase = 'draw';
   return game;
+}
+
+// Someone is away, or back. Their points stay.
+function setOut(game, pid, on) {
+  const p = game.players.find(x => x.id === pid);
+  if (p) p.out = !!on;
+}
+// The turn moves on from a player who's away, as long as two are still there to play. A card they had drawn goes
+// with it: no points, and no cost either. -> whether it moved.
+function skipAway(game) {
+  if (game.phase === 'over' || !current(game).out || game.players.filter(p => !p.out).length < 2) return false;
+  next(game);
+  return true;
 }
 
 function finish(game) {
@@ -123,11 +141,14 @@ function finish(game) {
 function removePlayer(game, pid) {
   const idx = game.players.findIndex(p => p.id === pid);
   if (idx < 0) return game;
+  const wasTurn = idx === game.turn;
   const [gone] = game.players.splice(idx, 1);
   if (game.players.length < 2 && game.phase !== 'over') return finish(game);
   if (idx < game.turn) game.turn--;
   if (game.turn >= game.players.length) game.turn = 0;
-  if (gone && game.card && game.phase === 'card' && idx === game.turn) { game.card = null; game.phase = 'draw'; }
+  if (gone && game.card && game.phase === 'card' && wasTurn) { game.card = null; game.phase = 'draw'; }
+  // (They took the last card with them.)
+  if (game.phase === 'draw' && !game.deck.length) return finish(game);
   say(game, `${gone.name} left the game`);
   return game;
 }
@@ -142,4 +163,4 @@ function snapshot(game) {
   };
 }
 
-module.exports = { LENGTHS, CHICKEN_COST, CHICKEN_SIPS, createGame, draw, done, chicken, removePlayer, snapshot };
+module.exports = { LENGTHS, CHICKEN_COST, CHICKEN_SIPS, createGame, draw, done, chicken, removePlayer, setOut, skipAway, snapshot };

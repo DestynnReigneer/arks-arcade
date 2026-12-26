@@ -69,3 +69,70 @@ test('a Campaign goes on from its level on another device, and nothing is erased
   await expect(three.page.locator('#continueBtn')).toBeHidden();
   for (const d of [one, two, three]) await d.ctx.close();
 });
+
+
+test('two devices with the same Campaign: only one goes on with it, the one further along is kept, and Start over is once', async ({ browser }) => {
+  test.slow();
+  const as = test.info().project.name === 'phone' ? 'kim' : 'alex';
+  const one = await device(browser, as);
+  const camp = n => ({ step: n, score: n * 1000, kills: 9, saved: null });
+  // Kept on the arcade at level 3, the way a page does it.
+  const put = (page, step, stamp, replaces) => page.evaluate(async ([s, st, r, rec]) => (await (await fetch('/api/paused/towers-campaign1', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': ArcadeProfile.token() },
+    body: JSON.stringify({ state: { ...rec, who: `p:${ArcadeProfile.get().id}`, id: 'runtestcamp1' }, stamp: st, replaces: r, run: 'runtestcamp1', far: s }) })).json()).kept, [step, stamp, replaces, camp(step)]);
+  const count = page => page.evaluate(async () => { const d = await (await fetch('/api/paused/towers-campaign1', { headers: { 'X-Profile-Token': ArcadeProfile.token() } })).json(); return (d.paused ? 1 : 0) + d.waiting; });
+  expect(await put(one.page, 2, 'camplevel3', [])).toBe(true);
+  const two = await device(browser, as);
+  for (const d of [one, two]) { await again(d.page); await toCampaign(d.page); await expect(d.page.locator('#continueBtn')).toContainText('level 3'); }
+  // Both press Continue at level 3: the second one to do it has it, and the first hears so when it keeps it again.
+  await one.page.locator('#continueBtn').click();
+  await expect.poll(() => one.page.evaluate(() => TowersTest.state().screen)).toBe('play');
+  await expect.poll(async () => (await onArcade(one.page)).stamp).not.toBe('camplevel3');
+  // An old setup screen: what it shows is from before the other device got to level 5.
+  await one.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  const now = (await onArcade(one.page)).stamp;
+  expect(await put(one.page, 4, 'camplevel5', [now])).toBe(true);
+  await two.page.locator('#continueBtn').click();
+  await expect.poll(() => two.page.evaluate(() => { const s = TowersTest.state(); return `${s.screen} ${s.run && s.run.step}`; })).toBe('play 4');
+  expect(await count(two.page)).toBe(1);
+  expect((await onArcade(two.page)).state.step).toBe(4);
+  // Back at the setup on both, and Start over once: nothing is left on either.
+  await again(one.page);
+  await toCampaign(one.page);
+  await expect(one.page.locator('#continueBtn')).toContainText('level 5');
+  await one.page.locator('#playBtn').click();
+  await one.page.getByRole('button', { name: 'Start over' }).last().click();
+  await expect.poll(() => count(one.page)).toBe(0);
+  await again(two.page);
+  await toCampaign(two.page);
+  await expect(two.page.locator('#continueBtn')).toBeHidden();
+  expect(await put(two.page, 2, 'campold33', [])).toBe(false);
+  for (const d of [one, two]) await d.ctx.close();
+});
+
+test('a Campaign that goes on somewhere else tells the page that was playing it', async ({ browser }) => {
+  test.slow();
+  const as = test.info().project.name === 'phone' ? 'kim' : 'alex';
+  const one = await device(browser, as), two = await device(browser, as);
+  await save(one.page, 2, 5200);
+  await again(one.page);
+  await expect.poll(async () => ((await onArcade(one.page)) || { state: {} }).state.step).toBe(2);
+  await again(two.page);
+  for (const d of [one, two]) { await toCampaign(d.page); await expect(d.page.locator('#continueBtn')).toContainText('5,200'); }
+  // The first one's Continue is on its way when the second one's gets there: held up, it comes second.
+  await one.page.route('**/api/paused/towers-campaign1', async r => { if (r.request().method() === 'PUT') await new Promise(x => setTimeout(x, 2500)); await r.continue(); });
+  await one.page.locator('#continueBtn').click();
+  await expect.poll(() => one.page.evaluate(() => TowersTest.state().screen)).toBe('play');
+  await two.page.locator('#continueBtn').click();
+  await expect.poll(() => two.page.evaluate(() => TowersTest.state().screen)).toBe('play');
+  await expect(one.page.locator('#toast')).toHaveText('This game was picked up somewhere else.', { timeout: 8000 });
+  await expect(one.page.locator('#setup')).toBeVisible();
+  await shot(one.page, 'campaign-moved');
+  expect(await two.page.evaluate(() => TowersTest.state().screen)).toBe('play');
+  await one.page.unroute('**/api/paused/towers-campaign1');
+  await again(two.page);
+  await toCampaign(two.page);
+  await two.page.locator('#playBtn').click();
+  await two.page.getByRole('button', { name: 'Start over' }).last().click();
+  await expect.poll(() => onArcade(two.page)).toBe(null);
+  for (const d of [one, two]) await d.ctx.close();
+});

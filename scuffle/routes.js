@@ -95,7 +95,7 @@ router.post('/rooms/:code/join', roomLimit, async (req, res, next) => {
 // Your own seat, on this device instead (arcade/seats.js).
 router.post('/rooms/:code/seat', roomLimit, async (req, res, next) => {
   try {
-    const profile = await seats.whose(req, res, rooms.going(req.params.code));
+    const profile = await seats.whose(req, res, rooms.going(req.params.code), who => rooms.hasLeft(req.params.code, who));
     const kid = await adultJoin.kid(req);
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.dictionary === 'adult');
     res.json(rooms.seatFor(req.params.code, profile, kid, req.arcadeDev));

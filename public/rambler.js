@@ -386,11 +386,12 @@ function veilClock() {
 }
 if (typeof Tutorial !== 'undefined' && Tutorial.watch) Tutorial.watch(() => veilClock());
 
-function startClock(endsAt, onDone, { waits = false } = {}) {
+// total: how long the round is altogether, for a round this page comes into partway (the bar starts where it is).
+function startClock(endsAt, onDone, { waits = false, total: whole = 0 } = {}) {
   S.endsAt = endsAt;
   S.clockWaits = waits;
   clearInterval(S.ticker);
-  const total = Math.max(1, endsAt - (Date.now() + S.clockSkew));
+  const total = Math.max(1, whole, endsAt - (Date.now() + S.clockSkew));
   let at = Date.now();
 
   const tick = () => {
@@ -1332,6 +1333,8 @@ function openStream() {
   // The same person opened the game on another device (or in another tab), so this one is out of it.
   const moved = () => { ArcadeEnd.clear(); backToSetup(); ArcadeLive.elsewhere('rambler', code, enterRoom); };
   S.stream.addEventListener('taken', moved);
+  // Left with Back in another tab: the seat waits for them.
+  S.stream.addEventListener('left', () => { ArcadeEnd.clear(); backToSetup(); });
   // The card saying who removed them and why comes from removal.js.
   S.stream.addEventListener('removed', () => {
     backToSetup();
@@ -1404,6 +1407,8 @@ function applyRoomState(snap) {
     return;
   }
 
+  if (!snap.screen) ArcadeLive.hostNews(snap.code, { name: snap.hostName, you: snap.youAreHost, lost: snap.lostHost });
+
   if (snap.state === 'playing') {
     const fresh = !previous || previous.state !== 'playing';
     S.board = snap.board;
@@ -1421,13 +1426,16 @@ function applyRoomState(snap) {
       // The TV only shows the board: the words are traced on the phones.
       $('typeRow').classList.toggle('hidden', !!snap.isScreen);
       $('traceBar').classList.toggle('hidden', !!snap.isScreen);
-      $('doneBtn').textContent = "I'm done";
+      // (Someone who was done already still is, on the device they came back on.)
+      const done = !!(snap.you && snap.you.done);
+      $('doneBtn').textContent = done ? 'Waiting for the others…' : "I'm done";
+      $('doneBtn').disabled = done;
       $('playRosterTitle').textContent = snap.isScreen ? 'Words found so far' : 'Everyone else';
       screen('play');
-      startClock(snap.endsAt, () => { /* the server ends the round */ });
+      startClock(snap.endsAt, () => { /* the server ends the round */ }, { total: snap.settings.durationSec * 1000 });
     } else if (snap.endsAt !== S.endsAt) {
       // The round's end moved: the arcade was away for a moment, and the clock stood still meanwhile.
-      startClock(snap.endsAt, () => { /* the server ends the round */ });
+      startClock(snap.endsAt, () => { /* the server ends the round */ }, { total: snap.settings.durationSec * 1000 });
     }
     // Counts only, never the words themselves -- watching a rival's tally
     // climb is the fun part; seeing what they found would spoil the round.
@@ -1440,6 +1448,7 @@ function applyRoomState(snap) {
   // would be put on the board again.
   if (snap.state === 'results' && snap.results) {
     const roundKey = `${snap.boardId}:${snap.startedAt}`;
+    ArcadeEnd.setAgain(snap.youAreHost ? playAgain : null);
     if (S.shownRoundKey === roundKey) return;
     S.shownRoundKey = roundKey;
     stopClock();
@@ -1460,6 +1469,7 @@ function renderPlayRoster(snap) {
     row.innerHTML =
       '<span class="dot"></span><span class="nm"></span><span class="count"></span>';
     row.querySelector('.nm').textContent = p.name;
+    if (!p.connected) row.querySelector('.nm').append(ArcadeLive.away());
     row.querySelector('.count').textContent = p.ready ? 'done' : plural(p.wordCount, 'word');
     host.appendChild(row);
   }
@@ -1662,7 +1672,9 @@ function playAgain() {
   startPressed();
 }
 // Back to setup, leaving a room on the way.
+// Someone signed in keeps their seat in a game that has started: it's in Continue on the home page.
 function leaveToSetup() {
+  if (S.creds && S.player && S.room && !S.room.isScreen && S.room.state !== 'lobby') ArcadeLive.saved();
   if (S.creds) api(`/rooms/${S.creds.code}/leave`, { method: 'POST', body: S.creds }).catch(() => {});
   backToSetup();
 }

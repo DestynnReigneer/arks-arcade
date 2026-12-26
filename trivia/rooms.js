@@ -20,6 +20,10 @@
 // host can start once everyone is. A game everyone answers together can be joined
 // while it's going: you're in from the next question with 0 points. The lobby and
 // the game have a chat (arcade/room-chat.js).
+//
+// Back in the middle of a game keeps a signed-in player's seat and score
+// (arcade/away.js): nobody waits for their answer, their turn is skipped, and when
+// nobody is there at all the next question waits until someone is.
 
 const crypto = require('node:crypto');
 const seats = require('../arcade/seats');
@@ -31,6 +35,7 @@ const chat = require('../arcade/room-chat').create('trivia');
 // when the arcade starts (restore, below), so a restart ends nobody's game.
 const saved = require('../arcade/room-store')('trivia');
 const clock = require('../arcade/room-clock');
+const makeAway = require('../arcade/away');
 
 const rooms = new Map();
 const MAX_ROOMS = 200;
@@ -81,9 +86,10 @@ const turns = r => r.settings.style === 'turns';
 // kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
 // dev: the key of the device making it, for a ban (arcade/removals.js).
 function create({ name, settings, screen = false, profile = null, device = null, kid = false, dev = null }) {
+  if (rooms.size >= MAX_ROOMS) away.makeRoom();
   if (rooms.size >= MAX_ROOMS) throw fail('Too many trivia games running. Try again later.', 503);
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile && !screen ? profile.name : name, screen ? 'TV' : 'Host'), score: 0, streak: 0, clients: 0, owner: null,
-    profileId: profile && !screen ? profile.id : null, ready: true, device: cleanDevice(device), kid: !!kid, dev: dev || null };
+    profileId: profile && !screen ? profile.id : null, ready: true, device: cleanDevice(device), kid: !!kid, dev: dev || null, seenAt: Date.now() };
   const r = {
     code: makeCode(), hostId: host.id, players: screen ? [] : [host], screen: screen ? { ...host, screen: true } : null,
     settings: cleanSettings(settings),
@@ -104,11 +110,12 @@ function create({ name, settings, screen = false, profile = null, device = null,
 function pack(r) {
   const seat = p => ({
     id: p.id, token: p.token || null, was: p.was || [], name: p.name, score: p.score, streak: p.streak, owner: p.owner || null,
-    profileId: p.profileId || null, ready: !!p.ready, device: p.device || null, dev: p.dev || null, kid: !!p.kid
+    profileId: p.profileId || null, ready: !!p.ready, device: p.device || null, dev: p.dev || null, kid: !!p.kid,
+    left: !!p.left, lostHost: !!p.lostHost
   });
   return {
     code: r.code, hostId: r.hostId, players: r.players.map(seat), screen: r.screen ? seat(r.screen) : null, settings: r.settings,
-    phase: r.phase, qIndex: r.qIndex, questions: r.questions, turnId: r.turnId, reveal: r.reveal, finale: r.finale,
+    phase: r.phase, qIndex: r.qIndex, held: !!r.held, questions: r.questions, turnId: r.turnId, reveal: r.reveal, finale: r.finale,
     lastActivity: r.lastActivity, muted: [...r.muted]
   };
 }
@@ -121,17 +128,19 @@ function restore(now = Date.now()) {
   const seat = p => ({
     id: String(p.id), token: p.token ? String(p.token) : null, was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), score: Number(p.score) || 0,
     streak: Number(p.streak) || 0, clients: 0, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready,
-    device: cleanDevice(p.device), dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, kid: !!p.kid
+    device: cleanDevice(p.device), dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, kid: !!p.kid,
+    left: !!p.left, lostHost: !!p.lostHost, seenAt: now
   });
   // A room that can't be put back together is left out and removed (room-store.js), so it can't stop the arcade from starting.
   const back = saved.restoreEach(({ code, data, savedAt }) => {
     const good = typeof data.code === 'string' && data.code === code && !rooms.has(code) && Array.isArray(data.players) && data.settings &&
       ['lobby', 'ready', 'question', 'reveal', 'over'].includes(data.phase) && (data.players.length || data.screen);
-    if (!good || now - (Number(data.lastActivity) || savedAt) > TTL_MS) return false;
+    const long = good && ['ready', 'question', 'reveal'].includes(data.phase) && data.players.some(p => p && p.profileId);
+    if (!good || now - (Number(data.lastActivity) || savedAt) > (long ? Math.max(makeAway.KEPT_MS, TTL_MS) : TTL_MS)) return false;
     const r = {
       code, hostId: data.hostId, players: data.players.map(seat), screen: data.screen ? { ...seat(data.screen), screen: true } : null,
       settings: cleanSettings(data.settings), phase: data.phase, qIndex: Number.isInteger(data.qIndex) ? data.qIndex : -1,
-      questions: Array.isArray(data.questions) ? data.questions : [], answers: {}, qEndsAt: 0, qStartedAt: 0, turnId: data.turnId || null,
+      held: !!data.held, questions: Array.isArray(data.questions) ? data.questions : [], answers: {}, qEndsAt: 0, qStartedAt: 0, turnId: data.turnId || null,
       reveal: data.reveal || null, finale: data.finale || null, timer: null, clients: new Set(),
       lastActivity: Number(data.lastActivity) || savedAt,
       muted: new Set(Array.isArray(data.muted) ? data.muted : [])
@@ -145,7 +154,8 @@ function restore(now = Date.now()) {
     rooms.set(code, r);
     try {
       if (r.phase === 'question') startClock(r);
-      else if (r.phase === 'reveal') r.timer = clock(REVEAL_MS, () => nextQuestion(r), () => close(r));
+      else if (r.phase === 'reveal' && !r.held) r.timer = clock(REVEAL_MS, () => nextQuestion(r), () => close(r));
+      away.watch(r);
     } catch (e) {
       clearTimeout(r.timer);
       rooms.delete(code);
@@ -170,8 +180,39 @@ function room(code) {
 const member = (r, id) => r.players.find(x => x.id === id) || (r.screen && r.screen.id === id ? r.screen : null);
 
 function authenticate(r, playerId, token) {
-  return seats.check(member(r, playerId), token);
+  const p = member(r, playerId);
+  // (Someone who left the game comes back to their seat through seatFor.)
+  seats.check(p && !p.left ? p : null, token);
+  away.seen(p);
+  return p;
 }
+
+// ---- who's away (arcade/away.js) -------------------------------------------------------
+// The device a player answers on: their own, or the one they're passed around on.
+const deviceOf = (r, p) => (p && p.owner ? member(r, p.owner) || p : p);
+const around = r => r.players.filter(p => !away.isAway(deviceOf(r, p)));
+const away = makeAway('trivia', {
+  rooms, code: r => r.code, devices: r => r.players.filter(p => p.token), going: r => isGoing(r),
+  turn: r => (r.phase === 'ready' ? deviceOf(r, r.players.find(p => p.id === r.turnId)) || null : null),
+  settle: r => {
+    // Nobody was there when the next question came up, and now someone is.
+    if (r.held && around(r).length) { nextQuestion(r); return true; }
+    if (turns(r)) {
+      const d = deviceOf(r, r.players.find(p => p.id === r.turnId));
+      // Their turn passes, unless there's nobody else to pass it to: then it waits for them.
+      const others = d && around(r).some(p => deviceOf(r, p) !== d);
+      if (others && ((r.phase === 'ready' && away.out(d)) || (r.phase === 'question' && d.left))) { nextQuestion(r); return true; }
+      return false;
+    }
+    // Everyone who's there has answered: no need to wait for the clock.
+    const here = r.phase === 'question' ? around(r) : [];
+    if (!here.length || !here.every(p => r.answers[p.id])) return false;
+    reveal(r);
+    return true;
+  },
+  hosting: (r, p) => { r.muted.delete(p.id); chat.note(r.code, `${p.name} is the host now`); },   // (nobody could turn the new host's messages back on)
+  changed: r => touch(r), close: r => close(r)
+});
 
 // Can this device answer for that player? Its own, or a seat it holds.
 const controls = (device, player) => !!player && !player.screen && (player.id === device.id || player.owner === device.id);
@@ -198,7 +239,7 @@ function join(code, name, profile = null, device = null, dev = null, kid = false
   if (r.players.length >= MAX_PLAYERS) throw fail('That game is full.', 409);
   const late = r.phase !== 'lobby';
   const p = { id: makeId(), token: makeToken(), name: uniqueName(r, profile ? profile.name : name), score: 0, streak: 0, clients: 0, owner: null,
-    profileId: profile ? profile.id : null, ready: false, device: cleanDevice(device), dev: dev || null, kid: !!kid };
+    profileId: profile ? profile.id : null, ready: false, device: cleanDevice(device), dev: dev || null, kid: !!kid, seenAt: Date.now() };
   r.players.push(p);
   // Joining late: this question is already being answered, so you start with the next one.
   if (late && r.phase === 'question') r.answers[p.id] = { choice: null, at: 0, late: true };
@@ -209,11 +250,13 @@ function join(code, name, profile = null, device = null, dev = null, kid = false
 
 const seatOf = (r, profile) => (profile ? r.players.find(p => p.token && p.profileId === profile.id) || null : null);
 // Someone's own seat, on the device asking, with the players they added on the one before. That one is told.
+// If they had left the game, they're back in it.
 function sitDown(r, p, device, dev, kid) {
   seats.move(r.clients, p);
   if (cleanDevice(device)) p.device = cleanDevice(device);
   if (dev) p.dev = dev;
   p.kid = !!kid;
+  if (away.back(r, p)) chat.note(r.code, `${p.name} is back`);
   touch(r);
   return { code: r.code, playerId: p.id, token: p.token };
 }
@@ -229,11 +272,12 @@ function seatFor(code, profile, device = null, dev = null, kid = false) {
 }
 const isGoing = r => ['ready', 'question', 'reveal'].includes(r.phase);
 const going = code => isGoing(room(code));
+const hasLeft = (code, profile) => away.hasLeft(room(code), profile);
 // Leaving from the Continue row, as the person whose seat it is.
 function quit(code, profile) {
   const { r, p } = mySeat(code, profile);
   seats.hangUp(r.clients, p);
-  leave(code, p.id, p.token);
+  giveUp(r, p);
 }
 // The Continue row: the games one person is playing.
 function mine(profile) {
@@ -241,7 +285,7 @@ function mine(profile) {
     const me = seatOf(r, profile);
     return {
       code: r.code, question: r.qIndex + 1, questions: r.questions.length, others: r.players.filter(p => p !== me && p.owner !== me.id).map(p => p.name),
-      yourTurn: r.phase === 'ready' && controls(me, r.players.find(p => p.id === r.turnId)), updatedAt: r.lastActivity
+      yourTurn: r.phase === 'ready' && !me.left && controls(me, r.players.find(p => p.id === r.turnId)), updatedAt: r.lastActivity
     };
   });
 }
@@ -264,7 +308,7 @@ function say(code, playerId, token, text) {
   const p = authenticate(r, playerId, token);
   const adult = !!bank.LEVELS[r.settings.level].adult;
   chat.say(r.code, { seat: p.id, name: p.screen ? 'TV' : p.name, muted: r.muted.has(p.id), family: !adult,
-    tell: { to: r.players.filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Know-It-All', url: `/trivia.html?join=${r.code}` } }, text);
+    tell: { to: r.players.filter(x => x.profileId && !x.left && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Know-It-All', url: `/trivia.html?join=${r.code}` } }, text);
   touch(r);
 }
 const hostOnly = (r, p) => { if (p.id !== r.hostId) throw fail('Only the host can do that.', 403); };
@@ -322,7 +366,7 @@ function removeSeat(code, playerId, token, seatId) {
   touch(r);
 }
 
-function touch(r) { r.lastActivity = Date.now(); broadcast(r); }
+function touch(r) { r.lastActivity = Date.now(); broadcast(r); away.watch(r); }
 const extras = level => bank.LEVELS[level].adult
   ? { drinks: bank.DRINKS[level], dares: bank.DARES[level] }
   : { drinks: null, dares: null };
@@ -333,6 +377,9 @@ function start(code, playerId, token) {
   const p = authenticate(r, playerId, token);
   if (p.id !== r.hostId) throw fail('Only the host can start.', 403);
   if (r.phase !== 'lobby' && r.phase !== 'over') throw fail('Already playing.', 409);
+  // (Whoever left the game before this one has nothing to come back to.)
+  const gone = new Set(away.gone(r).map(x => x.id));
+  r.players = r.players.filter(x => !gone.has(x.id) && !gone.has(x.owner));
   if (!r.players.length) throw fail('Nobody has joined yet.', 409);
   if (r.phase === 'lobby' && !allReady(r)) throw fail('Wait until everyone is ready.', 409);
   if (r.phase === 'lobby') chat.note(r.code, 'The game started');
@@ -347,12 +394,24 @@ function start(code, playerId, token) {
   for (const x of r.players) { x.score = 0; x.streak = 0; }
   r.qIndex = -1;
   r.finale = null;
+  r.held = false;
   nextQuestion(r);
 }
 
-function nextQuestion(r) {
+// forced: the host asked for it.
+function nextQuestion(r, forced = false) {
   clearTimeout(r.timer);
+  // Nobody is there to answer it: it waits until someone is.
+  if (!forced && r.qIndex >= 0 && r.players.length && !around(r).length) {
+    r.timer = null;
+    if (!r.held) { r.held = true; touch(r); }
+    return;
+  }
+  r.held = false;
   r.qIndex++;
+  // Taking turns: the questions of someone who's away are passed over.
+  const gone = i => away.out(deviceOf(r, r.players[i % r.players.length]));
+  if (turns(r) && around(r).length) while (r.qIndex < r.questions.length && gone(r.qIndex)) r.qIndex++;
   if (r.qIndex >= r.questions.length || !r.players.length) return finish(r);
   r.answers = {};
   r.reveal = null;
@@ -400,7 +459,7 @@ function answer(code, playerId, token, choice, seat) {
   r.answers[p.id] = { choice: c, at: Date.now() };
   // Everyone's in: no need to wait for the clock.
   if (turns(r)) return reveal(r);
-  const online = r.players.filter(x => x.clients > 0 || x.id === p.id);
+  const online = r.players.filter(x => (x.clients > 0 && !x.left) || x.id === p.id);
   if (online.every(x => r.answers[x.id])) reveal(r);
   else touch(r);
 }
@@ -412,7 +471,9 @@ function reveal(r) {
   const total = r.settings.seconds * 1000;
   // Taking turns, only the player whose turn it was is scored.
   // Someone who joined during this question starts with the next one.
-  const scored = (turns(r) ? r.players.filter(p => p.id === r.turnId) : r.players).filter(p => !(r.answers[p.id] && r.answers[p.id].late));
+  // Someone who's away and hadn't answered isn't wrong either: no points, and no drink.
+  const scored = (turns(r) ? r.players.filter(p => p.id === r.turnId) : r.players)
+    .filter(p => (r.answers[p.id] ? !r.answers[p.id].late : !away.isAway(deviceOf(r, p))));
   const results = scored.map(p => {
     const a = r.answers[p.id];
     const correct = !!a && a.choice === q.correctIndex;
@@ -432,7 +493,7 @@ function next(code, playerId, token) {
   const r = room(code);
   const p = authenticate(r, playerId, token);
   if (p.id !== r.hostId) throw fail('Only the host can skip ahead.', 403);
-  if (r.phase === 'reveal') nextQuestion(r);
+  if (r.phase === 'reveal') nextQuestion(r, true);
   else if (r.phase === 'question') reveal(r);
   else if (r.phase === 'ready') startClock(r);
 }
@@ -442,7 +503,8 @@ function finish(r) {
   r.phase = 'over';
   r.turnId = null;
   const standings = r.players.map(p => ({ id: p.id, name: p.name, score: p.score })).sort((a, b) => b.score - a.score);
-  r.finale = { standings, callouts: Rules.afterGame(standings, { ...r.settings, ...extras(r.settings.level) }) };
+  const here = new Set(around(r).map(p => p.id));
+  r.finale = { standings, callouts: Rules.afterGame(standings.filter(p => here.has(p.id)), { ...r.settings, ...extras(r.settings.level) }) };
   touch(r);
 }
 
@@ -451,10 +513,27 @@ function leave(code, playerId, token) {
   const p = authenticate(r, playerId, token);
   // The screen going away ends the game: there's nothing left to watch.
   if (p.screen) { close(r); return; }
+  // Someone signed in keeps their seat and their score in a game that's going (the Continue row opens it).
+  if (isGoing(r) && p.profileId) {
+    away.leave(r, p);
+    chat.note(r.code, `${p.name} left`);
+    touch(r);
+    return;
+  }
+  giveUp(r, p);
+}
+// Leaving for good: the seat goes, and with it the score.
+function giveUp(r, p) {
   // A device leaving takes its seats with it.
   r.players = r.players.filter(x => x.id !== p.id && x.owner !== p.id);
   if (!r.players.length && !r.screen) { close(r); return; }
-  if (r.hostId === p.id) r.hostId = r.players[0].id;
+  // Nobody can come back to a game that's over, or to a lobby they left.
+  if (!isGoing(r) && away.empty(r)) { close(r); return; }
+  if (r.hostId === p.id) {
+    const rest = r.players.filter(x => x.token);
+    r.hostId = (rest.find(x => x.clients > 0) || rest.find(x => !x.left) || rest[0] || r.players[0]).id;
+    r.muted.delete(r.hostId);
+  }
   if (r.turnId && !r.players.some(x => x.id === r.turnId)) {
     // Whoever's turn it was has gone: on to the next question.
     if (r.phase === 'ready' || r.phase === 'question') { r.phase = 'reveal'; r.reveal = { correctIndex: null, results: [], callouts: [] }; nextQuestion(r); return; }
@@ -479,6 +558,8 @@ function snapshot(r, viewerId) {
     isScreen: !!(viewer && viewer.screen),
     screen: !!r.screen,
     hostName: host ? host.name : '',
+    // This player was the host, and someone else is now: their page says so when it opens.
+    lostHost: !!(viewer && viewer.lostHost) && r.hostId !== viewerId,
     settings: { ...r.settings, levelLabel: bank.LEVELS[r.settings.level].label },
     allReady: allReady(r),
     muted: !!(viewer && r.muted.has(viewer.id)),
@@ -486,7 +567,7 @@ function snapshot(r, viewerId) {
     players: r.players.map(p => ({
       id: p.id, name: p.name, score: p.score, streak: p.streak, answered: !!r.answers[p.id] && !r.answers[p.id].late,
       ready: p.id === r.hostId || !p.token ? true : !!p.ready, device: !!p.token, mutedChat: r.muted.has(p.id),
-      online: p.owner ? !!(member(r, p.owner) || {}).clients : p.clients > 0,
+      online: !deviceOf(r, p).left && deviceOf(r, p).clients > 0,
       // Whose device a seat is on: the screen's, or another player's.
       on: p.owner ? (r.screen && r.screen.id === p.owner ? 'screen' : (r.players.find(x => x.id === p.owner) || {}).name || null) : null
     })),
@@ -528,9 +609,11 @@ function subscribe(code, playerId, token, res) {
   p.clients++;
   const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);
   broadcast(r);
+  p.lostHost = false;
+  away.watch(r);
   const close = () => {
     clearInterval(heartbeat);
-    if (r.clients.delete(client)) { p.clients = Math.max(0, p.clients - 1); broadcast(r); }
+    if (r.clients.delete(client)) { p.clients = Math.max(0, p.clients - 1); p.seenAt = Date.now(); if (rooms.get(r.code) === r) { broadcast(r); away.watch(r); } }
   };
   res.on('close', close);
   res.on('error', close);
@@ -538,8 +621,9 @@ function subscribe(code, playerId, token, res) {
 
 function close(r) {
   clearTimeout(r.timer);
-  for (const c of r.clients) { try { c.res.end(); } catch { /* gone */ } }
+  clearTimeout(r.awayTimer);
   rooms.delete(r.code);
+  for (const c of r.clients) { try { c.res.end(); } catch { /* gone */ } }
   saved.remove(r.code);
   chat.clear(r.code);
 }
@@ -552,6 +636,7 @@ function lobbies(profile) {
   for (const r of rooms.values()) {
     if (r.phase === 'over') continue;
     if (r.phase !== 'lobby' && !joinsLate(r)) continue;
+    if (away.deserted(r)) continue;
     const host = member(r, r.hostId);
     out.push({ code: r.code, host: host ? host.name : '', screen: !!r.screen, players: r.players.map(p => p.name), count: r.players.length, max: MAX_PLAYERS,
       status: r.players.length >= MAX_PLAYERS ? 'full' : r.phase === 'lobby' ? 'open' : 'playing',
@@ -564,8 +649,8 @@ function lobbies(profile) {
 }
 
 const sweeper = setInterval(() => {
-  const cutoff = Date.now() - TTL_MS;
-  for (const r of [...rooms.values()]) if (r.lastActivity < cutoff) close(r);
+  const now = Date.now();
+  for (const r of [...rooms.values()]) if (now - r.lastActivity > away.ttl(r, TTL_MS)) close(r);
 }, 10 * 60 * 1000);
 if (typeof sweeper.unref === 'function') sweeper.unref();
 
@@ -586,6 +671,6 @@ function find(code, playerId, token, target) {
 require('../arcade/removals').register('trivia', { title: 'Know-It-All', find, remove });
 // The seats a ban can take someone out of.
 require('../arcade/removals').waiting('trivia', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => r.players.filter(p => p.token).map(p => (
-  { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => leave(r.code, p.id, p.token) }))));
+  { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => giveUp(r, p) }))));
 
-module.exports = { create, join, seatFor, going, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };
+module.exports = { create, join, seatFor, going, hasLeft, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };

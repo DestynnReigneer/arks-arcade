@@ -125,7 +125,7 @@
     if (!TvPlay.on) held.focus();
   }
   const pausedLine = () => `Paused with ${plural(g.apples, 'apple')} and ${plural(g.score, 'point')}`;
-  const held = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
+  const held = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew(), game: 'snake' });
   const paused = ArcadePaused.keeper('snake', {
     at: () => (live() ? 'live' : state),
     freeze: () => E.freeze(g),

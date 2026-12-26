@@ -172,6 +172,7 @@ function resetTestDb() {
     'test-arksid.db', 'test-arksid.db-journal', 'test-arksid.db-wal', 'test-arksid.db-shm',
     'test-limits.db', 'test-limits.db-journal', 'test-limits.db-wal', 'test-limits.db-shm',
     'test-seats.db', 'test-seats.db-journal', 'test-seats.db-wal', 'test-seats.db-shm',
+    'test-away.db', 'test-away.db-journal', 'test-away.db-wal', 'test-away.db-shm',
     'test-bans.db', 'test-bans.db-journal', 'test-bans.db-wal', 'test-bans.db-shm',
     'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm',
     'test-renew.db', 'test-renew.db-journal', 'test-renew.db-wal', 'test-renew.db-shm',
@@ -263,6 +264,11 @@ ${'='.repeat(60)}`);
     const deviceResult = await require('./token-device.test.js').run({ base: TD_BASE, fake, fetch, admin: 'test-admin-token' });
     total += deviceResult.pass + deviceResult.fail;
     failed += deviceResult.fail;
+    // A seat in an adult game, and an account that becomes a teen's, on the same arcade.
+    console.log(`\n${'='.repeat(60)}\n  seats-teen\n${'='.repeat(60)}`);
+    const teenResult = await require('./seats-teen.test.js').run({ base: TD_BASE, fake, fetch });
+    total += teenResult.pass + teenResult.fail;
+    failed += teenResult.fail;
     // The bell in the top bar's menu, on the same arcade.
     console.log(`\n${'='.repeat(60)}\n  bell\n${'='.repeat(60)}`);
     const bellResult = await require('./bell.test.js').run({ base: TD_BASE, fake, fetch });
@@ -291,6 +297,16 @@ ${'='.repeat(60)}`);
     const seatsResult = await require('./seats.test.js').run({ base: SEATS_BASE });
     total += seatsResult.pass + seatsResult.fail;
     failed += seatsResult.fail;
+
+    // Back in the middle of a game, in every game that keeps the seat, on an arcade of its own as well.
+    console.log(`\n${'='.repeat(60)}\n  away\n${'='.repeat(60)}`);
+    await stopServer(server3); server3 = null;
+    const AWAY_PORT = process.env.TEST_PORT ? PORT + 5 : await freePort(), AWAY_BASE = `http://localhost:${AWAY_PORT}`;
+    server3 = await startServer(AWAY_PORT, { RAMBLER_DB: 'test-away.db' });
+    await waitForHealth(AWAY_BASE);
+    const awayResult = await require('./away.test.js').run({ base: AWAY_BASE });
+    total += awayResult.pass + awayResult.fail;
+    failed += awayResult.fail;
 
     // Bans sit people down in a lobby of every game many times over, so they get an arcade of their own too.
     console.log(`\n${'='.repeat(60)}\n  bans\n${'='.repeat(60)}`);

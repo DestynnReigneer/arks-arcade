@@ -4,11 +4,12 @@
 // person on another device, they get their own seat back there, and the device
 // that had it is told so. Every game with rooms uses this:
 //
-//   await whose(req, res, going)   who is asking for their seat, or a 401.
+//   await whose(req, res, going, left)   who is asking for their seat, or a 401.
 //                       going: the game is being played. Taking your seat back in
 //                       a lobby is a way in, like joining, so a ban counts there
 //                       (removals.enter). In a game that's going, someone who never
-//                       left it only carries on with it.
+//                       left it only carries on with it. left(person): did they leave it
+//                       (Back)? Then coming back is a way in too.
 //   move(clients, p)    the seat p goes to the device that's asking: it gets a new
 //                       token, so the old one can't play or see a thing anymore,
 //                       and every page that had the seat open is told ('taken') and
@@ -36,7 +37,7 @@ const makeToken = () => crypto.randomBytes(24).toString('hex');
 const print = token => crypto.createHash('sha256').update(`seat:${token}`).digest('hex').slice(0, 32);
 const fail = (message, status, more = {}) => Object.assign(new Error(message), { status }, more);
 
-async function whose(req, res, going = false) {
+async function whose(req, res, going = false, left = () => false) {
   const removals = require('./removals');
   let person;
   if (going) {
@@ -45,6 +46,8 @@ async function whose(req, res, going = false) {
     person = me ? me.profile : require('./profiles').verify(req.get('X-Profile-Token'));
   } else person = await removals.enter(req, res);
   if (!person) throw fail('Sign in to find your seat.', 401);
+  // Coming back to a game they left is a way in, like joining.
+  if (going && left({ id: person.id })) await removals.enter(req, res);
   return { id: person.id, name: person.name };
 }
 

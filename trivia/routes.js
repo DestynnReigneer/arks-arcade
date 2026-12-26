@@ -116,7 +116,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
   // Your own seat, on this device instead (arcade/seats.js).
   router.post('/rooms/:code/seat', createLimiter, async (req, res, next) => {
     try {
-      const profile = await seats.whose(req, res, rooms.going(req.params.code));
+      const profile = await seats.whose(req, res, rooms.going(req.params.code), who => rooms.hasLeft(req.params.code, who));
       const kid = await require('../arcade/adult-join').kid(req);
       require('../arcade/adult-join').refuse(kid, !!bank.LEVELS[rooms.room(req.params.code).settings.level].adult);
       res.json(rooms.seatFor(req.params.code, profile, req.get('X-Trivia-Device'), req.arcadeDev, kid));

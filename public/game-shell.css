@@ -18,7 +18,9 @@
 
 /* A paused game waiting on the start screen: Continue and New game (paused.js). */
 .held-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; pointer-events: auto; margin-top: 6px; }
-.held-btns[hidden] { display: none; }
+.held-btns[hidden], .held-more[hidden] { display: none; }
+.held-more { flex: 1 0 100%; font-size: 13px; line-height: 1.35; opacity: .85; text-align: center; }
+html.tv .held-more { font-size: 22px; }
 .held-btns button { width: auto; margin: 0; min-height: 44px; padding: 10px 18px; touch-action: manipulation; }
 .held-btns button.ghost { background: #14142a; }
 body[data-state="held"] .stage-msg { background: rgba(8, 8, 15, 0.84); }

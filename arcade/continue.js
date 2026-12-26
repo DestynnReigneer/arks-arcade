@@ -16,7 +16,8 @@ const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 
 const profiles = () => require('./profiles');
-const MAX_ROWS = 12;
+// (The page shows the first few, and the rest behind Show all.)
+const MAX_ROWS = 60;
 
 const clock = ms => {
   const s = Math.max(0, Math.floor(ms / 1000));

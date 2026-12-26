@@ -141,10 +141,16 @@ function maybeJoke(game) {
 const player = (game, id) => game.players.find(p => p.id === id);
 const current = game => game.players[game.turn];
 const top = game => game.cards[game.discard[game.discard.length - 1]];
-const step = (game, n = 1) => {
-  const len = game.players.length;
-  game.turn = ((game.turn + n * game.dir) % len + len) % len;
+// Who the turns go around to: everyone but the players who are away (out). With fewer than two left it's
+// everyone again, so the game waits for whoever is next instead of handing one player every turn.
+const live = game => { const here = game.players.filter(p => !p.out); return here.length >= 2 ? here : game.players; };
+const after = game => {
+  const len = game.players.length, here = live(game);
+  let i = game.turn;
+  do i = (i + game.dir + len) % len; while (!here.includes(game.players[i]));
+  return i;
 };
+const step = game => { game.turn = after(game); };
 
 function requireTurn(game, pid) {
   if (game.phase === 'over') throw fail('The game is over.', 409);
@@ -162,6 +168,8 @@ function canPlay(game, card) {
 }
 
 // A Gift gives away one of your other cards, so it can't be the last one in your hand.
+// It goes to someone who's there, unless everyone else is away.
+const mayGet = (game, to) => !to.out || !game.players.some(p => p !== to && p !== current(game) && !p.out);
 const lastGift = (p, card) => card.kind === 'gift' && p.hand.length === 1;
 
 function drawCards(game, p, n) {
@@ -212,7 +220,7 @@ function play(game, pid, cardId, options = {}) {
   let gift = null;
   if (card.kind === 'gift') {
     const to = player(game, options.target);
-    if (!to || to.id === pid) throw fail('Pick someone to give a card to.');
+    if (!to || to.id === pid || !mayGet(game, to)) throw fail('Pick someone to give a card to.');
     if (!options.giftCardId || options.giftCardId === cardId || !p.hand.includes(options.giftCardId)) throw fail('Pick one of your other cards to give.');
     gift = { to, cardId: options.giftCardId };
   }
@@ -223,7 +231,7 @@ function play(game, pid, cardId, options = {}) {
   game.drew = null;
   game.color = card.color || options.color;
   const name = view(card, game.level).name;
-  const nextPlayer = () => game.players[((game.turn + game.dir) % game.players.length + game.players.length) % game.players.length];
+  const nextPlayer = () => game.players[after(game)];
   const nextName = () => nextPlayer().name;
 
   if (gift) {
@@ -250,7 +258,7 @@ function play(game, pid, cardId, options = {}) {
   if (card.kind === 'wild4') game.pendingDraw += 4;
   if (card.kind === 'reverse') {
     game.dir *= -1;
-    if (game.players.length === 2) step(game);      // works like a Skip with two
+    if (live(game).length === 2) step(game);      // works like a Skip with two
   }
   if (['skip', 'draw2', 'wild4', 'reverse'].includes(card.kind)) effect(game, card.kind, pid, card.kind === 'reverse' ? null : nextPlayer().id);
   else if (card.kind === 'nope' && game.pendingDraw) effect(game, 'nope', pid, nextPlayer().id);
@@ -310,6 +318,29 @@ function win(game, p, { left = false } = {}) {
   return game;
 }
 
+// Someone is away, or back. Their cards stay in their hand, and the turns go around without them.
+function setOut(game, pid, on) {
+  const p = player(game, pid);
+  if (p) p.out = !!on;
+}
+// The turn moves on from a player who's away, as long as two are still there to play. Cards that were coming to
+// them are theirs all the same. -> whether it moved.
+function skipAway(game) {
+  if (game.phase === 'over') return false;
+  const p = current(game);
+  if (!p.out || game.players.filter(x => !x.out).length < 2) return false;
+  if (game.pendingDraw) {
+    const n = game.pendingDraw;
+    drawCards(game, p, n);
+    game.pendingDraw = 0;
+    say(game, `${p.name} draws ${n} 😩`);
+  }
+  game.drew = null;
+  clearVulnerable(game);
+  step(game);
+  return true;
+}
+
 function removePlayer(game, pid) {
   const idx = game.players.findIndex(p => p.id === pid);
   if (idx < 0) return game;
@@ -347,7 +378,7 @@ function snapshot(game, viewerId, { allHands = false } = {}) {
     // without it the page kept Draw up, never offered Keep it, and lit cards the arcade then refused.)
     drew: game.drew && (allHands || viewerId === turnId) ? game.drew : null,
     winner: game.winner, vulnerable: game.vulnerable, calledUhOh: game.calledUhOh,
-    players: game.players.map(p => ({ id: p.id, name: p.name, cards: p.hand.length })),
+    players: game.players.map(p => ({ id: p.id, name: p.name, cards: p.hand.length, noGift: !mayGet(game, p) })),
     hand: me ? me.hand.map(v) : [],
     hands: allHands ? Object.fromEntries(game.players.map(p => [p.id, p.hand.map(v)])) : undefined,
     playable: me && viewerId === turnId ? me.hand.filter(c => (!game.drew || game.drew === c) && canPlay(game, game.cards[c]) && !lastGift(me, game.cards[c])) : [],
@@ -356,4 +387,4 @@ function snapshot(game, viewerId, { allHands = false } = {}) {
   };
 }
 
-module.exports = { COLORS, RULES, createGame, play, draw, pass, callUhOh, catchUhOh, removePlayer, snapshot, view, canPlay, _top: top };
+module.exports = { COLORS, RULES, createGame, play, draw, pass, callUhOh, catchUhOh, removePlayer, setOut, skipAway, snapshot, view, canPlay, _top: top };

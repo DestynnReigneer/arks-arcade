@@ -112,6 +112,8 @@
     banner = null; touching = false; finger = null; fireHeld = false;
     $('pauseBtn').textContent = '▶';
     message('Space Sharks', `${pausedLine()}.`, true);
+    $('heldMore').textContent = ArcadePaused.MORE;
+    $('heldMore').hidden = !ArcadePaused.more('sharks');
     hud();
     if (MOUSE && !TvPlay.on) $('continueBtn').focus({ preventScroll: true });
   }
@@ -121,8 +123,9 @@
     ArcadePaused.find('sharks').then(kept => {
       if (!kept || state !== 'ready' || counted || ArcadePaused.owner() !== asked) return;
       const thawed = E.thaw(kept.state);
-      if (!thawed) { ArcadePaused.clear('sharks', asked); return; }
+      if (!thawed) { ArcadePaused.clear('sharks', asked, kept.stamp); return; }
       g = thawed; mine = asked; stamp = kept.stamp;
+      ArcadePaused.own('sharks', stamp, mine);
       hold();
     });
   }
@@ -182,6 +185,7 @@
     if (state !== 'ready') return;
     Blip.unlock();
     mine = ArcadePaused.owner(); stamp = '';
+    ArcadePaused.began('sharks', mine);
     state = 'playing';
     takeChoices();
     document.body.dataset.state = 'playing';

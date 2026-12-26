@@ -415,6 +415,9 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
       const room = rooms.requireRoom(body.code);
       rooms.authenticate(room, body.playerId, body.token);
       if (!room.results) throw fail('That round has no results yet.', 409);
+      // A page that opens the results again (from Continue, or on another device) doesn't put the score up twice.
+      const before = room.posted && Object.hasOwn(room.posted, String(body.playerId)) ? room.posted[String(body.playerId)] : null;
+      if (before) return res.status(200).json(before);
       result = room.results;
       playerId = String(body.playerId);
       mode = 'room';
@@ -454,6 +457,7 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
       players: result.results.length
     }));
     announceTopScore(saved, who, boardLabel(key), first);
+    if (body.code) { const room = rooms.requireRoom(body.code); (room.posted = room.posted || {})[playerId] = saved; }
     // Missing the board is not an error -- it is the answer to the question.
     res.status(saved.made ? 201 : 200).json(saved);
   } catch (e) {
@@ -521,7 +525,7 @@ router.post('/rooms/:code/join', joinLimiter, async (req, res, next) => {
 // Your own seat, on this device instead (arcade/seats.js).
 router.post('/rooms/:code/seat', joinLimiter, async (req, res, next) => {
   try {
-    const person = await seats.whose(req, res, rooms.going(req.params.code));
+    const person = await seats.whose(req, res, rooms.going(req.params.code), who => rooms.hasLeft(req.params.code, who));
     const kid = await adultJoin.kid(req);
     adultJoin.refuse(kid, rooms.requireRoom(req.params.code).settings.profile === 'adult');
     const { room, player } = rooms.seatFor(req.params.code, person, kid, req.arcadeDev);

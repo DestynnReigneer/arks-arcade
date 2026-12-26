@@ -86,6 +86,9 @@
   // device. The server works out who's asking from the profile token, so
   // this only ever lists your own.
   const CONTINUE_EMOJI = { wordless: '🔤', 'chess-here': '♞', rambler: '🔠', scuffle: '🔀', trivia: '🧠', partdeux: '🚨', daredevil: '😈', dino: '🦖', towers: '🏰', bigswing: '⚾', launcher: '🚀', train: '🚂', crisscross: '🔡', sudoku: '🧩', clueless: '📰', chess: '♞', spinsolve: '🎡', sharks: '🦈', snake: '🐍', blocks: '🟪', bricks: '🧱' };
+  // The first few rows, and a button for the rest: a long list would push the games themselves off the screen.
+  const FIRST_ROWS = 5;
+  let showAll = false;
   async function paintContinue() {
     const token = ArcadeProfile.token();
     let games = [];
@@ -99,7 +102,10 @@
     if (token !== ArcadeProfile.token()) return;
     const list = $('continueList');
     list.innerHTML = '';
-    for (const g of games) {
+    const shown = showAll || games.length <= FIRST_ROWS + 1 ? games : games.slice(0, FIRST_ROWS);
+    $('continueAll').classList.toggle('hidden', shown.length === games.length);
+    $('continueAll').textContent = `Show all ${games.length} games`;
+    for (const g of shown) {
       const li = document.createElement('li');
       li.className = g.yourTurn ? 'open' : '';
       li.innerHTML = '<span class="l-emoji"></span><span class="l-main"><div class="l-title"></div><div class="l-sub"></div></span><a class="l-join">Play</a>';
@@ -149,11 +155,12 @@
       case 'resign':
         return { icon: '🏳️', label: 'Resign', yes: 'Resign', ask: others.length ? `Resign Chess match with ${others[0]}? It counts as a loss.` : 'Resign this Chess match? It counts as a loss.' };
       case 'end':
-        return { icon: '🚪', label: 'End this game', yes: 'End it', ask: "End this game? Your score won't be saved." };
+        // (A game of Chess on one device has no score until it's won.)
+        return { icon: '🚪', label: 'End this game', yes: 'End it', ask: g.game === 'chess-here' ? 'End this game?' : "End this game? Your score won't be saved." };
       case 'ends':
         return { icon: '🚪', label: 'Leave this game', yes: 'Leave', ask: others.length ? `Leave your game with ${others[0]}? The game ends, and ${others[0]} wins.` : 'Leave this game? The game ends, and the other player wins.' };
       case 'continues':
-        return { icon: '🚪', label: 'Leave this game', yes: 'Leave', ask: `Leave this game, ${me}? Everyone else keeps playing without you.` };
+        return { icon: '🚪', label: 'Leave this game', yes: 'Leave', ask: `Leave this game, ${me}?${others.length ? ' Everyone else keeps playing without you.' : ''}` };
       default:
         return null;
     }
@@ -196,6 +203,13 @@
     paintContinue();
     paintTurns();
   }
+  $('continueAll').onclick = async () => {
+    const was = $('continueList').children.length;
+    showAll = true;
+    await paintContinue();
+    const next = $('continueList').children[was];
+    if (next) next.querySelector('.l-join').focus({ preventScroll: true });
+  };
   ArcadeProfile.onChange(paintContinue);
   paintContinue();
   setInterval(() => { if (!document.hidden) paintContinue(); }, 60 * 1000);
@@ -229,8 +243,9 @@
         li.querySelector('.l-title').textContent = `${r.adult ? '🔞 ' : ''}${r.label} · ${r.host || 'someone'}'s game`;
         li.querySelector('.l-sub').textContent = `${r.players}/${r.max} players · ${r.detail}${r.status === 'playing' ? ' · game in progress' : ''}`;
         const join = li.querySelector('.l-join');
-        join.textContent = STATUS[r.status];
-        if (r.status === 'open' || r.status === 'live') join.href = r.href;
+        // (Your own lobby opens your seat, full or not.)
+        join.textContent = r.mine ? STATUS.open : STATUS[r.status];
+        if (r.mine || r.status === 'open' || r.status === 'live') join.href = r.href;
         else join.classList.add('off');
         // Press and hold (or right-click) for the lobby's quick menu.
         if (window.LongPress) LongPress.attach(li, () => lobbyMenu(r, li));
@@ -240,7 +255,7 @@
       $('liveN').textContent = rooms.length;
       $('liveDock').classList.toggle('hidden', !rooms.length);
       $('lobbyEmpty').classList.toggle('hidden', rooms.length > 0);
-      const open = rooms.filter(r => r.status === 'open' || r.status === 'live').length;
+      const open = rooms.filter(r => r.mine || r.status === 'open' || r.status === 'live').length;
       if (rooms.length && !open) $('lobbyEmpty').classList.remove('hidden');
       $('lobbyEmpty').innerHTML = rooms.length && !open
         ? 'Those games have already started or are full. Please pick another game to play or choose to <b>Host</b> your own.'
@@ -252,8 +267,8 @@
   function lobbyMenu(r, li) {
     const page = r.page;
     const items = [];
-    if (r.status === 'open' || r.status === 'live') {
-      items.push({ icon: '▶️', label: STATUS[r.status].replace(/\?$/, ''), run: () => { location.href = r.href; } });
+    if (r.mine || r.status === 'open' || r.status === 'live') {
+      items.push({ icon: '▶️', label: (r.mine ? STATUS.open : STATUS[r.status]).replace(/\?$/, ''), run: () => { location.href = r.href; } });
       if (r.code) items.push({ icon: '📷', label: 'Show QR code', run: () => ArcadeQR.open(page, r.code) });
       items.push({ sep: true });
     }

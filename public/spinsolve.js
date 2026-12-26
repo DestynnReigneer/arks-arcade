@@ -1856,6 +1856,9 @@
     let kept = null;
     try { kept = JSON.parse(sessionStorage.getItem('spin.room') || 'null'); } catch { /* unavailable */ }
     const code = typeof named === 'string' && /^[A-Za-z0-9]{4}$/.test(named) ? named.toUpperCase() : null;
+    // (A game named in the address, from the Continue row, is the one that was asked for. The room this tab was in is
+    // in that row too, for someone signed in.)
+    if (!code && /[?&]game=/.test(location.search)) { try { sessionStorage.removeItem('spin.room'); } catch { /* unavailable */ } return false; }
     if (kept && kept.code && kept.playerId && kept.token && (!code || code === kept.code)) { S.skippedLink = code || ''; enterRoom(kept); return true; }
     if (code) { await openRoom(code); return true; }
     return false;

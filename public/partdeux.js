@@ -188,8 +188,10 @@
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => { closeOpen(); closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
     // The same person opened the game on another device (or in another tab), so this one is out of it.
-    const moved = () => { closeOpen(); closeRoom(); ArcadeEnd.clear(); show('setup'); ArcadeLive.elsewhere('partdeux', code, enterRoom); };
+    const moved = () => { closeOpen(); closeRoom(); for (const id of ['passCover', 'calloutView']) $(id).classList.add('hidden'); ArcadeEnd.clear(); show('setup'); ArcadeLive.elsewhere('partdeux', code, enterRoom); };
     S.es.addEventListener('taken', moved);
+    // Left with Back in another tab: the seat waits for them.
+    S.es.addEventListener('left', () => { closeOpen(); closeRoom(); ArcadeEnd.clear(); S.table = null; S.snap = null; show('setup'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
@@ -214,6 +216,10 @@
     try { sessionStorage.removeItem('pd.room'); } catch { /* unavailable */ }
   }
 
+  // Someone signed in keeps their seat in a game that's going when they leave it: it's in Continue on the home page.
+  const keeps = () => !!(S.table && S.table.kind === 'room' && S.snap && !S.snap.isScreen && S.snap.game && S.snap.game.phase !== 'over' && lobby().headers()['X-Profile-Token']);
+  // A player whose device isn't there (or who left with Back). Players on a shared device go with the device.
+  const isAway = id => { const p = S.table && S.table.kind === 'room' && S.snap ? S.snap.players.find(x => x.id === id) : null; return !!p && !p.online; };
   const roomCreds = () => ({ playerId: S.table.playerId, token: S.table.token });
 
   // One move at a time: a second tap before the arcade has answered the first isn't sent. It used to
@@ -261,6 +267,10 @@
     if (snap.game && snap.game.phase !== 'over' && S.overShown) { S.overShown = false; S.seenCallout = 0; ArcadeEnd.clear(); }
     show('game');
     lobby().game(snap);
+    if (snap.kind === 'room' && !snap.screen) {
+      ArcadeLive.hostNews(snap.code, { name: snap.hostName, you: snap.youAreHost, lost: snap.lostHost });
+      ArcadeEnd.setAgain(snap.youAreHost ? playAgain : null);
+    }
     renderGame();
     reactTo(snap.game);
   }
@@ -416,6 +426,7 @@
       li.innerHTML = '<span class="av"></span><span class="who"></span><span class="count"></span>';
       li.querySelector('.av').textContent = (p.name.trim()[0] || '?').toUpperCase();
       li.querySelector('.who').textContent = p.name;
+      if (isAway(p.id)) li.querySelector('.who').append(ArcadeLive.away());
       li.querySelector('.count').textContent = p.cards;
       if (p.cards === 1) li.insertAdjacentHTML('beforeend', '<span class="alert">UH-OH!</span>');
       if (g.vulnerable === p.id && viewer && !local) {
@@ -465,6 +476,7 @@
         : S.snap.isScreen ? `${nameOf(g.turn).toUpperCase()}'S TURN`
           : `Waiting for ${nameOf(g.turn)}…`;
     $('turnHint').textContent = g.phase === 'over' ? ''
+      : S.snap.isScreen && isAway(g.turn) ? `Waiting for ${nameOf(g.turn)}…`
       : S.snap.isScreen ? (g.pendingDraw ? `+${g.pendingDraw} waiting for ${nameOf(g.turn)}!` : `${nameOf(g.turn)} is playing on their device.`)
       : !viewer ? 'Your cards show up when it\'s your turn.'
       : !myTurn ? `${cards.length} card${cards.length === 1 ? '' : 's'} in your hand`
@@ -626,7 +638,7 @@
       const targets = $('giftTargets');
       targets.innerHTML = '';
       for (const p of G().players) {
-        if (p.id === me()) continue;
+        if (p.id === me() || p.noGift) continue;
         const b = document.createElement('button');
         b.className = 'ghost';
         b.textContent = `🎁 Give it to ${p.name}`;
@@ -694,6 +706,7 @@
     S.viewer = null;
     closeOpen();
     if (S.table && S.table.kind === 'room') {
+      if (keeps()) ArcadeLive.saved();
       // Stop listening first: the room ending as we leave isn't news to us.
       if (S.es) { S.es.close(); S.es = null; }
       try { await api(`/rooms/${S.table.code}/leave`, { method: 'POST', body: roomCreds() }); } catch { /* gone anyway */ }
@@ -784,8 +797,8 @@
   $('startBtn').onclick = async () => { if (window.ArcadeStats) ArcadeStats.play(); try { await api(`/rooms/${S.table.code}/start`, { method: 'POST', body: roomCreds() }); } catch (e) { $('lobbyMsg').textContent = e.message; } };
   $('lobbyDrinking').onchange = () => api(`/rooms/${S.table.code}/settings`, { method: 'POST', body: { ...roomCreds(), drinking: $('lobbyDrinking').checked } }).catch(e => toast(e.message));
   $('leaveBtn').onclick = leave;
-  $('quitBtn').onclick = async () => { if (await ask(S.snap && S.snap.isScreen ? 'End this game for everyone?' : 'Leave this game?')) leave(); };
-  $('passLeave').onclick = async () => { if (await ask('Leave this game?')) leave(); };
+  $('quitBtn').onclick = async () => { if (keeps() || await ask(S.snap && S.snap.isScreen ? 'End this game for everyone?' : 'Leave this game?')) leave(); };
+  $('passLeave').onclick = async () => { if (keeps() || await ask('Leave this game?')) leave(); };
   const addSeat = () => {
     const name = $('seatName').value.trim();
     $('seatName').value = '';

@@ -135,7 +135,7 @@
     hud();
   }
   const pausedLine = () => `Paused on level ${g.level + 1} with ${g.score.toLocaleString('en-US')} point${g.score === 1 ? '' : 's'}`;
-  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
+  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew(), game: 'bricks' });
   const paused = ArcadePaused.keeper('bricks', {
     // (Serving before the first launch is the start screen; serving later is a game that's going.)
     at: () => (state === 'held' || state === 'over' || state === 'paused' ? state : state === 'ready' && !counted ? 'ready' : 'live'),

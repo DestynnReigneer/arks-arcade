@@ -18,11 +18,15 @@
 // lobby and the game have a chat (room-chat.js). A card game can't be joined partway,
 // because nobody can be dealt in mid-round.
 //
+// Back in the middle of a game keeps a signed-in player's seat and hand (away.js): the turns go around
+// without them until they're back, and with fewer than two players there the game waits.
+//
 //   makeTables({ game, title, engine, act, levels, minPlayers, maxPlayers, cleanOptions })
 //     game, title: the game's id and name (for the chat and the lists)
 //     engine.createGame({ players, level, drinking, ...options })
 //     engine.snapshot(game, viewerId, { allHands })
 //     engine.removePlayer(game, playerId)
+//     engine.setOut(game, playerId, away), engine.skipAway(game) -> the turn moved on from someone away
 //     act(game, actorId, body)          one move; throws if not allowed
 //     levels: { [id]: { adult } }       which levels are adult
 
@@ -36,6 +40,7 @@ const seats = require('./seats');
 const oldKid = p => ('kid' in p ? !!p.kid : !p.adultSignin);
 const roomChat = require('./room-chat');
 const roomStore = require('./room-store');
+const makeAway = require('./away');
 
 const TTL_MS = 6 * 60 * 60 * 1000;
 const HEARTBEAT_MS = 25000;
@@ -69,6 +74,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   function roomForMore() {
     if (tables.size < MAX_TABLES) return;
     sweep();
+    if (tables.size >= MAX_TABLES) away.makeRoom();
     if (tables.size >= MAX_TABLES) throw fail('Too many games running. Try again later.', 503);
   }
 
@@ -109,7 +115,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
       id: t.id, kind: 'room', level: t.level, drinking: t.drinking, options: t.options,
       players: [...t.players.values()].map(p => ({
         id: p.id, token: p.token || null, was: p.was || [], name: p.name, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
-        dev: p.dev || null
+        dev: p.dev || null, left: !!p.left, lostHost: !!p.lostHost
       })),
       hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name, kid: !!t.screen.kid } : null,
       game: t.game, deal: t.deal || 0, lastActivity: t.lastActivity, muted: [...t.muted]
@@ -120,11 +126,12 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   // Brings the tables back when the arcade starts. The chat stays for the rooms
   // that came back. -> how many came back.
   function restore(now = Date.now()) {
+    const keepFor = d => (d.kind === 'room' && d.game && d.game.phase !== 'over' && Array.isArray(d.players) && d.players.some(p => p && p.profileId) ? Math.max(makeAway.KEPT_MS, TTL_MS) : TTL_MS);
     // A table that can't be put back together is left out and removed (room-store.js), so it can't stop the arcade from starting.
     const back = saved.restoreEach(({ code, data, savedAt }) => {
       const lastActivity = Number(data.lastActivity) || savedAt;
       let t = null;
-      if (data.id === code && !tables.has(code) && !allCodes.has(code) && now - lastActivity <= TTL_MS) {
+      if (data.id === code && !tables.has(code) && !allCodes.has(code) && now - lastActivity <= keepFor(data)) {
         if (data.kind === 'local' && typeof data.token === 'string' && Array.isArray(data.names) && data.game) {
           t = {
             id: code, kind: 'local', token: data.token, names: data.names.map((n, i) => cleanName(n, `Player ${i + 1}`)),
@@ -134,14 +141,15 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
           t = {
             id: code, kind: 'room', level: levelOf(data.level), drinking: !!data.drinking, options: cleanOptions(data.options || {}),
             players: new Map(), hostId: data.hostId,
-            screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid } : null,
+            screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid, seenAt: now } : null,
             game: data.game || null, deal: dealOf(data), clients: new Set(), lastActivity, muted: new Set(Array.isArray(data.muted) ? data.muted : [])
           };
           for (const p of data.players) {
             t.players.set(String(p.id), {
               id: String(p.id), token: p.token ? String(p.token) : null, was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), clients: 0,
               owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: oldKid(p),
-              dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null
+              dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null,
+              left: !!p.left, lostHost: !!p.lostHost, seenAt: now
             });
           }
           if (!member(t, t.hostId)) t.hostId = t.screen ? t.screen.id : ([...t.players.values()].find(x => x.token) || {}).id || null;
@@ -152,7 +160,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
       }
       if (!t) return false;
       tables.set(code, t);
-      if (t.kind === 'room') allCodes.add(code);
+      if (t.kind === 'room') { allCodes.add(code); away.watch(t); }
       return true;
     });
     chat.keepOnly([...tables.values()].filter(t => t.kind === 'room').map(t => t.id));
@@ -197,7 +205,10 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   const member = (t, id) => t.players.get(id) || (t.screen && t.screen.id === id ? t.screen : null);
   function authenticate(t, playerId, token) {
     const p = member(t, typeof playerId === 'string' ? playerId : '');
-    return seats.check(p, token);
+    // (Someone who left the game comes back to their seat through seatFor.)
+    seats.check(p && !p.left ? p : null, token);
+    away.seen(p);
+    return p;
   }
   // The players a device plays for: itself (unless it's the screen) and its seats.
   const controlled = (t, device) => [...t.players.values()].filter(p => p.id === device.id || p.owner === device.id).map(p => p.id);
@@ -207,12 +218,27 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const base = cleanName(profile ? profile.name : name, `Player ${t.players.size + 1}`);
     let n = base;
     for (let i = 2; used.has(n.toLowerCase()); i++) n = `${base} ${i}`;
-    const p = { id: makeId(), token: owner ? null : makeToken(), name: n, clients: 0, owner, profileId: profile ? profile.id : null, ready: false };
+    const p = { id: makeId(), token: owner ? null : makeToken(), name: n, clients: 0, owner, profileId: profile ? profile.id : null, ready: false, seenAt: Date.now() };
     t.players.set(p.id, p);
     return p;
   }
 
   const playing = t => !!t.game && t.game.phase !== 'over';
+  // The device a player plays on: their own, or the one they're passed around on.
+  const deviceOf = (t, id) => { const p = t.players.get(id); return p && p.owner ? member(t, p.owner) : p || null; };
+  const away = makeAway(game, {
+    rooms: tables, code: t => t.id, devices: t => (t.kind === 'room' ? [...t.players.values()].filter(p => p.token) : []), going: playing,
+    turn: t => (playing(t) ? deviceOf(t, engine.snapshot(t.game, null).turn) : null),
+    settle: t => {
+      if (!playing(t)) return false;
+      for (const p of t.players.values()) { const d = deviceOf(t, p.id); engine.setOut(t.game, p.id, !!d && away.out(d)); }
+      if (!engine.skipAway(t.game)) return false;
+      touch(t);
+      return true;
+    },
+    hosting: (t, p) => { t.muted.delete(p.id); chat.note(t.id, `${p.name} is the host now`); },   // (nobody could turn the new host's messages back on)
+    changed: t => touch(t), close: t => close(t)
+  });
   // A TV-hosted room keeps its own flow: the remote starts it whenever the room is set.
   const allReady = t => !!t.screen || [...t.players.values()].every(p => !p.token || p.id === t.hostId || p.ready);
 
@@ -268,10 +294,12 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
 
   const seatOf = (t, profile) => (profile ? [...t.players.values()].find(p => p.token && p.profileId === profile.id) || null : null);
   // Someone's own seat, on the device asking, with the players they added on the one before. That one is told.
+  // If they had left the game, they're back in it.
   function sitDown(t, p, kid, dev) {
     seats.move(t.clients, p);
     p.kid = !!kid;
     if (dev) p.dev = dev;
+    if (away.back(t, p)) chat.note(t.id, `${p.name} is back`);
     touch(t);
     return { table: t, player: p };
   }
@@ -286,11 +314,12 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     return sitDown(t, p, kid, dev);
   }
   const going = code => playing(room(code));
+  const hasLeft = (code, profile) => away.hasLeft(room(code), profile);
   // Leaving from the Continue row, as the person whose seat it is.
   function quit(code, profile) {
     const { t, p } = mySeat(code, profile);
     seats.hangUp(t.clients, p);
-    leaveRoom(code, p.id, p.token);
+    giveUp(t, p);
   }
   // The Continue row: the games one person is playing, with whose move it is.
   function mine(profile) {
@@ -300,7 +329,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
       const turn = engine.snapshot(t.game, null).turn;
       return {
         code: t.id, others: [...t.players.values()].filter(p => !held.includes(p.id)).map(p => p.name),
-        yourTurn: held.includes(turn), turn: (t.players.get(turn) || {}).name || '', updatedAt: t.lastActivity
+        yourTurn: held.includes(turn) && !me.left, turn: (t.players.get(turn) || {}).name || '', updatedAt: t.lastActivity
       };
     });
   }
@@ -335,7 +364,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const t = room(code);
     const p = authenticate(t, playerId, token);
     chat.say(t.id, { seat: p.id, name: p.screen ? 'TV' : p.name, muted: t.muted.has(p.id), family: !isAdult(t.level),
-      tell: { to: [...t.players.values()].filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: title, url: `/${game}.html?join=${t.id}` } }, text);
+      tell: { to: [...t.players.values()].filter(x => x.profileId && !x.left && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: title, url: `/${game}.html?join=${t.id}` } }, text);
     touch(t);
   }
   const hostOnly = (t, p) => { if (p.id !== t.hostId) throw fail('Only the host can do that.', 403); };
@@ -417,6 +446,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const p = authenticate(t, playerId, token);
     if (p.id !== t.hostId) throw fail('Only the host can start.', 403);
     if (t.game && t.game.phase !== 'over') throw fail('Already playing.', 409);
+    // (Whoever left the game before this one has nothing to come back to.)
+    for (const x of away.gone(t)) for (const id of controlled(t, x)) t.players.delete(id);
     if (t.players.size < minPlayers) throw fail(t.players.size ? 'Wait for at least one more player.' : 'Nobody has joined yet.', 409);
     const first = !t.game;
     if (first && !allReady(t)) throw fail('Wait until everyone is ready.', 409);
@@ -442,13 +473,29 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const p = authenticate(t, playerId, token);
     // The screen going away ends the game: there's nothing left to look at.
     if (p.screen) return close(t);
+    // Someone signed in keeps their seat and their cards in a game that's going (the Continue row opens it).
+    if (playing(t) && p.profileId) {
+      away.leave(t, p);
+      chat.note(t.id, `${p.name} left`);
+      return touch(t);
+    }
+    giveUp(t, p);
+  }
+  // Leaving for good: the seat goes, and with it the hand.
+  function giveUp(t, p) {
     // A phone leaving takes the players it held with it.
     for (const id of controlled(t, p)) {
       t.players.delete(id);
       if (t.game && t.game.phase !== 'over') engine.removePlayer(t.game, id);
     }
     if (!t.players.size && !t.screen) return close(t);
-    if (t.hostId === p.id) t.hostId = ([...t.players.values()].find(x => x.token) || {}).id || null;
+    // Nobody can come back to a game that's over, or to a lobby they left.
+    if (!playing(t) && away.empty(t)) return close(t);
+    if (t.hostId === p.id) {
+      const rest = [...t.players.values()].filter(x => x.token);
+      t.hostId = (rest.find(x => x.clients > 0) || rest.find(x => !x.left) || rest[0] || {}).id || null;
+      t.muted.delete(t.hostId);
+    }
     touch(t);
   }
 
@@ -475,8 +522,10 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
       // players this phone plays for; as: whose hand this snapshot shows.
       screen: !!t.screen, isScreen: !!(device && device.screen), hostName: host ? host.name : '', mine, as,
       allReady: allReady(t), muted: !!(device && t.muted.has(device.id)), chat: chat.list(t.id, viewerId),
+      // This player was the host, and someone else is now: their page says so when it opens.
+      lostHost: !!(device && device.lostHost) && t.hostId !== viewerId,
       players: [...t.players.values()].map(p => ({
-        id: p.id, name: p.name, online: (owner(p) || p).clients > 0, host: p.id === t.hostId,
+        id: p.id, name: p.name, online: !(owner(p) || p).left && (owner(p) || p).clients > 0, host: p.id === t.hostId,
         on: owner(p) ? owner(p).name : null, device: !!p.token, ready: !p.token || p.id === t.hostId || !!p.ready, mutedChat: t.muted.has(p.id)
       })),
       game: t.game ? engine.snapshot(t.game, as) : null
@@ -490,6 +539,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     for (const c of t.clients) {
       try { c.res.write(`event: state\ndata: ${JSON.stringify(roomSnapshot(t, c.playerId))}\n\n`); } catch { /* closed */ }
     }
+    away.watch(t);
   }
 
   function subscribe(code, playerId, token, res) {
@@ -503,17 +553,19 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     p.clients++;
     const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);
     touch(t);
+    p.lostHost = false;
     const end = () => {
       clearInterval(beat);
-      if (t.clients.delete(client)) { p.clients = Math.max(0, p.clients - 1); touch(t); }
+      if (t.clients.delete(client)) { p.clients = Math.max(0, p.clients - 1); p.seenAt = Date.now(); if (tables.get(t.id) === t) touch(t); }
     };
     res.on('close', end);
     res.on('error', end);
   }
 
   function close(t) {
-    if (t.clients) for (const c of t.clients) { try { c.res.end(); } catch { /* gone */ } }
+    clearTimeout(t.awayTimer);
     tables.delete(t.id);
+    if (t.clients) for (const c of t.clients) { try { c.res.end(); } catch { /* gone */ } }
     allCodes.delete(t.id);
     saved.remove(t.id);
     if (t.kind === 'room') chat.clear(t.id);
@@ -524,7 +576,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   function lobbies(profile) {
     const out = [];
     for (const t of tables.values()) {
-      if (t.kind !== 'room') continue;
+      if (t.kind !== 'room' || away.deserted(t)) continue;
       const host = member(t, t.hostId);
       out.push({ code: t.id, host: host ? host.name : '', screen: !!t.screen, players: [...t.players.values()].map(p => p.name), count: t.players.size, max: maxPlayers,
         status: t.players.size >= maxPlayers ? 'full' : playing(t) ? 'playing' : 'open', level: t.level, adult: isAdult(t.level),
@@ -546,11 +598,11 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   require('./removals').register(game, { title, find, remove });
   // The seats a ban can take someone out of.
   require('./removals').waiting(game, () => [...tables.values()].filter(t => t.kind === 'room' && !playing(t)).flatMap(t => [...t.players.values()].filter(p => p.token).map(p => (
-    { code: t.id, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: t.clients, leave: () => leaveRoom(t.id, p.id, p.token) }))));
+    { code: t.id, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: t.clients, leave: () => giveUp(t, p) }))));
 
   function sweep() {
-    const cutoff = Date.now() - TTL_MS;
-    for (const t of [...tables.values()]) if (t.lastActivity < cutoff) close(t);
+    const now = Date.now();
+    for (const t of [...tables.values()]) if (now - t.lastActivity > (t.kind === 'room' ? away.ttl(t, TTL_MS) : TTL_MS)) close(t);
   }
   const sweeper = setInterval(sweep, 10 * 60 * 1000);
   if (typeof sweeper.unref === 'function') sweeper.unref();
@@ -562,7 +614,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   return {
     MAX_PLAYERS: maxPlayers, isAdult, levelOf,
     createLocal, local, localSnapshot, actLocal, rematchLocal,
-    createRoom, joinRoom, seatFor, going, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, settings, startRoom, actRoom, leaveRoom, roomSnapshot, room, authenticate, subscribe,
+    createRoom, joinRoom, seatFor, going, hasLeft, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, settings, startRoom, actRoom, leaveRoom, roomSnapshot, room, authenticate, subscribe,
     _tables: tables
   };
 }

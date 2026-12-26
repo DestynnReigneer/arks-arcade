@@ -289,7 +289,7 @@ async function run({ base }) {
   // (A game on several devices is a room, so it isn't kept this way. One on this device is.)
   await api('/api/paused/chess-here', 'PUT', { state: { v: 1, moves: [] }, detail: 'Paused after 2 moves' }, Ana.h);
   const hereRow = (await mine(Ana)).find(g => g.game === 'chess-here');
-  ok('a chess game on one device is in the Continue row too, and only for its owner', !!hereRow && hereRow.title === 'Chess' && hereRow.href === 'chess.html' &&
+  ok('a chess game on one device is in the Continue row too, and only for its owner', !!hereRow && hereRow.title === 'Chess' && hereRow.href === 'chess.html?kept=1' &&
     hereRow.detail === 'Paused after 2 moves' && !(await mine(Ben)).some(g => g.game === 'chess-here'));
   await api('/api/paused/chess-here', 'DELETE', null, Ana.h);
 
@@ -344,6 +344,41 @@ async function run({ base }) {
   await pauseOn('oldpage1', 5, { replaces: undefined });
   await pauseOn('oldpage2', 6, { replaces: undefined });
   ok('a page from before keeps one game, as it always did', await pick('oldpage2') && (await waits()) === null);
+  {
+    // One game that's kept over and over on two devices: every copy that went is remembered, not only the last one.
+    await pauseOn('closed1', 8);
+    const taken = await api('/api/paused/snake?stamp=closed1', 'DELETE', null, Cy.h);
+    await pauseOn('other2', 8, { replaces: ['closed1'] });
+    await pick('other2');
+    await pauseOn('other3', 8, { replaces: ['other2', 'closed1'] });
+    const old = await pauseOn('closed1', 8, { older: true });
+    ok('a device that closed on a game doesn\'t get it back once it went on somewhere else, twice over', taken.data.had === true && old.data.kept === false && await pick('other3') && (await waits()) === null);
+    await pauseOn('mine1x', 9);
+    await pauseOn('mine2x', 9, { replaces: ['mine1x'] });
+    ok('…or a copy that a later one of the same game took the place of', (await pauseOn('mine1x', 9)).data.kept === false && (await waits()).stamp === 'mine2x');
+    const went = (await api('/api/paused/snake?stamp=mine1x', 'DELETE', null, Cy.h)).data, never = (await api('/api/paused/snake?stamp=never1x', 'DELETE', null, Cy.h)).data;
+    ok('asking for a copy that went isn\'t the same answer as for one the arcade never got', went.had === false && went.gone === true && never.had === false && never.gone === false, JSON.stringify([went, never]));
+    ok('…and the page is told which ones went', (await api('/api/paused/snake', 'GET', null, Cy.h)).data.went.includes('mine1x'));
+    await pick('mine2x');
+
+    // A Campaign stays with the arcade while it's played: whoever plays on from a copy first has it, and of two that are
+    // the same one, the one further along is kept.
+    const camp = (stamp, step, replaces, run = 'runaaa1', more = {}) => api('/api/paused/towers-campaign3', 'PUT', { state: { step }, stamp, replaces, run, far: step, ...more }, Cy.h);
+    const has = async () => (await api('/api/paused/towers-campaign3', 'GET', null, Cy.h)).data.paused;
+    const end = stamp => api(`/api/paused/towers-campaign3?stamp=${stamp}`, 'DELETE', null, Cy.h);
+    await camp('level2a', 1, []);
+    const a1 = await camp('level3a', 2, ['level2a']), b1 = await camp('level3b', 2, ['level2a']);
+    ok('two devices play on from one Campaign: only the first has it', a1.data.kept === true && b1.data.kept === false && (await has()).stamp === 'level3a');
+    await camp('level5a', 4, ['level3a', 'level2a']);
+    ok('an old copy of it doesn\'t come back in front of the one that\'s further along', (await camp('level3c', 2, [])).data.kept === false && (await camp('level4b', 3, ['level2a'])).data.kept === false && (await has()).stamp === 'level5a');
+    ok('…and one that got further takes its place, instead of waiting behind it', (await camp('level6b', 5, ['level2a'], 'runaaa1', { older: true })).data.kept === true && (await has()).stamp === 'level6b');
+    await camp('other2x', 1, [], 'runbbb2', { older: true });
+    await end('level6b');
+    ok('started over once, it\'s gone, and a different one that waited is next', (await has()).stamp === 'other2x');
+    ok('…and no old copy brings it back', (await camp('level9a', 5, ['level5a'])).data.kept === false && (await camp('level9b', 5, [])).data.kept === false && (await has()).stamp === 'other2x');
+    await end('other2x');
+    ok('that was all of them', (await has()) === null);
+  }
   ok('a list of copies that isn\'t one is refused', (await pauseOn('badlist1', 7, { replaces: 'laptop1' })).status === 400 && (await pauseOn('badlist1', 7, { replaces: ['<b>'] })).status === 400 && (await waits()) === null);
 
   return { pass, fail };
