@@ -167,7 +167,8 @@ function roomForOne() {
 }
 
 // profile: { id, name } when the host has one. ip: who's asking, for the per-address cap.
-function create({ name, settings, profile, ip = '', kid = false }) {
+// dev: the key of the device making it, for a ban (arcade/removals.js).
+function create({ name, settings, profile, ip = '', kid = false, dev = null }) {
   // Counted the way the rate limiter counts a visitor (a whole IPv6 network is one), and only a fingerprint is kept.
   ip = live.fingerprint(ip, 'spinsolve');
   if (ip && [...rooms.values()].filter(r => r.ip === ip && r.phase !== 'over' && !abandoned(r)).length >= PER_ADDRESS) {
@@ -176,7 +177,7 @@ function create({ name, settings, profile, ip = '', kid = false }) {
   // (After the check above, so a request that's refused never costs anyone a game.)
   if (rooms.size >= MAX_ROOMS) roomForOne();
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of Spin & Solve games. Try again later.', 503);
-  const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), profileId: profile ? profile.id : null, ready: true, kid: !!kid, clients: 0 };
+  const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), profileId: profile ? profile.id : null, ready: true, kid: !!kid, dev: dev || null, clients: 0 };
   const r = {
     code: makeCode(), phase: 'lobby', hostId: host.id, settings: cleanSettings(settings || {}), players: [host], muted: new Set(),
     order: [], gameId: null, seq: 0, final: null, clients: new Set(), timer: null, clock: null, hostTimer: null, hostAway: 0, seenAt: Date.now(), lastActivity: Date.now(), ip
@@ -540,6 +541,9 @@ function remove(code, playerId, token, target, made) {
   return snapshot(r, playerId);
 }
 require('../arcade/removals').register('spinsolve', { title: 'Spin & Solve', find, remove });
+// The seats a ban can take someone out of.
+require('../arcade/removals').waiting('spinsolve', () => [...rooms.values()].filter(r => r.phase !== 'playing').flatMap(r => here(r).map(p => (
+  { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => leave(r.code, p.id, p.token) }))));
 
 // Leaving. In the lobby the host leaving closes it and anyone else gives up
 // their seat. In a game, the one leaving sits out and the game goes on; if it
@@ -572,6 +576,7 @@ function quit(code, profile) {
 
 // After the results: the host takes everyone still here back to the lobby for another game.
 function again(code, playerId, token) {
+  require('../arcade/removals').tidy('spinsolve', code);
   const r = room(code);
   host(r, playerId, token);
   if (r.phase !== 'over') throw fail('This game isn\'t over yet.', 409);

@@ -202,7 +202,10 @@ async function run({ base, root, restart }) {
   const waiting = [];
   for (const [game, lobby] of [['scuffle', scLobby], ['rambler', rbLobby]]) {
     const res = await fetch(`${base}/api/${game}/rooms/${lobby.code}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Zed' }) });
-    waiting.push({ game, lobby, cookie: res.headers.getSetCookie().map(c => c.split(';')[0]).join('; '), seat: await res.json() });
+    const zed = await res.json();
+    await api(`/api/${game}/rooms/${lobby.code}/chat`, 'POST', { ...seat(zed), text: 'anyone else coming?' });
+    await api(`/api/${game}/rooms/${lobby.code}/mute`, 'POST', { ...seat(lobby), seat: zed.playerId, on: true });
+    waiting.push({ game, lobby, cookie: res.headers.getSetCookie().map(c => c.split(';')[0]).join('; '), seat: zed });
   }
   const rbEvents = who => firstState(rbRoom(`${rb.code}/events?playerId=${who.playerId}&token=${who.token}`));
   const rbBefore = (await rbEvents(rbBo)).state;
@@ -353,6 +356,8 @@ async function run({ base, root, restart }) {
   ok('live updates start again for a seat from before the restart',
     (await firstState(scRoom(`${sc.code}/events?playerId=${scAlex.playerId}&token=${scAlex.token}`))).status === 200);
   for (const w of waiting) {
+    const sees = (await api(`/api/${w.game}/rooms/${w.lobby.code}?playerId=${w.seat.playerId}&token=${w.seat.token}`)).data;
+    ok(`${w.game}: the lobby's chat came back, and whoever the host muted is still muted`, sees.muted === true && sees.chat.some(m => m.text === 'anyone else coming?' && m.mine), JSON.stringify([sees.muted, sees.chat]));
     const gone = await api('/api/removals', 'POST', { game: w.game, code: w.lobby.code, ...seat(w.lobby), seat: w.seat.playerId, reason: 'away', note: 'a test' });
     const told = (await api('/api/removals/news', 'GET', null, { Cookie: w.cookie })).data.removals;
     ok(`${w.game}: after a restart the host can still remove someone waiting in the lobby, and their device is told`, gone.status === 200 && told.some(n => n.id === gone.data.id), JSON.stringify([gone.data, told]));

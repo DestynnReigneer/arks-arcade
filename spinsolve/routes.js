@@ -244,7 +244,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   router.post('/rooms', lobbyLimiter, wrap(async (req, res) => {
     const kid = await adultJoin.kid(req);
     const profile = await removals.enter(req, res);
-    return rooms.create({ name: b(req).name, settings: roomSettings(b(req), req), profile, ip: req.ip, kid });
+    return rooms.create({ name: b(req).name, settings: roomSettings(b(req), req), profile, ip: req.ip, kid, dev: req.arcadeDev });
   }, 201));
   // Guests get into an adult lobby; a kid's or a teen's device doesn't. Who this device is gets looked
   // up once, then the check and the join happen together, so the lobby can't turn adult in between.

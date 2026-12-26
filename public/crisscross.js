@@ -1005,7 +1005,13 @@
           toast('Your turn!');
           Blip.tune([[784, 0.08], [1047, 0.14]], { type: 'sine', volume: 0.06 });
         }
-      } catch { /* try again next time */ }
+      } catch (e) {
+        // Their seat in a lobby is gone: it closed, or they were banned from the lobbies, and then the card says so.
+        if (![403, 404].includes(e.status) || !S.view || S.view.status !== 'waiting') return;   // (anything else: try again next time)
+        const told = !!window.ArcadeRemoval && await ArcadeRemoval.out();
+        await home();
+        if (!told) toast('This game isn\'t available.');
+      }
     }, 8000);
   }
 
