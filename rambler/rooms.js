@@ -1,9 +1,10 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { sameSecret } = require('../arcade/security');
+const seats = require('../arcade/seats');
 const round = require('./round');
 const boards = require('./boards');
+const { isThemeWord } = require('./dictionary');
 
 // Rooms live in memory, and each one is written down as it changes
 // (arcade/room-store.js) and read back when the arcade starts, so a restart
@@ -13,6 +14,9 @@ const boards = require('./boards');
 //
 // A room can be hosted by a screen (a TV): it shows the board, the clock and
 // everyone's word counts to the whole room, and isn't a player itself.
+//
+// Back in the middle of a game keeps a signed-in player's seat and words
+// (arcade/away.js). The round goes on, and nobody waits for them to be done.
 const rooms = new Map();
 
 const MAX_PLAYERS = 8;
@@ -65,12 +69,16 @@ function snapshot(room, forPlayerId) {
     hostId: room.hostId,
     hostName: host ? host.name : '',
     youAreHost: room.hostId === forPlayerId,
+    // This player was the host, and someone else is now: their page says so when it opens.
+    lostHost: !!(me && me.lostHost) && room.hostId !== forPlayerId,
     // screen: a TV hosts this room; isScreen: you're that TV.
     screen: !!room.screen,
     isScreen: !!(room.screen && room.screen.id === forPlayerId),
     // Something everyone still in the room should read once (who was moved out, and why).
     notice: room.notice && Date.now() - room.notice.at < NOTICE_MS ? { id: room.notice.id, text: room.notice.text } : null,
-    you: me ? { id: me.id, name: me.name } : null,
+    you: me ? { id: me.id, name: me.name, done: !!me.ready } : null,
+    // This player's own words so far, for the device they carry on with the round on.
+    mine: me && room.state === 'playing' ? me.words.map(word => ({ word, themed: isThemeWord(word) })) : null,
     // The lobby's chat, and whether the host turned yours off.
     muted: !!(me && me.muted),
     chat: room.state === 'lobby' ? chat.list(room.code, forPlayerId) : [],
@@ -86,7 +94,7 @@ function snapshot(room, forPlayerId) {
       id: p.id,
       name: p.name,
       isHost: p.id === room.hostId,
-      connected: p.clients > 0,
+      connected: !p.left && p.clients > 0,
       wordCount: p.words.length,
       ready: p.ready,
       mutedChat: !!p.muted
@@ -110,6 +118,7 @@ function broadcast(room) {
   for (const client of room.clients) {
     send(client, 'state', snapshot(room, client.playerId));
   }
+  away.watch(room);
 }
 
 // ---- kept between restarts ---------------------------------------------------------
@@ -120,10 +129,11 @@ function pack(room) {
     code: room.code, createdAt: room.createdAt, lastActivity: room.lastActivity, state: room.state, settings: room.settings,
     built: room.built || null, boardId: room.boardId, startedAt: room.startedAt, endsAt: room.endsAt,
     players: [...room.players.values()].map(p => ({
-      id: p.id, token: p.token, name: p.name, words: p.words, ready: p.ready, joinedAt: p.joinedAt, kid: !!p.kid,
-      profileId: p.profileId || null, dev: p.dev || null, muted: !!p.muted
+      id: p.id, token: p.token, was: p.was || [], name: p.name, words: p.words, ready: p.ready, joinedAt: p.joinedAt, kid: !!p.kid,
+      profileId: p.profileId || null, dev: p.dev || null, muted: !!p.muted,
+      left: !!p.left, lostHost: !!p.lostHost
     })),
-    hostId: room.hostId, results: room.results,
+    hostId: room.hostId, results: room.results, posted: room.posted || {},
     screen: room.screen ? { id: room.screen.id, token: room.screen.token, name: room.screen.name, kid: !!room.screen.kid,
       profileId: room.screen.profileId || null, dev: room.screen.dev || null } : null
   };
@@ -137,21 +147,23 @@ function restore(now = Date.now()) {
   const back = store.restoreEach(({ code, data, savedAt }) => {
     const good = typeof data.code === 'string' && data.code === code && !rooms.has(code) && Array.isArray(data.players) &&
       data.settings && ['lobby', 'playing', 'results'].includes(data.state) && (data.players.length || data.screen);
-    if (!good || now - (Number(data.lastActivity) || savedAt) > ROOM_TTL_MS) return false;
+    const long = good && data.state !== 'lobby' && data.players.some(p => p && p.profileId);
+    if (!good || now - (Number(data.lastActivity) || savedAt) > (long ? Math.max(makeAway.KEPT_MS, ROOM_TTL_MS) : ROOM_TTL_MS)) return false;
     const room = {
       code, createdAt: Number(data.createdAt) || savedAt, lastActivity: Number(data.lastActivity) || savedAt, state: data.state,
       settings: normalizeSettings(data.settings), board: null, boardId: null, minLength: null, totalWords: 0, built: null,
       startedAt: Number(data.startedAt) || null, endsAt: Number(data.endsAt) || null,
-      players: new Map(), clients: new Set(), results: data.results || null, timer: null,
+      players: new Map(), clients: new Set(), results: data.results || null, posted: data.posted && typeof data.posted === 'object' ? data.posted : {}, timer: null,
       hostId: data.hostId, onFinish: null,
       screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid,
         profileId: data.screen.profileId || null, dev: typeof data.screen.dev === 'string' && /^[a-f0-9]{32}$/.test(data.screen.dev) ? data.screen.dev : null } : null
     };
     for (const p of data.players) {
       room.players.set(String(p.id), {
-        id: String(p.id), token: String(p.token), name: cleanName(p.name, 'Player'), words: Array.isArray(p.words) ? p.words : [],
+        id: String(p.id), token: String(p.token), was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), words: Array.isArray(p.words) ? p.words : [],
         ready: !!p.ready, clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p),
-        profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, muted: !!p.muted
+        profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, muted: !!p.muted,
+        left: !!p.left, lostHost: !!p.lostHost, seenAt: now
       });
     }
     if (!room.players.has(room.hostId) && !(room.screen && room.screen.id === room.hostId)) {
@@ -178,6 +190,7 @@ function restore(now = Date.now()) {
       room.timer = clock(left + GRACE_MS, () => finishRound(room), () => closeRoom(room));
     }
     rooms.set(code, room);
+    away.watch(room);
     return true;
   });
   chat.keepOnly([...rooms.keys()]);
@@ -208,7 +221,8 @@ function addPlayer(room, rawName) {
     words: [],
     ready: false,
     clients: 0,
-    joinedAt: Date.now()
+    joinedAt: Date.now(),
+    seenAt: Date.now()
   };
   room.players.set(player.id, player);
   touch(room);
@@ -221,6 +235,7 @@ const adultJoin = require('../arcade/adult-join');
 const oldKid = p => ('kid' in p ? !!p.kid : !p.adultSignin);
 const store = require('../arcade/room-store')('rambler');
 const clock = require('../arcade/room-clock');
+const makeAway = require('../arcade/away');
 // The lobby has a chat while everyone waits. It isn't there during a round, and it's back, with
 // what was said before, when the host goes back to the lobby.
 const chat = require('../arcade/room-chat').create('rambler');
@@ -232,6 +247,7 @@ const chat = require('../arcade/room-chat').create('rambler');
 function createRoom({ hostName, size, profile, durationSec, screen = false, person = null, kid = false, dev = null }) {
   if (rooms.size >= MAX_ROOMS) {
     sweep();
+    if (rooms.size >= MAX_ROOMS) away.makeRoom();
     if (rooms.size >= MAX_ROOMS) throw fail('Too many rooms open right now.', 503);
   }
 
@@ -286,14 +302,70 @@ function authenticate(room, id, suppliedToken) {
   // Only text counts: anything else a request can carry here (a list, an object) is nobody's seat or token.
   const key = typeof id === 'string' ? id : '';
   const player = room.players.get(key) || (room.screen && room.screen.id === key ? room.screen : null);
-  if (!player || typeof suppliedToken !== 'string' || !sameSecret(suppliedToken, player.token)) {
-    throw fail('Not a member of this room.', 403);
-  }
+  // (Someone who left the game comes back to their seat through seatFor.)
+  seats.check(player && !player.left ? player : null, suppliedToken, 'Not a member of this room.');
+  away.seen(player);
   return player;
 }
 
+// Who's away (arcade/away.js). A round has no turns, so there's only its end: when everyone who's there is done.
+// A game that has started is one until the host goes back to the lobby, results included.
+const isGoing = room => room.state !== 'lobby';
+const away = makeAway('rambler', {
+  rooms, code: room => room.code, devices: room => [...room.players.values()], going: isGoing,
+  settle: room => {
+    const here = room.state === 'playing' ? [...room.players.values()].filter(p => !away.isAway(p)) : [];
+    if (!here.length || !here.every(p => p.ready)) return false;
+    finishRound(room);
+    return true;
+  },
+  hosting: (room, p) => {
+    p.muted = false;   // nobody could turn the new host's messages back on
+    if (room.state === 'lobby') chat.note(room.code, `${p.name} is the host now`);
+  },
+  changed: room => { touch(room); broadcast(room); }, close: room => closeRoom(room)
+});
+
 function requireHost(room, player) {
   if (room.hostId !== player.id) throw fail('Only the host can do that.', 403);
+}
+
+// One seat per person: joining again gets them their own, on the device asking (arcade/seats.js).
+const seatOf = (room, person) => (person ? [...room.players.values()].find(p => p.profileId === person.id) || null : null);
+function sitDown(room, player, kid, dev) {
+  seats.move(room.clients, player);
+  player.kid = !!kid;
+  if (dev) player.dev = dev;
+  away.back(room, player);   // (they had left the game: they're back in it)
+  touch(room);
+  broadcast(room);
+  return { room, player };
+}
+function mySeat(code, person) {
+  const room = requireRoom(code);
+  const player = seatOf(room, person);
+  if (!player) throw fail('You don\'t have a seat in this game.', 404);
+  return { room, player };
+}
+function seatFor(code, person, kid = false, dev = null) {
+  const { room, player } = mySeat(code, person);
+  return sitDown(room, player, kid, dev);
+}
+const going = code => isGoing(requireRoom(code));
+const hasLeft = (code, person) => away.hasLeft(requireRoom(code), person);
+// Leaving from the Continue row, as the person whose seat it is.
+function quit(code, person) {
+  const { room, player } = mySeat(code, person);
+  seats.hangUp(room.clients, player);
+  giveUp(room, player);
+}
+// The Continue row: the games one person is in, once the round has started. (Its results, with nobody else left to
+// play the next round with, aren't a game to go back to.)
+function mine(person) {
+  return [...rooms.values()].filter(room => isGoing(room) && seatOf(room, person) && (room.state === 'playing' || room.screen || room.players.size > 1)).map(room => ({
+    code: room.code, between: room.state === 'results', updatedAt: room.lastActivity,
+    others: [...room.players.values()].filter(p => p.profileId !== person.id).map(p => p.name)
+  }));
 }
 
 // kid: this device is a kid's or a teen's (arcade/adult-join.js), so it leaves if the game turns adult.
@@ -301,6 +373,8 @@ function requireHost(room, player) {
 // dev: the key of the device joining (arcade/removals.js), kept with the seat.
 function joinRoom(code, name, kid = false, person = null, dev = null) {
   const room = requireRoom(code);
+  const mine = seatOf(room, person);
+  if (mine) return sitDown(room, mine, kid, dev);
   if (room.players.size >= MAX_PLAYERS) {
     throw fail(`Room is full (${MAX_PLAYERS} players).`, 409);
   }
@@ -321,6 +395,17 @@ function leaveRoom(code, id, suppliedToken) {
     closeRoom(room);
     return;
   }
+  // Someone signed in keeps their seat and their words in a game that's going (the Continue row opens it).
+  if (isGoing(room) && player.profileId) {
+    away.leave(room, player);
+    touch(room);
+    broadcast(room);
+    return;
+  }
+  giveUp(room, player);
+}
+// Leaving for good: the seat goes, and with it the words.
+function giveUp(room, player) {
   room.players.delete(player.id);
 
   if (room.players.size === 0 && !room.screen) {
@@ -329,7 +414,8 @@ function leaveRoom(code, id, suppliedToken) {
   }
   // Host walked out mid-game; hand the room to whoever has been here longest.
   if (room.hostId === player.id) {
-    const next = [...room.players.values()].sort((a, b) => a.joinedAt - b.joinedAt)[0];
+    const rest = [...room.players.values()].sort((a, b) => a.joinedAt - b.joinedAt);
+    const next = rest.find(p => !away.isAway(p)) || rest.find(p => !p.left) || rest[0];
     room.hostId = next.id;
     next.muted = false;   // nobody could turn the new host's messages back on
   }
@@ -437,8 +523,9 @@ function moveOutForAdultWords(room) {
 // A room can be joined at any time, so one that's in the middle of a round is
 // listed too (playing). between: the last round's results are up and the next
 // round hasn't started.
-function lobbies() {
-  return [...rooms.values()].map(room => {
+// person: who's asking, so the room they're already in can be marked as theirs.
+function lobbies(person = null) {
+  return [...rooms.values()].filter(room => !away.deserted(room)).map(room => {
     const host = room.players.get(room.hostId) || (room.screen && room.screen.id === room.hostId ? room.screen : null);
     return {
       code: room.code, host: host ? host.name : '', screen: !!room.screen,
@@ -446,7 +533,7 @@ function lobbies() {
       status: room.players.size >= MAX_PLAYERS ? 'full' : room.state === 'playing' ? 'playing' : 'open',
       between: room.state === 'results',
       size: room.settings.size, durationSec: room.settings.durationSec,
-      adult: room.settings.profile === 'adult'
+      adult: room.settings.profile === 'adult', mine: !!seatOf(room, person)
     };
   });
 }
@@ -471,6 +558,7 @@ function startRound(code, id, suppliedToken) {
   room.totalWords = built.totalWords;
   room.state = 'playing';
   room.results = null;
+  room.posted = {};
   room.startedAt = Date.now();
   room.endsAt = room.startedAt + room.settings.durationSec * 1000;
 
@@ -520,7 +608,7 @@ function markReady(code, id, suppliedToken) {
   touch(room);
 
   // Everyone has stopped early -- no reason to make them watch the clock.
-  if (room.state === 'playing' && [...room.players.values()].every(p => p.ready)) {
+  if (room.state === 'playing' && [...room.players.values()].every(p => p.ready || away.isAway(p))) {
     finishRound(room);
   } else {
     broadcast(room);
@@ -564,6 +652,8 @@ function resetToLobby(code, id, suppliedToken) {
   const player = authenticate(room, id, suppliedToken);
   requireHost(room, player);
 
+  // Whoever left the game that's over has nothing to come back to.
+  for (const p of away.gone(room)) room.players.delete(p.id);
   room.state = 'lobby';
   room.built = null;
   room.board = null;
@@ -611,11 +701,14 @@ function subscribe(code, id, suppliedToken, res) {
 
   send(client, 'state', snapshot(room, player.id));
   broadcast(room);
+  player.lostHost = false;
 
   const close = () => {
     clearInterval(heartbeat);
     if (room.clients.delete(client)) {
       player.clients = Math.max(0, player.clients - 1);
+      player.seenAt = Date.now();
+      if (rooms.get(room.code) !== room) return;
       touch(room);
       broadcast(room);
     }
@@ -628,6 +721,8 @@ function subscribe(code, id, suppliedToken, res) {
 
 function closeRoom(room) {
   clearTimeout(room.timer);
+  clearTimeout(room.awayTimer);
+  rooms.delete(room.code);
   for (const client of room.clients) {
     try {
       client.res.end();
@@ -643,12 +738,12 @@ function closeRoom(room) {
 
 // The seats a ban can take someone out of.
 require('../arcade/removals').waiting('rambler', () => [...rooms.values()].filter(room => room.state !== 'playing').flatMap(room => [...room.players.values(), ...(room.screen ? [room.screen] : [])].map(p => (
-  { code: room.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: room.clients, leave: () => leaveRoom(room.code, p.id, p.token) }))));
+  { code: room.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: room.clients, leave: () => (p === room.screen ? leaveRoom(room.code, p.id, p.token) : giveUp(room, p)) }))));
 
 function sweep() {
-  const cutoff = Date.now() - ROOM_TTL_MS;
+  const now = Date.now();
   for (const room of [...rooms.values()]) {
-    if (room.lastActivity < cutoff || (room.players.size === 0 && room.clients.size === 0)) {
+    if (now - room.lastActivity > away.ttl(room, ROOM_TTL_MS) || (room.players.size === 0 && room.clients.size === 0)) {
       closeRoom(room);
     }
   }
@@ -663,7 +758,7 @@ if (cameBack) console.log(`Rambler picked ${cameBack} room${cameBack === 1 ? '' 
 
 module.exports = {
   MAX_PLAYERS,
-  createRoom, joinRoom, say, mute, removePlayer, leaveRoom, getRoom, requireRoom, authenticate,
+  createRoom, joinRoom, seatFor, going, hasLeft, quit, mine, say, mute, removePlayer, leaveRoom, getRoom, requireRoom, authenticate,
   updateSettings, startRound, submitWords, markReady, finishRound,
   resetToLobby, subscribe, snapshot, sweep, lobbies,
   get count() { return rooms.size; },

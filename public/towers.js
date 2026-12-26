@@ -208,9 +208,11 @@
   // Play starts a game. With a saved Campaign it reads Start over, and that asks first, because it erases the save.
   $('playBtn').addEventListener('click', async () => {
     Blip.unlock();
+    const fresh = freshCampaigns();
+    if (fresh !== true && !(await fresh)) return;   // (with nothing to wait for, the map is there at the press)
     const kept = mode === 'campaign' && keptRun();
     if (kept && !(await ArcadeBack.ask('Start over? Your saved Campaign will be erased.', { yes: 'Start over', no: 'Keep it' }))) return;
-    startGame();
+    startGame(null, !!kept);
   });
 
   function showSetup() {
@@ -228,6 +230,7 @@
     $('play').classList.add('hidden');
     paintSetup();
     requestAnimationFrame(paintPreviews);
+    lookForCampaigns();
   }
 
   // A Campaign is kept on this device as it goes (the level it's on, the score from
@@ -252,11 +255,90 @@
       const who = whoPlays();
       if (!run || !run.keepers.has(who)) return;
       const key = keptKey(run.camp, who), old = readKept(oldKey(run.camp));
-      if (run.step > 0 && !run.done) localStorage.setItem(key, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who, at: Date.now() }));
+      const rec = run.step > 0 && !run.done ? { step: run.step, score: run.score, kills: run.kills, saved: run.saved, who, id: run.id = run.id || newId(run.saved) } : null;
+      if (rec) localStorage.setItem(key, JSON.stringify({ ...rec, shared: isPerson(who), at: Date.now() }));
       else localStorage.removeItem(key);
+      share(run.camp, rec, who);
       if (old && old.who === who) localStorage.removeItem(oldKey(run.camp));
     } catch { /* private mode */ }
   }
+  // Someone signed in has their Campaigns kept with their profile too (paused.js), so each goes on from the level it
+  // reached on any of their devices. The copy on the device is what the setup screen reads, and it follows that one:
+  // shared says it's been handed over, so one that's gone from the profile was finished or started over elsewhere.
+  // (One from before it had an id goes by its row on the leaderboard, which its copies have in common.)
+  const newId = saved => (saved && saved.id ? `row${String(saved.id).padStart(6, '0')}` : `run${Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('')}`);
+  const isPerson = who => who.startsWith('p:');
+  const campGame = i => `towers-campaign${i + 1}`;
+  // A Campaign has an id of its own (run.id), the same on every device, and the arcade keeps one copy of it: the one
+  // that's further along. Of two devices that continue it from the same level only the first goes on with it, and
+  // the other one is told, the way it is in the other games.
+  // campStamps: the copy of each Campaign that the setup screen is showing.
+  const campStamps = E.CAMPAIGNS.map(() => '');
+  function share(i, rec, who, how = {}) {
+    if (!isPerson(who) || who !== whoPlays()) return;
+    if (!rec) { ArcadePaused.clear(campGame(i)); return; }
+    const mine = run;
+    const stamp = ArcadePaused.keep(campGame(i), rec, '', ArcadePaused.owner(), { run: rec.id, far: rec.step, ...how, lost: () => {
+      if (mine && run === mine && screen === 'play' && mine.who === who) playedElsewhere();
+    } });
+    if (mine && !how.older) mine.stamp = stamp;
+  }
+  // The Campaign that was being played here goes on somewhere else, so this page is out of it.
+  function playedElsewhere() {
+    pausedGame.drop();
+    run.done = true;   // (a save that's still on its way doesn't keep it again)
+    showSetup();
+    toast('This game was picked up somewhere else.', 6000);
+  }
+  // A level is only kept once it's won, and that's a long time to play for nothing: after each wave the page asks
+  // whether the Campaign is still its own.
+  let checking = false;
+  async function checkCampaign() {
+    const mine = run;
+    if (!mine || checking || !mine.stamp || !isPerson(mine.who) || mine.who !== whoPlays()) return;
+    checking = true;
+    try {
+      const ok = await ArcadePaused.still(campGame(mine.camp));
+      if (!ok && run === mine && screen === 'play' && state !== 'over') playedElsewhere();
+    } finally { checking = false; }
+  }
+  let asked = 0;
+  async function lookForCampaigns() {
+    const who = whoPlays(), now = ++asked;
+    if (!isPerson(who)) return;
+    for (let i = 0; i < E.CAMPAIGNS.length; i++) {
+      const still = () => now === asked && screen === 'setup' && whoPlays() === who;
+      let found = await ArcadePaused.find(campGame(i));
+      if (!still()) return;
+      campStamps[i] = found ? found.stamp : '';
+      const key = keptKey(i, who), before = readKept(oldKey(i)), local = readKept(key) || (before && before.who === who ? before : null);
+      // One this device had from before: it's handed over, behind the one the profile already has if there is one.
+      if (local && !local.shared && keptRun(i)) {
+        share(i, { step: local.step, score: local.score, kills: local.kills, saved: local.saved, who, id: local.id || newId(local.saved) }, who, { older: !!found });
+        if (!found) { found = { state: local }; campStamps[i] = ArcadePaused.stampHere(campGame(i)); }
+      }
+      try {
+        if (found) localStorage.setItem(key, JSON.stringify({ ...found.state, who, shared: true }));
+        else if (local) localStorage.removeItem(key);
+        if (before && before.who === who) localStorage.removeItem(oldKey(i));
+      } catch { /* private mode */ }
+    }
+    paintSetup();
+  }
+  // A setup screen that was left open can show a Campaign from before it went on, or was started over, on another
+  // device. So it looks again before it plays one, and when someone comes back to the page. False while a first
+  // press is still waiting for that. (With no answer it plays the one it knows: the arcade tells the two apart.)
+  let pressing = false;
+  function freshCampaigns() {
+    if (pressing) return false;
+    if (mode !== 'campaign' || !isPerson(whoPlays())) return true;
+    pressing = true;
+    return Promise.race([lookForCampaigns(), new Promise(done => setTimeout(done, 2500))]).catch(() => {}).then(() => { pressing = false; return screen === 'setup'; });
+  }
+  const lookAgain = () => { if (!document.hidden && screen === 'setup' && !pressing) lookForCampaigns(); };
+  document.addEventListener('visibilitychange', lookAgain);
+  addEventListener('pageshow', e => { if (e.persisted) lookAgain(); });
+  const cleanId = v => (typeof v === 'string' && /^[a-z0-9]{6,40}$/.test(v) ? v : '');
   function keptRun(i = camp) {
     try {
       const who = whoPlays();
@@ -264,13 +346,16 @@
       if (!r || !Number.isInteger(r.step) || r.step < 1 || r.step >= E.CAMPAIGNS[i].length || !Number.isFinite(r.score) || r.score < 0) return null;
       if (r.who !== who) return null;
       const saved = r.saved && Number.isInteger(r.saved.id) && typeof r.saved.key === 'string' ? { id: r.saved.id, key: r.saved.key } : null;
-      return { camp: i, step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? Math.max(0, r.kills) : 0, saved, saving: null };
+      return { camp: i, step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? Math.max(0, r.kills) : 0, saved, saving: null, id: cleanId(r.id) };
     } catch { return null; }
   }
 
   // Play (and Play again): a Campaign starts at level 1; Free Play on the map and difficulty picked.
   // Continue picks a kept Campaign up at the level it reached.
-  function startGame(resume = null) {
+  // over: a Campaign that was on the screen is started over, so that one goes.
+  function startGame(resume = null, over = false) {
+    // (Play again gives up the Campaign that was being played.)
+    const last = run && run.stamp && run.camp === camp ? run.stamp : '';
     screen = 'play';
     document.body.dataset.screen = 'play';
     $('setup').classList.add('hidden');
@@ -278,16 +363,27 @@
     if (resume) run = resume;
     else if (mode === 'campaign') run = { camp, step: 0, score: 0, kills: 0, saved: null, saving: null };
     else run = null;
-    if (run) { run.who = whoPlays(); run.keepers = new Set([run.who]); [mapId, level] = levels()[run.step]; }
+    if (run) {
+      run.who = whoPlays(); run.keepers = new Set([run.who]); [mapId, level] = levels()[run.step];
+      // The saved Campaign this one plays on from, or starts over: the one that was on the screen, if there was one.
+      const shown = resume || over ? campStamps[run.camp] || ArcadePaused.stampHere(campGame(run.camp)) : last;
+      const stamp = isPerson(run.who) ? shown : '';
+      if (stamp) ArcadePaused.own(campGame(run.camp), stamp); else ArcadePaused.began(campGame(run.camp));
+    }
     keepRun();
     pausedGame.began();
     reset();
   }
-  $('continueBtn').addEventListener('click', () => { const r = keptRun(); if (r) { Blip.unlock(); startGame(r); } });
+  $('continueBtn').addEventListener('click', async () => {
+    Blip.unlock();
+    if (!(await freshCampaigns())) return;
+    const r = keptRun();
+    if (r) startGame(r); else paintSetup();
+  });
   // Who's playing can change on the setup (signing in, picking a guest name), and with it whose Campaign is offered.
   // Someone else taking over in the middle of a Campaign plays on, but their score goes on a row of their own.
   if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => {
-    if (screen === 'setup') return paintSetup();
+    if (screen === 'setup') { paintSetup(); lookForCampaigns(); return; }
     if (!run || run.who === whoPlays()) return;
     run.who = whoPlays();
     run.saved = null;
@@ -501,7 +597,7 @@
   function freeze() {
     return {
       v: 1, speed, level: E.freeze(g),
-      run: run ? { camp: run.camp, step: run.step, score: run.score, kills: run.kills, saved: run.saved ? { id: run.saved.id, key: run.saved.key } : null } : null
+      run: run ? { camp: run.camp, step: run.step, score: run.score, kills: run.kills, saved: run.saved ? { id: run.saved.id, key: run.saved.key } : null, stamp: run.stamp || '', id: run.id || '' } : null
     };
   }
   // …and back again. It reads from storage, so everything is checked: the Campaign has to be one of the three, on
@@ -519,13 +615,13 @@
         const [id, lv] = E.CAMPAIGNS[q.camp][q.step];
         if (d.level.map !== id || d.level.level !== lv) return null;
         const saved = q.saved && Number.isInteger(q.saved.id) && typeof q.saved.key === 'string' && q.saved.key.length <= 200 ? { id: q.saved.id, key: q.saved.key } : null;
-        r = { camp: q.camp, step: q.step, score: q.score, kills: q.kills, saved, saving: null };
+        r = { camp: q.camp, step: q.step, score: q.score, kills: q.kills, saved, saving: null, stamp: cleanId(q.stamp), id: cleanId(q.id) };
       }
       const game = E.thaw(d.level, { carry: r ? r.score : 0 });
       return game ? { game, run: r, speed: d.speed } : null;
     } catch { return null; }
   }
-  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => pausedGame.wantNew() });
+  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => pausedGame.wantNew(), game: 'towers' });
   // (The setup screen has a Continue of its own, for a saved Campaign, so this one goes by another name.)
   $('stageMsg').querySelector('#continueBtn').id = 'pausedContinueBtn';
   const pausedGame = ArcadePaused.keeper('towers', {
@@ -539,8 +635,11 @@
       $('setup').classList.add('hidden');
       $('play').classList.remove('hidden');
       run = t.run;
-      if (run) { run.who = whoPlays(); run.keepers = new Set([run.who]); }
-      else { mapId = t.game.map.id; level = t.game.level; }
+      // (Its Campaign's own copy, from the start of this level, is the same game: it's the one that goes when it's kept.)
+      if (run) {
+        run.who = whoPlays(); run.keepers = new Set([run.who]);
+        if (run.stamp) ArcadePaused.own(campGame(run.camp), run.stamp); else ArcadePaused.began(campGame(run.camp));
+      } else { mapId = t.game.map.id; level = t.game.level; }
       setSpeed(t.speed);
       reset(t.game);
       return true;
@@ -943,6 +1042,7 @@
       } else if (ev.startsWith('wave-clear:')) {
         if (g.phase !== 'won') banner = { text: `Wave ${g.wave} cleared!`, sub: `+${ev.split(':')[1]} gold · next wave in ${E.BREAK}s`, t: 1.8 };
         Blip.tune([[659, 0.08], [880, 0.12]], { type: 'triangle', volume: 0.05 });
+        checkCampaign();
       } else if (ev.startsWith('early:')) toast(`Brave! +${ev.split(':')[1]} gold`);
       else if (ev === 'lost' || ev === 'won') end(ev === 'won');
     }

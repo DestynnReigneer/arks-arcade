@@ -43,8 +43,12 @@ async function run({ base }) {
   ok('the list hands out no seat tokens', !JSON.stringify(listed).includes(host.token));
   const home = (await api('/lobby')).data.rooms.find(r => r.game === 'spinsolve' && r.code === code);
   ok('the home page\'s list has it too', !!home && home.href === `spinsolve.html?join=${code}` && /1 round/.test(home.detail));
-  ok('the same profile gets its own seat back', (await api(`${room(code)}/join`, 'POST', {}, Sam.h)).data.playerId === host.playerId);
-  ok('and finds it from another device', (await api(`${room(code)}/seat`, 'POST', {}, Sam.h)).data.token === host.token);
+  // (The seat goes to the device that asked last, with a new token: test/seats.test.js.)
+  const joinedAgain = (await api(`${room(code)}/join`, 'POST', {}, Sam.h)).data;
+  ok('the same profile gets its own seat back', joinedAgain.playerId === host.playerId);
+  const elsewhere = (await api(`${room(code)}/seat`, 'POST', {}, Sam.h)).data;
+  ok('and finds it from another device', elsewhere.playerId === host.playerId);
+  host.token = elsewhere.token;
 
   const milo = (await api(`${room(code)}/join`, 'POST', { name: 'Milo' })).data;
   const kim = (await api(`${room(code)}/join`, 'POST', { name: 'Kim' })).data;
@@ -203,6 +207,7 @@ async function run({ base }) {
   ok('the host leaves: the turn moves on and the other player hosts', s.phase === 'playing' && s.host && s.game.cur === s.you && s.game.out.join() === '0' && s.seats.length === 1);
   ok('…and their old seat does nothing until they\'re back', (await look(gA)).error === 'You are not in this game.' && (await act(gA, 'spin')).status === 403);
   const again1 = await api(`${room(gA.code)}/seat`, 'POST', {}, Sam.h);
+  gA.token = again1.data.token;
   s = await look(gA);
   ok('they come back to the same seat, and get turns again', again1.status === 200 && again1.data.playerId === gA.playerId && s.game.out.length === 0 && s.you === 0 && s.seats.length === 2 && !s.host);
   await act(gB, 'solve', { guess: 'NOT THE ANSWER' });
@@ -210,7 +215,7 @@ async function run({ base }) {
   await api(`${room(gA.code)}/leave`, 'POST', seat(gA));
   await api(`${room(gA.code)}/leave`, 'POST', seat(gB));
   ok('everyone leaves, and the game waits', (await api('/continue', 'GET', null, Lee.h)).data.games.some(g => g.ref === gA.code) && (await look(gB)).error === 'You are not in this game.');
-  await api(`${room(gA.code)}/seat`, 'POST', {}, Sam.h);
+  gA.token = (await api(`${room(gA.code)}/seat`, 'POST', {}, Sam.h)).data.token;
   s = await look(gA);
   ok('the first one back is the host, and it\'s their turn', s.host && s.game.cur === 0 && s.game.out.join() === '1' && (await act(gA, 'solve', { guess: await answer(gA.code) })).status === 200);
   // Lee stays away until the game is over: nothing is left to come back to.
@@ -246,7 +251,7 @@ async function run({ base }) {
     const again = (await say(t1, 'solve')).data.clock;
     ok('solving starts the time, and saying it again doesn\'t start it over', first.kind === 'solve' && first.left > 29000 && again.left <= first.left - 250, JSON.stringify([first, again]));
     await api(`${room(t1.code)}/leave`, 'POST', seat(t2));
-    await api(`${room(t1.code)}/seat`, 'POST', {}, Lee.h);
+    t2.token = (await api(`${room(t1.code)}/seat`, 'POST', {}, Lee.h)).data.token;
     v = await look(t3);
     ok('someone else leaving and coming back doesn\'t touch it, and every device gets the same time', v.clock.kind === 'solve' && v.clock.by === 0 && v.clock.left <= again.left);
     await hurry(t1.code, 'clock');

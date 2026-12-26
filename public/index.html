@@ -205,7 +205,10 @@
   .lobby-list li.live { flex-wrap: wrap; }
   .lobby-list li.live .l-main { flex: 1 1 170px; }
   .lobby-list li.live .l-join { margin-left: auto; }
-  .lobby-list .l-emoji { font-size: 24px; }
+  .lobby-list .l-emoji { font-size: 24px; flex: 0 0 36px; width: 36px; min-width: 0; text-align: center; }
+  .lobby-list .l-emoji img { margin: 0 auto; }
+  .show-all { display: block; margin: 8px auto 0; min-height: 40px; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .show-all.hidden { display: none; }
   .lobby-list .l-main { flex: 1; min-width: 0; }
   .lobby-list .l-title { font-weight: 800; font-size: 14px; }
   .lobby-list .l-sub { font-size: 12px; color: var(--muted); }
@@ -359,6 +362,12 @@
   /* ---- footer logo ---- */
   .foot-logo { perspective: 900px; margin-top: 18px; display: flex; justify-content: center; }
   .foot-logo img { display: block; height: 120px; width: auto; }
+  /* It can be held (eggs.js), so holding it doesn't open the browser's own menu, and it lights up meanwhile. */
+  .foot-logo.holdable { cursor: pointer; border-radius: 16px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .foot-logo.holdable:focus-visible { outline: 3px solid #ffd23f; outline-offset: 4px; }
+  .foot-logo.holdable img { -webkit-user-drag: none; pointer-events: none; }
+  .foot-logo.winding img { filter: drop-shadow(0 0 16px #8a3ffc); transition: filter 2.8s ease-in; }
+  .foot-logo.winding.wound img { filter: drop-shadow(0 0 18px #00ffc2); transition: filter .15s; }
   .spin-turn { animation: turn 2.2s cubic-bezier(.45,.05,.35,1) infinite; }
   @keyframes turn { 0% { transform: rotateY(0) } 45% { transform: rotateY(360deg) } 100% { transform: rotateY(360deg) } }
 
@@ -417,6 +426,7 @@
 <section class="lobby hidden" id="continue" aria-label="Continue a game">
   <div class="lobby-head"><h2>⏯️ CONTINUE</h2></div>
   <ul class="lobby-list" id="continueList"></ul>
+  <button type="button" class="show-all hidden" id="continueAll"></button>
 </section>
 
 <!-- Games being hosted right now, and a QR code to get other phones here -->
@@ -693,6 +703,7 @@
 <script src="bell.js"></script>
 <script src="arcade-bell.js"></script>
 <script src="hub.js"></script>
+<script src="eggs.js"></script>
 
 <script src="banner.js" defer></script>
 <script src="mist.js" defer></script>

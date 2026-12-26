@@ -386,11 +386,12 @@ function veilClock() {
 }
 if (typeof Tutorial !== 'undefined' && Tutorial.watch) Tutorial.watch(() => veilClock());
 
-function startClock(endsAt, onDone, { waits = false } = {}) {
+// total: how long the round is altogether, for a round this page comes into partway (the bar starts where it is).
+function startClock(endsAt, onDone, { waits = false, total: whole = 0 } = {}) {
   S.endsAt = endsAt;
   S.clockWaits = waits;
   clearInterval(S.ticker);
-  const total = Math.max(1, endsAt - (Date.now() + S.clockSkew));
+  const total = Math.max(1, whole, endsAt - (Date.now() + S.clockSkew));
   let at = Date.now();
 
   const tick = () => {
@@ -1323,10 +1324,17 @@ async function saveMarathonScore() {
 function openStream() {
   if (S.stream) S.stream.close();
   const { code, playerId, token } = S.creds;
+  // (Kept for this tab, so a reload comes back to the seat.)
+  try { sessionStorage.setItem('rambler.room', JSON.stringify(S.creds)); } catch { /* unavailable */ }
   const url = `${API}/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`;
   S.stream = new EventSource(url);
   S.freshRoom = true;
   S.stream.addEventListener('state', e => applyRoomState(JSON.parse(e.data)));
+  // The same person opened the game on another device (or in another tab), so this one is out of it.
+  const moved = () => { ArcadeEnd.clear(); backToSetup(); ArcadeLive.elsewhere('rambler', code, enterRoom); };
+  S.stream.addEventListener('taken', moved);
+  // Left with Back in another tab: the seat waits for them.
+  S.stream.addEventListener('left', () => { ArcadeEnd.clear(); backToSetup(); });
   // The card saying who removed them and why comes from removal.js.
   S.stream.addEventListener('removed', () => {
     backToSetup();
@@ -1342,8 +1350,10 @@ function openStream() {
   const stream = S.stream;
   const again = () => ArcadeLive.retry(stream, () => S.stream === stream && !!S.creds, openStream);
   stream.onerror = () => {
-    fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`).then(r => {
+    fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`).then(async r => {
+      const elsewhere = await ArcadeLive.wasMoved(r);
       if (S.stream !== stream) return;
+      if (elsewhere) { moved(); return; }
       if (r.status !== 404 && r.status !== 403) { again(); return; }
       backToSetup();
       // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
@@ -1352,6 +1362,15 @@ function openStream() {
       if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.out().then(told => { if (!told) ended(); }, ended); else ended();
     }).catch(again);
   };
+}
+
+// This person's own seat in a room, on this device from here on (live.js).
+function enterRoom(r) {
+  closeHosted();
+  S.creds = { code: r.code, playerId: r.playerId, token: r.token };
+  S.mode = 'room';
+  S.room = null;
+  openStream();
 }
 
 function closeStream() {
@@ -1388,29 +1407,35 @@ function applyRoomState(snap) {
     return;
   }
 
+  if (!snap.screen) ArcadeLive.hostNews(snap.code, { name: snap.hostName, you: snap.youAreHost, lost: snap.lostHost });
+
   if (snap.state === 'playing') {
     const fresh = !previous || previous.state !== 'playing';
     S.board = snap.board;
     S.boardId = snap.boardId;
     S.minLength = snap.minLength;
+    $('turnName').textContent = snap.screen ? 'Rambler on the TV' : snap.youAreHost ? 'Your lobby' : `${snap.hostName}'s lobby`;
     if (fresh) {
-      S.found = [];
+      // (Coming back to a round, here or from another device, the words found so far are still theirs.)
+      S.found = (snap.mine || []).map(m => ({ word: m.word, points: pointsFor(m.word, S.minLength) * (m.themed ? 2 : 1), themed: m.themed }));
       trace.path = [];
       trace.ctx = TRACERS.board;
       renderBoard($('board'), S.board, S.size, S.size);
       paintTrace();
       renderFound();
-      $('turnName').textContent = snap.screen ? 'Rambler on the TV' : snap.youAreHost ? 'Your lobby' : `${snap.hostName}'s lobby`;
       // The TV only shows the board: the words are traced on the phones.
       $('typeRow').classList.toggle('hidden', !!snap.isScreen);
       $('traceBar').classList.toggle('hidden', !!snap.isScreen);
-      $('doneBtn').textContent = "I'm done";
+      // (Someone who was done already still is, on the device they came back on.)
+      const done = !!(snap.you && snap.you.done);
+      $('doneBtn').textContent = done ? 'Waiting for the others…' : "I'm done";
+      $('doneBtn').disabled = done;
       $('playRosterTitle').textContent = snap.isScreen ? 'Words found so far' : 'Everyone else';
       screen('play');
-      startClock(snap.endsAt, () => { /* the server ends the round */ });
+      startClock(snap.endsAt, () => { /* the server ends the round */ }, { total: snap.settings.durationSec * 1000 });
     } else if (snap.endsAt !== S.endsAt) {
       // The round's end moved: the arcade was away for a moment, and the clock stood still meanwhile.
-      startClock(snap.endsAt, () => { /* the server ends the round */ });
+      startClock(snap.endsAt, () => { /* the server ends the round */ }, { total: snap.settings.durationSec * 1000 });
     }
     // Counts only, never the words themselves -- watching a rival's tally
     // climb is the fun part; seeing what they found would spoil the round.
@@ -1423,6 +1448,7 @@ function applyRoomState(snap) {
   // would be put on the board again.
   if (snap.state === 'results' && snap.results) {
     const roundKey = `${snap.boardId}:${snap.startedAt}`;
+    ArcadeEnd.setAgain(snap.youAreHost ? playAgain : null);
     if (S.shownRoundKey === roundKey) return;
     S.shownRoundKey = roundKey;
     stopClock();
@@ -1443,6 +1469,7 @@ function renderPlayRoster(snap) {
     row.innerHTML =
       '<span class="dot"></span><span class="nm"></span><span class="count"></span>';
     row.querySelector('.nm').textContent = p.name;
+    if (!p.connected) row.querySelector('.nm').append(ArcadeLive.away());
     row.querySelector('.count').textContent = p.ready ? 'done' : plural(p.wordCount, 'word');
     host.appendChild(row);
   }
@@ -1647,7 +1674,9 @@ function playAgain() {
   startPressed();
 }
 // Back to setup, leaving a room on the way.
+// Someone signed in keeps their seat in a game that has started: it's in Continue on the home page.
 function leaveToSetup() {
+  if (S.creds && S.player && S.room && !S.room.isScreen && S.room.state !== 'lobby') ArcadeLive.saved();
   if (S.creds) api(`/rooms/${S.creds.code}/leave`, { method: 'POST', body: S.creds }).catch(() => {});
   backToSetup();
 }
@@ -2127,6 +2156,7 @@ async function loadHosted() {
 }
 
 function openHosted(l) {
+  if (l.mine) return ArcadeLive.mySeat('rambler', l.code).then(r => (r ? enterRoom(r) : openHosted({ ...l, mine: false })));
   S.details = l;
   $('hostedTitle').textContent = `${l.host}'s Rambler lobby`;
   $('hPlayers').textContent = `${l.players.length ? l.players.join(', ') : 'Nobody yet'} · ${l.count} of ${l.max}`;
@@ -2170,6 +2200,8 @@ async function joinHosted() {
 // Opening rambler.html?join=CODE (the TV's QR code, or the home page's list):
 // that lobby's details.
 async function openFromLink(code) {
+  const mine = await ArcadeLive.mySeat('rambler', code);
+  if (mine) return enterRoom(mine);
   try {
     const l = (await fetchHosted()).find(x => x.code === code);
     if (l) return openHosted(l);
@@ -2191,6 +2223,7 @@ function backToSetup() {
   Sound.stopHeartbeat();
   viceOn(false);
   S.creds = null;
+  try { sessionStorage.removeItem('rambler.room'); } catch { /* unavailable */ }
   S.room = null;
   S.results = null;
   S.found = [];
@@ -2387,6 +2420,9 @@ function bind() {
   bindTracing();
 
   window.addEventListener('beforeunload', () => {
+    // Someone signed in keeps their seat in a game that's started: it's in Continue on the home page, and a reload
+    // comes back to it. Anyone else gives it up, as in a lobby.
+    if (S.player && S.room && S.room.state !== 'lobby') return;
     if (S.creds && navigator.sendBeacon) {
       navigator.sendBeacon(
         `${API}/rooms/${S.creds.code}/leave`,
@@ -2418,8 +2454,16 @@ async function boot() {
 
   // A link like rambler.html?join=ABCD (from the TV's QR code or the home
   // page's list of lobbies) opens that lobby's details, with Join.
-  const joinParam = new URLSearchParams(location.search).get('join');
-  if (joinParam && !TV) openFromLink(joinParam.toUpperCase().slice(0, 4));
+  const joinParam = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('rambler.room') || 'null'); } catch { /* nothing saved */ }
+  try { sessionStorage.removeItem('rambler.room'); } catch { /* unavailable */ }
+  // A reload in the middle of a game: this tab still has the seat, unless leaving the page gave it up.
+  if (saved && saved.code && saved.playerId && saved.token && !TV && S.player && (!joinParam || joinParam === saved.code)) {
+    const still = await fetch(`${API}/rooms/${saved.code}?playerId=${encodeURIComponent(saved.playerId)}&token=${encodeURIComponent(saved.token)}`).catch(() => null);
+    if (still && (still.ok || await ArcadeLive.wasMoved(still))) { enterRoom(saved); return; }
+  }
+  if (joinParam && !TV) openFromLink(joinParam);
 }
 
 // On a phone the setup is two steps: the ways to play, and tapping one shows the
@@ -2430,16 +2474,22 @@ const steps = SetupSteps.create($('setupScreen'), {
 });
 const onStep2 = () => steps.active && steps.step === 2 && !$('setupScreen').classList.contains('hidden');
 
-// Back (topbar.js): any other screen goes back to setup, asking first while
-// a round or a marathon is going, from the setup's second step to its first,
-// and from there to the arcade.
+// Back (topbar.js): any other screen goes back to setup, asking first when a
+// guest's seat would be lost, from the setup's second step to its first, and
+// from there to the arcade. The leaderboard or a profile over the game closes first.
 const inPlay = () => ['playScreen', 'gateScreen'].some(id => !$(id).classList.contains('hidden')) ||
   (!$('marathonScreen').classList.contains('hidden') && !M.over);
 ArcadeBack.losing(inPlay);
 ArcadeBack.setup({
   atMenu: () => !$('setupScreen').classList.contains('hidden') && !onStep2(),
   back: () => { if (onStep2()) steps.go(1); else leaveToSetup(); },
-  busy: inPlay
+  busy: inPlay,
+  asks: () => !!(S.mode === 'room' && S.creds && S.room && !S.room.isScreen && S.room.state !== 'lobby' && !S.player),
+  close: () => {
+    const up = ['profileDetailOverlay', 'leaderboardOverlay'].map($).find(el => !el.classList.contains('hidden'));
+    if (up) up.classList.add('hidden');
+    return !!up;
+  }
 });
 
 boot();

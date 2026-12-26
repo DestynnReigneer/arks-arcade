@@ -129,7 +129,7 @@
   const points = n => `${n.toLocaleString('en-US')} point${n === 1 ? '' : 's'}`;
   const clock = left => `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
   const pausedLine = () => (g.mode === 'rush' ? `Paused with ${clock(Math.max(0, E.RUSH_SECONDS - g.time))} left and ${points(g.score)}` : `Paused on level ${g.level} with ${points(g.score)}`);
-  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
+  const heldBtns = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew(), game: 'blocks' });
   const paused = ArcadePaused.keeper('blocks', {
     at: () => (live() ? 'live' : state),
     freeze: () => E.freeze(g),

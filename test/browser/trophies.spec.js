@@ -92,3 +92,20 @@ test('the filters pick games, and daily games switch to Today', async ({ page })
   await page.getByRole('button', { name: 'All Games' }).click();
   await expect(page.locator('.tr-game[data-game="snake"]')).toHaveCount(1);
 });
+
+test('a leaderboard\'s eight-digit score stays on one line on the narrowest phone', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
+  expect((await request.post('/api/scores/sharks', { data: { name: 'Rowan', initials: 'ROW', score: 99999999, board: 'classic' } })).status()).toBe(201);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openPage(page, '/trophies.html');
+  await asGuest(page);
+  const line = page.locator('.tr-game[data-game="sharks"] .tr-board .bn small');
+  await expect(line).toContainText('99,999,999');
+  // (The page draws its cards again when it hears who's playing, so this is asked until it holds still.)
+  const lines = () => line.evaluate(el => {
+    const node = el.firstChild, at = node.data.indexOf('99,999,999'), range = document.createRange();
+    range.setStart(node, at); range.setEnd(node, at + 10);
+    return range.getClientRects().length;
+  });
+  await expect.poll(lines).toBe(1);
+});

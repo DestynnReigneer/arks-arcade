@@ -87,7 +87,7 @@ async function run({ base }) {
   const leave = (who, game, ref) => api('/api/continue/leave', 'POST', { game, ref }, who ? who.h : {});
   const ww = h => api('/api/crisscross/games', 'POST', { kind: 'online', seats: 2 }, h);
   ok('leaving needs a profile', (await leave(null, 'sudoku', 'easy')).status === 401);
-  ok('…and a game it knows', (await leave(Ana, 'wordless', 'x')).status === 400 && (await leave(Ana, '__proto__', 'x')).status === 400);
+  ok('…and a game it knows', (await leave(Ana, 'tumbler', 'x')).status === 400 && (await leave(Ana, '__proto__', 'x')).status === 400);
 
   // Ana's own lobby that nobody joined closes.
   const lobby = (await ww(Ana.h)).data;
@@ -276,7 +276,7 @@ async function run({ base }) {
   ok('ending it from the Continue row takes it away too', (await api('/api/paused/sharks', 'GET', null, Ana.h)).data.paused === null);
 
   // The other games that pause are kept the same way, each in its own row.
-  const ALSO = [['snake', 'Snake', 'snake.html'], ['blocks', 'Block Drop', 'blocks.html'], ['bricks', 'Brick Breaker', 'bricks.html'], ['dino', 'Dino Dash', 'dino.html'], ['towers', 'Tower Defense', 'towers.html'], ['bigswing', 'Big Swing', 'bigswing.html'], ['launcher', 'ARKS Launcher', 'launcher.html'], ['train', 'ARKS Train Station', 'train.html']];
+  const ALSO = [['wordless', 'Wordless', 'wordless.html'], ['snake', 'Snake', 'snake.html'], ['blocks', 'Block Drop', 'blocks.html'], ['bricks', 'Brick Breaker', 'bricks.html'], ['dino', 'Dino Dash', 'dino.html'], ['towers', 'Tower Defense', 'towers.html'], ['bigswing', 'Big Swing', 'bigswing.html'], ['launcher', 'ARKS Launcher', 'launcher.html'], ['train', 'ARKS Train Station', 'train.html']];
   for (const [game, label, page] of ALSO) {
     await api(`/api/paused/${game}`, 'PUT', { state: { v: 1, of: game }, detail: `Paused in ${label}` }, Ana.h);
     const row = (await mine(Ana)).find(g => g.game === game);
@@ -285,6 +285,13 @@ async function run({ base }) {
     await api(`/api/paused/${game}`, 'DELETE', null, Ana.h);
   }
   ok('a game that doesn\'t pause this way is refused', (await api('/api/paused/chess', 'GET', null, Ana.h)).status === 404 || (await api('/api/paused/chess', 'GET', null, Ana.h)).status === 400);
+
+  // (A game on several devices is a room, so it isn't kept this way. One on this device is.)
+  await api('/api/paused/chess-here', 'PUT', { state: { v: 1, moves: [] }, detail: 'Paused after 2 moves' }, Ana.h);
+  const hereRow = (await mine(Ana)).find(g => g.game === 'chess-here');
+  ok('a chess game on one device is in the Continue row too, and only for its owner', !!hereRow && hereRow.title === 'Chess' && hereRow.href === 'chess.html?kept=1' &&
+    hereRow.detail === 'Paused after 2 moves' && !(await mine(Ben)).some(g => g.game === 'chess-here'));
+  await api('/api/paused/chess-here', 'DELETE', null, Ana.h);
 
   // A frozen game is handed out once: picking it up names its stamp.
   await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'one', stamp: 'stampone1' }, Ana.h);
@@ -306,6 +313,110 @@ async function run({ base }) {
   ok('something nested thousands deep is refused, not an error', nested.status === 400 || nested.status === 413, String(nested.status));
   ok('the size limit counts bytes', (await api('/api/paused/sharks', 'PUT', { state: { junk: '\u20ac'.repeat(20000) } }, Ana.h)).status === 413);
   await api('/api/paused/sharks', 'DELETE', null, Ana.h);
+
+  // A Tower Defense Campaign between its levels is kept too, but it's on the game's setup screen and not in the row.
+  await api('/api/paused/towers-campaign2', 'PUT', { state: { step: 3, score: 900 }, stamp: 'campaign1', replaces: [] }, Ana.h);
+  ok('a Campaign is kept for its owner, and isn\'t in the Continue row', (await api('/api/paused/towers-campaign2', 'GET', null, Ana.h)).data.paused.state.step === 3 &&
+    (await api('/api/paused/towers-campaign2', 'GET', null, Ben.h)).data.paused === null && !(await mine(Ana)).some(g => g.game.startsWith('towers')));
+  await api('/api/paused/towers-campaign2', 'DELETE', null, Ana.h);
+
+  // Two devices, each with a game of their own paused: the newest opens, and the other waits behind it.
+  const pauseOn = (stamp, stage, more = {}) => api('/api/paused/snake', 'PUT', { state: { v: 1, stage }, detail: `Game ${stage}`, stamp, replaces: [], ...more }, Cy.h);
+  const waits = async () => (await api('/api/paused/snake', 'GET', null, Cy.h)).data.paused;
+  const pick = async stamp => (await api(`/api/paused/snake?stamp=${stamp}`, 'DELETE', null, Cy.h)).data.had;
+  await pauseOn('phone1', 1);
+  await pauseOn('laptop1', 2);
+  ok('the newest of two paused games is the one that opens', (await waits()).stamp === 'laptop1' && (await mine(Cy)).filter(g => g.game === 'snake').length === 1 &&
+    (await mine(Cy)).find(g => g.game === 'snake').detail === 'Game 2');
+  ok('picking it up opens the way to the other, which was never erased', await pick('laptop1') && (await waits()).stamp === 'phone1' && (await waits()).state.stage === 1);
+  await pauseOn('laptop2', 2, { replaces: ['laptop1'] });
+  ok('pausing it again leaves both as they were', (await waits()).stamp === 'laptop2');
+  await pauseOn('laptop3', 2, { replaces: ['laptop2', 'laptop1'] });
+  ok('the same game kept again is still one game', await pick('laptop3') && (await waits()).stamp === 'phone1' && await pick('phone1') && (await waits()) === null);
+  await pauseOn('phone2', 3);
+  await pauseOn('laptop4', 4, { older: true });
+  ok('a game that turns out to be the older of two waits behind the newer one', (await waits()).stamp === 'phone2' && await pick('phone2') && (await waits()).stamp === 'laptop4');
+  ok('a copy that waited can be picked up only once too', await pick('laptop4') && !(await pick('laptop4')) && (await waits()) === null);
+  for (let i = 1; i <= 8; i++) await pauseOn(`pile${i}x`, i);
+  let pile = 0;
+  while (await waits()) { await pick((await waits()).stamp); if (++pile > 20) break; }
+  ok('games can\'t pile up without end', pile === 4, String(pile));
+  await pauseOn('oldpage1', 5, { replaces: undefined });
+  await pauseOn('oldpage2', 6, { replaces: undefined });
+  ok('a page from before keeps one game, as it always did', await pick('oldpage2') && (await waits()) === null);
+  {
+    // One game that's kept over and over on two devices: every copy that went is remembered, not only the last one.
+    await pauseOn('closed1', 8);
+    const taken = await api('/api/paused/snake?stamp=closed1', 'DELETE', null, Cy.h);
+    await pauseOn('other2', 8, { replaces: ['closed1'] });
+    await pick('other2');
+    await pauseOn('other3', 8, { replaces: ['other2', 'closed1'] });
+    const old = await pauseOn('closed1', 8, { older: true });
+    ok('a device that closed on a game doesn\'t get it back once it went on somewhere else, twice over', taken.data.had === true && old.data.kept === false && await pick('other3') && (await waits()) === null);
+    await pauseOn('mine1x', 9);
+    await pauseOn('mine2x', 9, { replaces: ['mine1x'] });
+    ok('…or a copy that a later one of the same game took the place of', (await pauseOn('mine1x', 9)).data.kept === false && (await waits()).stamp === 'mine2x');
+    const went = (await api('/api/paused/snake?stamp=mine1x', 'DELETE', null, Cy.h)).data, never = (await api('/api/paused/snake?stamp=never1x', 'DELETE', null, Cy.h)).data;
+    ok('asking for a copy that went isn\'t the same answer as for one the arcade never got', went.had === false && went.gone === true && never.had === false && never.gone === false, JSON.stringify([went, never]));
+    ok('…and the page is told which ones went', (await api('/api/paused/snake', 'GET', null, Cy.h)).data.went.includes('mine1x'));
+    await pick('mine2x');
+
+    // A Campaign stays with the arcade while it's played: whoever plays on from a copy first has it, and of two that are
+    // the same one, the one further along is kept.
+    const camp = (stamp, step, replaces, run = 'runaaa1', more = {}) => api('/api/paused/towers-campaign3', 'PUT', { state: { step }, stamp, replaces, run, far: step, ...more }, Cy.h);
+    const has = async () => (await api('/api/paused/towers-campaign3', 'GET', null, Cy.h)).data.paused;
+    const end = stamp => api(`/api/paused/towers-campaign3?stamp=${stamp}`, 'DELETE', null, Cy.h);
+    await camp('level2a', 1, []);
+    const a1 = await camp('level3a', 2, ['level2a']), b1 = await camp('level3b', 2, ['level2a']);
+    ok('two devices play on from one Campaign: only the first has it', a1.data.kept === true && b1.data.kept === false && (await has()).stamp === 'level3a');
+    await camp('level5a', 4, ['level3a', 'level2a']);
+    ok('an old copy of it doesn\'t come back in front of the one that\'s further along', (await camp('level3c', 2, [])).data.kept === false && (await camp('level4b', 3, ['level2a'])).data.kept === false && (await has()).stamp === 'level5a');
+    ok('…and one that got further takes its place, instead of waiting behind it', (await camp('level6b', 5, ['level2a'], 'runaaa1', { older: true })).data.kept === true && (await has()).stamp === 'level6b');
+    await camp('other2x', 1, [], 'runbbb2', { older: true });
+    await end('level6b');
+    ok('started over once, it\'s gone, and a different one that waited is next', (await has()).stamp === 'other2x');
+    ok('…and no old copy brings it back', (await camp('level9a', 5, ['level5a'])).data.kept === false && (await camp('level9b', 5, [])).data.kept === false && (await has()).stamp === 'other2x');
+    await end('other2x');
+    ok('that was all of them', (await has()) === null);
+  }
+  {
+    // A word goes through a copy with every guess, so after a dozen more words none of the finished one's stamps is
+    // remembered. The word itself is.
+    const word = (stamp, replaces, run) => api('/api/paused/wordless', 'PUT', { state: { v: 1, run }, stamp, replaces, run, far: 0 }, Cy.h);
+    const take = (stamp, run = '') => api(`/api/paused/wordless?stamp=${stamp}${run ? `&run=${run}` : ''}`, 'DELETE', null, Cy.h);
+    const play = async (n, guesses) => {
+      let last = [];
+      for (let i = 0; i < guesses; i++) { await word(`word${n}x${i}`, last, `runword${n}`); last = [`word${n}x${i}`]; }
+      return last[0];
+    };
+    await take(await play(0, 5));
+    for (let n = 1; n <= 12; n++) await take(await play(n, 6));
+    const { went, paused } = (await api('/api/paused/wordless', 'GET', null, Cy.h)).data;
+    ok('a dozen words later the stamps of the first one are forgotten', paused === null && !went.some(s => s.startsWith('word0x')), String(went.length));
+    ok('…and the finished word still can\'t come back', (await word('word0x2', [], 'runword0')).data.kept === false && (await word('word0y', ['word0x4'], 'runword0')).data.kept === false &&
+      (await api('/api/paused/wordless', 'GET', null, Cy.h)).data.paused === null);
+    const late = (await take('word0x4', 'runword0')).data;
+    ok('…or be finished a second time', late.had === false && late.gone === true, JSON.stringify(late));
+    await word('fresh0', [], 'runfresh');
+    ok('a copy that gets there twice is taken twice', (await word('fresh0', [], 'runfresh')).data.kept === true && (await take('fresh0')).data.had === true);
+  }
+  {
+    // Two games with the same person say which is which: when each was last played.
+    const seat = d => ({ playerId: d.playerId, token: d.token }), codes = [];
+    const milo = async code => { const g = (await api(`/api/spinsolve/rooms/${code}/join`, 'POST', { name: 'Milo' })).data; await api(`/api/spinsolve/rooms/${code}/ready`, 'POST', { ...seat(g), ready: true }); };
+    const rows = async () => (await mine(Cy)).filter(g => g.game === 'spinsolve');
+    for (let i = 0; i < 2; i++) {
+      const r = (await api('/api/spinsolve/rooms', 'POST', { level: 'kids' }, Cy.h)).data;
+      await milo(r.code);
+      await api(`/api/spinsolve/rooms/${r.code}/start`, 'POST', seat(r));
+      codes.push(r.code);
+      const now = await rows();
+      ok(i ? 'two games with the same person are marked as two that read the same' : 'one game with someone needs nothing more', now.length === i + 1 && now.every(g => !!g.twin === !!i && g.title === 'Spin & Solve with Milo' && g.updatedAt > 0), JSON.stringify(now));
+    }
+    // (One address has ten rooms at once, so these make place for the suites after this one.)
+    for (const ref of codes) await api(`/api/spinsolve/test/hurry/${ref}`, 'POST', { what: 'close' });
+  }
+  ok('a list of copies that isn\'t one is refused', (await pauseOn('badlist1', 7, { replaces: 'laptop1' })).status === 400 && (await pauseOn('badlist1', 7, { replaces: ['<b>'] })).status === 400 && (await waits()) === null);
 
   return { pass, fail };
 }

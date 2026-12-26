@@ -244,6 +244,7 @@
     }
   }
   function openDetails(l) {
+    if (l.mine) return ArcadeLive.mySeat('trivia', l.code, deviceHeaders()).then(r => (r ? enterRoom(r) : openDetails({ ...l, mine: false })));
     S.details = l;
     $('detailsTitle').textContent = `${l.host}'s Know-It-All lobby`;
     $('dPlayers').textContent = `${l.players.join(', ')} · ${l.count} of ${l.max}`;
@@ -270,6 +271,8 @@
   }
   // Opening trivia.html?join=CODE (from the home page's list): that lobby's details.
   async function openFromLink(code) {
+    const mine = await ArcadeLive.mySeat('trivia', code, deviceHeaders());
+    if (mine) return enterRoom(mine);
     try {
       const l = (await fetchLobbies()).find(x => x.code === code);
       if (l) return openDetails(l);
@@ -383,13 +386,20 @@
     S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The card saying who removed them and why comes from removal.js.
     S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.'); });
+    // The same person opened the game on another device (or in another tab), so this one is out of it.
+    const moved = () => { stopTimer(); ArcadeEnd.clear(); $('calloutView').classList.add('hidden'); leaveRoom(); show('setup'); ArcadeLive.elsewhere('trivia', code, enterRoom, deviceHeaders()); };
+    S.es.addEventListener('taken', moved);
+    // Left with Back in another tab: the seat waits for them.
+    S.es.addEventListener('left', () => { stopTimer(); ArcadeEnd.clear(); $('calloutView').classList.add('hidden'); leaveRoom(); show('setup'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/trivia/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
+        .then(async r => {
+          if (await ArcadeLive.wasMoved(r)) { if (S.es === es) moved(); } else if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again();
+        }).catch(again);
     };
   }
 
@@ -417,6 +427,7 @@
     S.skew = snap.serverNow - Date.now();
     document.documentElement.classList.toggle('adult-mode', !!(levelInfo(snap.settings.level).adult || ['cheeky', 'spicy', 'filthy'].includes(snap.settings.level)));
     if (snap.phase === 'lobby') return renderLobby(snap);
+    if (!snap.screen) ArcadeLive.hostNews(snap.code, { name: snap.hostName, you: snap.host, lost: snap.lostHost });
     if (snap.phase === 'over') return renderRoomFinal(snap);
     show('play');
     // The chat goes on under the game (not on the TV's own screen).
@@ -466,6 +477,8 @@
     }
     $('nextBtn').classList.toggle('hidden', !snap.host);
     $('nextBtn').textContent = snap.phase === 'question' ? 'Reveal now →' : 'Next question →';
+    // Nobody waits for an answer from someone who's away.
+    const asked = snap.players.filter(p => p.online || p.answered).length;
     if (snap.phase === 'question') {
       if (snap.answeringFor && snap.yourChoice == null) {
         const seat = snap.answeringFor;
@@ -476,12 +489,12 @@
       } else if (snap.answeringFor) {
         markMine(snap.yourChoice, true);
         const n = snap.players.filter(p => p.answered).length;
-        $('qStatus').textContent = turns ? '🔒 Locked in!' : `🔒 Locked in! Waiting for the others (${n}/${snap.players.length})`;
+        $('qStatus').textContent = turns ? '🔒 Locked in!' : `🔒 Locked in! Waiting for the others (${n}/${asked})`;
       } else {
         const n = snap.players.filter(p => p.answered).length;
         const seat = turn && snap.players.find(p => p.id === turn.id);
         $('qStatus').textContent = turn ? `${turn.name} is answering${seat && seat.on && seat.on !== 'screen' ? ` on ${seat.on}'s device` : ''}…`
-          : `📱 Answer on devices! (${n}/${snap.players.length} locked in)`;
+          : `📱 Answer on devices! (${n}/${asked} locked in)`;
       }
       const total = snap.settings.seconds * 1000;
       runTimer(snap.endsAt - S.skew, total, () => {});
@@ -579,6 +592,7 @@
 
   function renderRoomFinal(snap) {
     stopTimer();
+    ArcadeEnd.setAgain(snap.host ? again : null);
     if (S.shownFinale) return;
     S.shownFinale = true;
     (async () => {
@@ -650,6 +664,7 @@
       li.className = (p.id === nowId ? 'now' : '') + (showDone && p.done ? ' done' : '');
       li.innerHTML = '<span></span><b></b>';
       li.firstChild.textContent = p.name;
+      if (S.room && p.online === false) li.firstChild.append(ArcadeLive.away());
       li.lastChild.textContent = p.score.toLocaleString('en-US');
       ul.appendChild(li);
     }
@@ -733,12 +748,14 @@
       noSave: solo ? 'Show some brain power and get on the board.' : '',
       scores: ArcadeEnd.sharedBoard('trivia', { solo: 'Family', adult: 'Adult' }, board),
       // In a room only the host starts the next game.
-      again: isHost ? () => {
-        if (S.room) { S.shownFinale = false; S.shownReveal = null; roomPost('start'); } else startLocal().catch(e => toast(e.message));
-      } : null,
+      again: isHost ? again : null,
       setup: backToSetup
     });
     Blip.tune([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.3]], { type: 'triangle' });
+  }
+
+  function again() {
+    if (S.room) { S.shownFinale = false; S.shownReveal = null; roomPost('start'); } else startLocal().catch(e => toast(e.message));
   }
 
   function openScores(highlightId, board = isAdult() ? 'adult' : 'solo') {
@@ -749,10 +766,14 @@
     $('scoresView').classList.remove('hidden');
   }
 
+  // Someone signed in keeps their seat in a game that's going when they leave it: it's in Continue on the home page.
+  const keeps = () => !!(S.room && S.snap && !S.snap.isScreen && ['ready', 'question', 'reveal'].includes(S.snap.phase) && profileToken());
+  // A guest's seat can't be kept: leaving gives it up, so Back asks first.
+  const losesSeat = () => !!(S.room && S.snap && !S.snap.isScreen && ['ready', 'question', 'reveal'].includes(S.snap.phase) && !profileToken());
   function backToSetup() {
     stopTimer();
     ArcadeEnd.clear();
-    if (S.room) { roomPost('leave'); leaveRoom(); }
+    if (S.room) { if (keeps()) ArcadeLive.saved(); roomPost('leave'); leaveRoom(); }
     S.game = null;
     show('setup');
     steps.go(1);   // back to setup starts at the first step
@@ -800,7 +821,7 @@
   // A TV can't show a confirm box, so there it's "press again to quit".
   let quitArmed = null;
   $('quitBtn').onclick = () => {
-    if (!TV) { if (confirm('Quit this game?')) backToSetup(); return; }
+    if (!TV) { if (keeps() || confirm('Quit this game?')) backToSetup(); return; }
     if (quitArmed) { clearTimeout(quitArmed); quitArmed = null; $('quitBtn').textContent = 'Quit'; backToSetup(); return; }
     $('quitBtn').textContent = 'Press OK again to quit';
     quitArmed = setTimeout(() => { quitArmed = null; $('quitBtn').textContent = 'Quit'; }, 4000);
@@ -873,7 +894,7 @@
     atMenu: () => !$('setup').classList.contains('hidden') && !onStep2(),
     back: () => { if (onStep2()) steps.go(1); else backToSetup(); },
     busy: () => !$('play').classList.contains('hidden') && !ArcadeEnd.has,
-    question: 'Quit this game? It ends here and won\'t be saved.'
+    asks: losesSeat
   });
 
   // ---- boot --------------------------------------------------------------------------------------

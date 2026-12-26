@@ -14,6 +14,7 @@ const P = require('./puzzles');
 const banter = require('./banter');
 const game = require('./game');
 const scores = require('../arcade/scores');
+const seats = require('../arcade/seats');
 
 db.db.exec(`
   CREATE TABLE IF NOT EXISTS spin_packs (
@@ -255,14 +256,14 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     return rooms.join(req.params.code, b(req).name, profile, kid, req.arcadeDev);
   }, 201));
   router.post('/rooms/:code/seat', lobbyLimiter, wrap(async (req, res) => {
-    const profile = profileOf(req);
-    if (!profile) throw fail('Sign in to find your seat.', 401);
+    const going = rooms.going(req.params.code);
+    const profile = await seats.whose(req, res, going);
     // Coming back to a game they left is a way in, like joining.
-    if (rooms.isAway(req.params.code, profile)) await removals.enter(req, res);
+    if (going && rooms.isAway(req.params.code, profile)) await removals.enter(req, res);
     // A seat taken as an adult is no way in for a device that's a kid's now.
     const kid = await adultJoin.kid(req);
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.adult);
-    return rooms.seatFor(req.params.code, profile, kid);
+    return rooms.seatFor(req.params.code, profile, kid, req.arcadeDev);
   }));
   router.post('/rooms/:code/settings', seatLimiter, wrap(req => rooms.setSettings(...auth(req), roomSettings(b(req), req))));
   router.post('/rooms/:code/ready', seatLimiter, wrap(req => rooms.ready(...auth(req), b(req).ready !== false)));
@@ -369,7 +370,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
 
   router.use('/admin', admin);
   router.use((err, req, res, next) => {
-    res.status(err.status || 500).json({ error: err.message });
+    res.status(err.status || 500).json(seats.answer(err));
   });
   return router;
 };

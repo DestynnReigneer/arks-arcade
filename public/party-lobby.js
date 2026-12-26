@@ -21,12 +21,12 @@ window.PartyLobby = (() => {
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const token = () => (typeof ArcadeProfile !== 'undefined' ? ArcadeProfile.token() : null);
   const headers = () => (token() ? { 'X-Profile-Token': token() } : {});
-  const toast = msg => (window.ArcadeKit ? ArcadeKit.toast(msg) : null);
+  const toast = msg => (typeof ArcadeKit !== 'undefined' ? ArcadeKit.toast(msg) : null);
 
   function attach({ game, title, enterRoom, creds }) {
     const API = `/api/${game}`;
     const post = async (path, body = {}) => {
-      const res = await fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify(body) });
+      const res = await ArcadeKit.reach(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), data, { status: res.status });
       return data;
@@ -87,7 +87,9 @@ window.PartyLobby = (() => {
     document.body.append(view);
     const q = s => view.querySelector(s);
     let current = null;
-    function details(l) {
+    const mySeat = async code => { const r = await ArcadeLive.mySeat(game, code); if (r) { close(); stop(); enterRoom(r); } return !!r; };
+    async function details(l) {
+      if (l.mine && await mySeat(l.code)) return;
       current = l;
       q('h2').textContent = `${l.host}'s ${title} lobby`;
       q('[data-players]').textContent = `${l.players.join(', ')} · ${l.count} of ${l.max}`;
@@ -179,6 +181,7 @@ window.PartyLobby = (() => {
       if (on) gameChat.render(snap.chat || [], { muted: snap.muted });
     }
     async function openFromLink(code) {
+      if (await mySeat(code)) return;
       try {
         const l = (await fetchLobbies()).find(x => x.code === code);
         if (l) return details(l);

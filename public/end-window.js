@@ -33,6 +33,7 @@
 //     delay: 600,                         // wait this long first (a new game cancels it)
 //   });
 //   ArcadeEnd.clear()     // a new game started, or back to setup: forget the results
+//   ArcadeEnd.setAgain(fn)   // Play again changed hands: this player can now (fn), or can't anymore (null)
 //   ArcadeEnd.close()     // put the card away (the results stay in ☰)
 //
 // rows: [{ id, name, avatar, score (text), detail }]; ArcadeEnd.boardRows(list, fmt)
@@ -65,6 +66,7 @@ window.ArcadeEnd = (() => {
   let tab = null;
   let gen = 0;             // goes up with every new game, so late answers and timers are dropped
   let timer = null;
+  let coming = null;       // what show() was given while its delay lasts
   let openedAt = 0;
   let players = null;      // the TV's "Who played?" list
   let pick = 0;
@@ -112,8 +114,10 @@ window.ArcadeEnd = (() => {
   function show(opts) {
     clearTimeout(timer);
     const mine = ++gen;
+    coming = opts = { ...opts };
     const go = () => {
       timer = null;
+      coming = null;
       if (mine !== gen) return;
       cfg = { ...opts };
       if (P() && P().askSignIn) P().askSignIn();
@@ -184,9 +188,17 @@ window.ArcadeEnd = (() => {
   function close() {
     if (!view) return;
     view = null;
+    if (window.ArcadeCrab) ArcadeCrab.gone();
     layer.hidden = true;
     delete document.body.dataset.endWindow;
     sync();
+  }
+
+  function setAgain(fn) {
+    if (coming) coming.again = fn;
+    if (!cfg || !!cfg.again === !!fn) return;
+    cfg.again = fn;
+    if (view === 'main') render();
   }
 
   // A new game, or back to setup: the results go, and so does anything still on its way.
@@ -194,6 +206,7 @@ window.ArcadeEnd = (() => {
     gen++;
     clearTimeout(timer);
     timer = null;
+    coming = null;
     cfg = null;
     save = null;
     close();
@@ -227,17 +240,19 @@ window.ArcadeEnd = (() => {
     draw();
     if (!had && a && a !== document.body) return;
     const same = key && [...card.querySelectorAll('button')].find(b => `${b.className}|${b.dataset.i || ''}|${b.textContent}` === key);
-    if (same) same.focus({ preventScroll: true }); else focusStart();
+    if (same) focusOn(same); else focusStart();
   }
   window.addEventListener('arcade:signin', () => { if (cfg && view === 'main') render(); });
   function draw() {
     card.replaceChildren();
     card.classList.toggle('ew-scores-view', view === 'scores');
+    // (From its top on a TV; the highlight slides it from there.)
+    if (tv()) card.scrollTop = 0;
     const x = el('button', 'ew-x', '✕');
     x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close');
     x.addEventListener('click', closeTop);
     card.appendChild(x);
-    if (view === 'scores') return renderScores();
+    if (view === 'scores') { if (window.ArcadeCrab) ArcadeCrab.gone(); return renderScores(); }
 
     const left = el('div', 'ew-left');
     left.appendChild(el('div', 'ew-title', cfg.title || 'Game over'));
@@ -263,6 +278,24 @@ window.ArcadeEnd = (() => {
     if (cfg.setup) row.appendChild(button('ew-setup', cfg.setupLabel || '⚙️ Back to setup', () => { const fn = cfg.setup; clear(); fn(); }));
     if (row.children.length) right.appendChild(row);
     card.append(left, right);
+    visitor();
+  }
+
+  // Someone likes a score with the same number three times in a row, like 12,220 or 5,000 (egg-crab.js, only loaded
+  // for one of those). It waits until the score is saved, and until the TV's "Who played?" is answered.
+  const TRIPLE = /(\d)(?:[,.:]?\1){2,}/;
+  let asked = false;
+  function visitor() {
+    const score = card.querySelector('.ew-score');
+    if (!score || !cfg || (save && /pick|saving/.test(save.state)) || !TRIPLE.test(score.textContent) || !/[1-9]/.test(score.textContent)) return;
+    if (window.ArcadeCrab) { ArcadeCrab.visit(cfg, layer, card, score); return; }
+    if (asked) return;
+    asked = true;
+    const s = document.createElement('script');
+    s.src = 'egg-crab.js';
+    s.onload = () => { if (view === 'main') visitor(); };
+    s.onerror = () => { asked = false; s.remove(); };
+    document.head.appendChild(s);
   }
 
   function saveLine() {
@@ -325,12 +358,13 @@ window.ArcadeEnd = (() => {
         const b = el('button', t.id === tab ? 'on' : '', t.label);
         b.type = 'button';
         b.setAttribute('aria-pressed', String(t.id === tab));
-        b.addEventListener('click', () => { tab = t.id; render(); const on = card.querySelector('.ew-tabs .on'); if (on) on.focus({ preventScroll: true }); });
+        b.addEventListener('click', () => { tab = t.id; render(); const on = card.querySelector('.ew-tabs .on'); if (on) focusOn(on); });
         tabs.appendChild(b);
       }
       card.appendChild(tabs);
     }
     const list = el('ol', 'ew-list');
+    list.addEventListener('scroll', () => moreBelow(list), { passive: true });
     list.appendChild(el('li', 'ew-empty', 'Loading…'));
     card.appendChild(list);
     // The same big button as on the main view, so it and Enter mean one thing on both.
@@ -348,7 +382,12 @@ window.ArcadeEnd = (() => {
       li.append(el('b', '', `#${i + 1}`), avatar(r.avatar, 22), el('span', 'ew-n', r.name || ''), el('span', 'ew-d', r.detail || ''), el('span', 'ew-p', r.score));
       list.appendChild(li);
     });
+    moreBelow(list);
   }
+  // A list that goes on below its bottom edge fades out there (on a TV, where it slides inside the card), since it can
+  // end neatly on a row and look finished.
+  const moreIn = l => l.scrollTop + l.clientHeight < l.scrollHeight - 1;
+  function moreBelow(l) { l.classList.toggle('ew-more', moreIn(l)); }
 
   function runExtra() {
     if (!cfg || !cfg.extra) return;
@@ -386,10 +425,22 @@ window.ArcadeEnd = (() => {
   }
 
   // ---- the keys and the focus ----------------------------------------------------------------
+  // On a TV the highlight has to be on the screen: when the card says more than fits (many Android TVs give the page only
+  // 960 by 540), it slides until what's asked for is in view. (The page behind never moves, and the arrows aren't used on
+  // a phone, where a card that slid down by itself would hide the score.)
+  function inView(b) {
+    if (!tv() || !b || !card.contains(b)) return;
+    // (A TV draws the page bigger, so what's measured on the screen is turned back into the card's own pixels.)
+    const c = card.getBoundingClientRect(), r = b.getBoundingClientRect(), k = c.height / card.offsetHeight || 1, room = 10 * k;
+    if (r.height > c.height) card.scrollTop += (r.top - c.top) / k;
+    else if (r.top < c.top + room) card.scrollTop += (r.top - room - c.top) / k;
+    else if (r.bottom > c.bottom - room) card.scrollTop += (r.bottom + room - c.bottom) / k;
+  }
+  function focusOn(b) { b.focus({ preventScroll: true }); inView(b); }
   const focusables = () => [...card.querySelectorAll('button')].filter(b => !b.disabled && b.getClientRects().length);
   function focusStart() {
     const want = card.querySelector('.ew-person[data-i="' + pick + '"]') || card.querySelector('.ew-play') || focusables()[0];
-    if (want) want.focus({ preventScroll: true });
+    if (want) focusOn(want);
   }
   function move(dir) {
     const list = focusables();
@@ -404,7 +455,18 @@ window.ArcadeEnd = (() => {
       const n = list[i + step];
       next = n ? { e: n } : null;
     }
-    if (next) next.e.focus({ preventScroll: true });
+    // On a TV the arrows slide a list of High scores that's longer than the card when they come to it, before they move on:
+    // from Play again under it, and from the last thing above it.
+    const rows = tv() && view === 'scores' && (dir === 'up' || dir === 'down') ? card.querySelector('.ew-list') : null;
+    if (rows && (dir === 'down' ? moreIn(rows) : rows.scrollTop > 0)) {
+      const l = box(rows), under = from.top >= l.bottom - 1, past = !next || next.e.getBoundingClientRect().top >= l.bottom - 1;
+      if (under || (dir === 'down' && past)) {
+        rows.scrollTop += (dir === 'down' ? 1 : -1) * rows.clientHeight * 0.6;
+        inView(rows);
+        return;
+      }
+    }
+    if (next) focusOn(next.e);
   }
   const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   // (.pc-layer is the Points chart, points.js: a game can end under it, and its keys and taps stay its own.)
@@ -454,7 +516,7 @@ window.ArcadeEnd = (() => {
       const i = list.indexOf(document.activeElement);
       const next = e.shiftKey ? (i <= 0 ? list[list.length - 1] : list[i - 1]) : (i < 0 || i === list.length - 1 ? list[0] : list[i + 1]);
       e.preventDefault();
-      next.focus({ preventScroll: true });
+      focusOn(next);
     }
   }
   for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, onKey, true);
@@ -497,7 +559,7 @@ window.ArcadeEnd = (() => {
   window.addEventListener('scroll', () => { if (view) place(); }, { passive: true });
 
   return {
-    show, clear, close, closeTop,
+    show, clear, close, closeTop, setAgain,
     reopen: () => open('main'),
     boardRows, sharedBoard, boardWho, NO_NAME,
     get isOpen() { return !!view; },

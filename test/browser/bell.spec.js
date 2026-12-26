@@ -199,13 +199,15 @@ test('a move in the game on the screen never lights the dot, and opening it from
 });
 
 test('opening one over a game that can\'t be kept asks first', async ({ page }) => {
-  const problems = await signedIn(page, FULL(), '/chess.html');
+  // Uh-Oh: Part Deux on one device.
+  const problems = await signedIn(page, FULL(), '/partdeux.html');
+  const names = page.locator('#nameList input');
+  if (await names.count() < 2) await page.locator('#addPlayerBtn').click();
+  await names.nth(0).fill('Ana');
+  await names.nth(1).fill('Ben');
   await page.locator('#goBtn').click();
+  await page.locator('#passReady').click();
   await expect(page.locator('#game')).toBeVisible();
-  // One move, so there's something to lose.
-  await page.waitForTimeout(300);
-  const sq = async (x, y) => { const b = await page.locator('#board').boundingBox(); await page.mouse.click(b.x + b.width * (x + 0.5) / 8, b.y + b.height * (y + 0.5) / 8); };
-  await expect(async () => { await sq(4, 6); await sq(4, 4); await expect(page.locator('#moveList')).toContainText('4', { timeout: 1500 }); }).toPass({ timeout: 15000 });
   const news = page.locator('.nc-item', { hasText: 'Space Sharks' });
   await openList(page);
   await news.click();
@@ -216,7 +218,7 @@ test('opening one over a game that can\'t be kept asks first', async ({ page }) 
   await page.mouse.click(leave.x + leave.width / 2, leave.y + leave.height / 2);
   await page.mouse.click(5, 5);
   await expect(ask).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/chess.html');
+  expect(new URL(page.url()).pathname).toBe('/partdeux.html');
   await page.waitForTimeout(550);
   await ask.getByRole('button', { name: 'Keep playing' }).click();
   await expect(page.locator('#game')).toBeVisible();

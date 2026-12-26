@@ -1624,7 +1624,20 @@ html.tv #joinQr { width: 220px !important; height: 220px !important; }
   html:not(.tv) body:not(.tv-screen) #playScreen > .found:not(#playRoster) { grid-area: found; margin: 8px 0 0; max-width: none; min-height: 54px; overflow: auto; scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); padding-bottom: 10px; }
   html:not(.tv) body:not(.tv-screen) #playScreen > .found:not(#playRoster)::-webkit-scrollbar { display: none; }
+  /* The others are a row of small tags beside their heading: a line each, two of them already printed over the words found. */
   html:not(.tv) body:not(.tv-screen) #playScreen > #playRoster { grid-area: roster; margin: 6px 0 0 !important; max-width: none; }
+  html:not(.tv) body:not(.tv-screen) #playScreen > #playRoster:not(.hidden) { display: flex; align-items: center; gap: 10px; }
+  html:not(.tv) body:not(.tv-screen) #playRoster > .head { flex: none; margin: 0; }
+  html:not(.tv) body:not(.tv-screen) #playRoster > .roster { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; max-height: 60px; overflow: auto; scrollbar-width: none; }
+  html:not(.tv) body:not(.tv-screen) #playRoster > .roster::-webkit-scrollbar { display: none; }
+  html:not(.tv) body:not(.tv-screen) #playRoster .who { flex: 0 1 auto; min-width: 0; padding: 3px 9px; gap: 6px; font-size: 13px; }
+  html:not(.tv) body:not(.tv-screen) #playRoster .who .count { font-size: 12px; white-space: nowrap; }
+  html:not(.tv) body:not(.tv-screen) #playScreen:has(> #playRoster:not(.hidden)) > .found:not(#playRoster) { min-height: 42px; margin-top: 6px; }
+  html:not(.tv) body:not(.tv-screen) #playScreen:has(> #playRoster:not(.hidden)) > .found:not(#playRoster) > .head { margin-bottom: 3px; }
+}
+/* On a narrower one the names say enough without their heading, and two of them fit on one line. */
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 740px) {
+  html:not(.tv) body:not(.tv-screen) #playRoster > .head { display: none; }
 }
 /* The marathon turned sideways, the same way: its board (which grows a row or a
    column at a time) as big as the box on the left allows with square letters, and

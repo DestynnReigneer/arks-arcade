@@ -35,6 +35,7 @@ const chatLimiter = rateLimit({
 });
 
 const removals = require('../arcade/removals');
+const seats = require('../arcade/seats');
 const b = req => req.body || {};
 const auth = req => [req.params.code, b(req).playerId, b(req).token];
 const wrap = fn => (req, res, next) => { try { res.json(fn(req, res)); } catch (e) { next(e); } };
@@ -58,12 +59,14 @@ router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
 // List Hosted Games: the lobbies this person can see and join.
 router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profileOf(req)) })));
 
-// Your seat on this device too (your profile proves it's yours).
-router.post('/rooms/:code/seat', createLimiter, wrap(req => {
-  const profile = profileOf(req);
-  if (!profile) throw Object.assign(new Error('Pick your profile first.'), { status: 401 });
-  return rooms.seatFor(req.params.code, profile);
-}));
+// Your seat, on this device instead (arcade/seats.js).
+router.post('/rooms/:code/seat', createLimiter, async (req, res, next) => {
+  try {
+    const profile = await seats.whose(req, res, rooms.going(req.params.code));
+    const kid = await require('../arcade/adult-join').kid(req);
+    res.json(rooms.seatFor(req.params.code, profile, req.arcadeDev, kid));
+  } catch (e) { next(e); }
+});
 
 router.post('/rooms/:code/settings', seatLimiter, wrap(req => rooms.setSettings(...auth(req), { color: b(req).color })));
 router.post('/rooms/:code/ready', seatLimiter, wrap(req => rooms.ready(...auth(req), b(req).ready !== false)));
@@ -91,7 +94,7 @@ router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, r
 });
 
 router.use((err, req, res, next) => {
-  res.status(err.status || 500).json({ error: err.message });
+  res.status(err.status || 500).json(seats.answer(err));
 });
 
 module.exports = router;

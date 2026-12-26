@@ -222,7 +222,7 @@ async function startGame(host, joiner, name, secs = 0) {
   return code;
 }
 
-test('Spin & Solve: Back leaves a game at once, and Continue brings a signed-in player back to their seat', async ({ browser }) => {
+test('Spin & Solve: Back leaves a game at once for someone signed in, and Continue brings a signed-in player back to their seat', async ({ browser }) => {
   test.slow();
   const ctxs = await Promise.all([browser.newContext(), browser.newContext()]);
   await ctxs[0].addCookies([{ name: 'fake_as', value: 'alex', url: `http://127.0.0.1:${PORT + 1}` }]);
@@ -260,8 +260,9 @@ test('Spin & Solve: Back leaves a game at once, and Continue brings a signed-in 
   await expect(joiner.locator('#toast')).toHaveText(`${name} is back in the game.`);
   await expect(joiner.locator('#playerList li.out')).toHaveCount(0);
 
-  // Milo is a guest, so leaving gives up the seat, and nothing says it's saved.
+  // Milo is a guest, so leaving gives up the seat: Back asks, and nothing says it's saved.
   await joiner.locator('.ah-back').click();
+  await joiner.locator('.ab-confirm').getByRole('button', { name: 'Leave' }).click();
   await expect(joiner.locator('#setup')).toBeVisible();
   await expect(joiner.locator('#toast')).not.toContainText('saved');
   await expect(host.locator('#turnLine')).toHaveText(`Milo left the game. Your turn!`);
@@ -474,6 +475,8 @@ test('Spin & Solve: the host leaving on someone else\'s turn is one message, and
   await g.host.locator('#solveOk').click();
   await expect(g.joiner.locator('#spinBtn')).toBeEnabled({ timeout: 15000 });
   await g.host.goBack();
+  // (Sam is a guest, whose seat can't wait, so Back asks.)
+  await g.host.locator('.ab-confirm').getByRole('button', { name: 'Leave' }).click();
   await expect(g.joiner.locator('#toast')).toHaveText('Sam left the game. You\'re the host now.');
   await expect(g.joiner.locator('#turnLine')).toHaveText('Sam guessed "ZZ". Your turn!');
   await expect(g.joiner.locator('#spinBtn')).toBeEnabled();

@@ -34,9 +34,9 @@
   };
 
   async function api(path, { method = 'GET', body, headers = {} } = {}) {
-    const res = await fetch(API + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+    const res = await ArcadeKit.reach(API + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || `Something went wrong (${res.status}).`), { data });
+    if (!res.ok) throw Object.assign(new Error(data.error || `Something went wrong (${res.status}).`), { data, status: res.status });
     return data;
   }
 
@@ -181,13 +181,20 @@
     S.es.addEventListener('removed', () => { closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.'); });
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => { closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
+    // The same person opened the game on another device (or in another tab), so this one is out of it.
+    const moved = () => { closeRoom(); $('calloutView').classList.add('hidden'); ArcadeEnd.clear(); show('setup'); ArcadeLive.elsewhere('daredevil', code, enterRoom); };
+    S.es.addEventListener('taken', moved);
+    // Left with Back in another tab: the seat waits for them.
+    S.es.addEventListener('left', () => { closeRoom(); ArcadeEnd.clear(); S.table = null; S.snap = null; show('setup'); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
+        .then(async r => {
+          if (await ArcadeLive.wasMoved(r)) { if (S.es === es) moved(); } else if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again();
+        }).catch(again);
     };
   }
 
@@ -201,6 +208,14 @@
     if (S.es) { S.es.close(); S.es = null; }
     try { sessionStorage.removeItem('dd.room'); } catch { /* unavailable */ }
   }
+  // Someone signed in keeps their seat in a game that's going when they leave it: it's in Continue on the home page.
+  const keeps = () => !!(S.table && S.table.kind === 'room' && S.snap && !S.snap.isScreen && S.snap.game && S.snap.game.phase !== 'over' && lobby().headers()['X-Profile-Token']);
+  // A guest's seat can't be kept: leaving gives it up.
+  const losesSeat = () => !!(S.table && S.table.kind === 'room' && S.snap && !S.snap.isScreen && S.snap.game && S.snap.game.phase !== 'over' && !keeps());
+  // A player whose device isn't there (or who left with Back). Players on a shared device go with the device.
+  const isAway = id => { const p = S.table && S.table.kind === 'room' && S.snap ? S.snap.players.find(x => x.id === id) : null; return !!p && !p.online; };
+  // Someone away, and nobody else to go on with: the game waits for them.
+  const waitsFor = g => g.phase !== 'over' && isAway(g.turn) && S.snap.players.filter(p => p.online).length < 2;
   const roomCreds = () => ({ playerId: S.table.playerId, token: S.table.token });
 
   // One move at a time: a second tap before the arcade has answered the first isn't sent. It used to
@@ -217,8 +232,25 @@
         const as = (S.snap.mine || []).includes(G().turn) ? G().turn : undefined;
         applySnap(await api(`/rooms/${S.table.code}/act`, { method: 'POST', body: { ...roomCreds(), action, as } }));
       }
-    } catch (e) { toast(e.message); } finally { sending = false; }
+    } catch (e) {
+      // A device that was asleep shows the game as it was. It catches up, and a tap on what's not there anymore says nothing.
+      if (e.status === 409 && await caughtUp()) return;
+      toast(e.message);
+    } finally { sending = false; }
   }
+  // Looks at the room again. True when the screen was behind.
+  async function caughtUp() {
+    if (!S.table || S.table.kind !== 'room') return false;
+    const at = snap => JSON.stringify([snap.game && [snap.game.phase, snap.game.turn, snap.game.left], snap.deal]);
+    const { code, playerId, token } = S.table;
+    try {
+      const was = at(S.snap), now = await api(`/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
+      if (!S.table || S.table.code !== code || !now.game) return !S.table;
+      applySnap(now);
+      return at(now) !== was;
+    } catch { return false; }
+  }
+
 
   // ---- drawing ---------------------------------------------------------------------------
 
@@ -235,6 +267,11 @@
     if (snap.game && snap.game.phase !== 'over' && S.overShown) { S.overShown = false; S.seenCallout = 0; ArcadeEnd.clear(); }
     show('game');
     lobby().game(snap);
+    if (snap.kind === 'room' && !snap.screen) {
+      ArcadeLive.hostNews(snap.code, { name: snap.hostName, you: snap.youAreHost, lost: snap.lostHost });
+      ArcadeLive.skipped(snap);
+      ArcadeEnd.setAgain(snap.youAreHost ? playAgain : null);
+    }
     renderGame();
   }
 
@@ -304,6 +341,7 @@
       li.className = p.id === g.turn ? 'now' : '';
       li.innerHTML = '<span></span><b></b>';
       li.firstChild.textContent = p.name;
+      if (isAway(p.id)) li.firstChild.append(ArcadeLive.away());
       li.lastChild.textContent = p.score;
       strip.appendChild(li);
     }
@@ -318,12 +356,13 @@
       const you = !local && g.turn === S.snap.you && mine.length === 1;
       who.textContent = you ? 'You' : nameOf(g.turn);
       turn.append(who, you ? 'r turn' : '\'s turn');
+      if (!local && waitsFor(g)) turn.append(Object.assign(document.createElement('small'), { textContent: ArcadeLive.waitFor(nameOf(g.turn), { keeps: keeps(), tv: S.snap.isScreen }) }));
     }
 
     const drawing = g.phase === 'draw';
     $('deckBtn').classList.toggle('hidden', !drawing);
     $('deckBtn').disabled = !myTurn;
-    $('deckTap').textContent = myTurn ? (TV ? 'Press OK to draw' : 'Tap to draw') : `${nameOf(g.turn)} is drawing…`;
+    $('deckTap').textContent = myTurn ? (TV ? 'Press OK to draw' : 'Tap to draw') : isAway(g.turn) ? `Waiting for ${nameOf(g.turn)}…` : `${nameOf(g.turn)} is drawing…`;
     $('deckLeft').textContent = `${g.left} of ${g.total} cards left`;
 
     const card = g.card;
@@ -337,7 +376,7 @@
       $('dcBtns').classList.toggle('hidden', !myTurn);
       $('doneBtn').textContent = `✅ Did it! +${card.points}`;
       $('chickenBtn').textContent = g.drinking ? '🐔 Chicken out (drink 3)' : '🐔 Chicken out (−1)';
-      $('dcWait').textContent = myTurn ? '' : S.snap.isScreen ? `${nameOf(g.turn)} says whether they did it, on their device.` : `Waiting for ${nameOf(g.turn)}…`;
+      $('dcWait').textContent = myTurn ? '' : S.snap.isScreen && !isAway(g.turn) ? `${nameOf(g.turn)} says whether they did it, on their device.` : `Waiting for ${nameOf(g.turn)}…`;
     }
 
     timeCard(card, g, myTurn);
@@ -447,6 +486,7 @@
     stopTimer();
     timer.key = null;
     if (S.table && S.table.kind === 'room') {
+      if (keeps()) ArcadeLive.saved();
       // Stop listening first: the room ending as we leave isn't news to us.
       if (S.es) { S.es.close(); S.es = null; }
       try { await api(`/rooms/${S.table.code}/leave`, { method: 'POST', body: roomCreds() }); } catch { /* gone */ }
@@ -455,6 +495,7 @@
     S.table = null;
     S.snap = null;
     ArcadeEnd.clear();
+    $('calloutView').classList.add('hidden');
     show('setup');
     paintLevel(S.level);
   }
@@ -476,19 +517,17 @@
     }
   ]);
 
-  // Back: from a game, its results or a room's lobby to the setup screen
-  // (asking first while the game's going), and from there to the arcade.
   steps = SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg') });
   const onStep2 = () => steps.active && steps.step === 2 && !$('setup').classList.contains('hidden');
 
   // Back: from a game or a lobby to the setup, from the setup's second step to its first, and from there
-  // to the arcade.
+  // to the arcade. It asks first when a guest's seat would be lost.
   ArcadeBack.losing(() => !!S.table && S.table.kind !== 'room' && !$('game').classList.contains('hidden') && !ArcadeEnd.has);
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden') && !onStep2(),
     back: () => { if (onStep2()) steps.go(1); else leave(); },
     busy: () => !$('game').classList.contains('hidden') && !ArcadeEnd.has,
-    question: () => (S.snap && S.snap.isScreen ? 'End this game for everyone?' : 'Leave this game?')
+    asks: losesSeat
   });
 
   // ---- wiring -------------------------------------------------------------------------------
@@ -521,7 +560,7 @@
   $('startBtn').onclick = async () => { if (window.ArcadeStats) ArcadeStats.play(); try { await api(`/rooms/${S.table.code}/start`, { method: 'POST', body: roomCreds() }); } catch (e) { $('lobbyMsg').textContent = e.message; } };
   $('lobbyDrinking').onchange = () => api(`/rooms/${S.table.code}/settings`, { method: 'POST', body: { ...roomCreds(), drinking: $('lobbyDrinking').checked } }).catch(e => toast(e.message));
   $('leaveBtn').onclick = leave;
-  $('quitBtn').onclick = async () => { if (await ask(S.snap && S.snap.isScreen ? 'End this game for everyone?' : 'Leave this game?')) leave(); };
+  $('quitBtn').onclick = async () => { if (keeps() || await ask(S.snap && S.snap.isScreen ? 'End this game for everyone?' : 'Leave this game?')) leave(); };
   const addSeat = () => {
     const name = $('seatName').value.trim();
     $('seatName').value = '';

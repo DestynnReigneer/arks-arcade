@@ -48,10 +48,14 @@ html.tv .nc-list { padding: 8px; margin: -8px; }   /* (room for the highlight ar
 html.tv .marquee,
 html.tv .lobby,
 html.tv .comm,
-html.tv #chin,
 html.tv .wall,
-html.tv .sprite-row,
 html.tv #playerChip { display: none !important; }
+/* Under the games: the pixel friends and the spinning logo, in one row (eggs.js puts the friends there). */
+html.tv #chin { display: flex; align-items: center; justify-content: center; gap: 34px; width: max-content; max-width: 100%; margin-top: 30px; }
+html.tv #chin .sprite-row { display: flex; margin: 0; }
+html.tv #chin .pal { width: 52px; height: 52px; }
+html.tv #chin .foot-logo { margin: 0; }
+html.tv #chin .foot-logo img { height: 92px; }
 html.tv .tv-title { margin: 8px 0 0; font-size: 26px; letter-spacing: 2px; text-align: center; color: var(--muted); }
 html.tv .games {
   max-width: none;
