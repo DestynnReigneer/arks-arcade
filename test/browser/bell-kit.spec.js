@@ -75,7 +75,7 @@ test('the dot, "3 new", and the list: opening the bell is what clears it', async
   await waffle.click();
   await tile.click();
   await expect(page.locator('.nc-group')).toHaveText(['New', 'Today', 'Earlier']);
-  await expect(page.locator('.nc-when')).toHaveText(['2:00 PM', '2:00 PM', 'Thu', '9:00 AM', 'Fri', 'Dec 11', 'Dec 11']);
+  await expect(page.locator('.nc-when')).toHaveText(['14:00', '14:00', 'Thu', '09:00', 'Fri', 'Dec 11', 'Dec 11']);
   await expect(page.locator('.nc-go')).toHaveText(['Open game ›', 'Open chat ›', 'Play now ›', 'Open game ›', 'Open ›']);
   await expect(page.locator('.nc-app').first()).toHaveText('Arcade');
   await expect(page.locator('.nc-item.new')).toHaveCount(3);

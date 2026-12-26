@@ -345,7 +345,7 @@ const ArcadeTV = (() => {
         if (u.adultMode) { setMode(u.adultMode); finish(true); return; }
         const ui = codeCard(o, {
           title: '🔞 Adults\' night',
-          line: 'An adult scans this with their own phone and approves it there to unlock adult levels on this TV. It goes back to family by itself after 30 minutes without a game, or at 4 AM.',
+          line: 'An adult scans this with their own phone and approves it there to unlock adult levels on this TV. It goes back to family by itself after 30 minutes without a game, or at 04:00.',
           code: u.userCode, qr: u.qr, enterUrl: u.enterUrl
         });
         ui.status.textContent = 'Waiting for an adult\'s phone…';
@@ -417,7 +417,7 @@ const ArcadeTV = (() => {
 
   // ---- the bar at the bottom: this TV, and adults' night -----------------------------------
   let bar = null;
-  const timeOf = ms => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const timeOf = ms => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function renderBar() {
     if (!document.body) return;
     if (!state.on || !state.tv) { if (bar) bar.hidden = true; return; }

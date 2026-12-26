@@ -83,7 +83,7 @@ const turns = r => r.settings.style === 'turns';
 function create({ name, settings, screen = false, profile = null, device = null, kid = false, dev = null }) {
   if (rooms.size >= MAX_ROOMS) throw fail('Too many trivia games running. Try again later.', 503);
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile && !screen ? profile.name : name, screen ? 'TV' : 'Host'), score: 0, streak: 0, clients: 0, owner: null,
-    profileId: profile && !screen ? profile.id : null, ready: true, device: cleanDevice(device), kid: !!kid, dev: dev || null };
+    profileId: profile ? profile.id : null, ready: true, device: cleanDevice(device), kid: !!kid, dev: dev || null };
   const r = {
     code: makeCode(), hostId: host.id, players: screen ? [] : [host], screen: screen ? { ...host, screen: true } : null,
     settings: cleanSettings(settings),
@@ -299,8 +299,8 @@ function start(code, playerId, token) {
   const s = r.settings;
   // Taking turns: everyone gets the number of questions picked.
   const count = turns(r) ? Math.min(MAX_TURN_QUESTIONS, s.count * r.players.length) : s.count;
-  // Questions anyone at the table saw lately wait for another night.
-  const keys = [...r.players, ...(r.screen ? [r.screen] : [])].flatMap(x => store.memoryKeys({ profileId: x.profileId, device: x.device }));
+  // Questions anyone at the table saw lately wait for another night. (A screen is its device, not whoever is signed in on it.)
+  const keys = [...r.players, ...(r.screen ? [r.screen] : [])].flatMap(x => store.memoryKeys({ profileId: x.screen ? null : x.profileId, device: x.device }));
   r.questions = store.pick({ level: s.level, genres: s.genres, difficulty: s.difficulty, count, packId: s.packId, seen: store.seenBy(keys) }).map(store.deal);
   store.remember(keys, r.questions.map(q => q.id));
   if (!r.questions.length) throw fail('No questions match those settings.', 409);
@@ -545,7 +545,7 @@ function find(code, playerId, token, target) {
 }
 require('../arcade/removals').register('trivia', { title: 'Know-It-All', find, remove });
 // The seats a ban can take someone out of.
-require('../arcade/removals').waiting('trivia', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => r.players.filter(p => p.token).map(p => (
+require('../arcade/removals').waiting('trivia', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => [...r.players, ...(r.screen ? [r.screen] : [])].filter(p => p.token).map(p => (
   { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => leave(r.code, p.id, p.token) }))));
 
 module.exports = { create, join, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };
