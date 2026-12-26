@@ -87,14 +87,15 @@ test('an Enter right after a difficulty was chosen belongs to the word, not to t
   await openPage(page, '/wordless.html');
   await page.getByRole('button', { name: /Play as a guest/ }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('.apf')).toBeHidden();
   await expect(page.locator('.difficulty-choice', { hasText: 'Normal' })).toBeVisible();
   // In one go, before the page is drawn again: what has the keyboard once the button was pressed.
   expect(await page.evaluate(() => {
     const b = [...document.querySelectorAll('.difficulty-choice')].find(x => /Normal/.test(x.textContent));
     b.focus();
     b.click();
-    return document.activeElement === document.body;
-  })).toBe(true);
+    return document.activeElement.className || document.activeElement.tagName;
+  })).toBe('BODY');
 });
 
 test('a kept word that was changed by hand isn\'t opened', async ({ page }) => {
