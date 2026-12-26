@@ -32,8 +32,8 @@ async function run({ base, root }) {
   const ids = list.status === 200 ? list.data.games.map(g => g.id) : [];
   const want = ['sudoku', 'clueless', 'tumbler', 'scuffle', 'wordless', 'spinsolve', 'chess', 'dino', 'trivia', 'snake', 'bricks', 'sharks', 'blocks', 'towers'];
   const shark = (score, board = 'classic') => call('/api/scores/sharks', 'POST', { initials: 'SHK', score, board });
-  ok('Space Sharks takes a score up to 9,999,999 on its one leaderboard', (await shark(9999999)).status === 201);
-  ok('…and refuses more than that, and nothing at all', (await shark(10000000)).status === 400 && (await shark(0)).status === 400);
+  ok('Space Sharks takes a score up to 99,999,999 on its one leaderboard', (await shark(99999999)).status === 201);
+  ok('…and refuses more than that, and nothing at all', (await shark(100000000)).status === 400 && (await shark(0)).status === 400);
   ok('…and a leaderboard name it doesn\'t have lands on Classic, like every game', (await shark(500, 'wrap')).data.board === 'classic');
   ok('Sudoku, Clueless, Tumbler Rumble, Shuffle Scuffle, Wordless and the older games are listed',
     want.every(id => ids.includes(id)), ids.join());

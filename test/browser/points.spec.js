@@ -103,7 +103,7 @@ test('Space Sharks: the chart pauses the game, and closing it counts 3, 2, 1', a
   const reef = await page.evaluate(() => [SharksEngine.KINDS.reef.slot, SharksEngine.KINDS.reef.moving].map(String));
   await expect(chart(page).locator('tr', { hasText: 'Reef shark' }).locator('td.pc-v')).toHaveText(reef);
   await expect(chart(page).locator('tr', { hasText: 'Each fin' }).locator('td.pc-v')).toHaveAttribute('colspan', '2');
-  await expect(chart(page).locator('.pc-tip')).toContainText('The swim-by events are never multiplied.');
+  await expect(chart(page).locator('.pc-tip')).toContainText('The pearls in the wreck are never multiplied.');
 
   // The sharks don't move while the chart is up.
   const sharks = () => page.evaluate(() => JSON.stringify(window.SharksTest.engine.alive(window.SharksTest.game()).map(e => [Math.round(e.x), Math.round(e.y)])));

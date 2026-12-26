@@ -122,7 +122,7 @@ test('a change in the middle of a game counts once the 3, 2, 1 ends, and a runni
   await expect.poll(() => inner(page), { timeout: 20000 }).toBe('playing');
   expect(await settings(page)).toEqual({ safe: 2, speed: 1.5 });
   // A hit now gives the new safe time.
-  await page.evaluate(() => { const g = SharksTest.game(), E = SharksTest.engine; g.player.twin = false; g.shield = false; g.player.inv = 0; g.gains = ['rapid']; g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 }); });
+  await page.evaluate(() => { const g = SharksTest.game(), E = SharksTest.engine; g.shield = false; g.player.inv = 0; g.gains = ['rapid']; g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 }); });
   await expect.poll(() => page.evaluate(() => SharksTest.game().player.invFor)).toBe(2);
   await page.evaluate(() => { ArcadeSettings.set('sharks-speed', 'normal'); ArcadeSettings.set('sharks-safe-time', 3); });
   expect(problems, problems.join('\n')).toEqual([]);
