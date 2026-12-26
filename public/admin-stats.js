@@ -46,10 +46,10 @@
     if (h) return `${h}h ${m}m`;
     return precise && s ? `${m}m ${s}s` : `${m}m`;
   }
-  const hourLabel = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
-  const timeOf = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const hourLabel = h => `${String(h).padStart(2, '0')}:00`;
+  const timeOf = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const dayOf = ms => new Date(ms).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
-  const stamp = ms => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const stamp = ms => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
   // ---- loading ---------------------------------------------------------------------------
   async function load() {

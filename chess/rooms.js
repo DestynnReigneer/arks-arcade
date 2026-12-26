@@ -413,7 +413,12 @@ function act(code, playerId, token, action) {
     r.drawOffer = null;
   } else if (action === 'rematch') {
     if (!r.ended) throw fail('Finish this game first.', 409);
+    const { keptOut } = require('../arcade/removals');
+    const out = keptOut(p);   // banned while this game was going
+    if (out) throw fail(out, 403);
     r.rematch.add(p.color);
+    // The other one may have been banned after saying yes. Then their yes doesn't count, and they can say it again later.
+    for (const x of r.players) if (x !== p && r.rematch.has(x.color) && keptOut(x)) r.rematch.delete(x.color);
     // Both said yes: swap colors and go again.
     if (r.rematch.size === 2) {
       for (const x of r.players) x.color = x.color === 'w' ? 'b' : 'w';

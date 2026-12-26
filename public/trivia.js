@@ -546,14 +546,14 @@
       else if (!snap.screen && p.device) tag(p.ready ? 'ready' : 'not ready');
       if (p.mutedChat) tag('🔇');
       // The host can mute someone's chat or take them out of the lobby.
+      const acts = LobbyUI.actions();
       if (snap.host && !snap.screen && p.device && p.id !== snap.you) {
         for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat })], ['Remove Player', () => ArcadeRemoval.ask({ game: 'trivia', ...S.room, seat: p.id, name: p.name })]]) {
           const b = document.createElement('button');
           b.className = 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : '');
-          b.style.marginLeft = '8px';
           b.textContent = label;
           b.onclick = act;
-          li.appendChild(b);
+          acts.appendChild(b);
         }
       }
       if (p.on === 'screen') tag('on the TV');
@@ -568,6 +568,7 @@
         x.onclick = () => roomPost('seats/remove', { seat: p.id });
         li.appendChild(x);
       }
+      if (acts.childElementCount) li.appendChild(acts);
       list.appendChild(li);
     }
     $('seatBox').classList.toggle('hidden', !turns);
@@ -810,7 +811,7 @@
   $('joinName').onkeydown = e => { if (e.key === 'Enter') joinLobby(); };
   $('lobbyReadyBtn').onclick = () => { const me = S.snap && S.snap.players.find(p => p.id === S.snap.you); roomPost('lobby-ready', { ready: !(me && me.ready) }); };
   const sendChat = text => { const { code, playerId, token } = S.room; return api(`/api/trivia/rooms/${code}/chat`, { playerId, token, text }); };
-  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: sendChat });
+  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: sendChat, lobby: true });
   S.gameChat = LobbyUI.chat($('gameChat'), { send: sendChat });
   $('startBtn').onclick = () => { if (window.ArcadeStats) ArcadeStats.play(); roomPost('start'); };
   $('lobbyLeave').onclick = backToSetup;

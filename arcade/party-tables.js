@@ -117,7 +117,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
         id: p.id, token: p.token || null, was: p.was || [], name: p.name, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
         dev: p.dev || null, left: !!p.left, lostHost: !!p.lostHost
       })),
-      hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name, kid: !!t.screen.kid } : null,
+      hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name, kid: !!t.screen.kid,
+        profileId: t.screen.profileId || null, dev: t.screen.dev || null } : null,
       game: t.game, deal: t.deal || 0, lastActivity: t.lastActivity, muted: [...t.muted]
     };
   }
@@ -141,7 +142,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
           t = {
             id: code, kind: 'room', level: levelOf(data.level), drinking: !!data.drinking, options: cleanOptions(data.options || {}),
             players: new Map(), hostId: data.hostId,
-            screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid, seenAt: now } : null,
+            screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid, seenAt: now,
+              profileId: data.screen.profileId || null, dev: typeof data.screen.dev === 'string' && /^[a-f0-9]{32}$/.test(data.screen.dev) ? data.screen.dev : null } : null,
             game: data.game || null, deal: dealOf(data), clients: new Set(), lastActivity, muted: new Set(Array.isArray(data.muted) ? data.muted : [])
           };
           for (const p of data.players) {
@@ -256,7 +258,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     };
     tables.set(t.id, t);
     if (screen) {
-      t.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true, kid: !!kid };
+      t.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true, kid: !!kid, profileId: profile ? profile.id : null, dev: dev || null };
       t.hostId = t.screen.id;
       saved.saveNow(t.id, pack(t));
       return { table: t, player: t.screen };
@@ -597,8 +599,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   }
   require('./removals').register(game, { title, find, remove });
   // The seats a ban can take someone out of.
-  require('./removals').waiting(game, () => [...tables.values()].filter(t => t.kind === 'room' && !playing(t)).flatMap(t => [...t.players.values()].filter(p => p.token).map(p => (
-    { code: t.id, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: t.clients, leave: () => giveUp(t, p) }))));
+  require('./removals').waiting(game, () => [...tables.values()].filter(t => t.kind === 'room' && !playing(t)).flatMap(t => [...t.players.values(), ...(t.screen ? [t.screen] : [])].filter(p => p.token).map(p => (
+    { code: t.id, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: t.clients, leave: () => (p === t.screen ? leaveRoom(t.id, p.id, p.token) : giveUp(t, p)) }))));
 
   function sweep() {
     const now = Date.now();

@@ -1001,7 +1001,7 @@
   $('lobbyLeave').addEventListener('click', backToSetup);
   $('lobbyStart').addEventListener('click', startRoom);
   for (const b of $('lobbyColorSeg').children) b.addEventListener('click', () => setColor(b.dataset.color));
-  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: sendChat });
+  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: sendChat, lobby: true });
   S.gameChat = LobbyUI.chat($('gameChat'), { send: sendChat });
   if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => {
     if (!$('create').classList.contains('hidden')) $('hostNameRow').classList.toggle('hidden', !!profileToken());

@@ -92,6 +92,53 @@ Signed in as the same person on another device, you get your own seat back there
 - Tests: `test/seats.test.js` (every game, on a server of its own), `test/restart.test.js`, `test/token-device.test.js`
   and `test/browser/seat-moves.spec.js`.
 
+## The lobby chat, bans and small things from a review (2026-12-26)
+
+- **Every lobby's chat** (`LobbyUI.chat` in `public/lobby-ui.js`, looks in `lobby-chat.css`):
+  - The feedback bug steps aside while a chat's box is on a screen up to 900 wide (`html.chat-on`), so nothing covers Send.
+    Report a problem is in the top bar's menu meanwhile.
+  - "The host muted you" is a line over the box, and what was being typed stays in it.
+  - `lobby: true`: a message from someone else while the chat is off the screen shows "New message" under the top bar, and
+    that goes to the chat. Someone reading older messages stays where they are, with the same note over the messages.
+  - When the lobby goes away while someone is typing, their keys go nowhere for a second (`typed`), in every game.
+  - `turns: false` (Rambler and Shuffle Scuffle) leaves out "Your move!". A new game with a lobby passes both.
+  - The host's two buttons go in `LobbyUI.actions()`: on the name's line when there's room, and together under it when not.
+- **The card that asks a guest to sign in** has Sign in with ARKS ID beside OK, and comes back to the same page (`signIn` in
+  `/api/removals/banned`).
+- **Bans:** a TV's screen seat keeps its person and its device, so it's taken out like any other seat. A rematch in Chess waits
+  for the ban to end (`keptOut`). An admin who was let in while banned isn't let off a later ban. `test/ban-rooms-check.js` puts
+  every game's room at its end and starts the next one.
+- **ARKS Train Station:** the characters fill the circles on the light board (`fillDisc` in `cab-train.js`), whatever room their
+  picture leaves around them. On a sideways phone the score has a line of its own under Restart and Pause (`cab.css`, every
+  cabinet game). On the admin page, what happened to a car's picture is said in that car's row.
+- **Tower Defense:** a guest's saved Campaign is cleared after 30 days, with the paused games (`sweepGuests` in `paused.js`).
+- **Browser tests fail when a page does something the arcade's own security rules block** (`watchRules` in
+  `test/browser/helpers.js`, for every page opened with `quietFonts` or `openPage`).
+- **The TV test for Back in Snake** failed on a slow machine because the snake reached the wall first. It has no walls now.
+- Tests: `test/browser/lobby-touches.spec.js`, `rules.spec.js`, `ban-request.spec.js`, `train.spec.js`, `train-cars.spec.js`,
+  `towers-layout.spec.js`, `test/bans.test.js` and `test/arksid.test.js`.
+
+## 8-Bit characters on the Train Station's light board (2026-12-26)
+
+- Each car's circle on the light board has one of the 32 8-Bit characters, where its first letter was. Each car starts with a
+  different one, and the admin chooses others under ARKS Train Station cars (`character` in `arcade/train-cars.js`).
+- **A picture the admin added stays,** and takes the character's place as before.
+- A lit car's character lights up and hops. It holds still for someone who keeps avatars still, or whose device asks for less
+  motion.
+- **Adding a picture works now.** The page opened it in a way the arcade's own security rules block, so every picture got "That
+  file isn't a picture." The rules didn't change.
+- Adding a picture to one car keeps what the admin typed and chose for the others and hasn't saved yet.
+- Tests: `test/cabinet.test.js`, `test/browser/train.spec.js` and `test/browser/train-cars.spec.js`.
+
+## 24-hour time, and small things (2026-12-26)
+
+- Turning notifications on and turning them off each have a limit of their own, so someone who tried too often to turn them
+  on can still turn them off (`arcade/push.js`).
+- CI checks that no commit of a pull request carries a real email address (`scripts/check-commits.js`, from the shared kit).
+- Every time on the screen is like 14:05 now, never AM or PM: the home page, the bell, bans and removals, the TV and the
+  admin page. In code that's `{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }`, and a check in `test/unit.test.js`
+  fails when a page shows a time any other way.
+
 ## Chat while waiting in the Rambler and Shuffle Scuffle lobbies (2026-12-26)
 
 - **It's the chat the other games have** (`arcade/room-chat.js` on the server, `LobbyUI.chat` on the page), with the same
@@ -176,6 +223,7 @@ Built against contract v24 of the sign-in service.
 - Only a clear no does that. When the service is away, is an older one or doesn't answer, everything stays as it was.
 - The browser has its subscription a moment before the service knows about it, so turning on, turning off and asking take turns,
   in every tab (`navigator.locks`). The browser's own question comes before that, so a list never waits for its answer.
+  A turn lasts 20 seconds at most, and someone only asking waits 5 for one, then shows what the browser says.
 - Someone else signing in on a device starts with notifications off there, instead of getting the last person's switch.
 - Tests: `test/arksid.test.js` and "stopped from the account page" in `test/browser/notify-switch.spec.js`.
 
@@ -200,7 +248,7 @@ again by itself with its guesses, its hints and the time it had.
 Built against contract v23 of the sign-in service.
 
 - Feedback goes to the sign-in service's inbox, so that's what posts about it on Discord, and it only knew its own channel.
-  The arcade hands it the address in `DISCORD_WEBHOOK_URL` now when it starts (`arcade/discord-address.js`), so feedback
+  The arcade hands it the address in `DISCORD_WEBHOOK_URL` now when it starts (`kit/discord-address.js`), so feedback
   shows up in the arcade's channel. Nothing changes in `.env` or the compose file.
 - Theme requests, trivia requests and recovery warnings are still posted by the arcade itself, exactly as before.
 - The arcade never waits for it. When the service can't be reached, or is an older one, it tries again after a minute, then a
@@ -1293,18 +1341,14 @@ The second half of the maintainer's preview, built on the removals below.
   never call it. The pages ask first (`ArcadeRemoval.mayEnter()`), so the player gets a card with OK, not a red line.
 - **Who a ban keeps out, said plainly:**
   - A ban made for a **profile** keeps that profile out on every device, and nobody signed in as someone else.
-  - **Signing out isn't a way around it (2026-12-26).** For an hour after a banned person was last signed in on a device,
+  - **Guests on a banned person's device (2026-12-26).** For an hour after a banned person was last signed in on a device,
     a guest there has to sign in to join or create a lobby ("Guests can't join or create lobbies on this device for 42 more
     minutes. Sign in to use one now, or play on your own."). The line names nobody and no ban, because the guest can be
     someone else. It ends sooner when the ban does, or when anyone else signs in there. Trying again doesn't start the hour
-    over. It goes by the device's own key and never the address, so other devices in the house aren't touched
+    over. Other devices in the house aren't touched
     (`sawHere` and `guestsWait` in `arcade/removals.js`, table `lobby_ban_devices`, and the sign-out in `arcade/arksid.js`).
-  - **What's left:** after that hour, or in a private window, another browser or with the browser's data cleared, a banned
-    person can still come in as a guest where the device allows guests. And a guest with no account who uses the same device
-    within that hour has to wait it out. Nothing tells those two apart, so an hour is the balance between them. Guest play is
-    only offered on a device no family member owns (or an admin's).
-  - A ban made for a **guest** keeps that device out while nobody is signed in on it. A guest gets around it by
-    clearing the browser's data, a private window, another browser, or signing in.
+    Someone else with no account who uses the device within that hour has to wait it out or sign in.
+  - A ban made for a **guest** keeps that device out.
   - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
 - **One ask a day about one player** (the maintainer, 2026-12-08): once any host has asked about a player
   today, nobody asks again that day, whatever the admin answered and whether it's still waiting or lapsed
@@ -1334,8 +1378,7 @@ The second half of the maintainer's preview, built on the removals below.
   the server's next midnight. Only one ban is waiting or running for a player at a time.
 - **What the player is told** (`ArcadeRemoval.news()`): the card when it happens, the admin's answer, and "You
   can join lobbies again." once a ban is over, each once (`told` on the ban), on any device for a profile.
-- **A ban follows the profile, and a guest's follows the device** (the `arcade_seat` cookie). A guest gets around
-  it by clearing the browser's data, a private window or another browser.
+- **A ban follows the profile, and a guest's follows the device.**
 - **The admin page** (`public/admin-removals.js`): Bans waiting for your review (only while something waits),
   Active bans, and the log, which now has the admin's answers as lines of their own.
 - **The notification:** `removals.setNotifier` in `server.js` tells every profile whose account is an admin,

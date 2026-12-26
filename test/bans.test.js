@@ -1,7 +1,7 @@
 'use strict';
 
-// The ways around a ban from the lobbies, and who a ban must never touch (arcade/removals.js): signing out and
-// coming back as a guest, and already sitting in another lobby when it starts. Everyone here has the same address,
+// What a ban from the lobbies covers, and who it must never touch (arcade/removals.js): a guest on the device a
+// banned person was just signed in on, and already sitting in another lobby when it starts. Everyone here has the same address,
 // the way a whole house does.
 
 async function run({ base }) {
@@ -78,6 +78,13 @@ async function run({ base }) {
   const going = (await Hal.post('/rambler/rooms', { name: 'Hal' })).data;
   const inGoing = (await Sal.post(`/rambler/rooms/${going.code}/join`, { name: 'x' })).data;
   await Hal.post(`/rambler/rooms/${going.code}/start`, seat(going));
+  // A TV they're signed in on, showing a lobby of every game that can have one, with someone in it.
+  const screens = [];
+  for (const [game, make] of GAMES.filter(([g]) => !['chess', 'spinsolve'].includes(g))) {
+    const room = (await Sal.post(`/${game}/rooms`, { ...make, name: 'TV', screen: true })).data;
+    await Hal.post(`/${game}/rooms/${room.code}/join`, { name: 'Hal' });
+    screens.push({ game, room, live: await listen(game, room.code, room) });
+  }
   const Wes = await person('Bans Wes');
   const wwf = (await Wes.post('/crisscross/games', { seats: 3 })).data;
   const wwfCode = (await browser().call('/crisscross/lobbies')).data;
@@ -95,6 +102,11 @@ async function run({ base }) {
     l.live.stop();
     ok(`${l.game}: nobody else on that device lost their seat, and the host kept the lobby`, (await Promise.all([l.room, ...l.others].map(s => seated(l.game, l.room.code, s)))).every(Boolean));
   }
+  for (const s of screens) {
+    ok(`${s.game}: the lobby on a TV they're signed in on closes, and the TV is told why`,
+      (await browser().call(`/${s.game}/rooms/${s.room.code}?playerId=${s.room.playerId}&token=${s.room.token}`)).status === 404 && s.live.text().includes('event: removed\ndata: {"banned":true}'), s.live.text().slice(-200));
+    s.live.stop();
+  }
   const passed = (await Hal.call(`/scuffle/rooms/${theirs.code}?playerId=${inTheirs.playerId}&token=${inTheirs.token}`)).data;
   ok('a lobby they hosted goes on with the next player as its host', passed.host === true && passed.players.length === 1, JSON.stringify(passed).slice(0, 200));
   ok('they\'re out of the Words with Family lobby, and its host isn\'t', (await Sal.call(`/crisscross/games/${wwf.id}`)).status === 403 && (await Wes.call(`/crisscross/games/${wwf.id}`)).data.players.length === 1);
@@ -104,7 +116,7 @@ async function run({ base }) {
   const again = await Hal.post(`/rambler/rooms/${going.code}/next`, seat(going));
   ok('…and they\'re out before the next one', again.status === 200 && !(await seated('rambler', going.code, inGoing)) && again.data.players.length === 1, JSON.stringify(again.data).slice(0, 200));
 
-  console.log('\n-- signing out isn\'t a way around it, and nobody else is locked out --');
+  console.log('\n-- guests on their device, and nobody else is locked out --');
   const door = (await Hal.post('/daredevil/rooms', { name: 'Hal', level: 'kids' })).data;
   const tries = who => who.post(`/daredevil/rooms/${door.code}/join`, { name: 'Gail' });
   const LINE = /^Guests can't join or create lobbies on this device for (60|59) more minutes\. Sign in to use one now, or play on your own\.$/;

@@ -556,6 +556,7 @@
       if (p.mutedChat) li.insertAdjacentHTML('beforeend', '<span class="tag">🔇</span>');
       // The host can mute someone's chat, or take them out of the lobby. removal.js asks why first.
       if (snap.host && !snap.screen && p.id !== snap.you) {
+        const acts = LobbyUI.actions();
         for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat }).catch(e => toast(e.message))],
           ['Remove Player', () => ArcadeRemoval.ask({ game: 'scuffle', ...S.room, seat: p.id, name: p.name })]]) {
           const b = document.createElement('button');
@@ -563,8 +564,9 @@
           b.className = 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : '');   // (arm-remove: hidden for a kid's or a teen's device, removal.js)
           b.textContent = label;
           b.onclick = act;
-          li.appendChild(b);
+          acts.appendChild(b);
         }
+        li.appendChild(acts);
       }
       list.appendChild(li);
     }
@@ -1069,7 +1071,7 @@
   $('detailsView').addEventListener('click', e => { if (e.target === $('detailsView')) closeDetails(); });
   $('startBtn').onclick = async () => { if (window.ArcadeStats) ArcadeStats.play(); try { await roomPost('start'); } catch (e) { toast(e.message); } };
   $('lobbyLeave').onclick = backToMenu;
-  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: text => roomPost('chat', { text }) });
+  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: text => roomPost('chat', { text }), lobby: true, turns: false });
   $('menuBtn').onclick = backToMenu;
   $('tiles').addEventListener('contextmenu', e => e.preventDefault());
   $('shuffleBtn').onclick = shuffle;

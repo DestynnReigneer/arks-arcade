@@ -51,7 +51,7 @@
   }
 
   const when = iso => new Date(iso.replace(' ', 'T') + 'Z').toLocaleString(undefined,
-    { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
   // ---- inbox ------------------------------------------------------------------
 
@@ -602,6 +602,12 @@
   async function loadTrainCars() {
     try { renderTrainCars((await api('/train-cars')).cars); } catch (e) { $('trainCars').textContent = e.message; }
   }
+  // What's typed and chosen in the rows right now, saved or not.
+  const typedCars = () => [...$('trainCars').children].map(row => ({ name: row.querySelector('.train-name').value.trim(), kind: row.querySelector('.train-kind').value, character: row.querySelector('.train-character').value }));
+  // A picture is saved at once and the rest with Save, so a new picture keeps what isn't saved yet.
+  const withTyped = cars => { const typed = typedCars(); return cars.map((c, i) => ({ ...c, ...typed[i] })); };
+  // What happened to a car's picture is said in that car's own row (the rows are drawn again when one changes).
+  const sayCar = (i, text, ok) => say($('trainCars').children[i].querySelector('.train-msg'), text, ok);
   function renderTrainCars(cars) {
     const box = $('trainCars');
     box.innerHTML = '';
@@ -615,12 +621,15 @@
       const name = document.createElement('input'); name.maxLength = 12; name.value = c.name; name.className = 'train-name'; name.setAttribute('aria-label', `Car ${i + 1}'s name`);
       const kind = document.createElement('select'); kind.className = 'train-kind'; kind.setAttribute('aria-label', `How hard car ${i + 1} is`);
       CAR_KINDS.forEach(([v, label]) => { const o = document.createElement('option'); o.value = v; o.textContent = label; o.selected = v === c.kind; kind.appendChild(o); });
-      // The car's picture, for the circle on the station's light board.
-      const pic = document.createElement('img');
-      pic.alt = '';
+      // What's in the car's circle on the station's light board: its 8-Bit character, or a picture in its place.
+      const who = document.createElement('select'); who.className = 'train-character'; who.setAttribute('aria-label', `Car ${i + 1}'s character`);
+      Avatars.SETS.find(s => s.id === 'bit').items.forEach(({ id, name: label }) => { const o = document.createElement('option'); o.value = id; o.textContent = label; o.selected = id === c.character; who.appendChild(o); });
+      who.hidden = !!c.picture;
+      const pic = document.createElement(c.picture ? 'img' : 'span');
       pic.className = 'train-pic';
-      pic.style.cssText = 'width:36px;height:36px;border-radius:50%;object-fit:cover;border:1px solid var(--border)';
-      if (c.picture) pic.src = c.picture; else pic.style.visibility = 'hidden';
+      pic.style.cssText = 'width:36px;height:36px;border-radius:50%;object-fit:cover;border:1px solid var(--border);overflow:hidden';
+      if (c.picture) { pic.alt = ''; pic.src = c.picture; } else Avatars.put(pic, c.character);
+      who.onchange = () => { if (!c.picture) Avatars.put(pic, who.value); };
       const file = document.createElement('input');
       file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
       const pick = document.createElement('button');
@@ -630,42 +639,46 @@
         if (!file.files[0]) return;
         try {
           const image = await squareJpeg(file.files[0]);
-          renderTrainCars((await api(`/train-cars/${i + 1}/picture`, { method: 'POST', body: { image } })).cars);
-          say($('trainCarsMsg'), `Car ${i + 1}'s picture is saved. Live in next new train game.`);
-        } catch (e) { say($('trainCarsMsg'), e.message, false); }
+          renderTrainCars(withTyped((await api(`/train-cars/${i + 1}/picture`, { method: 'POST', body: { image } })).cars));
+          sayCar(i, 'The picture is saved. You\'ll see it when the next train game starts.');
+        } catch (e) { sayCar(i, e.message, false); }
       };
-      row.append(n, name, kind, pic, pick, file);
+      row.append(n, name, kind, pic, who, pick, file);
       if (c.picture) {
         const drop = document.createElement('button');
         drop.type = 'button'; drop.className = 'small-btn'; drop.textContent = 'Remove picture';
         drop.onclick = async () => {
-          try { renderTrainCars((await api(`/train-cars/${i + 1}/picture`, { method: 'DELETE' })).cars); } catch (e) { say($('trainCarsMsg'), e.message, false); }
+          try { renderTrainCars(withTyped((await api(`/train-cars/${i + 1}/picture`, { method: 'DELETE' })).cars)); } catch (e) { sayCar(i, e.message, false); }
         };
         row.append(drop);
       }
+      const msg = document.createElement('div');
+      msg.className = 'admin-msg train-msg'; msg.style.flex = '1 0 100%'; msg.setAttribute('role', 'status');
+      row.append(msg);
       box.appendChild(row);
     });
   }
   // Any picture, cropped to its middle square and shrunk to 256 pixels, as a JPEG data: URL.
+  // (Read as a data: address, because the arcade's security rules don't let a page show a blob: one.)
   function squareJpeg(blob) {
     return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
+      const img = new Image(), reader = new FileReader();
+      const no = () => reject(new Error('That file isn\'t a picture. Try a JPG or PNG.'));
       img.onload = () => {
         const side = Math.min(img.naturalWidth, img.naturalHeight);
         const c = document.createElement('canvas');
         c.width = c.height = 256;
         c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
-        URL.revokeObjectURL(url);
         resolve(c.toDataURL('image/jpeg', 0.85));
       };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file isn\'t a picture. Try a JPG or PNG.')); };
-      img.src = url;
+      img.onerror = reader.onerror = no;
+      reader.onload = () => { img.src = reader.result; };
+      reader.readAsDataURL(blob);
     });
   }
   // Saved by the Game settings tab's one Save (saveGameSettings below).
   async function saveTrainCars() {
-    const cars = [...$('trainCars').children].map(row => ({ name: row.querySelector('.train-name').value.trim(), kind: row.querySelector('.train-kind').value }));
+    const cars = typedCars();
     renderTrainCars((await api('/train-cars', { method: 'POST', body: { cars } })).cars);
   }
 

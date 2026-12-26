@@ -73,14 +73,19 @@ window.ArcadePaused = (() => {
   };
   // A guest's paused game waits 30 days on the device. Guests come and go under names nobody picks twice,
   // so every guest's old copy is cleared, not only the one for whoever is playing now.
+  // (Tower Defense keeps a guest's Campaign on the device too, towers.js, and that's cleared the same way. One from
+  // before it was written down when it was kept starts its 30 days now.)
   const GUEST_DAYS = 30;
   function sweepGuests(now = Date.now()) {
     try {
       const old = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (!/^paused\.[^.]+\.g:/.test(k)) continue;
+        const campaign = /^towers\.campaign\d*(:g:|$)/.test(k);
+        if (!campaign && !/^paused\.[^.]+\.g:/.test(k)) continue;
         const rec = read(k);
+        if (campaign && rec && !String(rec.who).startsWith('g:')) continue;
+        if (campaign && rec && !rec.at) { write(k, { ...rec, at: now }); continue; }
         if (!rec || !(now - rec.at < GUEST_DAYS * 864e5)) old.push(k);
       }
       for (const k of old) localStorage.removeItem(k);
@@ -440,5 +445,5 @@ window.ArcadePaused = (() => {
     return { cancel() { if (timer) clearTimeout(timer); timer = 0; ring.remove(); } };
   }
 
-  return { owner, own, began, finish, newRun, more, MORE, stampHere, keep, find, take, forget, clear, askNew, keeper, buttons, count };
+  return { sweep: sweepGuests, owner, own, began, finish, newRun, more, MORE, stampHere, keep, find, take, forget, clear, askNew, keeper, buttons, count };
 })();
