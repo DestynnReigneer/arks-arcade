@@ -366,10 +366,9 @@ async function run({ base }) {
     for (const p of ['/crisscross/games/', '/Crisscross/Games', '/CRISSCROSS/GAMES']) {
       ok(`…spelled ${p} too`, (await elsewhere.post(p, { seats: 2 })).status === 403);
     }
-    // Someone signed out on that person's device is a guest, not them.
+    // Someone signed out on that person's device is a guest, not them. (What signing out does is in bans.test.js.)
     const guestThere = browser();
     for (const [k, v] of Sal.jar) guestThere.jar.set(k, v);
-    ok('a guest on a banned profile\'s device isn\'t banned', (await guestThere.call('/removals/banned')).data.banned === false && (await guestThere.post(`/partdeux/rooms/${room.code}/join`, { name: 'Guest' })).status < 300);
     ok('…and isn\'t shown that person\'s card', (await guestThere.call('/removals/news')).data.removals.length === 0);
     const lobby = (await Kim.post('/crisscross/games', { seats: 2 })).data;
     ok('someone else can make a Words with Family lobby', !!lobby.id, JSON.stringify(lobby).slice(0, 160));
@@ -493,14 +492,18 @@ async function run({ base }) {
     const Two = await person('Ban Two');
     const pal = browser();
     const roomB = (await Two.post('/trivia/rooms', { name: 'x', settings: {} })).data;
-    const sitB = async () => (await pal.post(`/trivia/rooms/${roomB.code}/join`, { name: 'Pal' })).data;
-    const removeB = (t, extra = {}) => Two.post('/removals', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: t.playerId, ...why, ...extra });
+    // In the middle of a Spin & Solve game when the ban is asked for, which a ban leaves alone. (A lobby, it takes them out of.)
+    const spinB = (await Two.post('/spinsolve/rooms', { level: 'kids' })).data;
+    const sitB = async () => (await pal.post(`/spinsolve/rooms/${spinB.code}/join`, { name: 'Pal' })).data;
+    const removeB = (t, extra = {}) => Two.post('/removals', { game: 'spinsolve', code: spinB.code, ...seat(spinB), seat: t.playerId, ...why, ...extra });
     await removeB(await sitB());
-    const inB = await sitB();                       // seated in the second lobby before the ban is asked for
+    const inB = await sitB();
+    await pal.post(`/spinsolve/rooms/${spinB.code}/ready`, { ...seat(inB), ready: true });
+    await Two.post(`/spinsolve/rooms/${spinB.code}/start`, seat(spinB));
     const sitA = async () => (await pal.post(`/partdeux/rooms/${room.code}/join`, { name: 'Pal' })).data;
     await remove(await sitA());
     ok('the first host asks', (await remove(await sitA(), { ban: true })).data.asked === true);
-    const bB = (await Two.post('/removals/before', { game: 'trivia', code: roomB.code, ...seat(roomB), seat: inB.playerId })).data;
+    const bB = (await Two.post('/removals/before', { game: 'spinsolve', code: spinB.code, ...seat(spinB), seat: inB.playerId })).data;
     ok('the second host is told the player is already waiting', bB.canAskBan === false && bB.already === 'waiting', JSON.stringify(bB));
     const onTop = await removeB(inB, { ban: true });
     ok('…and an ask on top is refused: the admin is asked once a day about one player', onTop.status === 403 && onTop.data.error === 'Another host already asked the admin about this player today.', JSON.stringify(onTop.data));

@@ -1330,7 +1330,7 @@ function openStream() {
   // The card saying who removed them and why comes from removal.js.
   S.stream.addEventListener('removed', () => {
     backToSetup();
-    if (window.ArcadeRemoval) ArcadeRemoval.news(); else say($('setupMsg'), 'The host removed you from the lobby.', 'err');
+    if (window.ArcadeRemoval) ArcadeRemoval.out(); else say($('setupMsg'), 'The host removed you from the lobby.', 'err');
   });
   // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
   S.stream.addEventListener('moved', () => {
@@ -1349,7 +1349,7 @@ function openStream() {
       // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
       // The card says so then. The game has only ended when there's no removal to tell about.
       const ended = () => { if (!S.creds) say($('setupMsg'), 'That game has ended.', 'err'); };
-      if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.news().then(told => { if (!told) ended(); }, ended); else ended();
+      if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.out().then(told => { if (!told) ended(); }, ended); else ended();
     }).catch(again);
   };
 }

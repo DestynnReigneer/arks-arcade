@@ -10,6 +10,8 @@
 //                                      (inGame: the game has started, so there's no joining again until the next one)
 //   ArcadeRemoval.news()               shows this player what they haven't been shown yet: a removal,
 //                                      the admin's answer to a ban, and a ban being over
+//   ArcadeRemoval.out()                the arcade took this player out of a lobby: the same, or the line about their ban
+//                                      when there's nothing new; answers whether a card was shown
 //   ArcadeRemoval.mayEnter()           asked before making or joining a lobby: false, with a card, for someone
 //                                      waiting on the admin's answer to a ban or banned
 //   ArcadeRemoval.closeTop()           closes the card on top, if there is one, and says whether there was (Back, topbar.js)
@@ -520,6 +522,9 @@ window.ArcadeRemoval = (() => {
       c.focus(ok);
     });
   }
+  // The arcade took this player out of a lobby. Usually there's a card about it. Someone who was banned while they sat
+  // in another lobby may have read theirs already, so they get the line about their ban.
+  const out = async () => (await news()) || !(await mayEnter());
   let showing = null;
   // Answers whether there was a removal to tell about. Asked again while it's still finding out, both get the same answer.
   const news = () => (showing || (showing = tellNews().finally(() => { showing = null; })));
@@ -527,7 +532,7 @@ window.ArcadeRemoval = (() => {
     let told = false;
     try {
       const d = await call('/news');
-      told = (d.removals || []).length > 0;
+      told = (d.removals || []).length > 0 || (d.answers || []).some(a => a.banned);
       for (const r of d.removals || []) await showOne(r);
       // The admin's answer to a ban, then a ban that's over, each shown once.
       for (const a of d.answers || []) {
@@ -585,5 +590,5 @@ window.ArcadeRemoval = (() => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => news()); else news();
 
-  return { confirm, closeTop, ready, allowed, blocked, ask, news, mayEnter, hosted, openChat, openPictures, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
+  return { confirm, closeTop, ready, allowed, blocked, ask, news, out, mayEnter, hosted, openChat, openPictures, line, lookButtons, pills, card, call, make, btn, stamp, day, time, reasonLine };
 })();

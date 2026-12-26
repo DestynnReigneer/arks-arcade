@@ -62,7 +62,8 @@ function newPlayer(r, name) {
 // screen: this device (a TV) hosts and shows the game, and doesn't play.
 // profile: { id, name } when the host has one.
 // kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
-function create({ name, settings, screen = false, profile = null, kid = false }) {
+// dev: the key of the device making it, for a ban (arcade/removals.js).
+function create({ name, settings, screen = false, profile = null, kid = false, dev = null }) {
   if (rooms.size >= MAX_ROOMS) sweep();
   if (rooms.size >= MAX_ROOMS) throw fail('Too many games running right now. Try again later.', 503);
   const r = {
@@ -80,6 +81,7 @@ function create({ name, settings, screen = false, profile = null, kid = false })
   const host = newPlayer(r, name || 'Host');
   host.profileId = profile ? profile.id : null;
   host.kid = !!kid;
+  host.dev = dev || null;
   r.players.push(host);
   r.hostId = host.id;
   rooms.set(r.code, r);
@@ -248,6 +250,7 @@ function lobbies() {
 }
 
 function start(code, playerId, token) {
+  require('../arcade/removals').tidy('scuffle', code);
   const r = room(code);
   requireHost(r, authenticate(r, playerId, token));
   if (r.phase === 'playing' || r.phase === 'reveal') throw fail('A game is already going.', 409);
@@ -397,6 +400,10 @@ function close(r) {
   rooms.delete(r.code);
   store.remove(r.code);
 }
+
+// The seats a ban can take someone out of.
+require('../arcade/removals').waiting('scuffle', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => r.players.map(p => (
+  { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => leave(r.code, p.id, p.token) }))));
 
 function sweep() {
   const cutoff = Date.now() - TTL_MS;

@@ -1122,10 +1122,17 @@ The second half of the maintainer's preview, built on the removals below.
   the arcade answers `/api/Chess/rooms/` the same as `/api/chess/rooms`. Games on one device and games played alone
   never call it. The pages ask first (`ArcadeRemoval.mayEnter()`), so the player gets a card with OK, not a red line.
 - **Who a ban keeps out, said plainly:**
-  - A ban made for a **profile** keeps that profile out on every device, and nobody else: someone signed out on
-    the same device, or signed in as someone else, isn't kept out.
-  - So **a banned profile that signs out can come back as a guest** where the device allows guests. Guest play
-    is only offered on a device no family member owns (or an admin's), which is what limits that.
+  - A ban made for a **profile** keeps that profile out on every device, and nobody signed in as someone else.
+  - **Signing out isn't a way around it (2026-12-26).** For an hour after a banned person was last signed in on a device,
+    a guest there has to sign in to join or create a lobby ("Guests can't join or create lobbies on this device for 42 more
+    minutes. Sign in to use one now, or play on your own."). The line names nobody and no ban, because the guest can be
+    someone else. It ends sooner when the ban does, or when anyone else signs in there. Trying again doesn't start the hour
+    over. It goes by the device's own key and never the address, so other devices in the house aren't touched
+    (`sawHere` and `guestsWait` in `arcade/removals.js`, table `lobby_ban_devices`, and the sign-out in `arcade/arksid.js`).
+  - **What's left:** after that hour, or in a private window, another browser or with the browser's data cleared, a banned
+    person can still come in as a guest where the device allows guests. And a guest with no account who uses the same device
+    within that hour has to wait it out. Nothing tells those two apart, so an hour is the balance between them. Guest play is
+    only offered on a device no family member owns (or an admin's).
   - A ban made for a **guest** keeps that device out while nobody is signed in on it. A guest gets around it by
     clearing the browser's data, a private window, another browser, or signing in.
   - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
@@ -1169,8 +1176,16 @@ The second half of the maintainer's preview, built on the removals below.
 - **Ending a ban early** is a line in the admin's log ("You ended Sam's ban early.") and on the host's list.
 - **How long is left, in words:** minutes up to an hour, then "until 5:00 PM" for later the same day, "until
   midnight", "until tomorrow", or the date (`left` and `endsWords`, on the server's clock).
-- **Known and left:** a player already sitting in another lobby when a ban is asked for stays in it. A ban with
-  no end read to the host says "until the admin ends it".
+- **Lobbies they're already in (2026-12-26):** when a ban is asked for, and when the admin gives one, the player is taken out
+  of every other lobby they're sitting in, in every game (`clearOut`). Each game says who is waiting where with
+  `removals.waiting(game, seats)`, and what happens is what happens when that player leaves by themselves: the next player
+  becomes the host, or the lobby closes in the games where the host leaving closes it. Their page shows the card about the
+  removal, or the line about their ban (`ArcadeRemoval.out()`). A game that's being played is left alone for the others'
+  sake, and they're out before the next one in that room starts (`tidy`, called by each game's start). A new game with
+  lobbies needs both, and the device's key with the host's seat. An admin is never taken out.
+- **Tests for both:** `test/bans.test.js`, and `test/browser/ban-request.spec.js`, which also follows the admin's
+  notification from the host's ask to the list in the menu, the admin page and the answer.
+- A ban with no end read to the host says "until the admin ends it".
 - **New lines the maintainer hasn't seen:** "a moment ago", "1 hour ago" (how long ago), "until you end it" (the
   log, for a ban with no end), "Nobody is banned right now.", the waiting card's line for a reason with no "for"
   ("Dest removed Sam 2 times today. Away or not playing."), and the refusals only a made-up request can get.
