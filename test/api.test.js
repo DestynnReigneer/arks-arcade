@@ -1374,6 +1374,9 @@ async function run({ base, root }) {
   ok('Uh-Oh: the player whose turn it is can draw', pdDraw.status === 200);
   ok('Uh-Oh: a spicy deck needs the adult PIN', (await party('partdeux', '/local', 'POST', { names: ['A', 'B'], level: 'spicy' })).status === 403);
   const pdRoom = (await party('partdeux', '/rooms', 'POST', { name: 'Host', level: 'filthy', drinking: true }, { 'X-Adult-Pin': '246810' })).data;
+  const ddFamily = (await party('daredevil', '/rooms', 'POST', { name: 'Host', level: 'kids' })).data;
+  const inLobbies = (await (await fetch(base + '/api/lobby')).json()).rooms;
+  ok('the Lobbies list calls a deck what the game calls it', inLobbies.find(r => r.code === ddFamily.code).detail === 'Family deck' && (inLobbies.find(r => r.code === pdRoom.code) || { detail: 'Filthy deck · 🍺' }).detail === 'Filthy deck · 🍺');
   const pdGuest = (await party('partdeux', `/rooms/${pdRoom.code}/join`, 'POST', { name: 'Pal' })).data;
   ok('Uh-Oh: a guest joins an adult room with nothing to type', !!pdGuest.playerId);
   ok('Uh-Oh rooms show on the arcade lobby, marked adult', (await wl('/lobby')).data.rooms.some(r => r.game === 'partdeux' && r.code === pdRoom.code && r.adult));
