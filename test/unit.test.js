@@ -2329,6 +2329,8 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed);
   }
+  // The check CI runs on every commit of a pull request.
+  for (const [label, passed] of require('./check-commits-check')) ok('commit check: ' + label, passed);
   // Every time people read is 24-hour time, like 14:05, never AM or PM.
   {
     const wrong = [];
