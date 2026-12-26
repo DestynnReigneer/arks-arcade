@@ -215,8 +215,8 @@ test('Uh-Oh: Part Deux on one device: a card\'s sheet doesn\'t stay open over th
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
-// The same on the way back to the setup: Back with a card's sheet open used to leave the sheet over the setup.
-test('Uh-Oh: Part Deux on one device: Back with a card\'s sheet open leaves nothing over the setup', async ({ page }) => {
+// The same on the way back to the setup: no sheet is left over it.
+test('Uh-Oh: Part Deux on one device: Back closes a card\'s sheet first, and then leaves nothing over the setup', async ({ page }) => {
   const problems = watchProblems(page);
   await startForTwo(page);
   await page.locator('#passReady').click();
@@ -241,6 +241,10 @@ test('Uh-Oh: Part Deux on one device: Back with a card\'s sheet open leaves noth
   await expect(page.locator('#cardSheet')).toBeVisible();
   await expect(page.locator('#sheetName')).not.toBeEmpty();
 
+  // Back puts the sheet away and stays in the game. The next one leaves.
+  await page.goBack();
+  await expect(page.locator('#cardSheet')).toBeHidden();
+  await expect(page.locator('#game')).toBeVisible();
   await page.goBack();
   const leaveIt = page.locator('.ab-confirm [data-leave]');
   await expect(leaveIt.or(page.locator('#goBtn')).first()).toBeVisible();

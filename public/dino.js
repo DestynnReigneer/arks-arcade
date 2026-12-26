@@ -290,7 +290,7 @@
       groundShift: d.groundShift, time: d.time, night: d.night, flash: d.flash, lastMilestone: d.lastMilestone, obstacles, clouds
     };
   }
-  const held = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew() });
+  const held = ArcadePaused.buttons($('stageMsg'), { onContinue: () => resume(), onNew: () => paused.wantNew(), game: 'dino' });
   const paused = ArcadePaused.keeper('dino', {
     at: () => { const at = inner(); return at === 'playing' || at === 'counting' ? 'live' : at; },
     freeze, line: pausedLine,

@@ -236,7 +236,7 @@ window.LobbyUI = (() => {
     const post = async text => {
       if (busy || !text.trim()) return;
       busy = true;
-      try { await send(text); if (input.value === text) input.value = ''; } catch (e) { if (window.ArcadeKit) ArcadeKit.toast(e.message); } finally { busy = false; }
+      try { await send(text); if (input.value === text) input.value = ''; } catch (e) { if (typeof ArcadeKit !== 'undefined') ArcadeKit.toast(e.message); } finally { busy = false; }
     };
     for (const q of turns ? [...QUICK, YOUR_MOVE] : QUICK) {
       const b = make('button', '', q);

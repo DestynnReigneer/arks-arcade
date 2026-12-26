@@ -225,7 +225,7 @@
   }
   function stopFinding() { if (S.findTimer) { clearInterval(S.findTimer); S.findTimer = null; } }
   async function fetchLobbies() {
-    const r = await fetch('/api/scuffle/lobbies', { cache: 'no-store' });
+    const r = await fetch('/api/scuffle/lobbies', { headers: whoHeaders(), cache: 'no-store' });
     return (await r.json()).lobbies || [];
   }
   const settingsLine = l => `${l.rounds} rounds of ${l.seconds} seconds · ${l.adult ? 'Unfiltered words' : 'Family words'}`;
@@ -255,6 +255,7 @@
     }
   }
   function openDetails(l) {
+    if (l.mine) return ArcadeLive.mySeat('scuffle', l.code).then(r => (r ? enterRoom(r) : openDetails({ ...l, mine: false })));
     S.details = l;
     $('detailsTitle').textContent = `${l.host}'s Shuffle Scuffle lobby`;
     $('dPlayers').textContent = `${l.players.length ? l.players.join(', ') : 'Nobody yet'} · ${l.count} of ${l.max}`;
@@ -283,6 +284,8 @@
   }
   // Opening scuffle.html?join=CODE (the TV's QR code, or the home page's list): that lobby's details.
   async function openFromLink(code) {
+    const mine = await ArcadeLive.mySeat('scuffle', code);
+    if (mine) return enterRoom(mine);
     try {
       const l = (await fetchLobbies()).find(x => x.code === code);
       if (l) return openDetails(l);
@@ -427,6 +430,7 @@
     S.room = { code: r.code, playerId: r.playerId, token: r.token };
     S.solo = null;
     S.shownReveal = null;
+    S.roundKey = null;   // (back in the round it was in a moment ago: the round is drawn again)
     try { sessionStorage.setItem('scuffle.room', JSON.stringify(S.room)); } catch { /* unavailable */ }
     show('lobby');
     connect();
@@ -454,13 +458,18 @@
       paintSetup();
       toast('The host switched the game mode to adult, you have been removed.', 8000);
     });
+    // The same person opened the game on another device (or in another tab), so this one is out of it.
+    const moved = () => { ArcadeEnd.clear(); leaveRoom(); Blip.musicPlaying(false); show('setup'); paintSetup(); ArcadeLive.elsewhere('scuffle', code, enterRoom); };
+    S.es.addEventListener('taken', moved);
+    // Left with Back in another tab: the seat waits for them.
+    S.es.addEventListener('left', () => { ArcadeEnd.clear(); leaveRoom(); Blip.musicPlaying(false); show('setup'); paintSetup(); });
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
-      fetch(`/api/scuffle/rooms/${code}?${q}`).then(r => {
-        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); tellGone(r.status); reopenLink(); } else again();
+      fetch(`/api/scuffle/rooms/${code}?${q}`).then(async r => {
+        if (await ArcadeLive.wasMoved(r)) { if (S.es === es) moved(); } else if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); tellGone(r.status); reopenLink(); } else again();
       }).catch(again);
     };
   }
@@ -503,6 +512,7 @@
     adultMode(snap.settings.dictionary === 'adult');
     document.body.classList.toggle('tv-screen', !!snap.isScreen);
     if (snap.phase === 'lobby') { Blip.musicPlaying(false); return renderLobby(snap); }
+    if (!snap.screen) ArcadeLive.hostNews(snap.code, { name: snap.hostName, you: snap.host, lost: snap.lostHost });
     if (snap.phase === 'playing') {
       startRound(`room:${snap.code}:${snap.index}:${snap.endsAt}`, snap.round.letters);
       S.found = snap.mine ? snap.mine.found : [];
@@ -599,6 +609,7 @@
       const li = document.createElement('li');
       li.innerHTML = '<span></span><small></small><b></b>';
       li.firstChild.textContent = p.name + (p.id === snap.you ? ' (you)' : '');
+      if (!p.online && p.id !== snap.you) li.firstChild.append(ArcadeLive.away());
       li.children[1].textContent = `+${p.roundScore.toLocaleString('en-US')} this round`;
       li.lastChild.textContent = p.score.toLocaleString('en-US');
       ol.appendChild(li);
@@ -606,6 +617,9 @@
     $('nextBtn').classList.toggle('hidden', over || !snap.host);
     $('nextBtn').textContent = snap.index + 2 === snap.totalRounds ? 'Last round' : 'Next round';
     $('waitNext').classList.toggle('hidden', over || snap.host);
+    // (The hosting can change hands while the results are up.)
+    const again = async () => { try { await roomPost('start'); } catch (e) { toast(e.message); } };
+    if (over) ArcadeEnd.setAgain(snap.host ? again : null);
     if (S.shownReveal !== key) {
       S.shownReveal = key;
       Blip.musicPlaying(false);
@@ -622,7 +636,7 @@
           detail: order.map(x => `${x.id === snap.you ? 'You' : x.name} ${x.score.toLocaleString('en-US')}`).join(' · '),
           scores: dailyBoard(snap.settings ? snap.settings.dictionary : S.dict),
           // Only the host starts the next game; everyone else waits for it.
-          again: snap.host ? async () => { try { await roomPost('start'); } catch (e) { toast(e.message); } } : null,
+          again: snap.host ? again : null,
           setup: backToMenu
         });
       }
@@ -711,6 +725,7 @@
         li.className = [p.id === s.you ? 'me' : '', p.gotFull ? 'star' : '', p.done ? 'done' : ''].join(' ').trim();
         li.innerHTML = '<span></span><b></b>';
         li.firstChild.textContent = `${p.name} (${p.count})`;
+        if (!p.online && p.id !== s.you) li.firstChild.append(ArcadeLive.away());
         li.lastChild.textContent = p.score.toLocaleString('en-US');
         li.title = `${p.name} has found ${p.count} word${p.count === 1 ? '' : 's'}${p.gotFull ? ', including the full word' : ''}.`;
         strip.appendChild(li);
@@ -990,9 +1005,13 @@
     news.t = setTimeout(() => { $('news').textContent = ''; }, 5000);
   }
 
+  // Someone signed in keeps their seat in a game that's going when they leave it: it's in Continue on the home page.
+  const keeps = () => !!(S.room && S.snap && !S.snap.isScreen && ['playing', 'reveal'].includes(S.snap.phase) && typeof ArcadeProfile !== 'undefined' && ArcadeProfile.token());
+  // A guest's seat can't be kept: leaving gives it up, so Back asks first.
+  const losesSeat = () => !!(S.room && S.snap && !S.snap.isScreen && ['playing', 'reveal'].includes(S.snap.phase) && !keeps());
   function backToMenu() {
     ArcadeEnd.clear();
-    if (S.room) { roomPost('leave').catch(() => {}); leaveRoom(); }
+    if (S.room) { if (keeps()) ArcadeLive.saved(); roomPost('leave').catch(() => {}); leaveRoom(); }
     S.solo = null;
     S.roundKey = null;
     Blip.musicPlaying(false);
@@ -1002,13 +1021,15 @@
   }
 
   // Back: from a round, the scores between rounds or a room's lobby to the
-  // menu (asking first while the game's still going), and from there to the arcade.
+  // menu (asking first when a guest's seat would be lost), and from there to the arcade.
   const busy = () => !$('play').classList.contains('hidden') || (!$('reveal').classList.contains('hidden') && !ArcadeEnd.has);
   ArcadeBack.losing(() => !S.room && busy());
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden'),
     back: backToMenu,
-    busy
+    busy,
+    asks: losesSeat,
+    close: () => { const up = !$('scores').classList.contains('hidden'); $('scores').classList.add('hidden'); return up; }
   });
 
   // ---- how to play --------------------------------------------------------------------------

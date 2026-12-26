@@ -118,6 +118,12 @@
     grid-template-rows: var(--title-h) auto auto auto minmax(0, 1fr) auto auto;
     grid-template-areas: "qtop ." "timer turn" "card status" "card scores" "card chat" "card next" "answers quit";
   }
+  /* The chat keeps room for a line and its box, however many players there are, and uses the space over Quit: the scores
+     give way first, and scroll. */
+  html:not(.tv) #play:not(.hidden):has(> #gameChat:not(.hidden)) {
+    grid-template-rows: var(--title-h) auto auto minmax(34px, max-content) minmax(28px, 1fr) minmax(57px, auto) auto auto;
+    grid-template-areas: "qtop ." "timer turn" "card status" "card scores" "card chat" "answers chat" "answers next" "answers quit";
+  }
   html:not(.tv) #play > .q-top { grid-area: qtop; }
   html:not(.tv) #play > .q-timer { grid-area: timer; margin: 4px 0 8px; }
   html:not(.tv) #play > .turn-banner { grid-area: turn; margin: 0 0 4px; font-size: 14px; }

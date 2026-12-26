@@ -129,6 +129,18 @@ async function run({ base, fake, fetch: bare, admin: ADMIN }) {
     ok(`joining a ${game} lobby with a token from another device takes the seat of whoever is signed in there`, !!code && joined.status < 300 && room.text.includes(`"${alex.name}"`) && !room.text.includes('"Kim"'), `${made.status} ${joined.status} ${room.text.slice(0, 200)}`);
   }
 
+  // Taking your seat on another device (arcade/seats.js): only a device signed in as that person gets it.
+  for (const game of ['chess', 'trivia', 'partdeux', 'daredevil', 'spinsolve', 'rambler', 'scuffle']) {
+    const body = { name: 'Host', level: 'kids', settings: { level: 'kids', count: 5 } };
+    const made = await ask(`/api/${game}/rooms`, { method: 'POST', token: kim.token, cookie: kimPhone.cookie(), body });
+    const take = (token, cookie) => ask(`/api/${game}/rooms/${made.data.code}/seat`, { method: 'POST', token, cookie, body: {} });
+    const bareToken = await take(kim.token, null), others = await take(kim.token, alexPhone.cookie()), stranger = await take(kim.token, nobody.cookie());
+    ok(`${game}: a profile token gets nobody's seat on a device that isn't signed in as them`, bareToken.status === 401 && others.status === 404 && stranger.status === 401 &&
+      ![bareToken, others, stranger].some(r => r.data && r.data.token), `${bareToken.status} ${others.status} ${stranger.status}`);
+    const mineNow = await take(kim2.token, kimLaptop.cookie());
+    ok('…and their own other device gets it', mineNow.status === 200 && mineNow.data.playerId === made.data.playerId && mineNow.data.token !== made.data.token, `${mineNow.status} ${mineNow.text.slice(0, 120)}`);
+  }
+
   // Feedback reads its own, bigger body, so it has its own check.
   const note = `token device ${Date.now()}`;
   const sent = await ask('/api/comm/feedback', { method: 'POST', cookie: alexPhone.cookie(), body: { kind: 'message', message: note, profileToken: kim.token } });

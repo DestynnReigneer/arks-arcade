@@ -116,7 +116,10 @@ header h1 span#titleSuffix { color: var(--accent); }
   justify-content: center;
   gap: 12px;
   margin-top: 14px;
+  padding: 0 12px;
+  box-sizing: border-box;
 }
+#statusBar .hint-btn { flex: none; }
 #message {
   min-height: 24px;
   font-size: 14px;
@@ -322,6 +325,8 @@ header h1 span#titleSuffix { color: var(--accent); }
 }
 
 .difficulty-title { margin: 0 0 14px; font-size: 20px; }
+.difficulty-note { margin: 0 0 14px; font-size: 15px; }
+.difficulty-note:empty { display: none; }
 .pin-box {
   width: 100%; text-align: center; letter-spacing: 8px; font-size: 22px; font-weight: 700;
   background: var(--key-bg); color: var(--text); border: 1px solid var(--tile-border);

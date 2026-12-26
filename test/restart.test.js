@@ -522,7 +522,51 @@ async function run({ base, root, restart }) {
   for (const who of [scAlex, sc]) await api(scRoom(`${sc.code}/leave`), 'POST', seat(who));
   for (const who of [rbBo, rb]) await api(rbRoom(`${rb.code}/leave`), 'POST', seat(who));
 
-  await restart();
+  // A seat that moved to another device (arcade/seats.js), in each game with rooms.
+  const moved = [];
+  for (const [game, make] of [['chess', { color: 'w' }], ['spinsolve', { level: 'kids' }], ['trivia', { settings: {} }], ['partdeux', { level: 'kids' }], ['rambler', {}], ['scuffle', { settings: {} }]]) {
+    const was = (await api(`/api/${game}/rooms`, 'POST', make, kim)).data;
+    const now = (await api(`/api/${game}/rooms/${was.code}/seat`, 'POST', {}, kim)).data;
+    moved.push({ game, was, now });
+  }
+  // A game of cards someone went Back from: their seat is still left after a restart. And one nobody touched for a while.
+  const leftIn = [];
+  for (const game of ['partdeux', 'daredevil']) {
+    const at = (code, p) => `/api/${game}/rooms/${code}${p}`;
+    for (const hours of [0, 20, 25]) {
+      const kims = (await api(`/api/${game}/rooms`, 'POST', { level: 'kids' }, kim)).data;
+      const g = (await api(at(kims.code, '/join'), 'POST', { name: 'Guest' })).data;
+      await api(at(kims.code, '/lobby-ready'), 'POST', { ...seat(g), ready: true });
+      await api(at(kims.code, '/start'), 'POST', seat(kims));
+      await api(at(kims.code, '/leave'), 'POST', seat(kims));
+      leftIn.push({ game, hours, kims, at: p => at(kims.code, p) });
+    }
+  }
+  const quiet = () => {
+    const db = new DatabaseSync(path.join(root, 'data', 'test.db'), { timeout: 5000 });
+    for (const { game, hours, kims } of leftIn) {
+      const row = JSON.parse(db.prepare('SELECT data FROM saved_rooms WHERE game = ? AND code = ?').get(game, kims.code).data);
+      row.lastActivity -= hours * 3600 * 1000;
+      db.prepare('UPDATE saved_rooms SET data = ? WHERE game = ? AND code = ?').run(JSON.stringify(row), game, kims.code);
+    }
+    db.close();
+  };
+  await wait(600);   // (a room is written down within a moment)
+  await restart({ whileDown: quiet });
+  for (const { game, hours, kims, at } of leftIn) {
+    const view = await api(at(`?playerId=${kims.playerId}&token=${kims.token}`));
+    if (hours === 25) { ok(`${game}: a game nobody touched for more than a day is gone`, view.status === 404, String(view.status)); continue; }
+    if (hours) { ok(`${game}: …and one from 20 hours ago is still there`, (await api(at('/seat'), 'POST', {}, kim)).status === 200); await api('/api/continue/leave', 'POST', { game, ref: kims.code }, kim); continue; }
+    ok(`${game}: a seat that was left is still left after a restart, and it's there to come back to`, view.status === 403 && !view.data.moved && (await api(at('/seat'), 'POST', {}, kim)).status === 200, JSON.stringify(view.data));
+    await api('/api/continue/leave', 'POST', { game, ref: kims.code }, kim);
+  }
+  for (const { game, was, now } of moved) {
+    const view = s => api(`/api/${game}/rooms/${s.code}?playerId=${s.playerId}&token=${s.token}`);
+    const [old, mineNow] = [await view(was), await view(now)];
+    ok(`${game}: a seat that moved is still on the newer device after a restart, and the first one hears why`,
+      was.token !== now.token && mineNow.status === 200 && old.status === 403 && old.data.moved === true, `${mineNow.status} ${old.status} ${JSON.stringify(old.data)}`);
+    await api(`/api/${game}/rooms/${now.code}/leave`, 'POST', seat(now));
+  }
 
   ok('a saved Spin & Solve game stays gone after another restart', (await look(mine.id, kim)).status === 404);
   ok('…and the others are still there', (await look(guests.id)).status === 200 && (await look(untouched.id)).status === 200);

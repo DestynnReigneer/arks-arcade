@@ -53,6 +53,7 @@ async function run({ base }) {
       (await api('/invites/people', 'GET', null, Ann.h)).status === 404 && (await api('/invites', 'GET', null, Bob.h)).status === 404);
     const again = (await api(`${room(host.code)}/join`, 'POST', { name: 'Bob' }, Bob.h)).data;
     ok('joining again with the same profile gets the same seat, not a second one', again.playerId === bob.playerId);
+    bob.token = again.token;   // the seat is with the device that asked last
 
     console.log(`\n-- ${game}: Ready, the chat, Mute and Remove --`);
     ok('the host can\'t start until everyone is ready', (await api(`${room(host.code)}/start`, 'POST', seat(host))).status === 409);
