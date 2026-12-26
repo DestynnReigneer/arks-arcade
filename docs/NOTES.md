@@ -92,6 +92,20 @@ Built against contract v23 of the sign-in service.
   without the address. Without a sign-in service nothing is handed over.
 - Tests: `test/discord-address.test.js`.
 
+## A Tower Defense Campaign follows the person (2026-12-26)
+
+Signed in, a Campaign goes on from the level it reached on any of your devices. It used to be on one device only, unlike a
+level paused partway, which already followed.
+
+- **It's kept with the profile like a paused game** (`towers-campaign1` to `3` in `GAMES` of `arcade/paused.js`), each of the
+  three by itself. They're `quiet`: on the game's own setup screen behind Continue, and not in the Continue row.
+- **The setup screen still reads the copy on the device,** which follows the profile's (`lookForCampaigns` in
+  `public/towers.js`). `shared` on that copy says it's been handed over: one that's gone from the profile was finished or
+  started over on another device, so it goes from here too.
+- **A Campaign a device had from before** is handed over the next time Tower Defense opens. If the profile already has one,
+  the older waits behind it and opens once that one is finished or started over.
+- Tests: `test/browser/towers-campaign-follows.spec.js` and `test/continue.test.js`.
+
 ## Two paused games: the newest opens, and the other waits (2026-12-26)
 
 Someone signed in can have a game paused on each of two devices, for example when both pages were open before either

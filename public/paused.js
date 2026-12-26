@@ -97,12 +97,13 @@ window.ArcadePaused = (() => {
 
   // deviceOnly: kept on this device and not handed to the arcade yet (the game does that while it's still
   // waiting to hear whether the game it picked up was its to take).
-  function keep(game, state, detail = '', who = owner(), { deviceOnly = false } = {}) {
+  // older: a game from before the one the arcade has, which stays the one that opens.
+  function keep(game, state, detail = '', who = owner(), { deviceOnly = false, older = false } = {}) {
     const k = keyFor(game, who), t = deviceOnly ? '' : online(who);
-    const rec = { state, detail: String(detail), at: Date.now(), stamp: newStamp(), sent: false, replaces: wasKept(k) };
+    const rec = { state, detail: String(detail), at: Date.now(), stamp: newStamp(), sent: false, replaces: older ? [] : wasKept(k) };
     nowKept(k, rec);
     write(k, rec);
-    if (t) send(game, k, rec, t);
+    if (t) send(game, k, rec, t, older);
     return rec.stamp;
   }
 

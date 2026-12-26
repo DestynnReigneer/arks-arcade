@@ -228,6 +228,7 @@
     $('play').classList.add('hidden');
     paintSetup();
     requestAnimationFrame(paintPreviews);
+    lookForCampaigns();
   }
 
   // A Campaign is kept on this device as it goes (the level it's on, the score from
@@ -252,10 +253,44 @@
       const who = whoPlays();
       if (!run || !run.keepers.has(who)) return;
       const key = keptKey(run.camp, who), old = readKept(oldKey(run.camp));
-      if (run.step > 0 && !run.done) localStorage.setItem(key, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who }));
+      const rec = run.step > 0 && !run.done ? { step: run.step, score: run.score, kills: run.kills, saved: run.saved, who } : null;
+      if (rec) localStorage.setItem(key, JSON.stringify({ ...rec, shared: isPerson(who) }));
       else localStorage.removeItem(key);
+      share(run.camp, rec, who);
       if (old && old.who === who) localStorage.removeItem(oldKey(run.camp));
     } catch { /* private mode */ }
+  }
+  // Someone signed in has their Campaigns kept with their profile too (paused.js), so each goes on from the level it
+  // reached on any of their devices. The copy on the device is what the setup screen reads, and it follows that one:
+  // shared says it's been handed over, so one that's gone from the profile was finished or started over elsewhere.
+  const isPerson = who => who.startsWith('p:');
+  const campGame = i => `towers-campaign${i + 1}`;
+  function share(i, rec, who, how = {}) {
+    if (!isPerson(who) || who !== whoPlays()) return;
+    if (rec) ArcadePaused.keep(campGame(i), rec, '', ArcadePaused.owner(), how);
+    else ArcadePaused.clear(campGame(i));
+  }
+  let asked = 0;
+  async function lookForCampaigns() {
+    const who = whoPlays(), now = ++asked;
+    if (!isPerson(who)) return;
+    for (let i = 0; i < E.CAMPAIGNS.length; i++) {
+      const still = () => now === asked && screen === 'setup' && whoPlays() === who;
+      let found = await ArcadePaused.find(campGame(i));
+      if (!still()) return;
+      const key = keptKey(i, who), before = readKept(oldKey(i)), local = readKept(key) || (before && before.who === who ? before : null);
+      // One this device had from before: it's handed over, behind the one the profile already has if there is one.
+      if (local && !local.shared && keptRun(i)) {
+        share(i, { step: local.step, score: local.score, kills: local.kills, saved: local.saved, who }, who, { older: !!found });
+        if (!found) found = { state: local };
+      }
+      try {
+        if (found) localStorage.setItem(key, JSON.stringify({ ...found.state, who, shared: true }));
+        else if (local) localStorage.removeItem(key);
+        if (before && before.who === who) localStorage.removeItem(oldKey(i));
+      } catch { /* private mode */ }
+    }
+    paintSetup();
   }
   function keptRun(i = camp) {
     try {
@@ -287,7 +322,7 @@
   // Who's playing can change on the setup (signing in, picking a guest name), and with it whose Campaign is offered.
   // Someone else taking over in the middle of a Campaign plays on, but their score goes on a row of their own.
   if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => {
-    if (screen === 'setup') return paintSetup();
+    if (screen === 'setup') { paintSetup(); lookForCampaigns(); return; }
     if (!run || run.who === whoPlays()) return;
     run.who = whoPlays();
     run.saved = null;

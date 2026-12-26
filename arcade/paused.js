@@ -40,7 +40,12 @@ const GAMES = {
   towers: { label: 'Tower Defense', page: 'towers.html' },
   bigswing: { label: 'Big Swing', page: 'bigswing.html' },
   launcher: { label: 'ARKS Launcher', page: 'launcher.html' },
-  train: { label: 'ARKS Train Station', page: 'train.html' }
+  train: { label: 'ARKS Train Station', page: 'train.html' },
+  // A Tower Defense Campaign between its levels: how far it got, not a level that's paused. Each of the three is kept
+  // by itself. (quiet: it's on the game's own setup screen, not in the Continue row.)
+  'towers-campaign1': { label: 'Tower Defense', page: 'towers.html', quiet: true },
+  'towers-campaign2': { label: 'Tower Defense', page: 'towers.html', quiet: true },
+  'towers-campaign3': { label: 'Tower Defense', page: 'towers.html', quiet: true }
 };
 // A frozen game is about ten thousand characters; this is far more than any of them needs (counted in bytes).
 const MAX_STATE = 48000;
@@ -129,7 +134,7 @@ function drop(profileId, game, stamp = '') {
 // Everything one person has paused, for the home page's Continue row.
 function mine(profileId) {
   return db.db.prepare("SELECT game, detail, updated_at FROM paused_games WHERE profile_id = ? AND state != ''").all(String(profileId))
-    .filter(r => known(r.game))
+    .filter(r => known(r.game) && !GAMES[r.game].quiet)
     .map(r => ({ game: r.game, label: GAMES[r.game].label, page: GAMES[r.game].page, detail: r.detail, updatedAt: r.updated_at }));
 }
 

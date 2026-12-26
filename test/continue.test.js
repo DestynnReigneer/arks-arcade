@@ -307,6 +307,12 @@ async function run({ base }) {
   ok('the size limit counts bytes', (await api('/api/paused/sharks', 'PUT', { state: { junk: '\u20ac'.repeat(20000) } }, Ana.h)).status === 413);
   await api('/api/paused/sharks', 'DELETE', null, Ana.h);
 
+  // A Tower Defense Campaign between its levels is kept too, but it's on the game's setup screen and not in the row.
+  await api('/api/paused/towers-campaign2', 'PUT', { state: { step: 3, score: 900 }, stamp: 'campaign1', replaces: [] }, Ana.h);
+  ok('a Campaign is kept for its owner, and isn\'t in the Continue row', (await api('/api/paused/towers-campaign2', 'GET', null, Ana.h)).data.paused.state.step === 3 &&
+    (await api('/api/paused/towers-campaign2', 'GET', null, Ben.h)).data.paused === null && !(await mine(Ana)).some(g => g.game.startsWith('towers')));
+  await api('/api/paused/towers-campaign2', 'DELETE', null, Ana.h);
+
   // Two devices, each with a game of their own paused: the newest opens, and the other waits behind it.
   const pauseOn = (stamp, stage, more = {}) => api('/api/paused/snake', 'PUT', { state: { v: 1, stage }, detail: `Game ${stage}`, stamp, replaces: [], ...more }, Cy.h);
   const waits = async () => (await api('/api/paused/snake', 'GET', null, Cy.h)).data.paused;
