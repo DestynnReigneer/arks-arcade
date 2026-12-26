@@ -444,6 +444,25 @@ async function run({ base, root, fake, admin: ADMIN }) {
     ok('someone asking for a ban tells the admins, as an admin notice', !!w && !!w.ban && fake.pushes.length === 1 && toAdmin.to === fake.users.sam.id && toAdmin.kind === 'admin' && toAdmin.title === 'For the admins' && toAdmin.url === '/admin.html#bans', JSON.stringify([w, fake.pushes]));
     const answer = async (path, body) => { fake.pushes.length = 0; await asAdmin(`/api/removals/admin/bans/${w.ban}/${path}`, 'POST', body); await settle(); return fake.pushes; };
     const news = async () => (await alexCB.call('/api/removals/news', { headers: { 'X-Profile-Token': alexCC.token } })).data;
+    {
+      // Signing out starts a guest's wait on that device by itself: how long ago the arcade last saw them there, or
+      // whether it ever did, doesn't matter.
+      const out = browser();
+      fake.next = 'alex';
+      await out.call('/auth/signin?return=%2F');
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(path.join(root, 'data', 'test-arksid.db'), { timeout: 5000 });
+      db.exec('PRAGMA busy_timeout = 5000');
+      db.exec('DELETE FROM lobby_ban_devices');
+      const door = async () => { const r = await out.call('/api/daredevil/rooms', { method: 'POST', body: { name: 'Gail', level: 'kids' } }); return [r.status, (r.data || {}).error || '']; };
+      const left = await out.call('/auth/signout', { method: 'POST', body: {} });
+      const marks = db.prepare('SELECT COUNT(*) AS n FROM lobby_ban_devices').get().n;
+      const tried = await door();
+      ok('a banned person signing out starts the wait for guests on that device', left.status === 200 && marks === 1 && tried[0] === 403 && /^Guests can't join or create lobbies on this device for \d+ more minutes\./.test(tried[1]), JSON.stringify([left.status, marks, tried]));
+      db.exec('DELETE FROM lobby_ban_devices');
+      db.close();
+      ok('...and without it that guest gets in', (await door())[0] < 300);
+    }
     let said = await answer('decide', { ban: true, length: '1h' });
     const card = (await news()).answers[0] || {};
     ok('the player hears it, in the words the card uses', said.length === 1 && said[0].to === fake.users.alex.id && said[0].kind === 'ban' &&

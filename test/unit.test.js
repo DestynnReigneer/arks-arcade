@@ -2329,6 +2329,12 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed);
   }
+  // Bans in every game's rooms, and at the door, in its own process and database too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/ban-rooms-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-ban-rooms.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed, extra || '');
+  }
   // The check CI runs on every commit of a pull request.
   for (const [label, passed] of require('./check-commits-check')) ok('commit check: ' + label, passed);
   // Every time people read is 24-hour time, like 14:05, never AM or PM.

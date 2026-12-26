@@ -46,8 +46,7 @@
 // length the admin picks, or Don't ban. Games played alone are never part of
 // it. A ban follows the player's profile, and a guest's follows their device:
 // a ban made for a profile never keeps out someone else on the same device, and
-// a guest's ban never keeps out someone signed in there. (A banned guest who
-// signs in is that person.) An admin is never kept out, and can't be asked about. The admin is
+// a guest's ban never keeps out someone signed in there. An admin is never kept out, and can't be asked about. The admin is
 // asked once a day about one player, whichever host asks first; other hosts
 // can still remove that player. Only the admin decides or ends a ban.
 //
@@ -59,12 +58,10 @@
 // about a player whose wait ended takes that same request up again, so the
 // admin's page has one request per player.
 //
-// Signing out isn't a way around a ban: for an hour after a banned person was last
-// signed in on a device, a guest there has to sign in to use a lobby. Nobody is
-// told a ban is why, since the guest can be someone else. Anyone else signing in
-// there ends it at once, and it never goes by the address, so other devices in the
-// same house aren't touched. (Another browser or a private window still gets a
-// banned person in as a guest: there's nothing to tell them apart by.)
+// For a while after a banned person was last signed in on a device, a guest there
+// has to sign in to use a lobby. Nobody is told a ban is why, since the guest can be
+// someone else. Anyone else signing in there ends it at once, and it never goes by
+// the address, so other devices there aren't touched.
 //
 // A ban also takes the player out of any other lobby they're sitting in, in every
 // game, when the ban is asked for and when it's given. A game that's being played
@@ -521,6 +518,13 @@ function tidy(game, code) {
   for (const s of seats()) if (s.code === String(code || '').toUpperCase() && !mayStay(s) && banFor(s)) takeOut(s);
 }
 
+// The line for someone sitting in a finished game who can't play another, or ''. Chess asks it before a rematch,
+// because the two seats there stay as they are.
+function keptOut(s) {
+  const b = mayStay(s) ? null : banFor({ profileId: s.profileId || null, dev: s.dev || null });
+  return b ? bannedLine(b) : '';
+}
+
 // Is the person a ban was for kept out by another one right now?
 const stillOut = b => !!banFor({ profileId: b.player_profile, dev: b.player_dev });
 const bannedLine = (b, now = Date.now()) => (b.state === 'waiting' ? 'You\'re banned from every lobby until the admin reviews the ban.'
@@ -554,7 +558,8 @@ async function enter(req, res) {
   sawHere(w);
   const b = banFor(w);
   const until = b ? null : guestsWait(w);
-  if (!b && !until) return seatProfile(req);
+  // (Nothing to be let in past: a note that an admin was is over, so the next ban here counts.)
+  if (!b && !until) { letIn.delete(seatKey(w)); return seatProfile(req); }
   let admin = false;
   try { admin = await require('./admin-session').isAdminNow(req); } catch { admin = false; }
   if (admin) { letIn.add(seatKey(w)); return seatProfile(req); }
@@ -757,7 +762,8 @@ function routes({ requireAdmin, isAdminNow }) {
     const b = banFor(w);
     const until = b ? null : guestsWait(w);
     if ((!b && !until) || await isAdminNow(req)) return { banned: false };
-    return { banned: true, line: b ? bannedLine(b) : guestsLine(until) };
+    // signIn: signing in is what gets a guest in, so the card has a button for it.
+    return { banned: true, line: b ? bannedLine(b) : guestsLine(until), ...(b ? {} : { signIn: true }) };
   }));
   router.post('/:id/seen', readLimiter, wrap(req => {
     const r = row(req.params.id);
@@ -911,5 +917,5 @@ function start() {
   setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, WAIT_MS, register, waiting, tidy, signingOut, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, banLine, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
+module.exports = { _checkPictures: checkPictures, pictureWho, picturesToday, WAIT_MS, register, waiting, tidy, keptOut, signingOut, routes, deviceKey, seat, enter, setNotifier, moveOldPictures, picturesTotal, PICTURES_MAX, PICTURES_EACH, banFor, left, endsWords, ago, howLong, banLine, endsFor, LENGTHS, start, sweep, record, cleanAnswers, hostKind, who, sentence, whyOf, whyYouOf, REASONS, KEEP_MS, DEV_COOKIE,
   _row: row, _isPlayer: isPlayer, _isHost: isHost, forPlayer, forHost, forAdmin, fail, db };

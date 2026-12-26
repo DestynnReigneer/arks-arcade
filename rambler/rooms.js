@@ -124,7 +124,8 @@ function pack(room) {
       profileId: p.profileId || null, dev: p.dev || null, muted: !!p.muted
     })),
     hostId: room.hostId, results: room.results,
-    screen: room.screen ? { id: room.screen.id, token: room.screen.token, name: room.screen.name, kid: !!room.screen.kid } : null
+    screen: room.screen ? { id: room.screen.id, token: room.screen.token, name: room.screen.name, kid: !!room.screen.kid,
+      profileId: room.screen.profileId || null, dev: room.screen.dev || null } : null
   };
 }
 
@@ -143,7 +144,8 @@ function restore(now = Date.now()) {
       startedAt: Number(data.startedAt) || null, endsAt: Number(data.endsAt) || null,
       players: new Map(), clients: new Set(), results: data.results || null, timer: null,
       hostId: data.hostId, onFinish: null,
-      screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid } : null
+      screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid,
+        profileId: data.screen.profileId || null, dev: typeof data.screen.dev === 'string' && /^[a-f0-9]{32}$/.test(data.screen.dev) ? data.screen.dev : null } : null
     };
     for (const p of data.players) {
       room.players.set(String(p.id), {
@@ -256,7 +258,7 @@ function createRoom({ hostName, size, profile, durationSec, screen = false, pers
   rooms.set(room.code, room);
 
   if (screen) {
-    room.screen = { id: makePlayerId(), token: makeToken(), name: cleanName(hostName, 'TV'), clients: 0, screen: true, kid: !!kid };
+    room.screen = { id: makePlayerId(), token: makeToken(), name: cleanName(hostName, 'TV'), clients: 0, screen: true, kid: !!kid, profileId: person ? person.id : null, dev: dev || null };
     room.hostId = room.screen.id;
     store.saveNow(room.code, pack(room));
     return { room, player: room.screen };
@@ -640,7 +642,7 @@ function closeRoom(room) {
 }
 
 // The seats a ban can take someone out of.
-require('../arcade/removals').waiting('rambler', () => [...rooms.values()].filter(room => room.state !== 'playing').flatMap(room => [...room.players.values()].map(p => (
+require('../arcade/removals').waiting('rambler', () => [...rooms.values()].filter(room => room.state !== 'playing').flatMap(room => [...room.players.values(), ...(room.screen ? [room.screen] : [])].map(p => (
   { code: room.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: room.clients, leave: () => leaveRoom(room.code, p.id, p.token) }))));
 
 function sweep() {

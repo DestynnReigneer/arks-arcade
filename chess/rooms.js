@@ -399,6 +399,8 @@ function act(code, playerId, token, action) {
     r.drawOffer = null;
   } else if (action === 'rematch') {
     if (!r.ended) throw fail('Finish this game first.', 409);
+    const out = require('../arcade/removals').keptOut(p);   // banned while this game was going
+    if (out) throw fail(out, 403);
     r.rematch.add(p.color);
     // Both said yes: swap colors and go again.
     if (r.rematch.size === 2) {

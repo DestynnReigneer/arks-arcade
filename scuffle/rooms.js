@@ -74,7 +74,7 @@ function create({ name, settings, screen = false, profile = null, kid = false, d
     lastActivity: Date.now(), history: []
   };
   if (screen) {
-    r.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true, kid: !!kid };
+    r.screen = { id: makeId(), token: makeToken(), name: cleanName(name, 'TV'), clients: 0, screen: true, kid: !!kid, profileId: profile ? profile.id : null, dev: dev || null };
     r.hostId = r.screen.id;
     rooms.set(r.code, r);
     store.saveNow(r.code, pack(r));
@@ -102,7 +102,8 @@ function pack(r) {
       id: p.id, token: p.token, name: p.name, score: p.score, found: [...p.found], roundScore: p.roundScore,
       done: p.done, joinedAt: p.joinedAt, kid: !!p.kid, profileId: p.profileId || null, dev: p.dev || null, muted: !!p.muted
     })),
-    screen: r.screen ? { id: r.screen.id, token: r.screen.token, name: r.screen.name, kid: !!r.screen.kid } : null,
+    screen: r.screen ? { id: r.screen.id, token: r.screen.token, name: r.screen.name, kid: !!r.screen.kid,
+      profileId: r.screen.profileId || null, dev: r.screen.dev || null } : null,
     rounds: r.rounds, index: r.index, endsAt: r.endsAt, firstFull: r.firstFull, history: r.history,
     lastActivity: r.lastActivity
   };
@@ -124,7 +125,8 @@ function restore(now = Date.now()) {
         clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p),
         profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, muted: !!p.muted
       })),
-      screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid } : null,
+      screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid,
+        profileId: data.screen.profileId || null, dev: typeof data.screen.dev === 'string' && /^[a-f0-9]{32}$/.test(data.screen.dev) ? data.screen.dev : null } : null,
       rounds: Array.isArray(data.rounds) ? data.rounds : [], index: Number.isInteger(data.index) ? data.index : -1,
       endsAt: Number(data.endsAt) || 0, firstFull: data.firstFull || null, timer: null, clients: new Set(),
       lastActivity: Number(data.lastActivity) || savedAt, history: Array.isArray(data.history) ? data.history : []
@@ -436,7 +438,7 @@ function close(r) {
 }
 
 // The seats a ban can take someone out of.
-require('../arcade/removals').waiting('scuffle', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => r.players.map(p => (
+require('../arcade/removals').waiting('scuffle', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => [...r.players, ...(r.screen ? [r.screen] : [])].map(p => (
   { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => leave(r.code, p.id, p.token) }))));
 
 function sweep() {

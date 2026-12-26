@@ -176,7 +176,8 @@ function resetTestDb() {
     'test-renew.db', 'test-renew.db-journal', 'test-renew.db-wal', 'test-renew.db-shm',
     'test-hold.db', 'test-hold.db-journal', 'test-hold.db-wal', 'test-hold.db-shm',
     'test-jackpot.db', 'test-jackpot.db-journal', 'test-jackpot.db-wal', 'test-jackpot.db-shm',
-    'test-first.db', 'test-first.db-journal', 'test-first.db-wal', 'test-first.db-shm']) {
+    'test-first.db', 'test-first.db-journal', 'test-first.db-wal', 'test-first.db-shm',
+    'test-ban-rooms.db', 'test-ban-rooms.db-journal', 'test-ban-rooms.db-wal', 'test-ban-rooms.db-shm']) {
     try { fs.unlinkSync(path.join(dir, f)); } catch { /* not there */ }
   }
 }

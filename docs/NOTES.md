@@ -1171,18 +1171,14 @@ The second half of the maintainer's preview, built on the removals below.
   never call it. The pages ask first (`ArcadeRemoval.mayEnter()`), so the player gets a card with OK, not a red line.
 - **Who a ban keeps out, said plainly:**
   - A ban made for a **profile** keeps that profile out on every device, and nobody signed in as someone else.
-  - **Signing out isn't a way around it (2026-12-26).** For an hour after a banned person was last signed in on a device,
+  - **Guests on a banned person's device (2026-12-26).** For an hour after a banned person was last signed in on a device,
     a guest there has to sign in to join or create a lobby ("Guests can't join or create lobbies on this device for 42 more
     minutes. Sign in to use one now, or play on your own."). The line names nobody and no ban, because the guest can be
     someone else. It ends sooner when the ban does, or when anyone else signs in there. Trying again doesn't start the hour
     over. It goes by the device's own key and never the address, so other devices in the house aren't touched
     (`sawHere` and `guestsWait` in `arcade/removals.js`, table `lobby_ban_devices`, and the sign-out in `arcade/arksid.js`).
-  - **What's left:** after that hour, or in a private window, another browser or with the browser's data cleared, a banned
-    person can still come in as a guest where the device allows guests. And a guest with no account who uses the same device
-    within that hour has to wait it out. Nothing tells those two apart, so an hour is the balance between them. Guest play is
-    only offered on a device no family member owns (or an admin's).
-  - A ban made for a **guest** keeps that device out while nobody is signed in on it. A guest gets around it by
-    clearing the browser's data, a private window, another browser, or signing in.
+    Someone else with no account who uses the device within that hour has to wait it out or sign in.
+  - A ban made for a **guest** keeps that device out while nobody is signed in on it.
   - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
 - **One ask a day about one player** (the maintainer, 2026-12-08): once any host has asked about a player
   today, nobody asks again that day, whatever the admin answered and whether it's still waiting or lapsed
@@ -1212,8 +1208,7 @@ The second half of the maintainer's preview, built on the removals below.
   the server's next midnight. Only one ban is waiting or running for a player at a time.
 - **What the player is told** (`ArcadeRemoval.news()`): the card when it happens, the admin's answer, and "You
   can join lobbies again." once a ban is over, each once (`told` on the ban), on any device for a profile.
-- **A ban follows the profile, and a guest's follows the device** (the `arcade_seat` cookie). A guest gets around
-  it by clearing the browser's data, a private window or another browser.
+- **A ban follows the profile, and a guest's follows the device** (the `arcade_seat` cookie).
 - **The admin page** (`public/admin-removals.js`): Bans waiting for your review (only while something waits),
   Active bans, and the log, which now has the admin's answers as lines of their own.
 - **The notification:** `removals.setNotifier` in `server.js` tells every profile whose account is an admin,
