@@ -277,7 +277,6 @@ async function run({ base }) {
 
   // The other games that pause are kept the same way, each in its own row.
   const ALSO = [['snake', 'Snake', 'snake.html'], ['blocks', 'Block Drop', 'blocks.html'], ['bricks', 'Brick Breaker', 'bricks.html'], ['dino', 'Dino Dash', 'dino.html'], ['towers', 'Tower Defense', 'towers.html'], ['bigswing', 'Big Swing', 'bigswing.html'], ['launcher', 'ARKS Launcher', 'launcher.html'], ['train', 'ARKS Train Station', 'train.html']];
-  ALSO.push(['chess-here', 'Chess', 'chess.html']);
   for (const [game, label, page] of ALSO) {
     await api(`/api/paused/${game}`, 'PUT', { state: { v: 1, of: game }, detail: `Paused in ${label}` }, Ana.h);
     const row = (await mine(Ana)).find(g => g.game === game);
@@ -286,6 +285,13 @@ async function run({ base }) {
     await api(`/api/paused/${game}`, 'DELETE', null, Ana.h);
   }
   ok('a game that doesn\'t pause this way is refused', (await api('/api/paused/chess', 'GET', null, Ana.h)).status === 404 || (await api('/api/paused/chess', 'GET', null, Ana.h)).status === 400);
+
+  // (A game on several devices is a room, so it isn't kept this way. One on this device is.)
+  await api('/api/paused/chess-here', 'PUT', { state: { v: 1, moves: [] }, detail: 'Paused after 2 moves' }, Ana.h);
+  const chessRow = (await mine(Ana)).find(g => g.game === 'chess-here');
+  ok('a chess game on one device is in the Continue row too, and only for its owner', !!chessRow && chessRow.title === 'Chess' && chessRow.href === 'chess.html' &&
+    chessRow.detail === 'Paused after 2 moves' && !(await mine(Ben)).some(g => g.game === 'chess-here'));
+  await api('/api/paused/chess-here', 'DELETE', null, Ana.h);
 
   // A frozen game is handed out once: picking it up names its stamp.
   await api('/api/paused/sharks', 'PUT', { state: frozen, detail: 'one', stamp: 'stampone1' }, Ana.h);
