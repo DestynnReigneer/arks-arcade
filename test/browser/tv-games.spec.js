@@ -800,6 +800,53 @@ test('Space Sharks on the TV: its Points chart fits, and a game under it counts 
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+// The safe area: the outer 5% of the picture, which some TVs cut off.
+const inSafeArea = async (page, sel) => {
+  const box = await page.locator(sel).boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(96);
+  expect(box.x + box.width).toBeLessThanOrEqual(1920 - 96);
+  expect(box.y).toBeGreaterThanOrEqual(54);
+  expect(box.y + box.height).toBeLessThanOrEqual(1080 - 54);
+  return box;
+};
+test('the end window on the TV stays inside the safe area, however much it says, and the arrows slide a long list of scores', async ({ page }) => {
+  const problems = await openTv(page, '/sharks.html');
+  await page.evaluate(() => {
+    const rows = Array.from({ length: 20 }, (_, i) => ({ id: i, name: 'Bartholomew the Great', avatar: null, detail: '', score: '99,999,999' }));
+    ArcadeEnd.show({
+      title: 'The sharks got your last ship!', score: 99999999, save: async () => ({ rank: 1, where: 'on the board' }),
+      detail: 'Cleared 1,234 stages, took out 56,789 sharks and collected 4,321 pearls. 100% of your shots hit.',
+      again: () => {}, setup: () => {}, extra: { label: 'Next level: Medium', run: () => {} },
+      scores: { tabs: [{ id: 'classic', label: 'Classic' }], tab: 'classic', load: async () => rows }
+    });
+  });
+  await expect(page.locator('.ew-person').first()).toBeVisible();
+  // (Once it has finished sliding in.)
+  await page.locator('.ew-card').evaluate(c => Promise.all(c.getAnimations().map(a => a.finished)));
+  const box = await inSafeArea(page, '.ew-card');
+  // In the middle, and with nothing to scroll to.
+  expect(Math.abs(box.y + box.height / 2 - 540)).toBeLessThan(3);
+  expect(await page.locator('.ew-card').evaluate(c => c.scrollHeight - c.clientHeight)).toBeLessThanOrEqual(1);
+  await inSafeArea(page, '.ew-hs');
+  // A big family: "Who played?" takes three rows.
+  await page.evaluate(() => { const row = document.querySelector('.ew-who'), one = row.lastElementChild; while (row.children.length < 14) row.append(one.cloneNode(true)); });
+  await inSafeArea(page, '.ew-card');
+  await inSafeArea(page, '.ew-hs');
+  // The list of scores is longer than the card: Play again stays in sight, and down slides the list to its end.
+  await page.locator('.ew-hs').evaluate(b => b.click());
+  await expect(page.locator('.ew-list li')).toHaveCount(20);
+  await inSafeArea(page, '.ew-card');
+  await inSafeArea(page, '.ew-play');
+  const lastSeen = () => page.evaluate(() => { const l = document.querySelector('.ew-list').getBoundingClientRect(), li = document.querySelector('.ew-list li:last-child').getBoundingClientRect(); return li.bottom <= l.bottom + 2; });
+  expect(await lastSeen()).toBe(false);
+  for (let i = 0; i < 8 && !(await lastSeen()); i++) await page.keyboard.press('ArrowDown');
+  expect(await lastSeen()).toBe(true);
+  await expect(page.locator('.ew-play')).toBeFocused();
+  for (let i = 0; i < 9 && await page.locator('.ew-play').evaluate(b => b === document.activeElement); i++) await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.ew-play')).not.toBeFocused();
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Brick Breaker on the TV: results wait under the Points chart, and OK closes the chart, not the results', async ({ page }) => {
   const problems = await openTv(page, '/bricks.html');
   const card = page.locator('.ew-layer');

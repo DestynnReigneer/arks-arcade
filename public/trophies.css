@@ -79,5 +79,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--turq); outline-
   .tr-stat .t { font-size: 14px; }
   .tr-close { flex-wrap: wrap; }
 }
+/* On the narrowest phones the words at the right take two lines, so a score of eight digits isn't cut in the middle. */
+@media (max-width: 350px) { .tr-rank { white-space: normal; max-width: 84px; text-align: center; } }
 /* The game the home page's quick menu asked for */
 .tr-game.wanted { border-color: var(--accent); box-shadow: 0 0 16px rgba(255, 79, 163, 0.35); scroll-margin-top: 90px; }

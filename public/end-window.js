@@ -395,6 +395,12 @@ window.ArcadeEnd = (() => {
     const list = focusables();
     const cur = document.activeElement;
     if (!list.includes(cur)) return focusStart();
+    // On a TV the arrows slide a list of High scores that's longer than the card, before they move on.
+    const rows = tv() && view === 'scores' && (dir === 'up' || dir === 'down') ? card.querySelector('.ew-list') : null;
+    if (rows && (dir === 'down' ? rows.scrollTop + rows.clientHeight < rows.scrollHeight - 1 : rows.scrollTop > 0)) {
+      rows.scrollTop += (dir === 'down' ? 1 : -1) * rows.clientHeight * 0.6;
+      return;
+    }
     const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, e }; };
     const boxes = list.map(box);
     const from = boxes.find(b => b.e === cur);

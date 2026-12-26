@@ -29,7 +29,7 @@ const toStage = (page, stage) => page.evaluate(n => {
   // (The wreck is come to the way a player does, from the stage before it, so its words come up.)
   if (E.isBonus(n)) { E.loadStage(g, n - 1); g.phase = 'cleared'; g.phaseT = 0.01; return; }
   E.loadStage(g, n);
-  g.phase = 'attack'; g.attackAt = g.time; g.diveT = 9999; g.bubbleT = 9999;
+  g.phase = 'attack'; g.attackAt = g.time; g.diveT = 9999; g.bubbleT = 9999; g.whirlT = 9999;
   for (const e of g.enemies) e.state = 'slot';
 }, stage);
 // A hammerhead stops at x and starts to spin.
@@ -50,7 +50,8 @@ test('the whirlpool drags the ship off a finger or the mouse held still, and war
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
   } else await page.mouse.move(at.x, at.y);
   await spin(page, 230);
-  await expect.poll(() => page.evaluate(() => SharksTest.game().player.x), { timeout: 8000 }).toBeGreaterThan(160);
+  // (A finger shoots as it steers, so the hammerhead is kept whole.)
+  await expect.poll(() => page.evaluate(() => { const g = SharksTest.game(), e = g.pool && g.enemies.find(k => k.id === g.pool.id); if (e) e.hp = 2; return g.player.x; }), { timeout: 8000, intervals: [30] }).toBeGreaterThan(160);
   // Put right underneath, with shots in it: the words come first, and then the shots.
   const seen = await page.evaluate(() => new Promise(done => {
     const g = SharksTest.game(), got = { said: false, shotsWhenSaid: -1, spat: 0 };
@@ -67,6 +68,78 @@ test('the whirlpool drags the ship off a finger or the mouse held still, and war
   }));
   expect(seen).toMatchObject({ said: true, shotsWhenSaid: 0 });
   expect(seen.spat).toBeGreaterThan(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a mouse that slides off the game keeps the ship away from an open whirlpool', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'A mouse.');
+  const problems = watchProblems(page);
+  await open(page);
+  await start(page);
+  await toStage(page, 4);
+  const at = await page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(), k = r.width / 360; const g = SharksTest.game(); g.player.x = 150; g.player.inv = 9999; return { x: r.left + 150 * k, y: r.top + r.height * 0.8, stage: document.getElementById('stage').getBoundingClientRect().top }; });
+  await page.mouse.move(at.x, at.y);
+  await expect.poll(() => page.evaluate(() => Math.round(SharksTest.game().player.x))).toBe(150);
+  // Straight up, off the top of the game, before the whirlpool is there.
+  await page.mouse.move(at.x, at.stage - 12);
+  await spin(page, 230);
+  await expect.poll(() => page.evaluate(() => { const g = SharksTest.game(); return !!g.pool && g.pool.t > 2.6; }), { timeout: 10000 }).toBe(true);
+  const kept = await page.evaluate(() => SharksTest.game().player.x);
+  expect(kept).toBeGreaterThan(152);      // (it lags toward the whirlpool, as it does with the mouse on the game)
+  expect(kept).toBeLessThan(185);
+  // An arrow takes over.
+  await page.keyboard.down('ArrowLeft');
+  await expect.poll(() => page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(80);
+  await page.keyboard.up('ArrowLeft');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('the big words step aside for Paused, and come back', async ({ page }) => {
+  const problems = watchProblems(page);
+  await open(page);
+  await start(page);
+  await toStage(page, 5);
+  await expect.poll(() => page.evaluate(() => SharksTest.bannerShown() && /The wreck/.test(SharksTest.banner().title))).toBe(true);
+  await page.keyboard.press('p');
+  await expect.poll(() => inner(page)).toBe('paused');
+  // (Read off the picture too: no white letters where the words were.)
+  const white = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => {
+    const c = document.getElementById('canvas'), k = c.width / 360, d = c.getContext('2d').getImageData(Math.round(60 * k), Math.round(224 * k), Math.round(240 * k), Math.round(28 * k)).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225) n++;
+    done(n / (d.length / 4));
+  })));
+  expect(await page.evaluate(() => [!!SharksTest.banner(), SharksTest.bannerShown()])).toEqual([true, false]);
+  expect(await white()).toBeLessThan(0.005);
+  await page.keyboard.press('p');
+  await expect.poll(() => page.evaluate(() => SharksTest.bannerShown())).toBe(true);
+  await expect.poll(white).toBeGreaterThan(0.02);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('a chewing pilot fish shows it, big enough for a phone: a ring that runs down, and crumbs', async ({ page }, info) => {
+  const problems = watchProblems(page);
+  await open(page);
+  await start(page);
+  await toStage(page, 4);
+  await page.evaluate(() => { const g = SharksTest.game(); g.player.inv = 9999; g.pilot = { x: 180, y: 470, ang: 0, chew: 14, rest: 5 }; });
+  await expect.poll(() => page.evaluate(() => SharksTest.crumbs().length)).toBeGreaterThan(0);
+  const look = chew => page.evaluate(chew => new Promise(done => {
+    const g = SharksTest.game(), E = SharksTest.engine, step = E.step;
+    E.step = q => { q.events = []; return q; };
+    g.enemies = []; g.player.x = 330; g.pilot = { x: 120, y: 330, ang: 0, chew, rest: 5 };
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const c = document.getElementById('canvas'), k = c.width / 360, r = 15 * SharksTest.fishSize();
+      const gold = (x, y) => { const d = c.getContext('2d').getImageData(Math.round(x * k) - 1, Math.round(y * k) - 1, 3, 3).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 160 && d[i + 2] < 110) n++; return n > 3; };
+      const got = { right: gold(120 + r, 330), left: gold(120 - r, 330), size: SharksTest.fishSize() * c.getBoundingClientRect().width / 360 };
+      E.step = step; done(got);
+    }));
+  }), chew);
+  expect(await look(13.9)).toMatchObject({ right: true, left: true });
+  expect(await look(6)).toMatchObject({ right: true, left: false });
+  const free = await look(0);
+  expect(free).toMatchObject({ right: false, left: false });
+  // About 23 units long before it's made bigger: never under 30 pixels on the screen.
+  expect(free.size * 23).toBeGreaterThan(30);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
@@ -137,7 +210,7 @@ test('a game paused before the wreck and the whirlpool were here opens: a second
     const E = SharksTest.engine, g = E.create({ seed: 3, stage: stage === 5 ? 4 : stage });
     for (let i = 0; i < 40; i++) E.step(g, 0.05, {});
     const f = JSON.parse(JSON.stringify(E.freeze(g)));
-    for (const k of ['pool', 'pilot', 'bubble', 'bubbleT', 'wreck', 'pearls']) delete f[k];
+    for (const k of ['pool', 'pilot', 'bubble', 'bubbleT', 'whirlT', 'late', 'wreck', 'pearls']) delete f[k];
     Object.assign(f, { v: 4, stage, phase, score: 3210, captive: null, haul: null, rescue: null, gains: ['rapid'], bonus: stage === 5 });
     Object.assign(f.player, player);
     localStorage.setItem(`paused.sharks.${ArcadePaused.owner()}`, JSON.stringify({ state: f, detail: 'x', at: Date.now(), stamp: 'cccccccccccc', sent: false }));

@@ -7,7 +7,10 @@
 // into a formation at the top. Then they peel off and dive at the ship,
 // shooting on the way down, and come back in from the top if they miss. A
 // hammerhead takes two hits, and now and then stops above the ship, off to one
-// side, and spins open a whirlpool below itself. The whirlpool drags the ship
+// side, and spins open a whirlpool below itself. (One is due as soon as stage 3
+// starts, and again about every 30 seconds of fighting; if no hammerhead is
+// left by then, one more swims in for it. While it opens one, a hammerhead
+// can't be hurt.) The whirlpool drags the ship
 // toward it, bends the ship's shots around it (so they reach sharks off to the
 // side) and swallows the ones that get too close. A ship dragged underneath gets
 // a moment's warning, and then every shot it swallowed comes back down. Shooting
@@ -98,9 +101,16 @@
   const WHIRL_Y = 214, POOL_DROP = 86, POOL_WARM = 1.1, POOL_OPEN = 3.4, POOL_EASE = 0.3;
   const POOL_PULL = 150, POOL_UNDER = 26, POOL_REACH = 150, POOL_BEND = 100000, POOL_CORE = 14;
   const POOL_HOLD = 8, POOL_WARN = 0.65, POOL_GAP = 0.1, SPIT_SPEED = 330;
+  // From the first word of the warning until the first shot gets to the ship is always the same number of real seconds,
+  // at every game speed: the warning is longer by what the shots' faster fall takes away.
+  const spitFall = (SHIP_Y - (WHIRL_Y + POOL_DROP + POOL_CORE)) / SPIT_SPEED;
+  const warnFor = speed => POOL_WARN + spitFall * (1 - 1 / speed);
+  const WHIRL_R = 32;            // while its whirlpool is open, a shot this close hits the hammerhead (its size would be 13)
+  // From stage WHIRL_FROM a whirlpool is due right away, and again about every WHIRL_NEXT seconds after one opened.
+  const WHIRL_FROM = 3, WHIRL_NEXT = 30, WHIRL_LATE = 2;   // (WHIRL_LATE: the most extra hammerheads in a stage)
   const HEAVY = 7;               // while it drags, a finger or the mouse pulls the ship along this hard, so it lags behind
   // The pilot fish and the bubble it comes in.
-  const BUBBLE_FROM = 2, BUBBLE_FIRST = 8, BUBBLE_NEXT = 75, BUBBLE_SPEED = 42, BUBBLE_R = 19;
+  const BUBBLE_FROM = 2, BUBBLE_FIRST = 8, BUBBLE_NEXT = 75, BUBBLE_AGAIN = 20, BUBBLE_SPEED = 42, BUBBLE_R = 19;
   const PILOT_SPEED = 300, PILOT_DASH = 560, PILOT_BITE = 12, PILOT_SEES = 0.6, PILOT_CHEW = 14, PILOT_REST = 90, PILOT_FETCH_Y = 360;
   // The wreck: walls with a gap to steer through and pearls along the way. Distances are along the way, in units.
   const WALLS = 10, WALL_STEP = 90, WALL_H = 16, WRECK_AHEAD = 360, PEARL_R = 20, DROPPED = 3, WRECK_EDGE = 60;
@@ -302,6 +312,8 @@
       enemies: [], pshots: [], bullets: [],
       // the whirlpool that's open; the pilot fish swimming along, and the bubble it comes in
       pool: null, pilot: null, bubble: null, bubbleT: BUBBLE_FIRST,
+      // seconds until a whirlpool is due (it counts from stage 3 on), and the extra hammerheads this stage had for one
+      whirlT: 0, late: 0,
       sway: 0, spread: 1, time: 0, diveT: 0, phase: 'intro', phaseT: 0,
       // the wreck: its walls and pearls, the pearls held right now (bonusHits), and all the pearls the game has kept
       bonus: false, wreck: null, bonusHits: 0, lastBonus: 0, pearls: 0, nextId: 1, events: [],
@@ -329,7 +341,7 @@
     g.T = tune(stage);
     g.enemies = []; g.bullets = []; g.pshots = [];
     g.zaps = []; g.inks = []; g.spikes = [];
-    g.bonusHits = 0; g.pool = null;
+    g.bonusHits = 0; g.pool = null; g.late = 0;
     g.wreck = g.bonus ? makeWreck(g, stage) : null;
     if (g.bonus) g.bubble = null;      // (nothing shoots in there, so a bubble couldn't be popped)
     g.boss = isBoss(stage) ? makeBoss(stage) : null;
@@ -556,8 +568,21 @@
       }
     }
 
-    // the next bubble with a pilot fish in it, and the one drifting across
-    if (g.phase === 'attack' && !calm && g.stage >= BUBBLE_FROM && !g.pilot && !g.bubble) {
+    // The next whirlpool. Once one is due, the first hammerhead in its place goes, so it isn't left to luck. A good
+    // player takes the hammerheads out while they swim in, so when none is left one more swims in for it.
+    const fought = !g.boss && !calm && (g.phase === 'attack' || g.phase === 'enter');
+    if (fought && g.stage >= WHIRL_FROM && !g.pool) {
+      g.whirlT = Math.max(0, g.whirlT - dt);
+      if (!g.whirlT && g.phase === 'attack' && !living.some(e => e.state === 'seek')) {
+        const hammers = living.filter(e => e.kind === 'hammer' && e.state !== 'dead');
+        const e = hammers.find(k => k.state === 'slot' && !k.frozen && !inked(g, k));
+        if (e) seek(g, e);
+        else if (!hammers.length && oneMore(g)) { g.late++; lateHammer(g); }
+      }
+    }
+
+    // the next bubble with a pilot fish in it (its wait counts while the sharks swim in too), and the one drifting across
+    if ((g.phase === 'attack' || g.phase === 'enter') && !calm && g.stage >= BUBBLE_FROM && !g.pilot && !g.bubble) {
       g.bubbleT -= dt;
       if (g.bubbleT <= 0) {
         const dir = g.rng() < 0.5 ? 1 : -1;
@@ -568,7 +593,9 @@
     }
     if (g.bubble) {
       g.bubble.x += g.bubble.dir * BUBBLE_SPEED * dt;
-      if (g.bubble.x < -BUBBLE_R - 4 || g.bubble.x > W + BUBBLE_R + 4) g.bubble = null;
+      if (g.bubble.x < -BUBBLE_R - 4 || g.bubble.x > W + BUBBLE_R + 4) {
+        g.bubble = null; g.bubbleT = Math.min(g.bubbleT, BUBBLE_AGAIN);     // (nobody popped it: the next one is soon)
+      }
     }
 
     // bullets
@@ -578,6 +605,7 @@
     if (g.pilot) movePilot(g, dt);
 
     // shots against the bubble, the sharks, then the boss
+    const bending = poolForce(g) > 0;
     for (const s of g.pshots) {
       if (g.bubble && Math.hypot(s.x - g.bubble.x, s.y - g.bubble.y) < BUBBLE_R + 2) {
         landed(g, s);
@@ -587,7 +615,8 @@
       }
       for (const e of living) {
         if (e.state === 'dead' || e.state === 'wait' || s.gone) continue;
-        if (Math.abs(s.x - e.x) < e.r && Math.abs(s.y - e.y) < e.r + 5) {
+        const near = bending && e.state === 'whirl' ? Math.hypot(s.x - e.x, s.y - e.y) < WHIRL_R : Math.abs(s.x - e.x) < e.r && Math.abs(s.y - e.y) < e.r + 5;
+        if (near) {
           landed(g, s); hit(g, e);
           if (g.blast > 0) splashAt(g, e.x, e.y, e.id);
         }
@@ -625,11 +654,14 @@
     if (g.enemies.some(e => e.kind === 'pup' && e.state === 'dead')) g.enemies = g.enemies.filter(e => !(e.kind === 'pup' && e.state === 'dead'));
 
     // the stage is done
-    if (g.phase === 'attack' && !g.boss && !alive(g).length) {
+    if (g.phase === 'attack' && !g.boss && !alive(g).length && !oneMore(g)) {
       g.phase = 'cleared'; g.phaseT = 1.8; g.bullets = [];
       g.events.push({ t: 'cleared', stage: g.stage });
     } else if (g.phase === 'bonus') stepWreck(g, dt);
   }
+
+  // A whirlpool is due and the stage may still have an extra hammerhead for it, so the stage isn't over yet.
+  const oneMore = g => g.stage >= WHIRL_FROM && !g.boss && !g.pool && g.whirlT <= 0 && g.late < WHIRL_LATE;
 
   // ---- the whirlpool --------------------------------------------------------------------------------
   // How strong it is right now, 0 to 1: nothing while it opens, then all of it, easing in and out. While its
@@ -652,9 +684,11 @@
   function stepPool(g, dt) {
     const o = g.pool, p = g.player, e = g.enemies.find(x => x.id === o.id);
     if (e.frozen > 0) return;
+    // It's open now, so the next one is due in a while. (One frozen and broken before that didn't count.)
+    if (o.t <= POOL_WARM && o.t + dt > POOL_WARM) g.whirlT = WHIRL_NEXT * (0.8 + g.rng() * 0.4);
     o.t += dt;
     if (o.warn > 0) {
-      o.warn = Math.max(0, o.warn - dt);
+      o.warn = Math.max(0, o.warn - realOf(g, dt));
       if (!o.warn) { o.spit = o.fed; o.fed = 0; o.next = 0; g.events.push({ t: 'spit', x: o.x, y: o.y }); }
     } else if (o.spit > 0) {
       o.next -= dt;
@@ -667,10 +701,11 @@
       e.path = spline([[e.x, e.y], [e.x + (e.x < W / 2 ? 30 : -30), e.y + 90], [e.x, H + 30]]);
       e.pi = 0; e.d = 0; e.shots = 0; e.state = 'dive';
     } else if (o.fed > 0 && poolForce(g) === 1 && p.alive && p.inv <= 0 && Math.abs(p.x - o.x) < POOL_UNDER) {
-      o.warn = POOL_WARN;
+      o.warn = warnFor(g.speed || 1);
       g.events.push({ t: 'under', x: o.x, y: o.y });
     }
   }
+  const opening = (g, e) => !!g.pool && g.pool.id === e.id && g.pool.t <= POOL_WARM + POOL_EASE;
   function shutPool(g) {
     g.events.push({ t: 'poolShut', x: g.pool.x, y: g.pool.y });
     g.pool = null;
@@ -778,21 +813,31 @@
 
   // A shark leaves the formation. A hammerhead may go and open a whirlpool, or take a tiger or two along.
   function launch(g, e) {
-    const p = g.player, T = g.T;
+    const T = g.T;
     if (e.kind === 'hammer') {
       const busy = g.enemies.some(x => x.state === 'seek' || x.state === 'whirl');
-      if (!busy && g.rng() < T.whirl) {
-        // Off to one side of the ship, never right on top of it: the side with more room, so there's room to get away.
-        const bx = clamp(p.x + (p.x < W / 2 ? 1 : -1) * (70 + g.rng() * 40), 50, W - 50), side = e.x < bx ? -1 : 1;
-        e.path = spline([[e.x, e.y], [e.x + side * 24, e.y - 20], [e.x + side * 50, e.y + 30], [bx + side * 30, WHIRL_Y - 30], [bx, WHIRL_Y]]);
-        e.pi = 0; e.d = 0; e.state = 'seek';
-        g.events.push({ t: 'dive', kind: e.kind });
-        return;
-      }
+      if (!busy && g.rng() < T.whirl) { seek(g, e); return; }
       const mates = g.enemies.filter(x => x.state === 'slot' && x.kind === 'tiger' && !x.frozen && !inked(g, x) && x.row === e.row + 1 && Math.abs(x.col - e.col) <= 1).slice(0, 2);
       mates.forEach((m, i) => dive(g, m, (i ? 1 : -1) * 22, 16));
     }
     dive(g, e);
+  }
+
+  // A hammerhead sets off to open a whirlpool, off to one side of the ship and never right on top of it: the side with
+  // more room, so there's room to get away.
+  function seek(g, e, late = false) {
+    const p = g.player, bx = clamp(p.x + (p.x < W / 2 ? 1 : -1) * (95 + g.rng() * 40), 50, W - 50), side = e.x < bx ? -1 : 1;
+    e.path = spline(late ? [[e.x, e.y], [bx, WHIRL_Y]] : [[e.x, e.y], [e.x + side * 24, e.y - 20], [e.x + side * 50, e.y + 30], [bx + side * 30, WHIRL_Y - 30], [bx, WHIRL_Y]]);
+    e.pi = 0; e.d = 0; e.state = 'seek';
+    g.events.push({ t: 'dive', kind: e.kind });
+  }
+  // One more hammerhead, straight in from the side it's going to stop on. Its place in the line is the front row's middle (free, since only
+  // hammerheads line up there and none is left).
+  function lateHammer(g) {
+    const e = swimmer(g, 'hammer', 0, (COLS - 1) / 2, spline([[W / 2, -24], [W / 2, 0]]), 0);
+    e.x = g.player.x < W / 2 ? W + 20 : -20; e.y = WHIRL_Y - 50;
+    g.enemies.push(e);
+    seek(g, e, true);
   }
 
   function dive(g, e, offX = 0, offY = 0) {
@@ -853,6 +898,9 @@
   // take 2). A frozen shark breaks at any hit.
   function hit(g, e, how, dmg = 1) {
     if (e.state === 'dead') return;
+    // Until its whirlpool is all the way open a hammerhead can't be hurt, or a quick player would never see one open. (Ice stops
+    // the opening, so a frozen one breaks like any other.)
+    if (how !== 'ram' && !(e.frozen > 0) && opening(g, e)) { g.events.push({ t: 'tink', x: e.x, y: e.y, spin: true }); return; }
     e.hp = how === 'ram' || e.frozen > 0 ? 0 : Math.max(0, e.hp - dmg);
     if (e.hp > 0) { g.events.push({ t: 'hurt', x: e.x, y: e.y, kind: e.kind }); return; }
     const moving = e.state !== 'slot';
@@ -1195,20 +1243,24 @@
       g.ships = Math.min(MAX_SHIPS, g.ships + back);
       if (g.phase === 'ending' && g.ships > 0) g.phase = 'attack';     // its last ship came back in time
     }
+    // (Its last ship can have been lost while the sharks swam in, before the attack began.)
+    if (g.phase === 'attack' && g.attackAt === undefined) g.attackAt = g.time;
     // A bonus stage from before starts over, in the wreck (thaw loads it). One that was already paid for goes on.
     if (isBonus(g.stage)) Object.assign(g, { enemies: [], bullets: [], pshots: [] });
     if (Array.isArray(g.enemies)) for (const e of g.enemies) if (e && ['tow', 'beam', 'haul'].includes(e.state)) e.state = 'home';
     if (Array.isArray(g.capsules)) for (const c of g.capsules) if (c && typeof c === 'object') c.held = false;
-    Object.assign(g, { pool: null, pilot: null, bubble: null, bubbleT: BUBBLE_FIRST, wreck: null, pearls: 0 });
+    Object.assign(g, { pool: null, pilot: null, bubble: null, bubbleT: BUBBLE_FIRST, whirlT: 0, late: 0, wreck: null, pearls: 0 });
   }
 
   // The whirlpool, the pilot fish, its bubble and the wreck, each checked field by field and copied: undefined when
   // it isn't one a game could hold.
   function thawPool(o, g) {
-    const spinning = g.enemies.filter(e => e.state === 'whirl');
+    // (Only a hammerhead does this, and one at a time.)
+    const sent = g.enemies.filter(e => e.state === 'seek' || e.state === 'whirl'), spinning = sent.filter(e => e.state === 'whirl');
+    if (sent.length > 1 || sent.some(e => e.kind !== 'hammer')) return undefined;
     if (o === null) return spinning.length ? undefined : null;
     if (!o || spinning.length !== 1 || spinning[0].id !== o.id) return undefined;
-    if (!onField(o.x) || !onField(o.y) || !num(o.t, 0, 60) || !num(o.warn, 0, POOL_WARN) || !num(o.next, -1, POOL_GAP * 2)) return undefined;
+    if (!onField(o.x) || !onField(o.y) || !num(o.t, 0, 60) || !num(o.warn, 0, warnFor(Math.max(...SPEED_OF))) || !num(o.next, -1, POOL_GAP * 2)) return undefined;
     if (![o.fed, o.spit].every(n => Number.isInteger(n) && n >= 0 && n <= POOL_HOLD)) return undefined;
     return { id: o.id, x: o.x, y: o.y, t: o.t, fed: o.fed, warn: o.warn, spit: o.spit, next: o.next };
   }
@@ -1247,8 +1299,8 @@
       if (v < 5) fromV4(g);
       if (g.speed === undefined) g.speed = 1;
       if (!SAFE_TIMES.includes(g.safe) || !SPEED_OF.includes(g.speed)) return null;
-      const whole = ['stage', 'score', 'ships', 'nextExtra', 'shots', 'hits', 'kills', 'perfects', 'bosses', 'bonusHits', 'lastBonus', 'pearls', 'nextId', 'toCapsule', 'chain', 'nextVol'];
-      const real = ['sway', 'spread', 'time', 'diveT', 'phaseT', 'bubbleT'];
+      const whole = ['stage', 'score', 'ships', 'nextExtra', 'shots', 'hits', 'kills', 'perfects', 'bosses', 'bonusHits', 'lastBonus', 'pearls', 'nextId', 'toCapsule', 'chain', 'nextVol', 'late'];
+      const real = ['sway', 'spread', 'time', 'diveT', 'phaseT', 'bubbleT', 'whirlT'];
       if (!whole.every(k => Number.isInteger(g[k]) && g[k] >= 0 && g[k] <= 1e9) || !real.every(k => num(g[k]))) return null;
       if (g.stage < 1 || g.stage > 1e6 || g.ships > MAX_SHIPS || !PHASES.includes(g.phase) || g.phase === 'over') return null;
       // The next extra ship is always ahead of the score. (A game kept from when they came further apart, up to
@@ -1285,7 +1337,7 @@
       // The ship is never safe for longer than a game can make it, whatever was saved.
       p.inv = Math.min(p.inv, MOST_SAFE);
       p.invFor = num(p.invFor, 0, 1e4) ? Math.min(MOST_SAFE, Math.max(p.invFor, p.inv)) : Math.max(0, p.inv);
-      if (g.attackAt !== undefined && !num(g.attackAt)) return null;
+      if (g.attackAt === undefined ? g.phase === 'attack' : !num(g.attackAt)) return null;
       g.player = { x: clamp(p.x, SHIP_R, W - SHIP_R), alive: !!p.alive, inv: p.inv, invFor: p.invFor, dead: p.dead, cool: p.cool };
       if (!Array.isArray(g.enemies) || g.enemies.length > 80 || !Array.isArray(g.pshots) || g.pshots.length > 60 || !Array.isArray(g.bullets) || g.bullets.length > 200) return null;
       if (![...g.pshots, ...g.bullets].every(b => b && onField(b.x) && onField(b.y))) return null;
@@ -1328,8 +1380,8 @@
   return {
     W, H, SHIP_Y, SHIP_R, SHIP_SPEED, DRAG_SPEED, COLS, KINDS, FORMATIONS, WAYS_IN, BONUS_EVERY, BONUS_AT, BOSS_EVERY,
     BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA, MAX_SHIPS,
-    WHIRL_Y, POOL_DROP, POOL_WARM, POOL_OPEN, POOL_PULL, POOL_UNDER, POOL_REACH, POOL_CORE, POOL_HOLD, POOL_WARN, SPIT_SPEED,
-    BUBBLE_FROM, BUBBLE_R, PILOT_CHEW, PILOT_REST, WALLS, WALL_H, WRECK_AHEAD, WRECK_LEN, PEARL_R, DROPPED,
+    WHIRL_Y, POOL_DROP, POOL_WARM, POOL_EASE, POOL_OPEN, POOL_PULL, POOL_UNDER, POOL_REACH, POOL_CORE, POOL_HOLD, POOL_WARN, SPIT_SPEED, WHIRL_FROM, WHIRL_NEXT, WHIRL_LATE, WHIRL_R, warnFor,
+    BUBBLE_FROM, BUBBLE_FIRST, BUBBLE_NEXT, BUBBLE_AGAIN, BUBBLE_R, PILOT_CHEW, PILOT_REST, WALLS, WALL_H, WRECK_AHEAD, WRECK_LEN, PEARL_R, DROPPED,
     SHOT_GAP, SAFE_TIME, SAFE_TIMES, MOST_SAFE, SPEEDS, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
     BLAST_TIME, BLAST_R, SPECIALS, CARRIES, ZAP_POWER, ZAP_STRONG, ZAP_GAP, FREEZE_R, FREEZE_TIME, INK_R, INK_TIME, SPIKE_SPEED, CRITTER_POINTS,
     BOSS, BOSS_NAME, BOSS_POINTS, FIN_POINTS,

@@ -89,7 +89,14 @@
   position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 58; padding: 8px 18px; border-radius: 10px;
   background: rgba(0, 0, 0, 0.7); color: #f5eaff; font: 700 18px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
+/* The TV draws the page half as big again (zoom 1.5 on body, tv.css), so the layer measures the screen in those bigger
+   pixels. The card stays in the middle, inside the outer 5% some TVs cut off, however much it says. A long list of
+   High scores slides inside the card, so the buttons around it stay in sight (the arrows slide it, end-window.js). */
+html.tv .ew-layer { height: calc(var(--app-h, 100dvh) / 1.5 - var(--ew-top, 0px)); padding: 38px 66px; }
 html.tv .ew-card { max-width: 520px; }
+html.tv .ew-card.ew-scores-view { display: flex; flex-direction: column; }
+html.tv .ew-card.ew-scores-view > * { flex: 0 0 auto; }
+html.tv .ew-card.ew-scores-view .ew-list { flex: 0 1 auto; min-height: 120px; overflow-y: auto; scrollbar-width: none; }
 
 /* A phone turned sideways: the score on the left, the buttons on the right, no scrolling. */
 @media (orientation: landscape) and (max-height: 500px) {

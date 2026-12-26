@@ -30,12 +30,14 @@
   let coverPaused = false; // paused because the top bar's menu opened over it
   const COUNT_EACH = 0.8;
   const live = () => state === 'playing' || state === 'counting';
+  let lastMouse = null;    // where the mouse was when it slid off the game, for as long as nothing else steers
   let pointerX = null;     // where a finger or mouse wants the ship (world units)
   let keys = { left: false, right: false };
   let fireQueued = false, fireHeld = false, touching = false, finger = null;
   let auto = false;        // Auto shoot is on: the ship shoots as if the button were held down
   let counted = false;
   let bolts = [], rings = [];   // lightning jumping between sharks, and rings spreading from a burst or a comet
+  let crumbs = [], crumbAt = 0; // what falls out of the pilot fish's mouth while it chews
   let leaving = [];             // pilot fish swimming off after their ship was lost
   const now = () => performance.now() / 1000;
   const mult = () => E.comboOf(g.chain);
@@ -80,8 +82,8 @@
     state = 'ready'; coverPaused = false;
     showOptions();
     counted = false;
-    particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = []; leaving = [];
-    fireQueued = false; touching = false; finger = null;
+    particles = []; floats = []; flash = 0; banner = null; bump = 0; bolts = []; rings = []; leaving = []; crumbs = [];
+    fireQueued = false; touching = false; finger = null; lastMouse = null;
     $('pauseBtn').textContent = '⏸';
     shell.hideOver();
     document.body.dataset.state = 'ready';
@@ -176,6 +178,7 @@
     $('ships').textContent = g.ships > 0 ? `🚀×${g.ships}` : '–';
     fitIn($('best'), fmt(shell.best('classic')));
   }
+  const bannerShown = () => !!banner && live();
   function say(title, text, secs = 1.6) { banner = { title, text, t: secs, dur: secs }; }
   function sayStage() {
     if (g.boss) say(`Stage ${g.stage}: ${E.BOSS_NAME}`, 'Shoot off its fins, and hit its mouth when the jaws open!', 2.6);
@@ -257,13 +260,23 @@
     if (state === 'playing' && !help.isOpen) {
       const input = { fire: fireQueued, hold: fireHeld || touching || auto || (TvPlay.on && tvPlaying) };
       fireQueued = false;
-      if (pointerX != null) input.x = pointerX;
+      // (A mouse that slid off the game keeps the ship where it left while a whirlpool is open, or the whirlpool would
+      // take a ship nobody is steering.)
+      const to = pointerX != null ? pointerX : g.pool ? lastMouse : null;
+      if (to != null) input.x = to;
       else input.move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       E.step(g, dt, input);
       react();
       // The wreck rushes by, so the stars do too (not on a device that asks for less motion).
       scroll += dt * (g.phase === 'bonus' && !calmly() ? 4 : 1);
     }
+    if (state === 'playing' && g.pilot && g.pilot.chew > 0 && !calmly() && (crumbAt -= dt) <= 0) {
+      crumbAt = 0.3;
+      const k = fishSize(), a = g.pilot.ang;
+      crumbs.push({ x: g.pilot.x + Math.cos(a) * 10 * k, y: g.pilot.y + Math.sin(a) * 10 * k + 2, vx: (Math.random() - 0.5) * 24, life: 0.7 });
+    }
+    for (const q of crumbs) { q.x += q.vx * dt; q.y += 38 * dt; q.life -= dt; }
+    crumbs = crumbs.filter(q => q.life > 0);
     for (const f of leaving) { f.life -= dt; f.x += f.side * 70 * dt; f.y -= 150 * dt; }
     leaving = leaving.filter(f => f.life > 0);
     for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
@@ -332,7 +345,7 @@
         Blip.tone([1400 - ev.n * 90, 500], 0.06, { type: 'sawtooth', volume: 0.03 + ev.power / 3000 });
         burst(ev.x2, ev.y2, '#e8fbff', 6);
       } else if (ev.t === 'combo') { bump = 1; Blip.tune([[784, 0.06], [1175, 0.12]], { type: 'square', volume: 0.05 }); }
-      else if (ev.t === 'tink') { if (now() - tinkAt > 0.07) { tinkAt = now(); Blip.tone(1400, 0.03, { type: 'square', volume: 0.02 }); } }
+      else if (ev.t === 'tink') { if (ev.spin) burst(ev.x, ev.y + 12, '#ffffff', 4); if (now() - tinkAt > 0.07) { tinkAt = now(); Blip.tone(1400, 0.03, { type: 'square', volume: 0.02 }); } }
       else if (ev.t === 'bossHurt') { Blip.tone([500, 250], 0.08, { type: 'sawtooth', volume: 0.05 }); burst(ev.x, ev.y, '#ff4f7a', 8); }
       else if (ev.t === 'finOff') {
         shake = 8; Blip.noise(0.3, 0.14); burst(ev.x, ev.y, '#ffd23f', 30); burst(ev.x, ev.y, '#ffffff', 14);
@@ -655,6 +668,17 @@
     ctx.restore();
   }
 
+  // How big the pilot fish is drawn: bigger on a small screen, so what it's doing can be seen on a phone.
+  const fishSize = () => Math.min(1.8, Math.max(1.25, 1.6 / scale()));
+  // While it chews, it's a little see-through, crumbs fall from its mouth, and a ring around it runs down with the time
+  // until it can eat again.
+  function chewing(ctx, f, k) {
+    const left = f.chew / E.PILOT_CHEW, r = 15 * k, top = -Math.PI / 2;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,6,16,0.7)';
+    ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = PILOT; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(f.x, f.y, r, top, top + Math.PI * 2 * left); ctx.stroke();
+  }
   // The pilot fish, nose toward +x: yellow with dark bands. full: its cheeks are stuffed while it chews.
   const PILOT = '#ffd23f';
   function pilotFish(ctx, f, now, k = 1, full = false) {
@@ -679,7 +703,7 @@
   // The bubble it's stuck in.
   function bubble(ctx, b, now) {
     const y = b.y + Math.sin(now * 2) * (calmly() ? 0 : 3);
-    pilotFish(ctx, { x: b.x, y, ang: b.dir > 0 ? 0 : Math.PI }, now, 1.1);
+    pilotFish(ctx, { x: b.x, y, ang: b.dir > 0 ? 0 : Math.PI }, now, 1.3);
     const shine = ctx.createRadialGradient(b.x - 6, y - 7, 1, b.x, y, E.BUBBLE_R);
     shine.addColorStop(0, 'rgba(255,255,255,0.45)'); shine.addColorStop(0.5, 'rgba(159,246,255,0.12)'); shine.addColorStop(1, 'rgba(159,246,255,0.3)');
     ctx.fillStyle = shine; ctx.strokeStyle = '#9ff6ff'; ctx.lineWidth = 2;
@@ -967,7 +991,15 @@
       if (e.carry) carryGlow(ctx, e, now);
       if (e.kind === 'squid') squid(ctx, e, now);
       else if (e.kind === 'puffer') puffer(ctx, e, now);
-      else shark(ctx, e.state === 'whirl' && !e.frozen && !calmly() ? { ...e, ang: now * 13 } : e, now);
+      else if (e.state === 'whirl') {
+        // Drawn as big as the circle a shot can hit it in while it spins.
+        const spin = ctx.createRadialGradient(e.x, e.y, E.WHIRL_R * 0.3, e.x, e.y, E.WHIRL_R);
+        spin.addColorStop(0, 'rgba(200,107,255,0.1)'); spin.addColorStop(0.85, 'rgba(200,107,255,0.34)'); spin.addColorStop(1, 'rgba(200,107,255,0)');
+        ctx.fillStyle = spin; ctx.beginPath(); ctx.arc(e.x, e.y, E.WHIRL_R, 0, Math.PI * 2); ctx.fill();
+        // (A white edge while its whirlpool opens and shots bounce off it.)
+        if (g.pool && g.pool.t <= E.POOL_WARM + E.POOL_EASE) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(e.x, e.y, E.WHIRL_R - 4, 0, Math.PI * 2); ctx.stroke(); }
+        shark(ctx, { ...e, r: e.r * 1.6, ang: !e.frozen && !calmly() ? now * 13 : e.ang }, now);
+      } else shark(ctx, e, now);
       if (e.frozen > 0) iceBlock(ctx, e, now);
       if (E.inked(g, e)) inkedOver(ctx, e);
     }
@@ -1036,8 +1068,15 @@
       ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, 18, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     // the pilot fish beside it, or swimming off without it
-    if (g.pilot) pilotFish(ctx, g.pilot, now, 1 + (big - 1) * 0.5, g.pilot.chew > 0);
-    for (const f of leaving) { ctx.globalAlpha = Math.min(1, f.life * 2); pilotFish(ctx, { ...f, ang: Math.atan2(-150, f.side * 70) }, now, 1 + (big - 1) * 0.5); }
+    if (g.pilot) {
+      const full = g.pilot.chew > 0;
+      ctx.globalAlpha = full ? 0.75 : 1; pilotFish(ctx, g.pilot, now, fishSize(), full); ctx.globalAlpha = 1;
+      if (full) chewing(ctx, g.pilot, fishSize());
+    }
+    ctx.fillStyle = '#ff8fb5';
+    for (const q of crumbs) { ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2.5)); ctx.beginPath(); ctx.arc(q.x, q.y, 1.7, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    for (const f of leaving) { ctx.globalAlpha = Math.min(1, f.life * 2); pilotFish(ctx, { ...f, ang: Math.atan2(-150, f.side * 70) }, now, fishSize()); }
     ctx.globalAlpha = 1;
 
     for (const q of particles) {
@@ -1117,7 +1156,8 @@
       ctx.fillText(`${g.bonusHits} of ${E.BONUS_COUNT}`, E.W - 10, 10 + 6 * big);
     }
 
-    if (banner && state !== 'over') {
+    // (Not while the game is paused: "Paused" is written in the same place. They're back when it goes on.)
+    if (bannerShown()) {
       const a = Math.min(1, banner.t * 3, (banner.dur - banner.t) * 5 + 0.2);
       ctx.globalAlpha = Math.max(0, a);
       ctx.textAlign = 'center';
@@ -1155,7 +1195,7 @@
     wantStart();
   });
   stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') pointerX = toWorld(e); });
-  stage.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { pointerX = null; touching = false; } });
+  stage.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { if (pointerX != null) lastMouse = pointerX; pointerX = null; touching = false; } });
   window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') touching = false; });
   // A finger steers from anywhere on the game, the score row or the empty page around them, so it needn't cover
   // the ship. The first finger down is the one that steers; a second one changes nothing.
@@ -1163,7 +1203,7 @@
   window.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || finger != null || !playArea(e.target) || help.isOpen || covered()) return;
     if (state !== 'ready' && !live() && state !== 'paused') return;
-    finger = e.pointerId; touching = true; pointerX = toWorld(e); fireQueued = true;
+    finger = e.pointerId; touching = true; lastMouse = null; pointerX = toWorld(e); fireQueued = true;
     wantStart();
   });
   window.addEventListener('pointermove', e => { if (e.pointerId === finger) pointerX = toWorld(e); });
@@ -1186,8 +1226,8 @@
       if (p ? at !== $('newBtn') : !onButton && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); resume(); }
       return;
     }
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = null; e.preventDefault(); }
-    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = null; e.preventDefault(); }
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; pointerX = lastMouse = null; e.preventDefault(); }
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; pointerX = lastMouse = null; e.preventDefault(); }
     else if (e.key === ' ' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!e.repeat) fireQueued = true;
@@ -1299,9 +1339,9 @@
     },
     {
       emoji: '🐟', title: 'The pilot fish',
-      html: `<p>From stage 2, look for a <b>bubble</b> floating by. Shoot it to let out a pilot fish, the little striped fish that swim along with sharks.</p>
+      html: `<div class="sh-snug"><p>From stage 2, look for a <b>bubble</b> floating by. Shoot it to let out a pilot fish, the little striped fish that swim along with sharks.</p>
         <p>It eats shots that are about to hit you, one at a time, and needs a while to chew. Now and then it fetches a capsule you couldn't get to.</p>
-        <div class="tut-tip">It swims off when you lose a ship. Another one will come along.</div>`
+        <div class="tut-tip">It swims off when you lose a ship. Another one will come along.</div></div>`
     },
     {
       emoji: '🦈', title: 'Tougher sharks',
@@ -1381,7 +1421,7 @@
     }
   });
 
-  if (navigator.webdriver) window.SharksTest = { chosen, newGame, game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats, banner: () => banner, leaving: () => leaving };
+  if (navigator.webdriver) window.SharksTest = { chosen, newGame, game: () => g, state: () => state, engine: E, blastTimer, safeLook: () => safeLook(g.player, now()), floats: () => floats, banner: () => banner, bannerShown, fishSize, crumbs: () => crumbs, leaving: () => leaving };
 
   newGame();
   requestAnimationFrame(frame);
