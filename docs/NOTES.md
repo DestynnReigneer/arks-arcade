@@ -14,6 +14,8 @@ order they were clicked, and keep the rest pinned here.
 - **While a game is being hosted and the page is scrolled,** the LIVE button takes the trophy's place, because both don't fit.
   They swap when LIVE is half faded in and can be tapped, so one of them is always there. Up to 350 wide only the helm
   stands beside LIVE, because the logo would be 9 pixels tall.
+- **The trophy's pink number is back** (`paintTrophies` in `hub.js`): how many leaderboards the person signed in is in 1st
+  place on. It was lost by accident on 2026-11-14. It's asked for once a visit and once each time someone else plays.
 - **Without the owner's logos** the plain title (with `ARCADE_NAME` in front of it) gets smaller for its room, down to 10
   pixels, and then ends in an ellipsis (`--title-em` from `hub.js`).
 - **A word solved while a second tab opens keeps its score:** only one tab at a time tells the arcade that a paused game is over
@@ -3101,7 +3103,7 @@ The maintainer's call, the same in all three ARKS apps, from an approved mockup.
 Built from the mockup the maintainer approved, with their answers to its three questions.
 
 - **The trophy** sits beside who's playing in the home page's top bar and opens `trophies.html`. Its pink number is
-  how many boards the person playing is #1 on (`GET /api/trophies?summary=1`, painted by `public/hub.js`).
+  how many leaderboards the person playing is in 1st place on (`GET /api/trophies?summary=1`, painted by `public/hub.js`).
 - **The page** (`public/trophies.*`): the Trophy Shelf (boards you're #1 on, top 3 on, and on), your closest climb
   (the smallest real gap to the score right above yours, with Go get it), filters (Every game, Only mine and the four
   kinds of game), and one card per game with its boards. A board opens to its top 10 with a Play button. A guest sees

@@ -96,3 +96,91 @@ test('the trophy stays until LIVE is half there', async ({ page, isMobile }) => 
   expect(early.every(s => s.trophy && !s.tap)).toBe(true);
   expect(late.every(s => !s.trophy && s.tap)).toBe(true);
 });
+
+// The trophy's number: whoever is signed in, how many leaderboards they're in 1st place on.
+const as = (page, id, name) => page.evaluate(([i, n]) => ArcadeProfile.set(i ? { id: i, name: n, avatar: 'shiba:2', token: `${i}.token` } : { guest: true, name: 'Guest 7', avatar: 'shiba:2' }), [id, name]);
+const trophies = page => page.evaluate(() => { const l = document.getElementById('trophyLink'), n = document.getElementById('trophyN'); return { n: n.getClientRects().length ? n.textContent : '', title: l.title, heard: l.getAttribute('aria-label') }; });
+const says = n => { const t = n ? `Trophy Room. You're in 1st place on ${n} leaderboard${n === 1 ? '' : 's'}.` : 'Trophy Room'; return { n: n ? String(n) : '', title: t, heard: t }; };
+test('the trophy says how many leaderboards the person playing is in 1st place on', async ({ page }) => {
+  await quietFonts(page);
+  await page.addInitScript(() => { if (!localStorage.getItem('arcade.profile')) localStorage.setItem('arcade.profile', JSON.stringify({ guest: true, name: 'Guest 7', avatar: 'shiba:2' })); });
+  const gold = { p1: 3, p2: 1, p3: 0 }, asked = [];
+  let hold = null;
+  await page.route('**/api/trophies?summary=1', async r => {
+    const who = (r.request().headers()['x-profile-token'] || '').split('.')[0];
+    asked.push(who);
+    if (hold && who === hold.who) await hold.until;
+    await r.fulfill({ json: { gold: gold[who] || 0, you: true } }).catch(() => {});
+  });
+  await openPage(page, '/');
+  expect(await trophies(page)).toEqual(says(0));
+  expect(asked).toEqual([]);   // (nobody asks for a guest)
+  await as(page, 'p1', 'Ana');
+  await expect.poll(() => trophies(page)).toEqual(says(3));
+  // Someone else plays, and the arcade is slow: the last person's number is gone at once.
+  let go;
+  hold = { who: 'p2', until: new Promise(done => { go = done; }) };
+  await as(page, 'p2', 'Ben');
+  expect(await trophies(page)).toEqual(says(0));
+  // …and back to the first one before that's answered: the late answer changes nothing.
+  await as(page, 'p1', 'Ana');
+  await expect.poll(() => trophies(page)).toEqual(says(3));
+  go();
+  await page.waitForTimeout(300);
+  expect(await trophies(page)).toEqual(says(3));
+  hold = null;
+  await as(page, 'p2', 'Ben');
+  await expect.poll(() => trophies(page)).toEqual(says(1));
+  await as(page, 'p3', 'Cy');
+  await as(page, null);
+  await page.waitForTimeout(300);
+  expect(await trophies(page)).toEqual(says(0));
+  // One question for each person who started playing, and none for the same person again.
+  expect(asked).toEqual(['p1', 'p2', 'p1', 'p2', 'p3']);
+  await as(page, 'p1', 'Ana');
+  await as(page, 'p1', 'Ana B');
+  await expect.poll(() => trophies(page)).toEqual(says(3));
+  expect(asked.length).toBe(6);
+});
+
+for (const width of [320, 360, 390, 412]) {
+  test(`the trophy's number at ${width} wide, at the top and while it swaps with LIVE`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a phone\'s bar');
+    await quietFonts(page);
+    await page.setViewportSize({ width, height: 760 });
+    await page.route('**/api/custom', r => r.fulfill({ json: { brand: { avatar: LOGO, wide: LOGO, square: LOGO }, sprites: [], coin: [], clips: [], images: [], surprise: 0 } }));
+    await page.route('**/api/lobby', r => r.fulfill({ json: { rooms: [room, { ...room, code: 'EFGH' }, { ...room, code: 'JKLM' }] } }));
+    let gold = 1;
+    await page.route('**/api/trophies?summary=1', r => r.fulfill({ json: { gold, you: true } }));
+    for (gold of [1, 12]) {
+      await openPage(page, '/');
+      await page.evaluate(() => scrollTo(0, 0));
+      await expect(page.locator('#lockup')).toBeVisible();
+      await as(page, null);
+      await as(page, 'p1', 'Ana');
+      await expect.poll(() => trophies(page)).toEqual(says(gold));
+      const look = () => page.evaluate(() => {
+        const box = s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return r.width > 4 ? r : null; };
+        const n = box('#trophyN'), chip = box('#playerChip'), logo = box('#lockup'), l = document.getElementById('liveDock');
+        return { fade: Number(l.style.opacity) || 0, swapped: !l.inert, live: !!box('#liveDock'), number: !!n, clear: !n || (n.left >= chip.right && n.right <= logo.left - 2 && n.top >= 0), whole: !n || document.getElementById('trophyN').scrollWidth <= n.width + 1 };
+      });
+      await page.waitForTimeout(300);
+      expect(await look()).toMatchObject({ number: true, clear: true, whole: true, live: false });
+      const shot = async where => { if (process.env.HEADER_SHOTS) await page.screenshot({ path: `${process.env.HEADER_SHOTS}/trophy-${width}-${gold}-${where}.png`, clip: { x: 0, y: 0, width, height: 80 } }); };
+      await shot('top');
+      // Just before the middle of the swap the trophy and its number are there; just after it LIVE is.
+      let before = null, after = null;
+      for (let y = 0; y < 1600 && !after; y += 4) {
+        await page.evaluate(to => new Promise(done => { scrollTo(0, to); requestAnimationFrame(() => requestAnimationFrame(done)); }), y);
+        const s = await look();
+        if (!s.swapped && s.fade > 0.4) { if (!before) { await page.waitForTimeout(300); await shot('almost'); } before = await look(); }
+        if (s.swapped) after = s;
+      }
+      expect(before).toMatchObject({ number: true, clear: true, whole: true, live: false });
+      await page.waitForTimeout(600);
+      expect(await look()).toMatchObject({ number: false, live: true });
+      await shot('swapped');
+      await as(page, null);   // (or the next time it opens asks who's playing)
+    }
+  });
+}
