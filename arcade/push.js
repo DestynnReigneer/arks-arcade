@@ -102,11 +102,14 @@ function createPush({ arks }) {
   function routes() {
     const router = express.Router();
     router.use('/api/push', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-    // Turning them on and off, from one address. The page asks for the key once per visit.
+    // Turning them on and off, from one address.
     router.use(['/api/push/subscribe', '/api/push/unsubscribe'], rateLimit({
       windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
       message: { error: 'Too many tries, wait a few minutes, then try again.' }
     }));
+    // Looking is cheaper, and a whole house can share one address.
+    router.use('/api/push/check', rateLimit({ windowMs: 10 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false,
+      message: { error: 'Too many tries, wait a few minutes, then try again.' } }));
     const signedIn = async (req, res) => {
       let me = null;
       try { me = await arks.current(req); } catch { /* treated as signed out */ }
@@ -127,6 +130,18 @@ function createPush({ arks }) {
       if (!sub || typeof sub !== 'object') return res.status(400).json({ error: 'There was no subscription to save.' });
       try { fromService(res, await arks.client.appCall('POST', '/push/subscribe', { session: me.sessionId, subscription: sub })); }
       catch { res.status(503).json({ error: 'Notifications can\'t be turned on right now. Try again in a minute or two.' }); }
+    });
+    // { endpoint }: does this device still get them? on is true, false, or null when the sign-in service can't say
+    // (it's away, or an older one).
+    router.post('/api/push/check', async (req, res) => {
+      const me = await signedIn(req, res);
+      if (!me) return;
+      let on = null;
+      try {
+        const r = await arks.client.appCall('POST', '/push/check', { session: me.sessionId, endpoint: String((req.body || {}).endpoint || '') });
+        if (r.status === 200 && typeof r.data.on === 'boolean') on = r.data.on;
+      } catch { /* it can't say right now */ }
+      res.json({ on });
     });
     router.post('/api/push/unsubscribe', async (req, res) => {
       const me = await signedIn(req, res);

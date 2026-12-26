@@ -366,7 +366,7 @@
     S.es.addEventListener('state', e => applySnap(JSON.parse(e.data)));
     S.es.addEventListener('closed', () => { roomGone(); toast('The host closed the lobby.'); });
     // The card saying who removed them and why comes from removal.js.
-    S.es.addEventListener('removed', () => { roomGone(); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
+    S.es.addEventListener('removed', () => { roomGone(); if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.'); });
     // The same person opened the game on another device (or in another tab), so this one is out of it.
     const moved = () => { roomGone(); ArcadeLive.elsewhere('chess', code, enterRoom); };
     S.es.addEventListener('taken', moved);

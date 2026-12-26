@@ -219,7 +219,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   // screen: this device (a TV) hosts and shows the game, and doesn't play.
   // profile: the host's { id, name }.
   // kid: the lobby is being made on a kid's or a teen's device (arcade/adult-join.js), which its host seat remembers.
-  function createRoom({ name, level, drinking, options, screen = false, profile = null, kid = false }) {
+  // dev: the key of the device making it, for a ban (arcade/removals.js).
+  function createRoom({ name, level, drinking, options, screen = false, profile = null, kid = false, dev = null }) {
     roomForMore();
     const lv = levelOf(level);
     const t = {
@@ -236,6 +237,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     }
     const host = addPlayer(t, name || 'Host', null, profile);
     host.kid = !!kid;
+    host.dev = dev || null;
     host.ready = true;
     t.hostId = host.id;
     saved.saveNow(t.id, pack(t));
@@ -410,6 +412,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   }
 
   function startRoom(code, playerId, token) {
+    require('./removals').tidy(game, code);
     const t = room(code);
     const p = authenticate(t, playerId, token);
     if (p.id !== t.hostId) throw fail('Only the host can start.', 403);
@@ -541,6 +544,9 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: x.name, profileId: x.profileId || null, dev: x.dev || null } };
   }
   require('./removals').register(game, { title, find, remove });
+  // The seats a ban can take someone out of.
+  require('./removals').waiting(game, () => [...tables.values()].filter(t => t.kind === 'room' && !playing(t)).flatMap(t => [...t.players.values()].filter(p => p.token).map(p => (
+    { code: t.id, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: t.clients, leave: () => leaveRoom(t.id, p.id, p.token) }))));
 
   function sweep() {
     const cutoff = Date.now() - TTL_MS;

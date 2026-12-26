@@ -23,11 +23,16 @@ window.ArcadePush = (() => {
   };
   const same = (a, b) => !!a && !!b && a.byteLength === b.byteLength && new Uint8Array(a).every((x, i) => x === b[i]);
   const OOPS = 'Something went wrong, wait a moment and try again.';
-  const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined })
     .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || OOPS); return d; });
 
   let reg = null;
   const worker = async () => reg || (reg = await navigator.serviceWorker.register('sw.js'));
+
+  // One at a time, in every tab: the browser has its subscription a moment before the sign-in service knows, and
+  // asking in between would get a no and end it.
+  const alone = run => (navigator.locks ? navigator.locks.request('arcade-push', run) : run());
 
   // Where this device stands, for the profile card's switch.
   async function status() {
@@ -40,27 +45,34 @@ window.ArcadePush = (() => {
     if (!supported()) return { state: apple() && !installed() ? 'tip' : 'none' };
     const r = await worker().catch(() => null);
     if (!r) return { state: 'none' };
-    const sub = await r.pushManager.getSubscription().catch(() => null);
     const wanted = toBytes(key.publicKey);
-    if (sub && Notification.permission === 'granted') {
-      if (same(sub.options && sub.options.applicationServerKey, wanted)) {
-        // Hand it over again: it keeps the sign-in service's copy fresh.
-        post('/api/push/subscribe', { subscription: sub.toJSON() }).catch(() => {});
-        return { state: 'on', sub, wanted };
+    const sub = await alone(async () => {
+      const s = await r.pushManager.getSubscription().catch(() => null);
+      if (!s || Notification.permission !== 'granted') return null;
+      if (same(s.options && s.options.applicationServerKey, wanted)) {
+        // They may have been stopped from the person's account page since. Only a clear no turns them off here.
+        const { on } = await post('/api/push/check', { endpoint: s.endpoint }).catch(() => ({}));
+        if (on !== false) return s;
       }
-      await sub.unsubscribe().catch(() => {});
-    }
+      await s.unsubscribe().catch(() => {});
+      return null;
+    });
+    if (sub) return { state: 'on', sub, wanted };
     return { state: Notification.permission === 'denied' ? 'blocked' : 'off', wanted };
   }
   // Throws an Error whose message can be shown as it is; `blocked` is set when the browser said no for good.
   async function turnOn(wanted) {
     try {
-      // The device asks "Allow notifications?" here.
+      // The device asks "Allow notifications?" here. It can stay up for as long as they like, so nothing waits for it.
+      const answer = await Notification.requestPermission();
+      if (answer !== 'granted') throw Object.assign(new Error(answer), { name: answer === 'denied' ? 'AbortError' : 'NotAllowedError' });
       const r = await worker();
-      const s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
-      try { await post('/api/push/subscribe', { subscription: s.toJSON() }); }
-      catch (e) { await s.unsubscribe().catch(() => {}); throw e; }
-      return s;
+      return await alone(async () => {
+        const s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
+        try { await post('/api/push/subscribe', { subscription: s.toJSON() }); }
+        catch (e) { await s.unsubscribe().catch(() => {}); throw e; }
+        return s;
+      });
     } catch (e) {
       if (Notification.permission === 'denied') throw Object.assign(new Error('blocked'), { blocked: true });
       // A plain Error is the arcade's own message; the browser's own errors get ours.
@@ -70,10 +82,10 @@ window.ArcadePush = (() => {
           : e && e.name === 'Error' && e.message ? e.message : OOPS);
     }
   }
-  async function turnOff(sub) {
+  const turnOff = sub => alone(async () => {
     await post('/api/push/unsubscribe', { endpoint: sub.endpoint });
     await sub.unsubscribe();
-  }
+  });
 
   // The steps are Chrome's own names for things: Permissions on an Android device, Site settings on a computer.
   const android = () => /Android/.test(navigator.userAgent);

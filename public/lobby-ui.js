@@ -162,7 +162,7 @@ window.LobbyUI = (() => {
     const post = async text => {
       if (busy || !text.trim()) return;
       busy = true;
-      try { await send(text); input.value = ''; } catch (e) { if (window.ArcadeKit) ArcadeKit.toast(e.message); } finally { busy = false; }
+      try { await send(text); if (input.value === text) input.value = ''; } catch (e) { if (window.ArcadeKit) ArcadeKit.toast(e.message); } finally { busy = false; }
     };
     for (const q of QUICK) {
       const b = make('button', '', q);
@@ -172,15 +172,15 @@ window.LobbyUI = (() => {
     }
     form.addEventListener('submit', e => { e.preventDefault(); post(input.value); });
 
-    let lastId = null;
+    let shown = null;   // what's on the screen now, so the same messages aren't drawn again
     function render(messages, { muted = false } = {}) {
       input.disabled = go.disabled = smile.disabled = muted;
       if (muted) panel.classList.add('hidden');
       for (const b of quick.children) b.disabled = muted;
       input.placeholder = muted ? 'The host muted you' : 'Say something…';
-      const newest = messages.length ? messages[messages.length - 1].id : null;
-      if (newest === lastId) return;
-      lastId = newest;
+      const now = JSON.stringify(messages.map(m => [m.id, m.text]));
+      if (now === shown) return;
+      shown = now;
       lines.replaceChildren();
       if (!messages.length) lines.append(make('div', 'lb-sys', 'Nobody has said anything yet. Say hi!'));
       for (const m of messages) {

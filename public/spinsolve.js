@@ -1672,7 +1672,7 @@
       if (S.es !== es) return;
       const text = S.playing ? 'The host removed you from the game.' : 'The host removed you from the lobby.';
       exitRoom();
-      if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast(text, 5000);
+      if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast(text, 5000);
     });
     es.addEventListener('moved', () => { if (S.es === es) { exitRoom(); toast('The host switched the game mode to adult, you have been removed.', 8000); } });
     es.addEventListener('left', () => { if (S.es === es) exitRoom(); });
