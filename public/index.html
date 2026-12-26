@@ -372,15 +372,21 @@
   @keyframes turn { 0% { transform: rotateY(0) } 45% { transform: rotateY(360deg) } 100% { transform: rotateY(360deg) } }
 
   @media (max-width: 560px) {
-    .top-bar.docked .lockup .helm { width: 24px; height: 24px; }
-    .top-bar.docked .lockup .wide, .top-bar.docked .lockup .word { height: 24px; }
     .live-dock .word { display: none; }
     .top-bar .player-chip span, .top-bar .player-chip small { display: none; }
-    .top-bar .player-chip { padding: 1px; height: 28px; }
-    .lockup { gap: 6px; min-width: 0; }
+    /* The profile button keeps its size, and the logo is as big as the room that leaves: 36 + 6 + 28 for the buttons on
+       each side, 14 on each side of the logo and the bar's edges. */
+    .top-bar .player-chip { flex: none; justify-content: center; width: 36px; height: 36px; padding: 1px; }
+    .top-bar .lockup { --bit: calc((100vw - 226px) / var(--lock-w, 210)); gap: min(6px, calc(var(--bit) * 6)); min-width: 0; }
     .ah-brand h1 { font-size: 18px; letter-spacing: 2px; }
-    .lockup .helm { width: 30px; height: 30px; }
-    .lockup .wide, .lockup .word { height: 32px; }
+    .top-bar .lockup .helm { width: min(30px, calc(var(--bit) * 30)); height: min(30px, calc(var(--bit) * 30)); }
+    .top-bar .lockup .wide, .top-bar .lockup .word { height: min(32px, calc(var(--bit) * 32)); }
+    .ah.top-bar.docked .lockup .helm { width: min(24px, calc(var(--bit) * 30)); height: min(24px, calc(var(--bit) * 30)); }
+    .ah.top-bar.docked .lockup .wide, .ah.top-bar.docked .lockup .word { height: min(24px, calc(var(--bit) * 32)); }
+    /* While someone's hosting and the page is scrolled, the LIVE button takes the trophy's place, and the logo makes room. */
+    .top-bar .ah-side:has(.live-dock.in:not(.hidden)) .trophy { display: none; }
+    .ah-bar:has(.live-dock.in:not(.hidden)) .lockup { --bit: calc((100vw - 270px) / var(--lock-w, 210)); }
+    .live-dock.in { padding: 0 9px; }
     .foot-logo img { height: 100px; }
     h1 { font-size: 26px; }
   }
