@@ -26,6 +26,7 @@ const profiles = () => require('./profiles');
 
 // The games that can be paused this way, and the page each one opens on.
 const GAMES = {
+  wordless: { label: 'Wordless', page: 'wordless.html' },
   sharks: { label: 'Space Sharks', page: 'sharks.html' },
   snake: { label: 'Snake', page: 'snake.html' },
   blocks: { label: 'Block Drop', page: 'blocks.html' },
