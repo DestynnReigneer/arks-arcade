@@ -162,7 +162,8 @@ window.ArcadePaused = (() => {
       const { paused, went = [], waiting: rest } = await r.json();
       // A game started, and was kept, while this was being asked: what waited goes on waiting with the arcade.
       const still = read(k);
-      if ((still ? still.stamp : '') !== (local ? local.stamp : '')) return null;
+      // (Anything else that changed meanwhile, like a second look that was asked at the same time: it looks once more.)
+      if ((still ? still.stamp : '') !== (local ? local.stamp : '')) return still && wasKept(k).includes(still.stamp) ? null : find(game);
       const theirs = paused && paused.state && paused.stamp ? { state: paused.state, detail: paused.detail || '', at: paused.at || 0, stamp: paused.stamp, sent: true, ...(paused.run ? { run: paused.run, far: paused.far || 0 } : {}) } : null;
       others.set(game, rest || 0);
       const take = rec => { write(k, rec); return rec; };

@@ -93,7 +93,7 @@ window.ArcadeLive = (() => {
     const tag = document.createElement('span');
     tag.className = 'away-tag';
     tag.textContent = 'Away';
-    tag.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10px;line-height:1.5;font-weight:700;letter-spacing:0;background:#3a2f5e;color:#fff;vertical-align:middle';
+    tag.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:max(10px,.72em);line-height:1.5;font-weight:700;letter-spacing:0;background:#3a2f5e;color:#fff;vertical-align:middle';
     return tag;
   }
 

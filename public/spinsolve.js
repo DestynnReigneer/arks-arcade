@@ -1457,7 +1457,7 @@
     S.puzzle = null;
     ArcadeEnd.clear();
     stopClock();
-    for (const id of ['roundView', 'letterView', 'solveView', 'detailsView']) $(id).classList.add('hidden');
+    for (const id of ['roundView', 'letterView', 'solveView', 'totalsView', 'detailsView']) $(id).classList.add('hidden');
     show('setup');
     steps.go(1);   // back to setup starts at the first step
   }

@@ -1,11 +1,67 @@
 # Status and to-dos
 
-Last updated 2026-12-24. Update this file whenever a piece of work lands or
+Last updated 2026-12-26. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Back keeps your seat (2026-12-26)
+
+Know-It-All, Uh-Oh: Part Deux, Dare Devil, Rambler and Shuffle Scuffle do what Chess and Spin & Solve already did: Back in
+the middle of a game keeps the seat, the cards, the words and the score of someone signed in. The game is in their Continue
+row, and opening it puts them back. `arcade/away.js` has it once for these five; Spin & Solve has its own in `rooms.js`.
+
+- **Away** means they pressed Back (`left`), or their device isn't connected. A device that isn't connected (a closed page,
+  a phone that locked its screen) gets 30 seconds, and on its turn 30 seconds from when the turn started, once. After
+  that its turns are skipped at once (`asleep`) until it's back. The others see Away beside the name.
+- **The card games:** the turns go around without them (`setOut` and `skipAway` in the two engines). Cards that were
+  coming to them are drawn all the same, a Gift can't go to them, and a dare they had drawn goes away with no points and no
+  cost. **With fewer than two players there, the game waits** for the next one instead of giving one player every turn.
+- **Know-It-All:** nobody waits for their answer, they aren't in that question's results (so no drink and no dare), and a
+  game that takes turns passes over their question. With nobody there, the next question waits (`held`).
+- **Rambler and Shuffle Scuffle:** the round goes on, and it ends early once everyone who's there is done.
+- **The host:** Back passes the hosting on at once, and a device that isn't connected loses it after a minute, in the lobby
+  too. The new host is told, and so is the old one when they come back (`lostHost`). A TV that hosts keeps it.
+- **Leaving for good** is ending it from the Continue row (`quit`). In a lobby, and once a game is over, Back leaves, as
+  before. A guest gives the seat up. When the host starts the next game (Rambler: goes back to the lobby), the seats of
+  whoever left the last one go.
+- **Coming back** after Back is a way in, so a ban counts then, and a kid's or a teen's device never gets a seat in an adult
+  game (`test/seats-teen.test.js` tries every game).
+- **Kept for a quiet day** while the game is going and someone signed in has a seat in it. A game with nobody in it isn't in
+  the lists. When the arcade is full, the one left the longest goes, and one nobody can come back to goes first.
+- A Rambler round's score is saved once, however many times its results are opened (`posted` on the room).
+- Tests: `test/away.test.js`, `test/seats-teen.test.js`, `test/browser/away.spec.js`. `POST /api/test/away/<game>/<code>`
+  (only for the tests) makes everyone who isn't connected long gone.
+
+## One kept game is one game (2026-12-26)
+
+What the review of the paused games found, and how it works now (`arcade/paused.js`, `public/paused.js`):
+
+- **The arcade remembers the last 60 copies that went** (`went`: picked up, ended or replaced), not only the last one, and
+  takes none of them back. The answer to a pickup says whether a copy went (`gone`) or never got here, so a device whose
+  page closed, or that never heard the arcade's answer, doesn't play it a second time. A game kept with no connection is
+  still that device's to play.
+- **A copy is the page's own only once the page opens it** (`own`, `began`), so a game that starts before the waiting one is
+  found doesn't erase it.
+- **Wordless and Chess on one device are kept after every guess and move,** so a page left open on one device doesn't keep
+  the game from another. The copy stays while the game is played, and each new one takes the place of the one before in one
+  step (`run`). Whoever opens it has it, and the other page hears so at its next move. At the end only the page that still
+  has it saves the score (`finish`).
+- **A Tower Defense Campaign** works the same way, with how far along it is (`far`). There's one copy of each Campaign: the
+  one further along wins, and one that was started over doesn't come back. The setup screen looks again when Continue or
+  Play is pressed and when someone comes back to the page.
+- **Going back a version:** the version before empties the top of a row and leaves `aside`, and then the first of those
+  opens (`test/paused-versions-check.js`). The new columns are additive.
+- **A kept adult word** waits until the adult themes have really loaded.
+- **The Continue row** shows five games and Show all. A paused game of Chess has its own address (`chess.html?kept=1`), so it
+  doesn't open the room the tab was in, and it says against the computer or on one device. A game you're in isn't in Lobbies
+  a second time.
+- **Cards over a game that moved away** close (`ArcadeLive.closeCards`), and with two cards up the keys are for the one on
+  top.
+- `ArcadeKit`, `ArcadeProfile`, `Tutorial` and `Blip` are consts of their own scripts: check them with `typeof`, never with `window.`.
+- Tests: `test/continue.test.js`, `test/browser/pickup-once.spec.js`, `towers-campaign-follows.spec.js`.
 
 ## A seat in a room follows the person (2026-12-26)
 
@@ -29,8 +85,6 @@ Signed in as the same person on another device, you get your own seat back there
   owner). Someone signed in who reloads or closes Rambler in the middle of a game keeps their seat now; it used to be
   given up. A guest still gives it up, and so does anyone in the lobby. Both games are in the Continue row while a game is
   going.
-- **Known and left:** Back in Know-It-All, the card games, Rambler and Shuffle Scuffle still gives the seat up, as before.
-  Chess and Spin & Solve keep it.
 - **Words with Family** isn't part of this: its seat was always the person's, on every device at once, and a move there
   is one request.
 - **A TV that hosts a room** has no person behind its seat, so that can't move. Players on a passed-around device move
@@ -90,8 +144,8 @@ Leaving a game against the computer, or one two players share a device for, used
 nothing: the game waits on the setup screen behind Continue paused game, and Start asks before it's erased.
 
 - **It's kept like a paused game** (`public/paused.js`, `chess-here` in `GAMES` of `arcade/paused.js`): on the device, and with
-  the profile of someone signed in, so it's in Continue and opens on any of their devices. Hiding or closing the page
-  keeps it too, and a copy is only handed out once.
+  the profile of someone signed in, so it's in Continue and opens on any of their devices. It's kept after every move, and
+  when the page is hidden or closed.
 - **It's kept as the list of its moves** and played through again when it opens (`replay` in `public/chess.js`), so it can
   only be a position a real game got to. Undo works on it, and the suggestions used still count.
 - **Leaving while the computer is thinking** (or a piece is still moving): the move that comes after belongs to a game
@@ -133,9 +187,8 @@ again by itself with its guesses, its hints and the time it had.
 - **It's kept like a paused game** (`public/paused.js`, `wordless` in `GAMES` of `arcade/paused.js`): on the device, and with
   the profile of someone signed in, so it's in Continue and opens on any of their devices. A guest's stays on the device
   for 30 days.
-- **It's kept the moment the page is hidden** and picked up again the moment it's back, and a copy is only handed out
-  once. So a word that's open on two devices is only played on one of them: the other goes back to How hard? with "This
-  game was picked up somewhere else.", and there's one score.
+- **It's kept after every guess and hint,** and when the page is hidden. A word that's open on two devices is only played on
+  one of them: the other goes back to How hard? with "This game was picked up somewhere else.", and there's one score.
 - **What's kept is checked** (`thaw` in `public/app.js`): the word has to be in its theme, and the colors are worked out
   again from the guesses. A word with no guess and no hint yet isn't kept, and a solved one is gone.
 - **A word from an adult theme** opens only on a device that may play adult themes, and keeps waiting on any other. Its line
@@ -307,7 +360,7 @@ The last game without a lobby got one.
   player. A device that reloads while its player was solving tells the others it stopped.
 - **The host's device goes away:** after a minute (`HOST_GONE_MS`, `watchHost`) the next player who's there is the
   host, someone who can remove players first. Everyone is told who it is, and the old host doesn't get it back by
-  coming back. A player whose device isn't there has Away on their tile. No other lobby passes the host on yet.
+  coming back. A player whose device isn't there has Away on their tile.
   When a player leaves and that changes the host, both are one message; someone coming back who isn't the host anymore
   is told who is (`lostHost`). While it's the turn of someone who's away, the host's line says how to go on.
 - **Leaving, and coming back:** Back leaves at once, with no question. Someone who leaves a game, or is removed by

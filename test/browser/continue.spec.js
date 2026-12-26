@@ -151,3 +151,40 @@ for (const size of [
     await context.close();
   });
 }
+
+// Eleven games: five of them and a button for the rest, so the games themselves aren't pushed off the screen.
+test('a long Continue row shows the first five, and the names line up', async ({ page }) => {
+  const kinds = ['crisscross', 'chess', 'chess-here', 'trivia', 'rambler', 'scuffle', 'spinsolve', 'snake', 'sharks', 'partdeux', 'towers'];
+  const games = kinds.map((game, k) => ({ game, ref: `r${k}`, title: k === 3 ? 'Know-It-All with Bartholomew, Rosalind, Milo and Guest 4417' : `Game ${k}`, detail: 'Your move', href: `${game}.html`, leave: k === 2 ? 'end' : 'continues', others: k === 1 ? [] : ['Ben'], yourTurn: false, updatedAt: k }));
+  await page.route('**/api/continue', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ games }) }));
+  await openPage(page, '/');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(chooser(page)).toBeHidden();
+  await page.evaluate(() => localStorage.setItem('arcade.profile', JSON.stringify({ ...JSON.parse(localStorage.getItem('arcade.profile') || '{}'), id: 'p1', name: 'Ana', token: 'test.token' })));
+  await openPage(page, '/');
+  const rows = page.locator('#continueList li');
+  await expect(rows).toHaveCount(5);
+  const all = page.getByRole('button', { name: 'Show all 11 games' });
+  await expect(all).toBeVisible();
+  const lined = async () => new Set(await page.locator('#continueList .l-title').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)))).size;
+  expect(await lined()).toBe(1);
+  if (process.env.SEAT_SHOTS) await page.screenshot({ path: `${process.env.SEAT_SHOTS}/${test.info().project.name}-continue-long.png` });
+  await all.click();
+  await expect(rows).toHaveCount(11);
+  await expect(all).toBeHidden();
+  expect(await lined()).toBe(1);
+  if (test.info().project.name === 'phone') await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.SEAT_SHOTS) await page.screenshot({ path: `${process.env.SEAT_SHOTS}/${test.info().project.name}-continue-all.png` });
+  // What leaving says fits the game: no score in a paused game of Chess, and nobody else to play on without you.
+  const card = page.locator('.lp-card');
+  const ask = async (n, item) => { await rows.nth(n).click({ button: 'right' }); await card.getByRole('menuitem', { name: item }).click(); };
+  await ask(1, /Leave this game/);
+  await expect(card).toContainText('Leave this game, Ana?');
+  await expect(card).not.toContainText('Everyone else keeps playing without you.');
+  await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await ask(2, /End this game/);
+  await expect(card).toContainText('End this game?');
+  await expect(card).not.toContainText('score');
+});

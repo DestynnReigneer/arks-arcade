@@ -1414,6 +1414,7 @@ function applyRoomState(snap) {
     S.board = snap.board;
     S.boardId = snap.boardId;
     S.minLength = snap.minLength;
+    $('turnName').textContent = snap.screen ? 'Rambler on the TV' : snap.youAreHost ? 'Your lobby' : `${snap.hostName}'s lobby`;
     if (fresh) {
       // (Coming back to a round, here or from another device, the words found so far are still theirs.)
       S.found = (snap.mine || []).map(m => ({ word: m.word, points: pointsFor(m.word, S.minLength) * (m.themed ? 2 : 1), themed: m.themed }));
@@ -1422,7 +1423,6 @@ function applyRoomState(snap) {
       renderBoard($('board'), S.board, S.size, S.size);
       paintTrace();
       renderFound();
-      $('turnName').textContent = snap.screen ? 'Rambler on the TV' : snap.youAreHost ? 'Your lobby' : `${snap.hostName}'s lobby`;
       // The TV only shows the board: the words are traced on the phones.
       $('typeRow').classList.toggle('hidden', !!snap.isScreen);
       $('traceBar').classList.toggle('hidden', !!snap.isScreen);

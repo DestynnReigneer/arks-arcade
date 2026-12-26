@@ -272,12 +272,12 @@ test('a paused game of Chess says which it is, opens from Continue instead of th
   await one.page.waitForURL(/chess\.html/);
   await expect(kept).toBeVisible();
   await expect(one.page.locator('#lobby')).toBeHidden();
-  await kept.click();
-  await expect.poll(() => one.page.evaluate(() => ChessTest.moves().length)).toBe(2);
   // Without the paused game in the address, the tab still goes back to its room.
   await openPage(one.page, '/chess.html');
   await expect(one.page.locator('#lobby')).toBeVisible();
   await one.page.locator('#lobbyLeave').click();
+  await kept.click();
+  await expect.poll(() => one.page.evaluate(() => ChessTest.moves().length)).toBe(2);
   await clean(one.page, 'chess-here');
   await one.close();
 });
