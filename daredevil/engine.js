@@ -119,18 +119,25 @@ function next(game) {
 // Someone is away, or back. Their points stay.
 function setOut(game, pid, on) {
   const p = game.players.find(x => x.id === pid);
-  if (p) p.out = !!on;
+  if (!p) return;
+  p.out = !!on;
+  if (!on) p.toldOut = false;
 }
 // The turn moves on from a player who's away, as long as two are still there to play. A card they had drawn goes
 // with it: no points, and no cost either. -> whether it moved.
 function skipAway(game) {
   if (game.phase === 'over' || !current(game).out || game.players.filter(p => !p.out).length < 2) return false;
+  // (The log says it once, not every time around.)
+  const p = current(game);
+  if (!p.toldOut) say(game, `${p.name} is away, so their turn was skipped`);
+  p.toldOut = true;
   next(game);
   return true;
 }
 
 function finish(game) {
   game.phase = 'over';
+  game.card = null;   // (someone can leave for good with a card in front of them)
   const ranked = game.players.slice().sort((a, b) => b.score - a.score || a.chickens - b.chickens);
   game.winner = ranked[0].id;
   say(game, `${ranked[0].name} is the Dare Devil! 😈🏆`);

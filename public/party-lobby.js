@@ -26,7 +26,7 @@ window.PartyLobby = (() => {
   function attach({ game, title, enterRoom, creds }) {
     const API = `/api/${game}`;
     const post = async (path, body = {}) => {
-      const res = await fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify(body) });
+      const res = await ArcadeKit.reach(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), data, { status: res.status });
       return data;

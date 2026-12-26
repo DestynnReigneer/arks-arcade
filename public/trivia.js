@@ -768,6 +768,8 @@
 
   // Someone signed in keeps their seat in a game that's going when they leave it: it's in Continue on the home page.
   const keeps = () => !!(S.room && S.snap && !S.snap.isScreen && ['ready', 'question', 'reveal'].includes(S.snap.phase) && profileToken());
+  // A guest's seat can't be kept: leaving gives it up, so Back asks first.
+  const losesSeat = () => !!(S.room && S.snap && !S.snap.isScreen && ['ready', 'question', 'reveal'].includes(S.snap.phase) && !profileToken());
   function backToSetup() {
     stopTimer();
     ArcadeEnd.clear();
@@ -892,7 +894,7 @@
     atMenu: () => !$('setup').classList.contains('hidden') && !onStep2(),
     back: () => { if (onStep2()) steps.go(1); else backToSetup(); },
     busy: () => !$('play').classList.contains('hidden') && !ArcadeEnd.has,
-    question: 'Quit this game? It ends here and won\'t be saved.'
+    asks: losesSeat
   });
 
   // ---- boot --------------------------------------------------------------------------------------

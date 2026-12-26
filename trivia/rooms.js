@@ -121,8 +121,8 @@ function pack(r) {
 }
 
 // Brings the rooms back when the arcade starts. A question that was being
-// answered starts over with a full clock (the maintainer's call), and an answer
-// that was showing is shown again before the next question. The chat stays for
+// answered starts over with a full clock (the maintainer's call) once someone is
+// there, and an answer that was showing is shown again before the next question. The chat stays for
 // the rooms that came back. -> how many came back.
 function restore(now = Date.now()) {
   const seat = p => ({
@@ -142,7 +142,7 @@ function restore(now = Date.now()) {
       settings: cleanSettings(data.settings), phase: data.phase, qIndex: Number.isInteger(data.qIndex) ? data.qIndex : -1,
       held: !!data.held, questions: Array.isArray(data.questions) ? data.questions : [], answers: {}, qEndsAt: 0, qStartedAt: 0, turnId: data.turnId || null,
       reveal: data.reveal || null, finale: data.finale || null, timer: null, clients: new Set(),
-      lastActivity: Number(data.lastActivity) || savedAt,
+      lastActivity: Number(data.lastActivity) || savedAt, nobodyYet: true,
       muted: new Set(Array.isArray(data.muted) ? data.muted : [])
     };
     if (!member(r, r.hostId)) r.hostId = r.screen ? r.screen.id : r.players[0].id;
@@ -153,8 +153,7 @@ function restore(now = Date.now()) {
     }
     rooms.set(code, r);
     try {
-      if (r.phase === 'question') startClock(r);
-      else if (r.phase === 'reveal' && !r.held) r.timer = clock(REVEAL_MS, () => nextQuestion(r), () => close(r));
+      if (r.phase === 'reveal' && !r.held) r.timer = clock(REVEAL_MS, () => nextQuestion(r), () => close(r));
       away.watch(r);
     } catch (e) {
       clearTimeout(r.timer);
@@ -184,7 +183,15 @@ function authenticate(r, playerId, token) {
   // (Someone who left the game comes back to their seat through seatFor.)
   seats.check(p && !p.left ? p : null, token);
   away.seen(p);
+  someoneIsBack(r);
   return p;
+}
+// After a restart nothing in a room moves on until someone from it is heard from (restore): a question would come up
+// and run out with nobody there.
+function someoneIsBack(r) {
+  if (!r.nobodyYet) return;
+  r.nobodyYet = false;
+  if (r.phase === 'question') startClock(r); else away.watch(r);
 }
 
 // ---- who's away (arcade/away.js) -------------------------------------------------------
@@ -195,6 +202,7 @@ const away = makeAway('trivia', {
   rooms, code: r => r.code, devices: r => r.players.filter(p => p.token), going: r => isGoing(r),
   turn: r => (r.phase === 'ready' ? deviceOf(r, r.players.find(p => p.id === r.turnId)) || null : null),
   settle: r => {
+    if (r.nobodyYet) return false;
     // Nobody was there when the next question came up, and now someone is.
     if (r.held && around(r).length) { nextQuestion(r); return true; }
     if (turns(r)) {
@@ -253,6 +261,7 @@ const seatOf = (r, profile) => (profile ? r.players.find(p => p.token && p.profi
 // If they had left the game, they're back in it.
 function sitDown(r, p, device, dev, kid) {
   seats.move(r.clients, p);
+  someoneIsBack(r);
   if (cleanDevice(device)) p.device = cleanDevice(device);
   if (dev) p.dev = dev;
   p.kid = !!kid;
@@ -402,7 +411,7 @@ function start(code, playerId, token) {
 function nextQuestion(r, forced = false) {
   clearTimeout(r.timer);
   // Nobody is there to answer it: it waits until someone is.
-  if (!forced && r.qIndex >= 0 && r.players.length && !around(r).length) {
+  if (!forced && r.qIndex >= 0 && r.players.length && (r.nobodyYet || !around(r).length)) {
     r.timer = null;
     if (!r.held) { r.held = true; touch(r); }
     return;

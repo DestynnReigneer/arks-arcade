@@ -30,7 +30,7 @@ async function guestIn(browser, game, code, ready) {
   const post = (p, data) => ctx.request.post(`/api/${game}/rooms/${code}/${p}`, { data });
   const g = await (await post('join', { name: 'Milo' })).json();
   if (ready) await post(ready, { playerId: g.playerId, token: g.token, ready: true });
-  return { ...g, act: action => post('act', { playerId: g.playerId, token: g.token, action }), close: () => ctx.close() };
+  return { ...g, act: action => post('act', { playerId: g.playerId, token: g.token, action }), close: async () => { await post('leave', { playerId: g.playerId, token: g.token }); await ctx.close(); } };
 }
 const mineIn = (page, game) => page.evaluate(async g => (((await (await fetch(`/api/${g}/lobbies`, { headers: { 'X-Profile-Token': ArcadeProfile.token() } })).json()).lobbies.filter(l => l.mine).pop()) || {}).code, game);
 

@@ -1007,6 +1007,8 @@
 
   // Someone signed in keeps their seat in a game that's going when they leave it: it's in Continue on the home page.
   const keeps = () => !!(S.room && S.snap && !S.snap.isScreen && ['playing', 'reveal'].includes(S.snap.phase) && typeof ArcadeProfile !== 'undefined' && ArcadeProfile.token());
+  // A guest's seat can't be kept: leaving gives it up, so Back asks first.
+  const losesSeat = () => !!(S.room && S.snap && !S.snap.isScreen && ['playing', 'reveal'].includes(S.snap.phase) && !keeps());
   function backToMenu() {
     ArcadeEnd.clear();
     if (S.room) { if (keeps()) ArcadeLive.saved(); roomPost('leave').catch(() => {}); leaveRoom(); }
@@ -1019,13 +1021,15 @@
   }
 
   // Back: from a round, the scores between rounds or a room's lobby to the
-  // menu (asking first while the game's still going), and from there to the arcade.
+  // menu (asking first when a guest's seat would be lost), and from there to the arcade.
   const busy = () => !$('play').classList.contains('hidden') || (!$('reveal').classList.contains('hidden') && !ArcadeEnd.has);
   ArcadeBack.losing(() => !S.room && busy());
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden'),
     back: backToMenu,
-    busy
+    busy,
+    asks: losesSeat,
+    close: () => { const up = !$('scores').classList.contains('hidden'); $('scores').classList.add('hidden'); return up; }
   });
 
   // ---- how to play --------------------------------------------------------------------------

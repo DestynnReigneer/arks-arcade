@@ -2474,16 +2474,22 @@ const steps = SetupSteps.create($('setupScreen'), {
 });
 const onStep2 = () => steps.active && steps.step === 2 && !$('setupScreen').classList.contains('hidden');
 
-// Back (topbar.js): any other screen goes back to setup, asking first while
-// a round or a marathon is going, from the setup's second step to its first,
-// and from there to the arcade.
+// Back (topbar.js): any other screen goes back to setup, asking first when a
+// guest's seat would be lost, from the setup's second step to its first, and
+// from there to the arcade. The leaderboard or a profile over the game closes first.
 const inPlay = () => ['playScreen', 'gateScreen'].some(id => !$(id).classList.contains('hidden')) ||
   (!$('marathonScreen').classList.contains('hidden') && !M.over);
 ArcadeBack.losing(inPlay);
 ArcadeBack.setup({
   atMenu: () => !$('setupScreen').classList.contains('hidden') && !onStep2(),
   back: () => { if (onStep2()) steps.go(1); else leaveToSetup(); },
-  busy: inPlay
+  busy: inPlay,
+  asks: () => !!(S.mode === 'room' && S.creds && S.room && !S.room.isScreen && S.room.state !== 'lobby' && !S.player),
+  close: () => {
+    const up = ['profileDetailOverlay', 'leaderboardOverlay'].map($).find(el => !el.classList.contains('hidden'));
+    if (up) up.classList.add('hidden');
+    return !!up;
+  }
 });
 
 boot();

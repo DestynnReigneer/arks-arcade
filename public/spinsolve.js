@@ -1714,6 +1714,8 @@
   }
   // Leaving on purpose: the server is told, so the lobby gets the seat back (or the game skips this player).
   // Someone with a profile can come back to a game that's going, from Continue on the home page.
+  // A guest's seat can't be kept: leaving gives it up, so that asks first.
+  const losesSeat = () => !!(S.room && S.snap && S.snap.phase === 'playing' && !profileHeaders()['X-Profile-Token']);
   function leaveRoom() {
     if (!S.room) return;
     if (S.snap && S.snap.phase === 'playing' && profileHeaders()['X-Profile-Token']) toast('Your game is saved. Find it in Continue on the arcade\'s home page.', 4000);
@@ -1878,11 +1880,13 @@
     // The letter is still owed: the card goes, the clock keeps going, and Spin's place opens it again.
     if (id === 'letterView' && letterMode !== 'vowel') { $(id).classList.add('hidden'); render(); } else $(CARDS[id]).click();
   }
+  // (Going to another page loses nothing: this tab still has the seat when it comes back.)
+  ArcadeBack.losing(() => false);
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden') && !onStep2() && !cardUp(),
+    close: () => { const card = cardUp(); if (card) closeCard(card); return !!card; },
+    asks: losesSeat,
     back: () => {
-      const card = cardUp();
-      if (card) return closeCard(card);
       if (onStep2()) steps.go(1); else if (S.room) leaveRoom(); else if (!$('find').classList.contains('hidden')) toSetup(); else backToSetup();
     },
     busy: () => !$('game').classList.contains('hidden') && !ArcadeEnd.has
@@ -1971,7 +1975,7 @@
   $('solveCancel').addEventListener('click', () => { $('solveView').classList.add('hidden'); stopClock(); tellDoing(''); });
   $('nextRoundBtn').addEventListener('click', nextRound);
   $('quitBtn').addEventListener('click', async () => {
-    if (S.room) return leaveRoom();
+    if (S.room) { if (!losesSeat() || await ArcadeBack.ask(ArcadeBack.LEAVE_QUESTION, { settle: true })) leaveRoom(); return; }
     if (await ArcadeBack.ask('Leave this game?')) backToSetup();
   });
   $('findBack').addEventListener('click', toSetup);

@@ -59,8 +59,11 @@ const ArcadeKit = (() => {
     }));
   }
 
+  // A request the arcade never answered (no connection) says so in the arcade's words. The browser's own error is
+  // "Failed to fetch".
+  const reach = (path, options) => fetch(path, options).catch(() => { throw new Error('That didn\'t work. Try again in a moment.'); });
   async function api(path, body, headers = {}) {
-    const res = await fetch(path, body === undefined ? { headers } : {
+    const res = await reach(path, body === undefined ? { headers } : {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body)
     });
     const data = await res.json().catch(() => ({}));
@@ -184,5 +187,5 @@ const ArcadeKit = (() => {
     }
   }
 
-  return { $, toast, earlyStart, levels, savedRun, readMs, joke, api, boardWho, onTvDevice, NO_NAME, renderScores, loadScores, saveScore };
+  return { $, toast, earlyStart, levels, savedRun, readMs, joke, reach, api, boardWho, onTvDevice, NO_NAME, renderScores, loadScores, saveScore };
 })();

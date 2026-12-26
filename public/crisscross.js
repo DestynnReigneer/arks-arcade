@@ -1124,7 +1124,16 @@
 
   // Back: every other screen goes back to your games. Games are kept, so
   // nothing needs asking. From your games, Back goes to the arcade.
-  ArcadeBack.setup({ atMenu: () => !$('home').classList.contains('hidden'), back: home });
+  // Back closes the blank tile's letters, or stops picking tiles to swap, before it leaves the game.
+  ArcadeBack.setup({
+    atMenu: () => !$('home').classList.contains('hidden'), back: home,
+    close: () => {
+      if (!$('blankView').classList.contains('hidden')) { $('blankCancel').click(); return true; }
+      if (!S.swapping || !S.view || S.view.over || $('swapActions').classList.contains('hidden')) return false;
+      $('swapCancel').click();
+      return true;
+    }
+  });
 
   // ---- how to play ---------------------------------------------------------------------------------------------------
   const help = Tutorial.create('crisscross', [

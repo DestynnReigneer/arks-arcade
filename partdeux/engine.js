@@ -321,7 +321,14 @@ function win(game, p, { left = false } = {}) {
 // Someone is away, or back. Their cards stay in their hand, and the turns go around without them.
 function setOut(game, pid, on) {
   const p = player(game, pid);
-  if (p) p.out = !!on;
+  if (!p) return;
+  p.out = !!on;
+  if (!on) p.toldOut = false;
+}
+// The log says it once, not every time around.
+function sayAway(game, p) {
+  if (!p.toldOut) say(game, `${p.name} is away, so their turn was skipped`);
+  p.toldOut = true;
 }
 // The turn moves on from a player who's away, as long as two are still there to play. Cards that were coming to
 // them are theirs all the same. -> whether it moved.
@@ -337,6 +344,7 @@ function skipAway(game) {
   }
   game.drew = null;
   clearVulnerable(game);
+  sayAway(game, p);
   step(game);
   return true;
 }

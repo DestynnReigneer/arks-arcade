@@ -2335,6 +2335,27 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-ban-rooms.db' }, encoding: 'utf8' });
     for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed, extra || '');
   }
+  // Being away from a game, over minutes and hours, with a clock the test moves by hand (test/away-rules-check.js).
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/away-rules-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-rules.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok('away: ' + label, passed, extra || '');
+  }
+  // A script that says something with ArcadeKit runs only on pages that load it. (Without it the message is an error in
+  // the log and nothing on the screen.) `typeof ArcadeKit` or a try around it is fine too.
+  {
+    const wrong = [];
+    for (const page of fs.readdirSync(path.join(ROOT, 'public')).filter(f => f.endsWith('.html'))) {
+      const loads = [...fs.readFileSync(path.join(ROOT, 'public', page), 'utf8').matchAll(/<script src="([\w-]+\.js)"/g)].map(m => m[1]);
+      if (loads.includes('arcade-kit.js')) continue;
+      for (const f of loads) {
+        fs.readFileSync(path.join(ROOT, 'public', f), 'utf8').split('\n').forEach((line, i) => {
+          if (/\bArcadeKit\./.test(line.replace(/\/\/.*$/, '')) && !/typeof ArcadeKit|try \{ ArcadeKit/.test(line)) wrong.push(`${page}: ${f}:${i + 1}`);
+        });
+      }
+    }
+    ok('no page uses ArcadeKit without loading it', wrong.length === 0, wrong.join(', '));
+  }
   // The check CI runs on every commit of a pull request.
   for (const [label, passed] of require('./check-commits-check')) ok('commit check: ' + label, passed);
   // Every time people read is 24-hour time, like 14:05, never AM or PM.

@@ -213,7 +213,8 @@
 //     busy:   () => true if going back would end a game in progress,
 //     pause:  () => optional, called before asking, so the game waits,
 //     question: 'Leave this game?'   // optional, what to ask (or a function)
-//     asks: true,   // optional: this game can't be kept, so Back asks first while it's busy
+//     asks: true,   // optional (or a function): this game can't be kept, so Back asks first while it's busy
+//     close:  () => true when it closed something laid over the game (a picker, a card): Back does only that
 //     stay:   () => optional, called when the answer is to keep playing,
 //   });
 //   ArcadeBack.losing(() => true while closing the page would lose this game);   // optional (`leave` below)
@@ -238,6 +239,7 @@ window.ArcadeBack = (() => {
   const POPUPS = ['arcadePoints', 'tutOpen', 'qrBig', 'lpMenu', 'arksMenu'];
   const popupUp = () => { const s = history.state; return !!s && POPUPS.some(k => s[k]); };
   const plain = s => { const o = { ...(s || {}) }; for (const k of POPUPS) delete o[k]; return o; };
+  const asks = () => !!cfg && (typeof cfg.asks === 'function' ? !!cfg.asks() : !!cfg.asks);
   const atMenu = () => { try { return !cfg || !!cfg.atMenu(); } catch { return true; } };
   // What Back asks in a game that can't be kept (`asks`), unless the game has a question of its own. The two
   // answers are the question card's own: Keep playing and Leave (`ask` below). (The maintainer's wording, 2026-12-19.)
@@ -281,7 +283,7 @@ window.ArcadeBack = (() => {
   let wouldLose = null;
   async function leave() {
     let lost = false;
-    try { lost = wouldLose ? !!wouldLose() : !!cfg && !!cfg.asks && !!cfg.busy && !!cfg.busy(); } catch { lost = false; }
+    try { lost = wouldLose ? !!wouldLose() : asks() && !!cfg.busy && !!cfg.busy(); } catch { lost = false; }
     if (!lost) return true;
     if (asking) return false;
     asking = true;
@@ -364,12 +366,15 @@ window.ArcadeBack = (() => {
     if (asking || !cfg) return;
     // A card about removing a player (removal.js) closes first, and the game stays where it is.
     if (window.ArcadeRemoval && window.ArcadeRemoval.closeTop && window.ArcadeRemoval.closeTop()) { sync(); return; }
+    // So does a picker or a card the game itself has open.
+    try { if (cfg.close && cfg.close()) { sync(); return; } } catch (e) { console.error(e); }
     // Back means back (the maintainer, 2026-11-15): nothing asks whether you're sure.
     // A game in progress is kept by the server where the game saves, and leaving is the answer.
     // The exception (the maintainer, 2026-12-19) is a game that can't be paused and kept (Tumbler Rumble,
-    // Bucket Drop): it says so with `asks`, and Back asks before the game in progress is lost.
+    // Bucket Drop): it says so with `asks`, and Back asks before the game in progress is lost. A guest's seat in a game
+    // on several devices can't be kept either.
     let busy = false;
-    try { busy = !!cfg.asks && !!cfg.busy && !!cfg.busy(); } catch { busy = false; }
+    try { busy = asks() && !!cfg.busy && !!cfg.busy(); } catch { busy = false; }
     if (busy) {
       // Stay put while asking: the entry goes back, so a second Back while
       // the question is up doesn't leave the page.
@@ -453,7 +458,7 @@ window.ArcadeBack = (() => {
   // (The top bar's menu can have two, and takes its own off: waffle.js.)
   if (popupUp() && !history.state.arksMenu) { skipPops++; history.back(); }
 
-  return { setup, sync, back, ask, leave, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); },
+  return { setup, sync, back, ask, leave, LEAVE_QUESTION, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); },
     // A game that would be lost is on the screen (`losing`). Wordless has no menu of its own to go back to, so it only says this.
     get wouldLose() { try { return !!wouldLose && !!wouldLose(); } catch { return false; } } };
 })();

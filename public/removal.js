@@ -91,7 +91,8 @@ window.ArcadeRemoval = (() => {
   const headers = extra => ({ ...(token() ? { 'X-Profile-Token': token() } : {}), ...extra });
   async function call(path, body) {
     const res = await fetch('/api/removals' + path, body === undefined ? { headers: headers() }
-      : { method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+      : { method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) })
+      .catch(() => { throw new Error('That didn\'t work. Try again in a moment.'); });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || 'That didn\'t work. Try again.'), { status: res.status, data });
     return data;

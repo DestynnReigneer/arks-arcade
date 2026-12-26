@@ -904,7 +904,7 @@
     // Leaving a lobby gives up the seat (or closes it, for the host). A game
     // that started is saved, so it's only left, not ended.
     if (S.room && S.snap && S.snap.phase === 'lobby') roomCall('leave').catch(() => {});
-    else if (S.room && S.state && !S.ended) toast('Your game is saved. Find it in Continue on the arcade\'s home page.');
+    else if (S.room && S.state && !S.ended && profileToken()) toast('Your game is saved. Find it in Continue on the arcade\'s home page.');
     leaveRoom();
     $('gameChat').classList.add('hidden');
     // A game on this device waits on the setup screen.
@@ -1033,8 +1033,10 @@
   $('drawDecline').addEventListener('click', () => { $('drawOfferView').classList.add('hidden'); roomAct('decline-draw'); });
   // Tapping the result line under the board brings the results back.
   $('statusLine').addEventListener('click', () => { if (S.ended && ArcadeEnd.has) ArcadeEnd.reopen(); });
+  // A guest's seat in a game with someone else can't be kept, and this page is the only one that has it.
+  const losesSeat = () => !!(S.mode === 'room' && S.room && S.snap && S.snap.phase !== 'lobby' && !S.ended && !profileToken());
   $('quitBtn').addEventListener('click', async () => {
-    backToSetup();
+    if (!losesSeat() || await ArcadeBack.ask(ArcadeBack.LEAVE_QUESTION, { settle: true })) backToSetup();
   });
   $('scoresBtn').addEventListener('click', () => openScores(S.level));
   $('scoresClose').addEventListener('click', () => $('scoresView').classList.add('hidden'));
@@ -1044,9 +1046,21 @@
   Blip.muteButton($('muteBtn'));
 
   // Back: from a game (or its results, or the two-phone lobby) to the setup
-  // screen, where it waits, and from there to the arcade. Nothing is lost, so nothing is asked.
+  // screen, where it waits, and from there to the arcade. Only a guest who'd lose the seat is asked. (Going to
+  // another page loses nothing: this tab still has the seat when it comes back.)
+  ArcadeBack.losing(() => false);
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden'),
+    busy: losesSeat,
+    asks: losesSeat,
+    // The piece a pawn turns into isn't picked yet, a draw offer gets a no, and the high scores close.
+    close: () => {
+      const open = id => !$(id).classList.contains('hidden');
+      if (open('drawOfferView')) { $('drawDecline').click(); return true; }
+      const up = ['promoView', 'scoresView'].find(open);
+      if (up) $(up).classList.add('hidden');
+      return !!up;
+    },
     back: () => {
       ArcadeEnd.clear();
       closeDetails();

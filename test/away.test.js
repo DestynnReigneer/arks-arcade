@@ -166,10 +166,17 @@ async function run({ base }) {
     ok('a player whose device fell asleep still gets their turn', (await next()) === 'Cy');
     await t.hurry();
     ok('…and the game goes on without them after a while', (await turn('Ben')) !== 'Cy');
+    ok('…and the log says so', (await t.see('Ben')).game.log.includes('Away Cy is away, so their turn was skipped'), JSON.stringify((await t.see('Ben')).game.log));
     const skipped = [];
     for (let i = 0; i < 8; i++) { const w = await turn('Ben'); skipped.push(w); await move(t, w); }
     ok('…and doesn\'t wait that long every time', !skipped.includes('Cy'), skipped.join());
+    // The device wakes up. A tap on what it still shows is turned down, and the page finds out why.
+    const tap = await t.post('Cy', 'act', { action: 'draw' });
+    const woke = await t.see('Cy');
+    ok('a tap right after waking up is too late, and the room says the turn was skipped', tap.status === 409 && woke.skipped > 0 && woke.game.turn !== t.who.Cy.playerId, JSON.stringify([tap.status, woke.skipped]));
     await t.open('Cy');
+    await until(() => /"skipped":[1-9]/.test(t.who.Cy.live.text));
+    ok('…and says it to the page once it\'s listening again, once', /"skipped":[1-9]/.test(t.who.Cy.live.text) && (await t.see('Cy')).skipped === 0 && (await t.see('Ben')).skipped === 0);
     let got = false;
     for (let i = 0; i < 8 && !got; i++) { const w = await turn('Ben'); got = w === 'Cy'; if (!got) await move(t, w); }
     ok('once the device is back, so are their turns', got);

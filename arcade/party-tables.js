@@ -115,7 +115,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
       id: t.id, kind: 'room', level: t.level, drinking: t.drinking, options: t.options,
       players: [...t.players.values()].map(p => ({
         id: p.id, token: p.token || null, was: p.was || [], name: p.name, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
-        dev: p.dev || null, left: !!p.left, lostHost: !!p.lostHost
+        dev: p.dev || null, left: !!p.left, lostHost: !!p.lostHost, skipped: p.skipped || 0
       })),
       hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name, kid: !!t.screen.kid,
         profileId: t.screen.profileId || null, dev: t.screen.dev || null } : null,
@@ -151,7 +151,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
               id: String(p.id), token: p.token ? String(p.token) : null, was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), clients: 0,
               owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: oldKid(p),
               dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null,
-              left: !!p.left, lostHost: !!p.lostHost, seenAt: now
+              left: !!p.left, lostHost: !!p.lostHost, skipped: Number(p.skipped) || 0, seenAt: now
             });
           }
           if (!member(t, t.hostId)) t.hostId = t.screen ? t.screen.id : ([...t.players.values()].find(x => x.token) || {}).id || null;
@@ -234,7 +234,10 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     settle: t => {
       if (!playing(t)) return false;
       for (const p of t.players.values()) { const d = deviceOf(t, p.id); engine.setOut(t.game, p.id, !!d && away.out(d)); }
+      const missed = deviceOf(t, engine.snapshot(t.game, null).turn);
       if (!engine.skipAway(t.game)) return false;
+      // Someone whose device fell asleep hears about it when it's back. (Whoever pressed Back knows.)
+      if (missed && !missed.left) missed.skipped = (missed.skipped || 0) + 1;
       touch(t);
       return true;
     },
@@ -526,6 +529,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
       allReady: allReady(t), muted: !!(device && t.muted.has(device.id)), chat: chat.list(t.id, viewerId),
       // This player was the host, and someone else is now: their page says so when it opens.
       lostHost: !!(device && device.lostHost) && t.hostId !== viewerId,
+      // How many of this device's turns were skipped while it wasn't there. Its page says so too.
+      skipped: (device && device.skipped) || 0,
       players: [...t.players.values()].map(p => ({
         id: p.id, name: p.name, online: !(owner(p) || p).left && (owner(p) || p).clients > 0, host: p.id === t.hostId,
         on: owner(p) ? owner(p).name : null, device: !!p.token, ready: !p.token || p.id === t.hostId || !!p.ready, mutedChat: t.muted.has(p.id)
@@ -556,6 +561,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, HEARTBEAT_MS);
     touch(t);
     p.lostHost = false;
+    p.skipped = 0;
     const end = () => {
       clearInterval(beat);
       if (t.clients.delete(client)) { p.clients = Math.max(0, p.clients - 1); p.seenAt = Date.now(); if (tables.get(t.id) === t) touch(t); }

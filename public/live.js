@@ -31,6 +31,8 @@
 //   ArcadeLive.saved()   says where the game they just left with Back can be found.
 //   ArcadeLive.hostNews(code, { name, you, lost })   says who the host is now, when that changed.
 //   ArcadeLive.away()    the small Away beside a player's name.
+//   ArcadeLive.waitFor(name, { keeps, tv })   the line when the game waits for someone who's away and nobody else can go on.
+//   ArcadeLive.skipped(snap)   says that this player's turn was skipped while their device was asleep.
 
 window.ArcadeLive = (() => {
   const GAVE_UP = 2;   // EventSource.CLOSED. 0 means the browser is already trying again by itself.
@@ -80,6 +82,13 @@ window.ArcadeLive = (() => {
   }
   // (ArcadeKit is a const of its own script, not a property of window.)
   const say = (text, ms) => { if (typeof ArcadeKit !== 'undefined') ArcadeKit.toast(text, ms); };
+  // Two of these can be due at once (someone wakes up to a skipped turn and a new host): one after the other.
+  let freeAt = 0;
+  function news(text, ms) {
+    const wait = Math.max(0, freeAt - Date.now());
+    freeAt = Date.now() + wait + ms;
+    if (wait) setTimeout(() => say(text, ms), wait); else say(text, ms);
+  }
   const saved = () => say('Your game is saved. Find it in Continue on the arcade\'s home page.', 4000);
   let hostOf = '', hostIs = '';
   function hostNews(code, { name, you, lost = false }) {
@@ -87,8 +96,19 @@ window.ArcadeLive = (() => {
     hostOf = code;
     hostIs = now;
     if (was === now || !(was || lost)) return;
-    say(you ? 'You\'re the host now.' : `${name} is the host now.`, 4000);
+    news(you ? 'You\'re the host now.' : `${name} is the host now.`, 4000);
   }
+  // (The arcade counts the skipped turns until it has told this device, and can say the same number twice.)
+  let told = 0;
+  function skipped(snap) {
+    const n = snap.skipped || 0;
+    if (n && n !== told) news('You were away, so your turn was skipped.', 5000);
+    told = n;
+  }
+  // keeps: this player's own seat waits for them when they leave. tv: it's for everyone in the room.
+  const waitFor = (name, { keeps = false, tv = false } = {}) => (tv ? `${name} is away. The game goes on once they're back.`
+    : keeps ? `${name} is away. You can wait for them, or leave and come back to this game from Continue.`
+      : `${name} is away. You can wait for them, or leave.`);
   function away() {
     const tag = document.createElement('span');
     tag.className = 'away-tag';
@@ -109,5 +129,5 @@ window.ArcadeLive = (() => {
     else say('This game isn\'t available.');
   }
 
-  return { retry, mySeat, wasMoved, elsewhere, closeCards, saved, hostNews, away };
+  return { retry, mySeat, wasMoved, elsewhere, closeCards, saved, hostNews, away, skipped, waitFor };
 })();

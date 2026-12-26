@@ -9,8 +9,9 @@
 //     Continue row is the way back to it. (Leaving for good is ending it from that row.)
 //   - their device isn't connected (the page was closed, or the phone fell asleep). For a short while
 //     that's nothing: a phone that locks its screen comes right back. After AWAY_MS the game stops
-//     waiting for them. When it's their turn, they get that long from the start of the turn, once;
-//     after that their turns are skipped at once (asleep) until the device is back.
+//     waiting for them. When their turn comes meanwhile, they get that long from the start of the turn;
+//     someone who was gone for that long before it came is skipped at once. After that their turns are
+//     skipped at once (asleep) until the device is back.
 //
 // The host's device being away passes the hosting on to someone who's there, at once when they left
 // and after HOST_GONE_MS when it's only not connected. The old host doesn't get it back by coming back.
@@ -65,7 +66,12 @@ function away(game, { rooms, code, devices, going, turn = () => null, settle, ho
   function due(r, now) {
     const w = turn(r);
     const key = w ? w.id : null;
-    if (r.waitKey !== key) { r.waitKey = key; r.waitFrom = now; }
+    if (r.waitKey !== key) {
+      r.waitKey = key;
+      r.waitFrom = now;
+      // (Their device was gone long before the turn came.)
+      if (w && isAway(w, now)) w.asleep = !w.left;
+    }
     if (w && !out(w) && !(w.clients > 0) && now >= Math.max(w.seenAt || 0, r.waitFrom) + AWAY_MS) w.asleep = true;
     if (settle(r)) return true;
     const h = devices(r).find(p => p.id === r.hostId);
