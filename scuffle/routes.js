@@ -90,6 +90,10 @@ router.post('/rooms/:code/join', roomLimit, async (req, res, next) => {
     res.json(rooms.join(req.params.code, body(req).name, kid, profile, req.arcadeDev));
   } catch (e) { next(e); }
 });
+// The lobby's chat, and the host's Mute.
+const talkLimit = limiter(40, 1, 'Slow down a little, then try again.');
+router.post('/rooms/:code/chat', talkLimit, wrap(req => { rooms.say(...creds(req), body(req).text); return { ok: true }; }));
+router.post('/rooms/:code/mute', limiter(120, 1, 'Slow down a little, then try again.'), wrap(req => { rooms.mute(...creds(req), body(req).seat, !!body(req).on); return { ok: true }; }));
 // Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
 router.post('/rooms/:code/settings', (req, res, next) => {
   try {

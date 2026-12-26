@@ -67,6 +67,7 @@ const SUITES = [
   ['tv-party', require('./tv-party.test.js')],
   ['party-lobby', require('./party-lobby.test.js')],
   ['removals', require('./removals.test.js')],
+  ['lobby-chat', require('./lobby-chat.test.js')],
   ['points', require('./points.test.js')],
   ['bell-kit', require('./bell-kit.test.js')],
   ['discord-address', require('./discord-address.test.js')]
