@@ -111,7 +111,7 @@
     state = 'held';
     document.body.dataset.state = 'held';
     banner = null; touching = false; finger = null; fireHeld = false;
-    $('pauseBtn').textContent = '⏸';
+    $('pauseBtn').textContent = '▶';
     message('Space Sharks', `${pausedLine()}.`, true);
     hud();
     if (MOUSE && !TvPlay.on) $('continueBtn').focus({ preventScroll: true });
@@ -1202,7 +1202,7 @@
     if (e.key === ' ' || e.key === 'ArrowUp') fireHeld = false;
   });
   window.addEventListener('blur', () => { keys = { left: false, right: false }; fireHeld = false; touching = false; finger = null; });
-  $('pauseBtn').addEventListener('click', () => pause());
+  $('pauseBtn').addEventListener('click', () => (state === 'held' ? resume() : pause()));
   $('scoresBtn').addEventListener('click', () => shell.openScores('classic'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   window.addEventListener('pagehide', () => pause(true));
