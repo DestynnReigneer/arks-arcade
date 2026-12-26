@@ -344,15 +344,16 @@
           ['Each fin', each(E.FIN_POINTS)],
           ['Beating him', each(E.BOSS_POINTS)],
           { note: `At stages ${stages.join(', ')}, then ${last} and after` },
-          { group: 'Swim-by' },
-          ['Each shark you hit', fmt(E.BONUS_EACH)],
-          [`Hit all ${fmt(E.BONUS_COUNT)} yourself`, fmt(E.PERFECT)],
+          { group: 'The wreck' },
+          ['Each pearl', fmt(E.BONUS_EACH)],
+          [`All ${fmt(E.BONUS_COUNT)} pearls`, fmt(E.PERFECT)],
+          ['Bumping a wall', `−${fmt(E.DROPPED)} pearls`],
           { group: 'Combo' },
           [`${steps.map(m => fmt((m - 1) * E.COMBO_STEP)).join(' / ')} hits in a row`, steps.map(m => `×${m}`).join(' / ')],
           { group: 'Extra ships' },
           [`At ${fmt(E.FIRST_EXTRA)}, then every ${fmt(E.NEXT_EXTRA)}`, '+1 🚀']
         ],
-        tip: "Lightning, spike and burst points are multiplied by your combo but don't count toward building your combo. The swim-by events are never multiplied."
+        tip: "Lightning, spike and burst points are multiplied by your combo but don't count toward building your combo. The pearls in the wreck are never multiplied."
       };
     },
 

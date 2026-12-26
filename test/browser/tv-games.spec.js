@@ -510,6 +510,14 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   // OK while playing changes nothing (the ship already shoots by itself, and there's no bomb anymore).
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => SharksTest.state())).toBe('playing');
+  // In the wreck the arrows steer and nothing shoots, though the ship shoots by itself everywhere else.
+  await page.evaluate(() => { const g = SharksTest.game(); SharksTest.engine.loadStage(g, 5); g.phaseT = 0.05; });
+  await expect.poll(() => page.evaluate(() => SharksTest.game().phase)).toBe('bonus');
+  const inWreck = await page.evaluate(() => ({ x: SharksTest.game().player.x, shots: SharksTest.game().shots }));
+  await page.keyboard.down('ArrowRight');
+  await expect.poll(() => page.evaluate(() => SharksTest.game().player.x)).toBeGreaterThan(inWreck.x + 40);
+  await page.keyboard.up('ArrowRight');
+  expect(await page.evaluate(() => SharksTest.game().shots)).toBe(inWreck.shots);
   // The controller's Start pauses, and OK carries on.
   await plugInPad(page);
   await padPress(page, 9);

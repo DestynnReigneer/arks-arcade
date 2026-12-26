@@ -221,18 +221,18 @@ async function run({ base } = {}) {
     ok('space sharks: each fin', cell(c, 'Each fin') === '1,000 / 2,000 / 3,000');
     ok('space sharks: beating him', cell(c, 'Beating him') === '5,000 / 10,000 / 15,000');
     ok('space sharks: the stages line', c.rows.some(r => r.note === 'At stages 10, 20, then 30 and after'));
-    ok('space sharks: the swim-by', cell(c, 'Each shark you hit') === '100' && cell(c, 'Hit all 36 yourself') === '7,500');
+    ok('space sharks: the wreck', cell(c, 'Each pearl') === '100' && cell(c, 'All 36 pearls') === '7,500' && cell(c, 'Bumping a wall') === '−3 pearls');
     ok('space sharks: the combo', cell(c, '10 / 20 / 30 hits in a row') === '×2 / ×3 / ×4' &&
       [9, 10, 19, 20, 29, 30, 99].map(SH.comboOf).join() === '1,2,2,3,3,4,4');
     ok('space sharks: an extra ship at 10,000, then every 20,000', cell(c, 'At 10,000, then every 20,000') === '+1 🚀' &&
       SH.nextExtraAt(0) === 10000 && SH.nextExtraAt(10000) === 30000 && SH.nextExtraAt(30000) === 50000);
-    ok('space sharks: the tip is the one the owner wrote', c.tip === "Lightning, spike and burst points are multiplied by your combo but don't count toward building your combo. The swim-by events are never multiplied.");
-    // The tip, against the engine: every shark taken out pays its points times the combo, whatever took it out (a
-    // swim-by's sharks pay nothing until it's over, and then a flat amount); only your own shots that land add to it.
+    ok('space sharks: the tip', c.tip === "Lightning, spike and burst points are multiplied by your combo but don't count toward building your combo. The pearls in the wreck are never multiplied.");
+    // The tip, against the engine: every shark taken out pays its points times the combo, whatever took it out (the
+    // wreck's pearls pay a flat amount when it's over); only your own shots that land add to it.
     const src = read('public/sharks-engine.js');
-    ok('space sharks: anything that takes a shark out pays times the combo', /const points = g\.bonus \? 0 : KINDS\[e\.kind\]\[moving \? 'moving' : 'slot'\] \* mult\(g\);/.test(src));
+    ok('space sharks: anything that takes a shark out pays times the combo', /const points = KINDS\[e\.kind\]\[moving \? 'moving' : 'slot'\] \* mult\(g\);/.test(src));
     ok('space sharks: only a shot that lands builds the combo', (src.match(/g\.chain\+\+/g) || []).length === 1 && /function landed\(g, s\) \{[^}]*g\.chain\+\+/.test(src));
-    ok('space sharks: the swim-by pays flat', /g\.lastBonus = perfect \? PERFECT : g\.bonusHits \* BONUS_EACH;/.test(src));
+    ok('space sharks: the wreck pays flat', /g\.lastBonus = perfect \? PERFECT : g\.bonusHits \* BONUS_EACH;/.test(src));
   }
 
   console.log('\n-- the live configs carry what the chart reads --');

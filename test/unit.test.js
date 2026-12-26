@@ -759,23 +759,29 @@ async function run() {
   {
   const SH = require(path.join(ROOT, 'public/sharks-engine.js'));
   ok('every formation is 9 wide with a hammerhead in it', SH.FORMATIONS.every(f => f.rows.every(r => r.length === SH.COLS && /^[.HTR]+$/.test(r)) && f.rows.join('').includes('H')));
-  ok('stages 5, 15, 25 are swim-bys, and the formations take turns around them', SH.isBonus(5) && SH.isBonus(15) && SH.isBonus(25) && !SH.isBonus(10) && !SH.isBonus(4) && SH.stageName(1) === SH.FORMATIONS[0].name && SH.stageName(6) === SH.FORMATIONS[4].name && SH.stageName(5) === 'Swim-by');
+  ok('stages 5, 15, 25 are the wreck, and the formations take turns around them', SH.isBonus(5) && SH.isBonus(15) && SH.isBonus(25) && !SH.isBonus(10) && !SH.isBonus(4) && SH.stageName(1) === SH.FORMATIONS[0].name && SH.stageName(6) === SH.FORMATIONS[4].name && SH.stageName(5) === 'The wreck');
   ok('stages 10, 20, 30 are the boss, and no other stage is', [10, 20, 30, 40, 300].every(SH.isBoss) && ![5, 9, 11, 15, 25].some(SH.isBoss) && SH.stageName(10) === SH.BOSS_NAME && SH.stageName(11) === SH.FORMATIONS[(11 - 1 - 1 - 1) % SH.FORMATIONS.length].name);
   ok('the stages stop getting harder at 30 and never run out', JSON.stringify(SH.tune(30)) === JSON.stringify(SH.tune(3000)) && SH.tune(1).swim < SH.tune(30).swim);
-  // A simple player: follows the nearest shark and shoots all the time.
+  // The way through the wreck: the next pearl, kept clear of the wall beside the ship.
+  const wreckTo = g => {
+    const q = SH.wreckPearls(g).find(p => !p.got && p.y < SH.SHIP_Y + 4), w = SH.wreckWalls(g).find(k => !k.hit && k.y > SH.SHIP_Y - 75 && k.y < SH.SHIP_Y + 24);
+    const x = q ? q.x : SH.W / 2;
+    return w ? Math.max(w.x - w.half + 16, Math.min(w.x + w.half - 16, x)) : x;
+  };
+  // A simple player: follows the nearest shark (or the pearls) and shoots all the time.
   const sharkBot = (g, secs, opts = {}) => {
     const seen = {};
     for (let t = 0; t < secs && g.phase !== 'over' && !(opts.until && seen[opts.until]); t += 1 / 60) {
       const live = SH.alive(g).filter(e => e.state !== 'wait');
-      const tx = live.length ? live.reduce((a, b) => (Math.abs(a.x - g.player.x) < Math.abs(b.x - g.player.x) ? a : b)).x : g.boss ? g.boss.x : SH.W / 2;
+      const tx = g.wreck && !opts.quiet ? wreckTo(g) : live.length ? live.reduce((a, b) => (Math.abs(a.x - g.player.x) < Math.abs(b.x - g.player.x) ? a : b)).x : g.boss ? g.boss.x : SH.W / 2;
       SH.step(g, 1 / 60, { move: opts.still || Math.abs(tx - g.player.x) < 3 ? 0 : Math.sign(tx - g.player.x), hold: !opts.quiet });
       for (const ev of g.events) seen[ev.t] = (seen[ev.t] || 0) + 1;
     }
     return seen;
   };
-  const twinA = SH.create({ seed: 7 }), twinB = SH.create({ seed: 7 });
-  sharkBot(twinA, 40); sharkBot(twinB, 40);
-  ok('the same seed and the same moves play the same game', twinA.score === twinB.score && twinA.score > 0 && twinA.shots === twinB.shots && twinA.stage === twinB.stage);
+  const sameA = SH.create({ seed: 7 }), sameB = SH.create({ seed: 7 });
+  sharkBot(sameA, 40); sharkBot(sameB, 40);
+  ok('the same seed and the same moves play the same game', sameA.score === sameB.score && sameA.score > 0 && sameA.shots === sameB.shots && sameA.stage === sameB.stage);
   const lineUp = SH.create({ seed: 3 });
   lineUp.player.inv = 999;
   sharkBot(lineUp, 30, { quiet: true, still: true });
@@ -825,44 +831,252 @@ async function run() {
   SH.step(nine.g, 0.001, {});
   ok('nine ships is the most you can hold, and the next one still moves on', nine.g.ships === 9 && nine.g.nextExtra === 50000);
   ok('the next extra ship for any score: 10,000, 30,000, 50,000 and on', [[0, 10000], [9999, 10000], [10000, 30000], [29999, 30000], [30000, 50000], [1234567, 1250000]].every(([s, at]) => SH.nextExtraAt(s) === at));
-  // the tow beam
-  const tow = lone('hammer', 2, true);
-  Object.assign(tow.e, { x: tow.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
-  pass(tow.g, SH.BEAM_WARM - 0.1);
-  const warm = tow.g.player.alive;
-  const towSafe = lone('hammer', 2, true);
-  towSafe.g.gains = ['rapid'];
-  Object.assign(towSafe.e, { x: towSafe.g.player.x, y: SH.BEAM_Y, state: 'beam', t: 0 });
-  pass(towSafe.g, SH.BEAM_WARM + 0.2);
-  ok('a power-up takes a tow beam too, and the ship stays free', towSafe.g.player.alive && towSafe.g.ships === 3 && !towSafe.g.haul && towSafe.g.gains.length === 0 && towSafe.e.state !== 'haul');
-  pass(tow.g, 0.3);
-  ok('a beam warms up first, then takes a ship that stays under it', warm && !tow.g.player.alive && tow.g.ships === 2 && tow.e.state === 'haul');
-  for (let i = 0; i < 60 && tow.g.captive == null; i++) SH.step(tow.g, 0.1, {});
-  for (let i = 0; i < 80 && !tow.g.player.alive; i++) SH.step(tow.g, 0.1, {});
-  ok('the hammerhead keeps it, and the next ship comes out', tow.g.captive === tow.e.id && tow.e.captive && tow.g.player.alive && !tow.g.player.twin);
-  tow.e.hp = 1;
-  tow.g.pshots.push({ x: tow.e.x, y: tow.e.y });
-  SH.step(tow.g, 0.001, {});
-  for (let i = 0; i < 40 && !tow.g.player.twin; i++) SH.step(tow.g, 0.1, {});
-  ok('shooting that hammerhead brings it back to fly beside the other one', tow.g.player.twin && tow.g.captive == null && tow.g.ships === 2 && SH.fleet(tow.g).length === 2);
-  tow.g.player.inv = 0;
-  SH.step(tow.g, 0.001, { fire: true });
-  ok('two ships shoot two shots', tow.g.pshots.length === 2);
-  tow.g.bullets.push({ x: SH.fleet(tow.g)[0], y: SH.SHIP_Y, vx: 0, vy: 1 });
-  SH.step(tow.g, 0.001, {});
-  ok('a hit on one of two ships costs that ship and no more', !tow.g.player.twin && tow.g.player.alive && tow.g.ships === 2);
-  const dodge = lone('hammer', 2);
-  Object.assign(dodge.e, { x: 60, y: SH.BEAM_Y, state: 'beam', t: 0 });
-  dodge.g.player.x = 300;
-  pass(dodge.g, 2);
-  ok('a ship that stays out of the beam is left alone', dodge.g.player.alive && dodge.g.ships === 3 && dodge.g.captive == null);
-  // a swim-by
-  const swim = SH.create({ seed: 9, stage: 5 });
-  const quiet = sharkBot(swim, 60, { quiet: true, until: 'tally' });
-  ok('a swim-by has 36 sharks and nothing in it can hurt the ship', swim.bonus && swim.enemies.length === 36 && SH.BONUS_COUNT === 36 && quiet.tally === 1 && swim.ships === 3 && swim.player.alive && swim.lastBonus === 0 && !quiet.bullet);
-  const swim2 = SH.create({ seed: 9, stage: 5 });
-  sharkBot(swim2, 60, { until: 'tally' });
-  ok('and pays 100 a shark when it is over, or 7,500 for all 36', SH.PERFECT === 7500 && swim2.bonusHits > 0 && swim2.lastBonus === (swim2.bonusHits === SH.BONUS_COUNT ? SH.PERFECT : swim2.bonusHits * 100) && swim2.score === swim2.lastBonus);
+  // the whirlpool
+  // A whirlpool over (x), its hammerhead spinning above it, and nobody else about. t: how long it's been there.
+  const spun = (x = 180, t = SH.POOL_WARM + 0.4, more = {}) => {
+    const { g, e } = lone('hammer', 2);
+    Object.assign(e, { x, y: SH.WHIRL_Y, state: 'whirl' });
+    g.bubbleT = 9999;
+    g.pool = { id: e.id, x, y: SH.WHIRL_Y + SH.POOL_DROP, t, fed: 0, warn: 0, spit: 0, next: 0, ...more };
+    return { g, e };
+  };
+  const events = (g, secs, input = {}) => { const seen = {}; for (let t = 0; t < secs - 1e-9; t += 0.02) { SH.step(g, 0.02, input); for (const ev of g.events) seen[ev.t] = (seen[ev.t] || 0) + 1; } return seen; };
+  const sent = [];
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = SH.create({ seed, stage: 2 });
+    pass(g, 0.2);
+    g.enemies = g.enemies.filter(e => e.kind === 'hammer').slice(0, 2);
+    for (const e of g.enemies) e.state = 'slot';
+    g.phase = 'attack'; g.attackAt = g.time; g.diveT = 0; g.player.inv = 9999; g.player.x = seed % 2 ? 60 : 300;
+    let most = 0;
+    const from = g.player.x;
+    for (let i = 0; i < 400 && !g.pool; i++) { SH.step(g, 0.02, { x: from }); most = Math.max(most, g.enemies.filter(e => e.state === 'seek' || e.state === 'whirl').length); }
+    if (!g.pool) continue;
+    const one = { off: Math.abs(g.pool.x - from), room: from < 180 ? g.pool.x > from : g.pool.x < from, t: g.pool.t };
+    // The other one is sent too while this whirlpool is open.
+    for (let i = 0; i < 150 && g.pool; i++) { g.diveT = Math.min(g.diveT, 0.05); SH.step(g, 0.02, { x: from }); most = Math.max(most, g.enemies.filter(e => e.state === 'seek' || e.state === 'whirl').length); }
+    sent.push({ ...one, most });
+  }
+  ok('a hammerhead opens a whirlpool off to one side of the ship, on the side with more room, one at a time',
+    sent.length > 10 && sent.every(s => s.off >= 65 && s.off <= 115 && s.room && s.most === 1 && s.t < 0.05), JSON.stringify(sent.slice(0, 4)));
+  ok('stage 1 has no whirlpools', SH.tune(1).whirl === 0 && SH.tune(2).whirl > 0);
+  const opening = spun(260, 0);
+  opening.g.player.x = 180;
+  pass(opening.g, SH.POOL_WARM - 0.1);
+  const waited = opening.g.player.x;
+  pass(opening.g, 0.6);
+  ok('it takes a second to open and drags nothing until then, then drags the ship toward it', SH.POOL_WARM > 1 && waited === 180 && opening.g.player.x > 195 && opening.g.player.x < 260);
+  const leftOf = spun(100);
+  leftOf.g.player.x = 200;
+  pass(leftOf.g, 0.3);
+  ok('…from either side', leftOf.g.player.x < 180);
+  const away = [1, 1.25, 1.5].map(speed => { const s = spun(180); s.g.speed = speed; s.g.player.x = 170; pass(s.g, 0.5, { move: -1 }); return s.g.player.x; });
+  ok('steering away gets the ship out from under it, at every speed', away.every(x => x < 180 - SH.POOL_UNDER - 15), JSON.stringify(away));
+  const near = spun(180), farOff = spun(300);
+  near.g.player.x = 100; farOff.g.player.x = 30;
+  ok('it drags less from far off', SH.poolDrag(near.g) > SH.poolDrag(farOff.g) + 50 && SH.poolDrag(farOff.g) > 0);
+  // A finger or a mouse held still: the ship is pulled off it a little, and a calm one stays right on it.
+  const held = spun(260);
+  held.g.player.x = 180;
+  pass(held.g, 1, { x: 180 });
+  const free = lone('hammer', 2);
+  free.g.player.x = 100;
+  pass(free.g, 1, { x: 180 });
+  ok('it drags the ship away from a finger or a mouse too, without taking it', held.g.player.x > 190 && held.g.player.x < 215 && Math.abs(free.g.player.x - 180) < 0.01, held.g.player.x);
+  // Shots: one flying past is bent around to the other side at the speed it had; one far off flies straight; one
+  // that comes close is swallowed.
+  const flown = off => {
+    const { g, e } = spun(180);
+    e.hp = 2; e.x = 330;       // (its hammerhead is out of the way)
+    g.player.x = 20; g.player.inv = 9999; g.chain = 12;
+    g.pshots = [{ x: 180 + off, y: 480, vx: 0, vy: 540, vol: 0, ok: false }]; g.nextVol = 1;
+    const shot = g.pshots[0];
+    let slowest = 540, fastest = 540;
+    for (let i = 0; i < 200 && g.pshots.length; i++) { SH.step(g, 0.01, {}); const v = Math.hypot(shot.vx, shot.vy); slowest = Math.min(slowest, v); fastest = Math.max(fastest, v); }
+    return { x: shot.x, y: shot.y, fed: g.pool ? g.pool.fed : -1, chain: g.chain, even: Math.abs(slowest - 540) < 0.01 && Math.abs(fastest - 540) < 0.01 };
+  };
+  const bentL = flown(-70), bentR = flown(70), straight = flown(-155), eaten = flown(-10);
+  ok('shots bend around it to the other side, at the speed they had', bentL.x > 240 && bentR.x < 120 && bentL.even && bentR.even && bentL.fed === 0, JSON.stringify([bentL, bentR]));
+  ok('a shot far from it flies straight', straight.x === 25 && straight.y <= 0);
+  ok('a shot that gets close is swallowed', eaten.fed === 1);
+  ok('neither one costs the combo, and a miss anywhere else still does', bentL.chain === 12 && eaten.chain === 12 && straight.chain === 0);
+  // Underneath: a warning, then every shot it swallowed comes back.
+  const under = spun(180);
+  under.g.player.x = 180; under.g.pool.fed = 3;
+  const warned = events(under.g, SH.POOL_WARN - 0.06), noneYet = under.g.bullets.length;
+  const spat = events(under.g, 1.2);
+  ok('dragged underneath, there is a warning first, then it spits every shot it swallowed', warned.under === 1 && noneYet === 0 && !warned.died && spat.spit === 1 && under.g.pool.spit === 0 && under.g.pool.fed === 0 && spat.died === 1 && under.g.ships === 2);
+  const counted = spun(180);
+  counted.g.player.x = 180; counted.g.pool.fed = 5; counted.g.player.inv = 0;
+  events(counted.g, 0.04);
+  counted.g.player.x = 300;
+  let most = 0;
+  for (let i = 0; i < 70; i++) { SH.step(counted.g, 0.02, { move: 1 }); most = Math.max(most, counted.g.bullets.length); }
+  ok('as many as it swallowed, straight down, and a ship that got away is fine', most === 5 && counted.g.bullets.every(b => b.vx === 0) && counted.g.player.alive && counted.g.ships === 3, most);
+  const hungry = spun(180), beside = spun(180);
+  hungry.g.player.x = 180; beside.g.player.x = 180 + SH.POOL_UNDER + 12; beside.g.pool.fed = 4;
+  ok('with nothing swallowed, or beside it instead of underneath, nothing comes back', !events(hungry.g, 1).under && !events(beside.g, 0.6, { move: 1 }).under && beside.g.pool.fed === 4);
+  const stuffed = spun(180);
+  stuffed.g.player.inv = 9999;
+  stuffed.g.pshots = Array.from({ length: 30 }, (_, i) => ({ x: 180, y: 310, vx: 0, vy: 540, vol: i, ok: false })); stuffed.g.nextVol = 30;
+  SH.step(stuffed.g, 0.01, {});
+  ok('it holds so many shots and no more', stuffed.g.pool.fed === SH.POOL_HOLD && stuffed.g.pshots.length === 0);
+  const guarded = spun(180);
+  guarded.g.player.x = 180; guarded.g.pool.fed = 8; guarded.g.gains = ['rapid'];
+  events(guarded.g, 2.4);
+  ok('a power-up takes what it spits, like any other shot, and the ship stays', guarded.g.gains.length === 0 && guarded.g.ships === 3 && guarded.g.player.alive);
+  // It closes when its hammerhead is taken out, and by itself after a while.
+  const shutBy = spun(180);
+  shutBy.e.hp = 1; shutBy.g.player.x = 60; shutBy.g.pool.fed = 6; shutBy.g.enemies.push({ ...shutBy.e, id: 999, state: 'slot', x: 20, y: 80 });
+  shutBy.g.pshots.push({ x: shutBy.e.x, y: shutBy.e.y, vx: 0, vy: 540, vol: 0, ok: false });
+  SH.step(shutBy.g, 0.001, {});
+  const shutNow = !shutBy.g.pool && shutBy.g.events.some(e => e.t === 'poolShut');
+  events(shutBy.g, 1);
+  ok('shooting the hammerhead closes the whirlpool, shots and all', shutNow && shutBy.g.score === SH.KINDS.hammer.moving && shutBy.g.bullets.length === 0);
+  const timed = spun(180, 0);
+  timed.g.player.x = 40; timed.g.player.inv = 9999;
+  const openFor = events(timed.g, SH.POOL_WARM + SH.POOL_OPEN - 0.1, { move: -1 }), stillThere = !!timed.g.pool;
+  events(timed.g, 0.3, { move: -1 });
+  ok('left alone it closes by itself, and the hammerhead dives', !openFor.poolShut && stillThere && !timed.g.pool && timed.e.state === 'dive');
+  const icy = spun(180);
+  icy.e.frozen = 3; icy.g.player.x = 120;
+  const icyT = icy.g.pool.t;
+  pass(icy.g, 1);
+  ok('while its hammerhead is frozen it stands still and drags nothing', icy.g.pool.t === icyT && icy.g.player.x === 120 && SH.poolForce(icy.g) === 0);
+  // Now and then a hammerhead is sent on purpose, so whirlpools turn up in a big school too.
+  let sentOut = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const g = SH.create({ seed, stage: 2 });
+    pass(g, 0.2);
+    for (const e of g.enemies) e.state = 'slot';
+    g.phase = 'attack'; g.attackAt = g.time; g.diveT = 0;
+    SH.step(g, 0.001, {});
+    if (g.enemies.find(e => e.kind === 'hammer' && e.state !== 'slot')) sentOut++;
+  }
+  ok('a hammerhead goes more often than its share of the school', sentOut >= 10 && sentOut < 40, sentOut);
+
+  // the pilot fish
+  const alone = (stage = 2) => { const { g } = lone('reef', stage); g.bubbleT = 9999; g.player.x = 180; return g; };
+  const floats = stage => { const g = alone(stage); g.bubbleT = 0.05; const seen = events(g, 0.2); return { g, seen }; };
+  ok('a bubble floats by from stage 2 on, coming in from a side', !floats(1).g.bubble && [2, 3, 11].every(s => { const { g, seen } = floats(s); return seen.bubble === 1 && g.bubble && (g.bubble.x < 0 || g.bubble.x > SH.W); }));
+  const drift = floats(2).g;
+  drift.player.x = 16;
+  const wasX = drift.bubble.x;
+  let steps = 0;
+  for (; steps < 2000 && drift.bubble; steps++) SH.step(drift, 0.02, {});
+  ok('it drifts across and out the other side, and another one comes later', !drift.bubble && steps * 0.02 > 7 && steps * 0.02 < 14 && drift.bubbleT > 20 && (wasX < 0 || wasX > SH.W) && !drift.pilot);
+  const popper = alone();
+  popper.bubble = { x: 180, y: 250, dir: 1 }; popper.chain = 3;
+  popper.pshots.push({ x: 180, y: 262, vx: 0, vy: 540, vol: popper.nextVol++, ok: false });
+  SH.step(popper, 0.001, {});
+  ok('shooting the bubble lets the pilot fish out, and counts as a hit', !popper.bubble && !!popper.pilot && popper.chain === 4 && popper.pshots.length === 0 && popper.score === 0 && popper.pilot.rest === SH.PILOT_REST / 2);
+  events(popper, 1.5, { x: 90 });
+  ok('it swims with the ship, wherever the ship goes', Math.hypot(popper.pilot.x - popper.player.x, popper.pilot.y - SH.SHIP_Y) < 50 && popper.player.x < 100);
+  popper.bubbleT = 0;
+  ok('no other bubble comes while it is there', !events(popper, 1).bubble && !popper.bubble);
+  const fishy = (chew = 0) => { const g = alone(); g.pilot = { x: 200, y: SH.SHIP_Y - 10, ang: 0, chew, rest: 0 }; return g; };
+  const drop = (g, x, y = SH.SHIP_Y - 160, vx = 0) => g.bullets.push({ x, y, vx, vy: 230 });
+  const eater = fishy();
+  drop(eater, 182);
+  const ate = events(eater, 1);
+  ok('it eats a shot that is about to hit the ship', ate.yum === 1 && !ate.died && eater.ships === 3 && eater.bullets.length === 0);
+  const twoShots = fishy();
+  twoShots.time = 0;
+  drop(twoShots, 182); drop(twoShots, 180, SH.SHIP_Y - 260);
+  const second = events(twoShots, 1.6);
+  ok('one at a time: while it chews, the next shot hits', second.yum === 1 && second.died === 1);
+  const chewed = fishy(0.3);
+  drop(chewed, 182, SH.SHIP_Y - 220);
+  ok('once it has chewed it eats again', SH.PILOT_CHEW > 1 && events(chewed, 1.2).yum === 1);
+  const passing = fishy();
+  drop(passing, 230);
+  ok('it leaves a shot that will miss', !events(passing, 1).yum && passing.pilot.chew === 0);
+  const safeFish = fishy();
+  safeFish.player.inv = 5; drop(safeFish, 180);
+  ok('and one that can\'t hurt a ship that is safe', !events(safeFish, 0.9).yum);
+  const solidFish = [1, 1.25, 1.5].every(speed => { let all = true; for (let y = 100; y <= 300; y += 20) for (const vx of [-60, 0, 60]) { const g = fishy(); g.speed = speed; const t = (SH.SHIP_Y - y) / 230; drop(g, 180 - vx * t, y, vx); g.pilot.x = 180 + (y % 40 ? 34 : -34); const s = events(g, 2.2); if (s.yum !== 1 || s.died) all = false; } return all; });
+  ok('from any side and at every speed, it gets there in time', solidFish);
+  const fetcher = fishy();
+  fetcher.capsules.push({ x: 40, y: 372, kind: 'shield', held: false });
+  let brought = false;
+  for (let i = 0; i < 200 && !fetcher.shield; i++) { SH.step(fetcher, 0.02, {}); if (fetcher.capsules.some(c => c.held)) brought = true; }
+  ok('it swims out for a capsule the ship can\'t get to, and carries it back', brought && fetcher.shield && fetcher.capsules.length === 0 && fetcher.player.x === 180);
+  fetcher.capsules.push({ x: 40, y: 372, kind: 'rapid', held: false });
+  events(fetcher, 3);
+  ok('only now and then: the next one it lets fall', fetcher.capsules.length === 0 && fetcher.gains.length === 0 && SH.PILOT_REST > 20);
+  const nearby = fishy();
+  nearby.capsules.push({ x: 150, y: 372, kind: 'shield', held: false }); nearby.capsules.push({ x: 40, y: 100, kind: 'rapid', held: false });
+  events(nearby, 1.4);
+  ok('one falling near the ship, or still high up, is left for the ship', nearby.capsules.length === 2 && !nearby.capsules.some(c => c.held));
+  const faithful = fishy(5);
+  faithful.gains = ['rapid'];
+  drop(faithful, 180, SH.SHIP_Y - 5);
+  events(faithful, 0.1);
+  const stayedOn = !!faithful.pilot && faithful.gains.length === 0;
+  faithful.player.inv = 0;
+  faithful.capsules.push({ x: 40, y: 300, kind: 'shield', held: true });
+  drop(faithful, 180, SH.SHIP_Y - 5);
+  const left = events(faithful, 0.1);
+  ok('it stays when a power-up takes the hit, and swims off when the ship is lost, letting go of its capsule', stayedOn && left.died === 1 && left.pilotOff === 1 && !faithful.pilot && !faithful.capsules[0].held && faithful.bubbleT > 20);
+
+  // the wreck
+  const wr = SH.create({ seed: 9, stage: 5 });
+  const start = SH.wreckPearls(wr), walls = SH.wreckWalls(wr);
+  ok('the wreck has 36 pearls, 10 walls, and no sharks', wr.bonus && wr.enemies.length === 0 && start.length === 36 && SH.BONUS_COUNT === 36 && walls.length === 10 && start.every(p => p.y < 140) && walls.every(w => w.y < 60));
+  let lanes = true;
+  for (const stage of [5, 15, 25, 95]) {
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = SH.create({ seed, stage });
+      const ps = SH.wreckPearls(g), ws = SH.wreckWalls(g);
+      if (!ws.every(w => w.x - w.half > 16 && w.x + w.half < SH.W - 16)) lanes = false;
+      for (const w of ws) for (const p of ps) if (Math.abs(p.y - w.y) < SH.WALL_H && Math.abs(p.x - w.x) > w.half - 8) lanes = false;
+    }
+  }
+  ok('every gap is wide enough for the ship, and no pearl is inside a wall', lanes);
+  const quiet = sharkBot(wr, 60, { still: true, until: 'tally' });
+  ok('nothing shoots in there, not even the ship, and nothing can take it', quiet.tally === 1 && !quiet.shot && !quiet.bullet && wr.shots === 0 && wr.ships === 3 && wr.player.alive && quiet.bump > 0);
+  let perfectRuns = 0, fastRuns = 0;
+  for (let seed = 1; seed <= 12; seed++) for (const speed of [1, 1.5]) {
+    const g = SH.create({ seed, stage: seed % 2 ? 5 : 25, speed });
+    const seen = sharkBot(g, 60, { until: 'tally' });
+    if (g.bonusHits === 36 && g.score === SH.PERFECT && g.perfects === 1 && g.pearls === 36 && !seen.bump) (speed === 1 ? perfectRuns++ : fastRuns++);
+  }
+  ok('all 36 can be collected, at normal speed and at Fastest, and pay 7,500', SH.PERFECT === 7500 && perfectRuns >= 11 && fastRuns >= 11, `${perfectRuns} ${fastRuns}`);
+  const some = SH.create({ seed: 9, stage: 5 });
+  some.chain = 25;
+  sharkBot(some, 8);
+  const got = some.bonusHits;
+  sharkBot(some, 30, { still: true, until: 'tally' });
+  ok('otherwise each pearl kept pays 100, flat, whatever the combo is', got > 5 && some.bonusHits < 36 && some.lastBonus === some.bonusHits * 100 && some.score === some.lastBonus && some.pearls === some.bonusHits);
+  // Bumping a wall.
+  const bumper = pearls => {
+    const g = SH.create({ seed: 9, stage: 5 });
+    pass(g, 1.7);
+    g.wreck.d = SH.WRECK_AHEAD + 90 - 40; g.wreck.got = g.wreck.got.map((_, i) => i < 5); g.bonusHits = pearls; g.chain = 15;
+    const w = SH.wreckWalls(g)[0];
+    g.player.x = w.x + w.half + 20;
+    const seen = {};
+    for (let i = 0; i < 30; i++) { SH.step(g, 0.02, {}); for (const ev of g.events) seen[ev.t] = (seen[ev.t] || 0) + 1; }
+    return { g, seen };
+  };
+  const bump5 = bumper(5), bump1 = bumper(1), bump0 = bumper(0);
+  ok('bumping a wall drops 3 pearls, once a wall, and never the ship or the combo', SH.DROPPED === 3 && bump5.seen.bump === 1 && bump5.g.bonusHits === 2 && bump5.g.wreck.hit[0] === 1 && bump5.g.player.alive && bump5.g.ships === 3 && bump5.g.chain === 15);
+  ok('and never more than you have', bump1.g.bonusHits === 0 && bump0.g.bonusHits === 0 && bump0.seen.bump === 1);
+  const through = SH.create({ seed: 9, stage: 5 });
+  pass(through, 1.7);
+  through.wreck.d = SH.WRECK_AHEAD + 90 - 40;
+  through.player.x = SH.wreckWalls(through)[0].x - 25;
+  ok('the gap itself is clear, near its edge too', !events(through, 0.5).bump);
+  sharkBot(wr, 4, { quiet: true });
+  ok('and after it the next stage starts', wr.stage === 6 && wr.wreck === null && wr.enemies.length > 0);
+  const along = SH.create({ seed: 9, stage: 4 });
+  along.pilot = { x: 100, y: 400, ang: 0, chew: 0, rest: 0 }; along.bubble = null;
+  SH.loadStage(along, 5);
+  const poolIn = spun(180).g;
+  poolIn.bubble = { x: 50, y: 250, dir: 1 };
+  SH.loadStage(poolIn, 5);
+  ok('the pilot fish comes along into the wreck; a bubble or a whirlpool does not', !!along.pilot && !poolIn.bubble && !poolIn.pool);
+
   // the end
   const last = lone('reef');
   last.g.ships = 1;
@@ -876,7 +1090,7 @@ async function run() {
   far.player.inv = 9999;
   const farSeen = sharkBot(far, 400);
   ok('stage 298 plays on into the 300s', far.stage >= 300 && farSeen.cleared >= 2 && farSeen.tally >= 1);
-  // A paused game: frozen to plain data at awkward moments (sharks diving, a beam open, a swim-by going by), sent
+  // A paused game: frozen to plain data at awkward moments (sharks diving, a whirlpool open, the wreck going by), sent
   // through JSON, thawed, and played on beside the game that never stopped. Both must stay the same game.
   const sameGame = (x, y) => x.score === y.score && x.stage === y.stage && x.ships === y.ships && x.shots === y.shots && x.kills === y.kills &&
     x.phase === y.phase && x.player.x === y.player.x && x.bullets.length === y.bullets.length &&
@@ -896,21 +1110,33 @@ async function run() {
   }
   ok('a frozen game thaws into the same game and plays on the same way', thawedSame);
   ok('a frozen game is small enough to send in one go (under 40,000 characters)', frozenBytes > 0 && frozenBytes < 40000);
-  const beamG = lone('hammer', 2);
-  const frozenBeam = (() => {
-    for (let t = 0; t < 60; t += 0.05) {
-      SH.step(beamG.g, 0.05, {});
-      if (beamG.g.haul || beamG.g.captive != null) return SH.thaw(JSON.parse(JSON.stringify(SH.freeze(beamG.g))));
-    }
-    return null;
+  // The new parts, frozen in the middle: a whirlpool holding shots, one spitting, the fish carrying a capsule, a bubble, the wreck.
+  const partway = (() => {
+    const list = [];
+    const p1 = spun(180); p1.g.pool.fed = 4; p1.g.player.x = 100; list.push(['fed', p1.g]);
+    const p2 = spun(180); p2.g.pool.fed = 6; p2.g.player.x = 180; p2.g.player.inv = 0; events(p2.g, 0.3); list.push(['warn', p2.g]);
+    const p3 = spun(180); p3.g.pool.fed = 6; p3.g.player.x = 180; events(p3.g, 0.9, { move: 1 }); list.push(['spit', p3.g]);
+    const f1 = fishy(4); f1.rest = 0; f1.capsules.push({ x: 40, y: 372, kind: 'shield', held: false }); f1.pilot.rest = 0; for (let i = 0; i < 100 && !f1.capsules[0].held; i++) SH.step(f1, 0.02, {}); list.push(['held', f1]);
+    const b1 = floats(3).g; list.push(['bubble', b1]);
+    const w1 = SH.create({ seed: 4, stage: 15 }); sharkBot(w1, 7); events(w1, 1.5, { move: 1 }); list.push(['wreck', w1]);
+    return list;
   })();
-  ok('a game frozen while a ship is being carried off thaws with it still in the beam', !beamG.g.haul && beamG.g.captive == null ? true : !!frozenBeam && (!!frozenBeam.haul || frozenBeam.captive != null));
+  const wantOf = { fed: g => g.pool && g.pool.fed === 4, warn: g => g.pool && g.pool.warn > 0, spit: g => g.pool && g.pool.spit > 0 && g.bullets.some(b => b.spat), held: g => g.pilot && g.pilot.chew > 0 && g.pilot.rest > 0 && g.capsules[0].held, bubble: g => !!g.bubble, wreck: g => g.wreck && g.bonusHits > 0 && g.wreck.hit.some(Boolean) };
+  const partwayBad = partway.filter(([name, g]) => {
+    const back = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(g))));
+    if (!wantOf[name](g) || !back || !wantOf[name](back)) return true;
+    const left = x => JSON.stringify([x.pool, x.pilot, x.bubble, x.wreck, x.capsules, x.bullets, x.bonusHits, x.bubbleT, x.pearls]);
+    if (left(back) !== left(g)) return true;
+    for (let i = 0; i < 400; i++) { SH.step(g, 0.02, { move: i % 3 - 1, hold: true }); SH.step(back, 0.02, { move: i % 3 - 1, hold: true }); }
+    return !sameGame(g, back) || left(back) !== left(g);
+  }).map(q => q[0]);
+  ok('a whirlpool, the pilot fish, its bubble and the wreck come back just as they were, and play on the same way', partwayBad.length === 0, partwayBad.join());
   const good = SH.freeze(SH.create({ seed: 1 }));
   const apart = SH.thaw({ ...good, score: 25000, nextExtra: 60000 });
   ok('a game kept from when extra ships came further apart is still taken, and gets its next one at 30,000', !!apart && apart.nextExtra === 30000);
   const spoiled = [null, 'x', {}, { ...good, v: 99 }, { ...good, score: -5 }, { ...good, score: 1.5 }, { ...good, ships: 400 }, { ...good, phase: 'nonsense' }, { ...good, phase: 'over' },
     { ...good, player: null }, { ...good, enemies: 'many' }, { ...good, enemies: [{ kind: 'whale' }] }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[1, 'a']] })) },
-    { ...good, captive: 9999 }, { ...good, haul: { id: 9999, x: 1, t: 0, dur: 1 } }, { ...good, seed: 'abc' },
+    { ...good, seed: 'abc' },
     // numbers no real game holds: they would set how long a loop runs or how far a path reaches
     { ...good, score: 1e300 }, { ...good, score: 5000000, nextExtra: 25000 }, { ...good, nextExtra: 1e9 }, { ...good, stage: 1e12 }, { ...good, time: 1e300 },
     { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[0, 0], [30000000, 0]] })) }, { ...good, enemies: good.enemies.map(e => ({ ...e, path: [[-1e308, 0], [1e308, 0]] })) },
@@ -965,14 +1191,14 @@ async function run() {
   for (let i = 0; i < 20; i++) { SH.step(catcher, 0.05, {}); for (const ev of catcher.events) caught[ev.t] = ev; }
   ok('the ship catches a capsule by touching it', catcher.shield && caught.power && caught.power.kind === 'shield' && catcher.capsules.length === 0);
   // spread shot and rapid fire
-  const volley = (gains, twin = false) => {
+  const volley = gains => {
     const g = parked(1);
-    g.enemies = []; g.gains = gains.slice(); g.player.twin = twin; g.player.x = 100;
+    g.enemies = []; g.gains = gains.slice(); g.player.x = 100;
     SH.step(g, 0.001, { fire: true });
     return g;
   };
-  const one = volley([]), three = volley(['spread']), five = volley(['spread', 'spread']), ten = volley(['spread', 'spread'], true);
-  ok('spread shot: one shot, then three ways, then five (and twice that with two ships)', one.pshots.length === 1 && three.pshots.length === 3 && five.pshots.length === 5 && ten.pshots.length === 10 &&
+  const one = volley([]), three = volley(['spread']), five = volley(['spread', 'spread']);
+  ok('spread shot: one shot, then three ways, then five', one.pshots.length === 1 && three.pshots.length === 3 && five.pshots.length === 5 &&
     three.pshots.some(s => s.vx < 0) && three.pshots.some(s => s.vx > 0) && SH.spreadOf(five) === 2);
   const rate = gains => {
     const g = parked(1);
@@ -1042,13 +1268,6 @@ async function run() {
   const safes = [1, 2, 3].map(safeFor), plain = safeFor(undefined), odd = safeFor(7);
   ok('the ship is safe for 1, 2 or 3 seconds after a power-up takes a hit, 3 unless the game was started with another',
     safes.every((r, i) => r.safe === i + 1 && Math.abs(r.t - (i + 1)) < 0.1) && plain.safe === 3 && odd.safe === 3, JSON.stringify(safes));
-  const twinHit = parked(1);
-  Object.assign(twinHit.player, { twin: true });
-  twinHit.gains = ['rapid'];
-  shoot(twinHit, SH.fleet(twinHit)[0]);
-  ok('two ships with a power-up: the power-up goes, and both ships stay', twinHit.player.twin && twinHit.player.alive && twinHit.gains.length === 0);
-  shoot(twinHit, SH.fleet(twinHit)[0]);
-  ok('then a hit takes one of the two', !twinHit.player.twin && twinHit.player.alive);
   // A shark diving into a ship with a power-up: the shark is taken out, and the power-up goes.
   const rammed = parked(1);
   rammed.gains = ['spread'];
@@ -1157,21 +1376,20 @@ async function run() {
   const plainShot = at(blastG, 4, 7), plainSide = at(blastG, 4, 8);
   shotAt(blastG, plainShot);
   ok('they last 10 seconds, then the shots are plain again', stillOn && blastG.blast === 0 && !blastEnd.blastEnd && plainShot.state === 'dead' && plainSide.state === 'slot');
-  const blastSwim = SH.create({ seed: 9, stage: 5 });
-  blastSwim.blast = SH.BLAST_TIME;
-  const swimSeen = sharkBot(blastSwim, 60, { until: 'tally' });
-  ok("in a swim-by the shots stay plain, so every shark counted toward all 36 was shot", swimSeen.tally === 1 && !swimSeen.blast && blastSwim.bonusHits > 0);
-  ok('and their 10 seconds wait for the next stage', blastSwim.blast === SH.BLAST_TIME && !SH.blastRunning(blastSwim));
-  const midSwim = SH.create({ seed: 9, stage: 5 });
-  midSwim.blast = 6.5; midSwim.gains = ['blast'];
-  sharkBot(midSwim, 6);
-  const swimBack = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(midSwim))));
-  ok('a game paused in a swim-by loads with the same time left on them', midSwim.phase === 'bonus' && !!swimBack && swimBack.bonus && swimBack.blast === 6.5);
-  swimBack.player.inv = 9999;
-  for (let t = 0; t < 60 && !(swimBack.stage === 6 && SH.blastRunning(swimBack)); t += 0.05) SH.step(swimBack, 0.05, {});
-  const heldTo = swimBack.blast;
-  for (let t = 0; t < 1; t += 0.05) SH.step(swimBack, 0.05, {});
-  ok('and it counts down again once stage 6 is under way', swimBack.stage === 6 && heldTo > 6.4 && swimBack.blast < heldTo - 0.9, `${heldTo} ${swimBack.blast}`);
+  const blastWreck = SH.create({ seed: 9, stage: 5 });
+  blastWreck.blast = SH.BLAST_TIME;
+  sharkBot(blastWreck, 60, { until: 'tally' });
+  ok('their 10 seconds wait while the ship is in the wreck', blastWreck.blast === SH.BLAST_TIME && !SH.blastRunning(blastWreck));
+  const midWreck = SH.create({ seed: 9, stage: 5 });
+  midWreck.blast = 6.5; midWreck.gains = ['blast'];
+  sharkBot(midWreck, 6);
+  const wreckBack = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(midWreck))));
+  ok('a game paused in the wreck loads with the same time left on them', midWreck.phase === 'bonus' && !!wreckBack && wreckBack.bonus && wreckBack.blast === 6.5);
+  wreckBack.player.inv = 9999;
+  for (let t = 0; t < 60 && !(wreckBack.stage === 6 && SH.blastRunning(wreckBack)); t += 0.05) SH.step(wreckBack, 0.05, {});
+  const heldTo = wreckBack.blast;
+  for (let t = 0; t < 1; t += 0.05) SH.step(wreckBack, 0.05, {});
+  ok('and it counts down again once stage 6 is under way', wreckBack.stage === 6 && heldTo > 6.4 && wreckBack.blast < heldTo - 0.9, `${heldTo} ${wreckBack.blast}`);
   // the boss
   const bossAt = (stage, seed = 8) => {
     const g = SH.create({ seed, stage });
@@ -1249,7 +1467,7 @@ async function run() {
   full.player.inv = 9999;
   sharkBot(full, 14);
   Object.assign(full, { gains: ['rapid', 'blast', 'spread'], shield: true, blast: 6, chain: 17, safe: 1 });
-  full.capsules.push({ x: 100, y: 200, kind: 'blast' });
+  full.capsules.push({ x: 100, y: 200, kind: 'blast', held: false });
   const back = SH.thaw(JSON.parse(JSON.stringify(SH.freeze(full))));
   const keptAll = !!back && back.gains.join() === 'rapid,blast,spread' && back.safe === 1 && back.shield && back.blast === 6 && back.chain === 17 && back.capsules.length === full.capsules.length &&
     !!back.boss && back.boss.hp === full.boss.hp && back.boss.mode === full.boss.mode && back.toCapsule === full.toCapsule;
@@ -1272,7 +1490,7 @@ async function run() {
     !!v3 && v3.gains.join() === 'spread,rapid,blast' && v3.safe === 3 && !!v3plain && v3plain.gains.join() === 'rapid' && v3plain.safe === 3);
   const fixedUp = SH.thaw({ ...gb, gains: ['blast', 'rapid'], blast: 0 });
   ok('blast shots without time left are left out of the order when a game loads', !!fixedUp && fixedUp.gains.join() === 'rapid');
-  const badNew = [{ ...gb, v: 1 }, { ...gb, v: 5 }, { ...gb, safe: 4 }, { ...gb, safe: '3' }, { ...gb, gains: ['blast', 'blast', 'rapid'], blast: 6 }, { ...gb, gains: ['blast', 'spread', 'spread', 'rapid', 'spread'], blast: 6 }, { ...gb, blast: 99 }, { ...gb, blast: -1 }, { ...gb, blast: 'on' }, { ...gb, gains: ['laser'] }, { ...gb, gains: ['spread', 'spread', 'spread'] }, { ...gb, shield: 'yes' },
+  const badNew = [{ ...gb, v: 1 }, { ...gb, v: 6 }, { ...gb, safe: 4 }, { ...gb, safe: '3' }, { ...gb, gains: ['blast', 'blast', 'rapid'], blast: 6 }, { ...gb, gains: ['blast', 'spread', 'spread', 'rapid', 'spread'], blast: 6 }, { ...gb, blast: 99 }, { ...gb, blast: -1 }, { ...gb, blast: 'on' }, { ...gb, gains: ['laser'] }, { ...gb, gains: ['spread', 'spread', 'spread'] }, { ...gb, shield: 'yes' },
     { ...gb, capsules: [{ x: 1, y: 1, kind: 'gold' }] }, { ...gb, toCapsule: 0 }, { ...gb, chain: -1 },
     { ...gb, stage: 11, boss: { ...SH.create({ seed: 1, stage: 10 }).boss } }, { ...gb, boss: { ...(gb.boss || {}), hp: 1e9 } }, { ...gb, boss: { ...(gb.boss || {}), mode: 'dance' } },
     { ...gb, pshots: [{ x: 1, y: 1, vx: 0, vy: 1, vol: 1e12 }] },
@@ -1318,7 +1536,7 @@ async function run() {
   for (let i = 0; i < 400 && entry.boss.mode === 'enter'; i++) SH.step(entry, 0.02, { hold: true, x: SH.W / 2 });
   ok("shots fired while the boss swims in don't break the combo", entry.boss.mode !== 'enter' && entry.chain === 12 && entry.shots > 0);
   // ---- the specials (2026-12-14) ----
-  // The pacing: each comes in by itself first, then one or two of them a stage, none in a swim-by or a boss's lineup.
+  // The pacing: each comes in by itself first, then one or two of them a stage, none in the wreck or a boss's lineup.
   const fixed = s => SH.specialsFor(s, () => 0.3).join();
   let mixOk = true;
   const mixSeen = new Set();
@@ -1331,7 +1549,7 @@ async function run() {
     got.forEach(k => mixSeen.add(k));
   }
   ok('the specials come in one at a time: battery at 2, puffer at 4, comet at 6, squid at 8', fixed(1) === '' && fixed(2) === 'battery' && fixed(3) === 'battery' && fixed(4) === 'puffer' && fixed(6) === 'comet' && fixed(7) === 'battery,puffer' && fixed(8) === 'squid');
-  ok('then one or two of the four a stage, and never in a swim-by or a boss stage', mixOk && mixSeen.size === 4 && [5, 15, 25, 10, 20, 30].every(s => fixed(s) === ''));
+  ok('then one or two of the four a stage, and never in the wreck or a boss stage', mixOk && mixSeen.size === 4 && [5, 15, 25, 10, 20, 30].every(s => fixed(s) === ''));
   const lineup = s => SH.create({ seed: 5, stage: s }).enemies;
   const carriers2 = lineup(2).filter(e => e.carry);
   ok('a stage-2 lineup has one shark with a battery (never a hammerhead), stage 4 has a puffer in it, stage 1 has nothing', carriers2.length === 1 && carriers2[0].carry === 'battery' && carriers2[0].kind !== 'hammer' &&
@@ -1482,7 +1700,7 @@ async function run() {
   busy.spikes.push({ x: 100, y: 300, vx: SH.SPIKE_SPEED, vy: 0 });
   const fb = JSON.parse(JSON.stringify(SH.freeze(busy)));
   const busyBack = SH.thaw(fb);
-  ok('a frozen game keeps frozen timers, what sharks carry, lightning in progress, ink clouds and spikes in flight', !!busyBack && fb.v === 4 && busyBack.zaps[0].n === 2 && busyBack.inks[0].t === 3 && busyBack.spikes.length === 1 &&
+  ok('a frozen game keeps frozen timers, what sharks carry, lightning in progress, ink clouds and spikes in flight', !!busyBack && fb.v === 5 && busyBack.zaps[0].n === 2 && busyBack.inks[0].t === 3 && busyBack.spikes.length === 1 &&
     busyBack.enemies.find(e => e.id === b1.id).frozen === 2.5 && busyBack.enemies.find(e => e.id === b2.id).carry === 'comet');
   const zp = fb.zaps[0];
   const withEnemy = patch => ({ ...fb, enemies: fb.enemies.map((e, j) => (j === 0 ? { ...e, ...patch } : e)) });
@@ -1500,7 +1718,7 @@ async function run() {
   // A game saved before the bomb went (version 2) still loads, with its bombs left behind.
   const old = parked(2, 5, true);
   old.chain = 4; old.gains = ['spread'];
-  old.capsules.push({ x: 50, y: 60, kind: 'shield' });
+  old.capsules.push({ x: 50, y: 60, kind: 'shield', held: false });
   const f3 = JSON.parse(JSON.stringify(SH.freeze(old)));
   const v2 = { ...f3, v: 2, bombs: 2, bombWait: true, capsules: [...f3.capsules, { x: 80, y: 90, kind: 'bomb' }], enemies: f3.enemies.map(({ carry, frozen, ...e }) => e) };
   delete v2.blast; delete v2.zaps; delete v2.inks; delete v2.spikes;
@@ -1509,11 +1727,68 @@ async function run() {
     fromOld.enemies.every(e => e.carry === null && e.frozen === 0) && fromOld.score === old.score && fromOld.chain === 4 && fromOld.gains.join() === 'spread';
   fromOld && (fromOld.player.inv = 9999);
   const oldSeen = fromOld ? sharkBot(fromOld, 20) : {};
-  ok('a version 2 game (with bombs) loads into the current version without its bombs and plays on', oldOk && oldSeen.shot > 0 && SH.freeze(fromOld).v === 4);
+  ok('a version 2 game (with bombs) loads into the current version without its bombs and plays on', oldOk && oldSeen.shot > 0 && SH.freeze(fromOld).v === 5);
   const v2Boss = { ...gbb, v: 2, bombs: 3, bombWait: false, boss: (({ battery, ...rest }) => rest)(gbb.boss), enemies: [] };
   delete v2Boss.blast; delete v2Boss.zaps; delete v2Boss.inks; delete v2Boss.spikes;
   const oldBoss = SH.thaw(v2Boss);
   ok("a version 2 boss fight loads too, and its first called pup will still carry a battery", !!oldBoss && oldBoss.boss.battery === false && !SH.thaw({ ...v2Boss, v: 1 }));
+
+  // A game from before the whirlpool, the pilot fish and the wreck (version 4 and older), the way it was saved then.
+  const v4 = (g, more = {}, player = {}) => {
+    const f = JSON.parse(JSON.stringify(SH.freeze(g)));
+    for (const k of ['pool', 'pilot', 'bubble', 'bubbleT', 'wreck', 'pearls']) delete f[k];
+    f.capsules = f.capsules.map(({ held, ...c }) => c);
+    f.enemies = f.enemies.map(e => ({ ...e, through: false, captive: false }));
+    return { ...f, v: 4, captive: null, haul: null, rescue: null, ...more, player: { ...f.player, twin: false, ...player } };
+  };
+  const mid4 = parked(4);
+  Object.assign(mid4, { score: 4321, gains: ['rapid', 'spread'], shield: true, chain: 11 });
+  mid4.capsules.push({ x: 90, y: 200, kind: 'spread' });
+  const plain4 = SH.thaw(v4(mid4));
+  ok('a game paused before this still opens, with its stage, score, power-ups and combo', !!plain4 && plain4.stage === 4 && plain4.score === 4321 && plain4.gains.join() === 'rapid,spread' && plain4.shield && plain4.chain === 11 &&
+    plain4.ships === 3 && plain4.capsules.length === 1 && SH.alive(plain4).length === SH.alive(mid4).length && !('captive' in plain4) && !('haul' in plain4) && !('rescue' in plain4) && !('twin' in plain4.player) && !('captive' in plain4.enemies[0]) && !('through' in plain4.enemies[0]));
+  plain4.player.inv = 9999;
+  ok('…and plays on', sharkBot(plain4, 30).shot > 0 && plain4.score > 4321 && SH.freeze(plain4).v === 5);
+  const hammerAs = state => { const g = parked(4), e = SH.alive(g).find(x => x.kind === 'hammer'); const f = v4(g); const h = f.enemies.find(x => x.id === e.id); Object.assign(h, { state, x: 180, y: 300, path: [[100, 100], [180, 300]] }); return { f, h }; };
+  const two = SH.thaw(v4(parked(4), {}, { twin: true })), full9 = SH.thaw(v4(parked(4), { ships: 9 }, { twin: true }));
+  ok('a second ship goes to the spare ships, up to 9', two.ships === 4 && full9.ships === 9);
+  const capt = hammerAs('home');
+  capt.h.captive = true;
+  const gone4 = SH.thaw({ ...capt.f, captive: capt.h.id, ships: 2 });
+  const haul = hammerAs('haul');
+  const hauled = SH.thaw({ ...haul.f, ships: 2, haul: { id: haul.h.id, x: 180, t: 0.5, dur: 1.3 }, player: { ...haul.f.player, alive: false, dead: 0 } });
+  const freed = SH.thaw({ ...v4(parked(4)), ships: 2, rescue: { x: 100, y: 200, t: 0.2, dur: 1.6 } });
+  ok('so does a ship a hammerhead had, was carrying off, or had just let go', gone4.ships === 3 && hauled.ships === 3 && freed.ships === 3);
+  events(hauled, 1);
+  ok('…and the next ship comes out', hauled.player.alive);
+  const lastOne = SH.thaw({ ...capt.f, captive: capt.h.id, ships: 0, phase: 'ending', phaseT: 1, player: { ...capt.f.player, alive: false, dead: 0 } });
+  events(lastOne, 1.5);
+  ok('…even when it was the last one', lastOne.ships === 1 && lastOne.phase === 'attack' && lastOne.player.alive);
+  const calmed = ['tow', 'beam', 'haul'].map(state => { const q = hammerAs(state), g = SH.thaw(q.f), e = g && g.enemies.find(x => x.id === q.h.id); if (!e || e.state !== 'home') return false; g.diveT = 9999; g.player.inv = 9999; events(g, 3); return e.state === 'slot'; });
+  ok('a hammerhead in the middle of its beam swims back to its place', calmed.every(Boolean));
+  const bonus4 = phase => ({ ...v4(parked(4)), stage: 5, bonus: true, phase, phaseT: phase === 'tally' ? 1 : 0, bonusHits: 7, lastBonus: phase === 'tally' ? 700 : 0, score: 5000, enemies: [{ junk: 1 }] });
+  const restarted = SH.thaw(bonus4('bonus')), early = SH.thaw(bonus4('intro')), paid = SH.thaw(bonus4('tally'));
+  ok('a bonus stage paused before this starts over, in the wreck', [restarted, early].every(g => g && g.stage === 5 && g.phase === 'intro' && g.bonusHits === 0 && g.score === 5000 && !!g.wreck && g.enemies.length === 0), JSON.stringify([restarted, early].map(g => g && [g.stage, g.phase, g.bonusHits, g.score, !!g.wreck])));
+  const paidOn = !!paid && paid.phase === 'tally' && paid.score === 5000;
+  events(paid, 1.5);
+  ok('…unless it was already paid for: then the next stage comes, and it pays nothing twice', paidOn && paid.stage === 6 && paid.score === 5000);
+  const v3old = SH.thaw({ ...v4(parked(4), {}, { twin: true }), v: 3, safe: undefined });
+  ok('the older versions that still load get the same', !!v3old && v3old.ships === 4 && !v3old.player.twin);
+
+  // Every new field is checked.
+  const fz = g => JSON.parse(JSON.stringify(SH.freeze(g)));
+  const poolF = fz((() => { const q = spun(180); q.g.pool.fed = 3; return q.g; })()), fishF = fz(fishy(2)), bubF = fz(floats(3).g), wrF = fz((() => { const g = SH.create({ seed: 4, stage: 5 }); sharkBot(g, 7); return g; })());
+  const bad5 = [];
+  const badly = (f, key, patches) => patches.forEach(q => bad5.push([key + ' ' + JSON.stringify(q), { ...f, [key]: q && typeof q === 'object' && !Array.isArray(q) ? { ...f[key], ...q } : q }]));
+  badly(poolF, 'pool', [null, 'x', 5, { id: 9999 }, { x: 1e9 }, { y: 'a' }, { t: -1 }, { t: 1e6 }, { fed: 1.5 }, { fed: -1 }, { fed: SH.POOL_HOLD + 1 }, { spit: 99 }, { spit: '2' }, { warn: 5 }, { warn: -1 }, { next: 9 }, { next: null }]);
+  badly(fishF, 'pilot', [7, 'fish', { x: null }, { y: 1e9 }, { ang: 'up' }, { chew: 99 }, { chew: -1 }, { rest: 1e4 }, { rest: 'no' }]);
+  badly(bubF, 'bubble', [3, { x: 'left' }, { y: 1e9 }, { dir: 0 }, { dir: 5 }]);
+  badly(wrF, 'wreck', [null, 'x', { d: -1 }, { d: 1e9 }, { way: 'x' }, { way: wrF.wreck.way.slice(1) }, { way: wrF.wreck.way.map(() => 1e9) }, { way: wrF.wreck.way.map((x, i) => (i % 2 ? 60 : 300)) }, { hit: [1] }, { hit: wrF.wreck.hit.map(() => 2) }, { got: [] }, { got: wrF.wreck.got.map(() => 1) }]);
+  bad5.push(['pearls', { ...wrF, bonusHits: 36 }], ['dropped', { ...wrF, bonusHits: 0 }], ['sharks in the wreck', { ...wrF, enemies: poolF.enemies }], ['wrong phase', { ...wrF, phase: 'attack' }], ['wreck elsewhere', { ...poolF, wreck: wrF.wreck }], ['tally elsewhere', { ...poolF, phase: 'tally' }],
+    ['bubbleT', { ...poolF, bubbleT: 'soon' }], ['pearls kept', { ...poolF, pearls: -1 }], ['pearls kept', { ...poolF, pearls: undefined }], ['held', { ...poolF, capsules: [{ x: 1, y: 1, kind: 'shield' }] }], ['held by nobody', { ...poolF, capsules: [{ x: 1, y: 1, kind: 'shield', held: true }] }],
+    ['two held', { ...fishF, capsules: [{ x: 1, y: 1, kind: 'shield', held: true }, { x: 1, y: 1, kind: 'rapid', held: true }] }], ['fish and bubble', { ...fishF, bubble: bubF.bubble }], ['bubble in the wreck', { ...wrF, bubble: bubF.bubble }], ['old state', { ...poolF, pool: null, enemies: poolF.enemies.map(e => ({ ...e, state: 'beam' })) }]);
+  const taken5 = bad5.filter(([, d]) => SH.thaw(d) !== null).map(q => q[0]);
+  ok(`and thaws to nothing when any of the new parts is not something a game could hold (${bad5.length} ways)`, [poolF, fishF, bubF, wrF].every(f => !!SH.thaw(f)) && taken5.length === 0, taken5.join(' | '));
   }
 
   console.log('\n-- brick breaker --');
