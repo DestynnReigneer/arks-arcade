@@ -306,7 +306,7 @@
     for (const ev of g.events) {
       if (ev.t === 'shot') Blip.tone([1250, 620], 0.07, { type: 'square', volume: 0.03 });
       else if (ev.t === 'bullet') Blip.tone([420, 300], 0.06, { type: 'triangle', volume: 0.025 });
-      else if (ev.t === 'hurt') { Blip.tone(ev.kind === 'armor' ? [900, 600] : 300, 0.06, { type: 'square', volume: 0.05 }); burst(ev.x, ev.y, '#ffffff', 6); }
+      else if (ev.t === 'hurt') { Blip.tone(ev.kind === 'armor' ? [900, 600] : 300, 0.06, { type: 'square', volume: 0.05 }); burst(ev.x, ev.y, '#ffffff', 6); if (ev.spin) burst(ev.x, ev.y, '#ff4f7a', 16); }
       else if (ev.t === 'split') { Blip.tone([500, 900], 0.12, { type: 'triangle', volume: 0.04 }); burst(ev.x, ev.y, COLORS.split, 10); }
       else if (ev.t === 'capsule') Blip.tune([[660, 0.06], [880, 0.1]], { type: 'triangle', volume: 0.04 });
       else if (ev.t === 'power') {
@@ -369,9 +369,9 @@
       else if (ev.t === 'gulp') { if (now() - tinkAt > 0.07) { tinkAt = now(); Blip.tone([340, 150], 0.08, { type: 'triangle', volume: 0.04 }); } }
       else if (ev.t === 'under') {
         Blip.tune([[880, 0.08], [660, 0.08], [880, 0.08], [660, 0.08]], { type: 'square', volume: 0.05 });
-        float({ x: g.player.x, y: E.SHIP_Y - 36, text: 'Look out!', life: 0.9, color: '#ffffff' });
+        float({ x: g.player.x, y: E.SHIP_Y - 36, text: 'Look out!', life: 0.9, color: '#ffffff', pool: true });
       } else if (ev.t === 'spit') { Blip.noise(0.3, 0.1); if (!calmly()) shake = Math.max(shake, 4); }
-      else if (ev.t === 'poolShut') { rings.push({ x: ev.x, y: ev.y, r: 46, life: 0.35, dur: 0.35, color: '45,226,230' }); burst(ev.x, ev.y, '#c86bff', 12); }
+      else if (ev.t === 'poolShut') { floats = floats.filter(f => !f.pool); rings.push({ x: ev.x, y: ev.y, r: 46, life: 0.35, dur: 0.35, color: '45,226,230' }); burst(ev.x, ev.y, '#c86bff', 12); }
       else if (ev.t === 'bubble') Blip.tune([[523, 0.06], [784, 0.08]], { type: 'triangle', volume: 0.025 });
       else if (ev.t === 'pilot') {
         Blip.tune([[784, 0.06], [988, 0.06], [1319, 0.06], [1568, 0.16]], { type: 'triangle', volume: 0.06 });
@@ -996,8 +996,11 @@
         const spin = ctx.createRadialGradient(e.x, e.y, E.WHIRL_R * 0.3, e.x, e.y, E.WHIRL_R);
         spin.addColorStop(0, 'rgba(200,107,255,0.1)'); spin.addColorStop(0.85, 'rgba(200,107,255,0.34)'); spin.addColorStop(1, 'rgba(200,107,255,0)');
         ctx.fillStyle = spin; ctx.beginPath(); ctx.arc(e.x, e.y, E.WHIRL_R, 0, Math.PI * 2); ctx.fill();
-        // (A white edge while its whirlpool opens and shots bounce off it.)
-        if (g.pool && g.pool.t <= E.POOL_WARM + E.POOL_EASE) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(e.x, e.y, E.WHIRL_R - 4, 0, Math.PI * 2); ctx.stroke(); }
+        // The ring around it is in as many parts as it has hits left, and one breaks off with each hit. It's white while
+        // shots bounce off, and pink when they count. (Three hits: How to play says so too.)
+        const safe = E.bounces(g, e), part = Math.PI * 2 / E.WHIRL_HP, gap = 0.16;
+        ctx.strokeStyle = safe ? '#ffffff' : '#ff4f7a'; ctx.lineWidth = (safe ? 3.4 : 2.6) * Math.min(big, 1.3);
+        for (let i = 0; i < e.hp; i++) { const a = i * part - Math.PI / 2; ctx.beginPath(); ctx.arc(e.x, e.y, E.WHIRL_R - 4, a + gap, a + part - gap); ctx.stroke(); }
         shark(ctx, { ...e, r: e.r * 1.6, ang: !e.frozen && !calmly() ? now * 13 : e.ang }, now);
       } else shark(ctx, e, now);
       if (e.frozen > 0) iceBlock(ctx, e, now);
@@ -1022,16 +1025,6 @@
     if (g.boss) boss(ctx, g.boss, now);
     for (const c of g.capsules) capsule(ctx, c, now);
 
-    // shark bullets: little teeth (and your own shots, spat back out by a whirlpool)
-    for (const b of g.bullets) {
-      if (b.spat) {
-        ctx.fillStyle = 'rgba(255,56,96,0.55)'; ctx.fillRect(b.x - 4 * big, b.y - 8 * big, 8 * big, 16 * big);
-        ctx.fillStyle = '#fff36b'; ctx.fillRect(b.x - 1.8 * big, b.y - 6 * big, 3.6 * big, 12 * big);
-        continue;
-      }
-      ctx.fillStyle = '#ff8fb5';
-      ctx.beginPath(); ctx.moveTo(b.x - 3 * big, b.y - 5 * big); ctx.lineTo(b.x + 3 * big, b.y - 5 * big); ctx.lineTo(b.x, b.y + 5 * big); ctx.closePath(); ctx.fill();
-    }
     // the ship's shots (orange and fatter while they're blast shots)
     // (One a whirlpool bent points the way it flies.)
     const hot = g.blast > 0, bent = E.poolForce(g) > 0;
@@ -1042,6 +1035,19 @@
       ctx.fillStyle = hot ? 'rgba(255,77,46,0.45)' : 'rgba(255,243,107,0.35)'; ctx.fillRect(hot ? -4 : -3, -5, hot ? 8 : 6, 12);
       ctx.restore();
     }
+
+    // the pilot fish beside the ship, or swimming off without it (under the ship and the sharks' shots, so it never hides
+    // either)
+    if (g.pilot) {
+      const full = g.pilot.chew > 0;
+      ctx.globalAlpha = full ? 0.75 : 1; pilotFish(ctx, g.pilot, now, fishSize(), full); ctx.globalAlpha = 1;
+      if (full) chewing(ctx, g.pilot, fishSize());
+    }
+    ctx.fillStyle = '#ff8fb5';
+    for (const q of crumbs) { ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2.5)); ctx.beginPath(); ctx.arc(q.x, q.y, 1.7, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    for (const f of leaving) { ctx.globalAlpha = Math.min(1, f.life * 2); pilotFish(ctx, { ...f, ang: Math.atan2(-150, f.side * 70) }, now, fishSize()); }
+    ctx.globalAlpha = 1;
 
     // the ship
     const p = g.player;
@@ -1067,18 +1073,17 @@
       ctx.fillStyle = `rgba(159,246,255,${0.08 + pulse * 0.06})`;
       ctx.beginPath(); ctx.ellipse(p.x, E.SHIP_Y - 1, 18, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    // the pilot fish beside it, or swimming off without it
-    if (g.pilot) {
-      const full = g.pilot.chew > 0;
-      ctx.globalAlpha = full ? 0.75 : 1; pilotFish(ctx, g.pilot, now, fishSize(), full); ctx.globalAlpha = 1;
-      if (full) chewing(ctx, g.pilot, fishSize());
+    // shark bullets: little teeth (and your own shots, spat back out by a whirlpool)
+    for (const b of g.bullets) {
+      if (b.spat) {
+        ctx.fillStyle = 'rgba(255,56,96,0.55)'; ctx.fillRect(b.x - 4 * big, b.y - 8 * big, 8 * big, 16 * big);
+        ctx.fillStyle = '#fff36b'; ctx.fillRect(b.x - 1.8 * big, b.y - 6 * big, 3.6 * big, 12 * big);
+        continue;
+      }
+      // (With a dark edge, so one shows over the yellow fish too.)
+      ctx.fillStyle = '#ff8fb5'; ctx.strokeStyle = 'rgba(6,6,16,0.9)'; ctx.lineWidth = 1.6 * big;
+      ctx.beginPath(); ctx.moveTo(b.x - 3 * big, b.y - 5 * big); ctx.lineTo(b.x + 3 * big, b.y - 5 * big); ctx.lineTo(b.x, b.y + 5 * big); ctx.closePath(); ctx.stroke(); ctx.fill();
     }
-    ctx.fillStyle = '#ff8fb5';
-    for (const q of crumbs) { ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2.5)); ctx.beginPath(); ctx.arc(q.x, q.y, 1.7, 0, Math.PI * 2); ctx.fill(); }
-    ctx.globalAlpha = 1;
-    for (const f of leaving) { ctx.globalAlpha = Math.min(1, f.life * 2); pilotFish(ctx, { ...f, ang: Math.atan2(-150, f.side * 70) }, now, fishSize()); }
-    ctx.globalAlpha = 1;
-
     for (const q of particles) {
       ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2.5));
       ctx.fillStyle = q.color;
@@ -1335,7 +1340,7 @@
       emoji: '🔨', title: 'Hammerheads',
       html: `<div class="sh-snug"><p>A purple <b>hammerhead</b> takes two hits. Sometimes it stops and spins open a whirlpool that drags your ship toward it. Keep steering away.</p>
         <p>Your shots bend around the whirlpool and hit sharks off to the side. If it drags you underneath, it spits every shot it swallowed back at you.</p>
-        <div class="tut-tip">Shoot the hammerhead and the whirlpool closes. A shot it bends or swallows never costs you your combo.</div></div>`
+        <div class="tut-tip">Three hits on the hammerhead close the whirlpool. Your shots bounce off while the hammerhead's ring is white. Bent or swallowed shots never cost you your combo.</div></div>`
     },
     {
       emoji: '🐟', title: 'The pilot fish',

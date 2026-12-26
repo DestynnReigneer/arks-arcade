@@ -227,12 +227,14 @@ window.ArcadeEnd = (() => {
     draw();
     if (!had && a && a !== document.body) return;
     const same = key && [...card.querySelectorAll('button')].find(b => `${b.className}|${b.dataset.i || ''}|${b.textContent}` === key);
-    if (same) same.focus({ preventScroll: true }); else focusStart();
+    if (same) focusOn(same); else focusStart();
   }
   window.addEventListener('arcade:signin', () => { if (cfg && view === 'main') render(); });
   function draw() {
     card.replaceChildren();
     card.classList.toggle('ew-scores-view', view === 'scores');
+    // (From its top on a TV; the highlight slides it from there.)
+    if (tv()) card.scrollTop = 0;
     const x = el('button', 'ew-x', '✕');
     x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close');
     x.addEventListener('click', closeTop);
@@ -325,12 +327,13 @@ window.ArcadeEnd = (() => {
         const b = el('button', t.id === tab ? 'on' : '', t.label);
         b.type = 'button';
         b.setAttribute('aria-pressed', String(t.id === tab));
-        b.addEventListener('click', () => { tab = t.id; render(); const on = card.querySelector('.ew-tabs .on'); if (on) on.focus({ preventScroll: true }); });
+        b.addEventListener('click', () => { tab = t.id; render(); const on = card.querySelector('.ew-tabs .on'); if (on) focusOn(on); });
         tabs.appendChild(b);
       }
       card.appendChild(tabs);
     }
     const list = el('ol', 'ew-list');
+    list.addEventListener('scroll', () => moreBelow(list), { passive: true });
     list.appendChild(el('li', 'ew-empty', 'Loading…'));
     card.appendChild(list);
     // The same big button as on the main view, so it and Enter mean one thing on both.
@@ -348,7 +351,12 @@ window.ArcadeEnd = (() => {
       li.append(el('b', '', `#${i + 1}`), avatar(r.avatar, 22), el('span', 'ew-n', r.name || ''), el('span', 'ew-d', r.detail || ''), el('span', 'ew-p', r.score));
       list.appendChild(li);
     });
+    moreBelow(list);
   }
+  // A list that goes on below its bottom edge fades out there (on a TV, where it slides inside the card), since it can
+  // end neatly on a row and look finished.
+  const moreIn = l => l.scrollTop + l.clientHeight < l.scrollHeight - 1;
+  function moreBelow(l) { l.classList.toggle('ew-more', moreIn(l)); }
 
   function runExtra() {
     if (!cfg || !cfg.extra) return;
@@ -386,21 +394,27 @@ window.ArcadeEnd = (() => {
   }
 
   // ---- the keys and the focus ----------------------------------------------------------------
+  // On a TV the highlight has to be on the screen: when the card says more than fits (many Android TVs give the page only
+  // 960 by 540), it slides until what's asked for is in view. (The page behind never moves, and the arrows aren't used on
+  // a phone, where a card that slid down by itself would hide the score.)
+  function inView(b) {
+    if (!tv() || !b || !card.contains(b)) return;
+    // (A TV draws the page bigger, so what's measured on the screen is turned back into the card's own pixels.)
+    const c = card.getBoundingClientRect(), r = b.getBoundingClientRect(), k = c.height / card.offsetHeight || 1, room = 10 * k;
+    if (r.height > c.height) card.scrollTop += (r.top - c.top) / k;
+    else if (r.top < c.top + room) card.scrollTop += (r.top - room - c.top) / k;
+    else if (r.bottom > c.bottom - room) card.scrollTop += (r.bottom + room - c.bottom) / k;
+  }
+  function focusOn(b) { b.focus({ preventScroll: true }); inView(b); }
   const focusables = () => [...card.querySelectorAll('button')].filter(b => !b.disabled && b.getClientRects().length);
   function focusStart() {
     const want = card.querySelector('.ew-person[data-i="' + pick + '"]') || card.querySelector('.ew-play') || focusables()[0];
-    if (want) want.focus({ preventScroll: true });
+    if (want) focusOn(want);
   }
   function move(dir) {
     const list = focusables();
     const cur = document.activeElement;
     if (!list.includes(cur)) return focusStart();
-    // On a TV the arrows slide a list of High scores that's longer than the card, before they move on.
-    const rows = tv() && view === 'scores' && (dir === 'up' || dir === 'down') ? card.querySelector('.ew-list') : null;
-    if (rows && (dir === 'down' ? rows.scrollTop + rows.clientHeight < rows.scrollHeight - 1 : rows.scrollTop > 0)) {
-      rows.scrollTop += (dir === 'down' ? 1 : -1) * rows.clientHeight * 0.6;
-      return;
-    }
     const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, e }; };
     const boxes = list.map(box);
     const from = boxes.find(b => b.e === cur);
@@ -410,7 +424,18 @@ window.ArcadeEnd = (() => {
       const n = list[i + step];
       next = n ? { e: n } : null;
     }
-    if (next) next.e.focus({ preventScroll: true });
+    // On a TV the arrows slide a list of High scores that's longer than the card when they come to it, before they move on:
+    // from Play again under it, and from the last thing above it.
+    const rows = tv() && view === 'scores' && (dir === 'up' || dir === 'down') ? card.querySelector('.ew-list') : null;
+    if (rows && (dir === 'down' ? moreIn(rows) : rows.scrollTop > 0)) {
+      const l = box(rows), under = from.top >= l.bottom - 1, past = !next || next.e.getBoundingClientRect().top >= l.bottom - 1;
+      if (under || (dir === 'down' && past)) {
+        rows.scrollTop += (dir === 'down' ? 1 : -1) * rows.clientHeight * 0.6;
+        inView(rows);
+        return;
+      }
+    }
+    if (next) focusOn(next.e);
   }
   const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   // (.pc-layer is the Points chart, points.js: a game can end under it, and its keys and taps stay its own.)
@@ -460,7 +485,7 @@ window.ArcadeEnd = (() => {
       const i = list.indexOf(document.activeElement);
       const next = e.shiftKey ? (i <= 0 ? list[list.length - 1] : list[i - 1]) : (i < 0 || i === list.length - 1 ? list[0] : list[i + 1]);
       e.preventDefault();
-      next.focus({ preventScroll: true });
+      focusOn(next);
     }
   }
   for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, onKey, true);

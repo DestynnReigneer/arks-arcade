@@ -106,6 +106,9 @@
   const spitFall = (SHIP_Y - (WHIRL_Y + POOL_DROP + POOL_CORE)) / SPIT_SPEED;
   const warnFor = speed => POOL_WARN + spitFall * (1 - 1 / speed);
   const WHIRL_R = 32;            // while its whirlpool is open, a shot this close hits the hammerhead (its size would be 13)
+  // While it spins, the hammerhead takes WHIRL_HP hits, and shots bounce off it for WHIRL_RING seconds after each one, so
+  // the whirlpool is open long enough to matter whatever the ship has caught.
+  const WHIRL_HP = 3, WHIRL_RING = 0.6;
   // From stage WHIRL_FROM a whirlpool is due right away, and again about every WHIRL_NEXT seconds after one opened.
   const WHIRL_FROM = 3, WHIRL_NEXT = 30, WHIRL_LATE = 2;   // (WHIRL_LATE: the most extra hammerheads in a stage)
   const HEAVY = 7;               // while it drags, a finger or the mouse pulls the ship along this hard, so it lags behind
@@ -687,6 +690,7 @@
     // It's open now, so the next one is due in a while. (One frozen and broken before that didn't count.)
     if (o.t <= POOL_WARM && o.t + dt > POOL_WARM) g.whirlT = WHIRL_NEXT * (0.8 + g.rng() * 0.4);
     o.t += dt;
+    o.ring = Math.max(0, (o.ring || 0) - dt);
     if (o.warn > 0) {
       o.warn = Math.max(0, o.warn - realOf(g, dt));
       if (!o.warn) { o.spit = o.fed; o.fed = 0; o.next = 0; g.events.push({ t: 'spit', x: o.x, y: o.y }); }
@@ -698,6 +702,7 @@
       }
     } else if (o.t >= POOL_WARM + POOL_OPEN) {
       shutPool(g);
+      e.hp = Math.min(e.hp, KINDS.hammer.hp);
       e.path = spline([[e.x, e.y], [e.x + (e.x < W / 2 ? 30 : -30), e.y + 90], [e.x, H + 30]]);
       e.pi = 0; e.d = 0; e.shots = 0; e.state = 'dive';
     } else if (o.fed > 0 && poolForce(g) === 1 && p.alive && p.inv <= 0 && Math.abs(p.x - o.x) < POOL_UNDER) {
@@ -705,7 +710,9 @@
       g.events.push({ t: 'under', x: o.x, y: o.y });
     }
   }
-  const opening = (g, e) => !!g.pool && g.pool.id === e.id && g.pool.t <= POOL_WARM + POOL_EASE;
+  // Whether shots bounce off this shark right now: a hammerhead whose whirlpool is still opening, or that was hit a moment
+  // ago. (Ice stops both, so a frozen one breaks like any other.) The page draws its ring white meanwhile.
+  const bounces = (g, e) => !!g.pool && g.pool.id === e.id && !(e.frozen > 0) && (g.pool.t <= POOL_WARM + POOL_EASE || g.pool.ring > 0);
   function shutPool(g) {
     g.events.push({ t: 'poolShut', x: g.pool.x, y: g.pool.y });
     g.pool = null;
@@ -796,7 +803,8 @@
         if (e.state === 'seek') {
           // It's where it wants to be: it starts to spin, and the whirlpool opens under it.
           e.state = 'whirl';
-          g.pool = { id: e.id, x: e.x, y: e.y + POOL_DROP, t: 0, fed: 0, warn: 0, spit: 0, next: 0 };
+          g.pool = { id: e.id, x: e.x, y: e.y + POOL_DROP, t: 0, fed: 0, warn: 0, spit: 0, next: 0, ring: 0 };
+          e.hp = WHIRL_HP;
           g.events.push({ t: 'whirl', x: e.x, y: e.y });
         }
         else if (e.kind === 'pup') { e.state = 'dead'; return; }     // a pup has no place to go back to
@@ -898,11 +906,14 @@
   // take 2). A frozen shark breaks at any hit.
   function hit(g, e, how, dmg = 1) {
     if (e.state === 'dead') return;
-    // Until its whirlpool is all the way open a hammerhead can't be hurt, or a quick player would never see one open. (Ice stops
-    // the opening, so a frozen one breaks like any other.)
-    if (how !== 'ram' && !(e.frozen > 0) && opening(g, e)) { g.events.push({ t: 'tink', x: e.x, y: e.y, spin: true }); return; }
+    // (A quick player would never see a whirlpool open otherwise.)
+    if (how !== 'ram' && bounces(g, e)) { g.events.push({ t: 'tink', x: e.x, y: e.y, spin: true }); return; }
     e.hp = how === 'ram' || e.frozen > 0 ? 0 : Math.max(0, e.hp - dmg);
-    if (e.hp > 0) { g.events.push({ t: 'hurt', x: e.x, y: e.y, kind: e.kind }); return; }
+    if (e.hp > 0) {
+      if (g.pool && g.pool.id === e.id) g.pool.ring = WHIRL_RING;
+      g.events.push({ t: 'hurt', x: e.x, y: e.y, kind: e.kind, spin: e.state === 'whirl' });
+      return;
+    }
     const moving = e.state !== 'slot';
     const points = KINDS[e.kind][moving ? 'moving' : 'slot'] * mult(g);
     const wasFrozen = e.frozen > 0;
@@ -1259,10 +1270,12 @@
     const sent = g.enemies.filter(e => e.state === 'seek' || e.state === 'whirl'), spinning = sent.filter(e => e.state === 'whirl');
     if (sent.length > 1 || sent.some(e => e.kind !== 'hammer')) return undefined;
     if (o === null) return spinning.length ? undefined : null;
+    // (One kept before its hammerhead took more hits has no ring.)
+    if (o && o.ring === undefined) o.ring = 0;
     if (!o || spinning.length !== 1 || spinning[0].id !== o.id) return undefined;
-    if (!onField(o.x) || !onField(o.y) || !num(o.t, 0, 60) || !num(o.warn, 0, warnFor(Math.max(...SPEED_OF))) || !num(o.next, -1, POOL_GAP * 2)) return undefined;
+    if (!onField(o.x) || !onField(o.y) || !num(o.t, 0, 60) || !num(o.warn, 0, warnFor(Math.max(...SPEED_OF))) || !num(o.next, -1, POOL_GAP * 2) || !num(o.ring, 0, WHIRL_RING)) return undefined;
     if (![o.fed, o.spit].every(n => Number.isInteger(n) && n >= 0 && n <= POOL_HOLD)) return undefined;
-    return { id: o.id, x: o.x, y: o.y, t: o.t, fed: o.fed, warn: o.warn, spit: o.spit, next: o.next };
+    return { id: o.id, x: o.x, y: o.y, t: o.t, fed: o.fed, warn: o.warn, spit: o.spit, next: o.next, ring: o.ring };
   }
   function thawPilot(f) {
     if (f === null) return null;
@@ -1348,7 +1361,7 @@
       for (const e of g.enemies) {
         if (!e || typeof e.kind !== 'string' || !Object.hasOwn(KINDS, e.kind) || !STATES.includes(e.state) || !['id', 'd', 'ang'].every(k => num(e[k]))) return null;
         // Where it sits in the formation, and its small counters: each within what a game can hold.
-        if (!num(e.row, 0, 9) || !num(e.col, 0, COLS - 1) || !num(e.hp, 0, KINDS[e.kind].hp) || !num(e.shots, 0, 5) || !num(e.t, -5, 600) || !num(e.delay, -5, 600) || !onField(e.nextShotY)) return null;
+        if (!num(e.row, 0, 9) || !num(e.col, 0, COLS - 1) || !num(e.hp, 0, e.state === 'whirl' ? WHIRL_HP : KINDS[e.kind].hp) || !num(e.shots, 0, 5) || !num(e.t, -5, 600) || !num(e.delay, -5, 600) || !onField(e.nextShotY)) return null;
         if (!onField(e.x) || !onField(e.y) || e.d < 0 || e.d > 20000) return null;
         // What it carries (a battery, a comet, or nothing), and how long it stays frozen.
         if ((e.carry !== null && !CARRIES.includes(e.carry)) || !num(e.frozen, 0, FREEZE_TIME)) return null;
@@ -1380,7 +1393,7 @@
   return {
     W, H, SHIP_Y, SHIP_R, SHIP_SPEED, DRAG_SPEED, COLS, KINDS, FORMATIONS, WAYS_IN, BONUS_EVERY, BONUS_AT, BOSS_EVERY,
     BONUS_COUNT, BONUS_EACH, PERFECT, FIRST_EXTRA, NEXT_EXTRA, MAX_SHIPS,
-    WHIRL_Y, POOL_DROP, POOL_WARM, POOL_EASE, POOL_OPEN, POOL_PULL, POOL_UNDER, POOL_REACH, POOL_CORE, POOL_HOLD, POOL_WARN, SPIT_SPEED, WHIRL_FROM, WHIRL_NEXT, WHIRL_LATE, WHIRL_R, warnFor,
+    WHIRL_Y, POOL_DROP, POOL_WARM, POOL_EASE, POOL_OPEN, POOL_PULL, POOL_UNDER, POOL_REACH, POOL_CORE, POOL_HOLD, POOL_WARN, SPIT_SPEED, WHIRL_FROM, WHIRL_NEXT, WHIRL_LATE, WHIRL_R, WHIRL_HP, WHIRL_RING, bounces, warnFor,
     BUBBLE_FROM, BUBBLE_FIRST, BUBBLE_NEXT, BUBBLE_AGAIN, BUBBLE_R, PILOT_CHEW, PILOT_REST, WALLS, WALL_H, WRECK_AHEAD, WRECK_LEN, PEARL_R, DROPPED,
     SHOT_GAP, SAFE_TIME, SAFE_TIMES, MOST_SAFE, SPEEDS, CAPSULE_EVERY, CAPSULE_WEIGHTS, CAPSULE_R, MAX_SPREAD, SPREADS, COMBO_STEP, COMBO_MAX,
     BLAST_TIME, BLAST_R, SPECIALS, CARRIES, ZAP_POWER, ZAP_STRONG, ZAP_GAP, FREEZE_R, FREEZE_TIME, INK_R, INK_TIME, SPIKE_SPEED, CRITTER_POINTS,

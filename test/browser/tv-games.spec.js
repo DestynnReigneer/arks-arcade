@@ -831,6 +831,13 @@ test('the end window on the TV stays inside the safe area, however much it says,
   expect(Math.abs(box.y + box.height / 2 - 540)).toBeLessThan(3);
   expect(await page.locator('.ew-card').evaluate(c => c.scrollHeight - c.clientHeight)).toBeLessThanOrEqual(1);
   await inSafeArea(page, '.ew-hs');
+  // ✕ stays in its corner when the highlight comes to it, and nothing on the card moves.
+  const places = () => page.evaluate(() => ['.ew-x', '.ew-score', '.ew-hs'].map(q => { const b = document.querySelector(q).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top)]; }));
+  const before = await places();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.ew-x')).toBeFocused();
+  expect(await places()).toEqual(before);
+  await page.keyboard.press('ArrowDown');
   // A big family: "Who played?" takes three rows.
   await page.evaluate(() => { const row = document.querySelector('.ew-who'), one = row.lastElementChild; while (row.children.length < 14) row.append(one.cloneNode(true)); });
   await inSafeArea(page, '.ew-card');
@@ -848,6 +855,78 @@ test('the end window on the TV stays inside the safe area, however much it says,
   for (let i = 0; i < 9 && await page.locator('.ew-play').evaluate(b => b === document.activeElement); i++) await page.keyboard.press('ArrowUp');
   await expect(page.locator('.ew-play')).not.toBeFocused();
   expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// Many Android TVs give the page only 960 by 540, and a 720p one 1280 by 720: the card says more than fits, and slides.
+for (const [width, height] of [[960, 540], [1280, 720]]) {
+  test(`the end window on a ${width} by ${height} TV: the highlight is always on a button that can be seen`, async ({ page }) => {
+    const problems = await openTv(page, '/sharks.html');
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      const rows = Array.from({ length: 20 }, (_, i) => ({ id: i, name: 'Bartholomew the Great', avatar: null, detail: '', score: '99,999,999' }));
+      ArcadeEnd.show({
+        title: 'The sharks got your last ship!', score: 99999999, save: async () => ({ rank: 1, where: 'on the board' }),
+        detail: 'Cleared 1,234 stages, took out 56,789 sharks and collected 4,321 pearls. 100% of your shots hit.',
+        again: () => {}, setup: () => {}, extra: { label: 'Next level: Medium', run: () => {} },
+        scores: { tabs: Array.from({ length: 9 }, (_, i) => ({ id: 't' + i, label: `Level ${i + 1}` })), tab: 't0', load: async () => rows }
+      });
+    });
+    await expect(page.locator('.ew-person').first()).toBeVisible();
+    await page.locator('.ew-card').evaluate(c => Promise.all(c.getAnimations().map(a => a.finished)));
+    // The whole of what has the highlight (or `sel`) is inside the card and on the screen, with nothing over it.
+    const seen = sel => page.evaluate(sel => {
+      const a = sel ? document.querySelector(sel) : document.activeElement, r = a.getBoundingClientRect(), c = document.querySelector('.ew-card').getBoundingClientRect();
+      const over = [[r.left + 6, r.top + r.height / 2], [r.right - 6, r.top + r.height / 2], [r.left + r.width / 2, r.bottom - 4], [r.left + 20, r.bottom - 8]].map(p => document.elementFromPoint(...p)).filter(e => !e || !(e === a || a.contains(e)));
+      return a.closest('.ew-card') && r.top >= c.top && r.bottom <= c.bottom && r.top >= 0 && r.bottom <= innerHeight && !over.length ? '' : `${a.className} ${a.textContent}: ${Math.round(r.top)} to ${Math.round(r.bottom)} in ${Math.round(c.top)} to ${Math.round(c.bottom)}, covered by ${over.map(e => e && (e.className || e.tagName))}`;
+    }, sel);
+    const walk = async (keys, reach) => {
+      const met = [], bad = [];
+      for (const k of keys) { await page.keyboard.press(k); met.push(await page.evaluate(() => document.activeElement.textContent)); const b = await seen(); if (b) bad.push(b); }
+      expect(bad).toEqual([]);
+      for (const want of reach) expect(met.some(t => t.includes(want)), `${want} in ${met.join(' | ')}`).toBe(true);
+    };
+    expect(await seen()).toBe('');
+    await walk(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'Tab', 'Tab', 'Tab'], ['Play again', 'Next level', 'High scores', 'Back to setup', 'Guest', '✕']);
+    // Back at the top, the card's first words are on it too.
+    await walk(Array(5).fill('ArrowUp'), ['✕']);
+    expect(await page.evaluate(() => document.querySelector('.ew-title').getBoundingClientRect().top - document.querySelector('.ew-card').getBoundingClientRect().top)).toBeGreaterThan(0);
+    await page.locator('.ew-hs').evaluate(b => b.click());
+    await expect(page.locator('.ew-list li')).toHaveCount(20);
+    await expect(page.locator('.ew-play')).toBeFocused();
+    expect(await seen()).toBe('');
+    // Up through all of it, and down again: the list slides only once the highlight is beside it, and it can be seen then.
+    await walk(Array(6).fill('ArrowUp'), ['Level 8', 'Level 2', 'Back to my score']);
+    const slid = () => page.evaluate(() => Math.round(document.querySelector('.ew-list').scrollTop));
+    expect(await slid()).toBe(0);
+    for (let i = 0; i < 8 && !(await slid()); i++) { await page.keyboard.press('ArrowDown'); expect(await seen()).toBe(''); }
+    expect(await slid()).toBeGreaterThan(0);
+    expect(await seen('.ew-list')).toBe('');
+    for (let i = 0; i < 12 && !(await page.locator('.ew-play').evaluate(b => b === document.activeElement)); i++) await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.ew-play')).toBeFocused();
+    expect(await seen()).toBe('');
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+}
+
+test('a long list of scores on the TV fades at its bottom while there is more, in every game, and a short one never does', async ({ page }) => {
+  const fades = () => page.evaluate(() => { const l = document.querySelector('.ew-list'); return getComputedStyle(l).maskImage !== 'none' || (getComputedStyle(l).webkitMaskImage || 'none') !== 'none'; });
+  for (const path of ['/sharks.html', '/snake.html']) {
+    const problems = await openTv(page, path);
+    const show = n => page.evaluate(n => ArcadeEnd.show({ title: 'Done', score: 5, noSave: 'x', again: () => {}, scores: { load: async () => Array.from({ length: n }, (_, i) => ({ id: i, name: 'Rowan', avatar: null, detail: '', score: '9' })) } }), n);
+    await show(20);
+    await page.locator('.ew-hs').evaluate(b => b.click());
+    await expect(page.locator('.ew-list li')).toHaveCount(20);
+    expect(await fades()).toBe(true);
+    for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown');
+    await expect.poll(fades).toBe(false);
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(fades).toBe(true);
+    await show(3);
+    await page.locator('.ew-hs').evaluate(b => b.click());
+    await expect(page.locator('.ew-list li')).toHaveCount(3);
+    expect(await fades()).toBe(false);
+    expect(problems, problems.join('\n')).toEqual([]);
+  }
 });
 
 test('Brick Breaker on the TV: results wait under the Points chart, and OK closes the chart, not the results', async ({ page }) => {

@@ -1646,12 +1646,13 @@ test("Space Sharks' How to play: every page's Back and Next are on a 360x640 scr
   await ctx.close();
 });
 
-test("Space Sharks' pilot fish page fits a 320x568 screen without scrolling", async ({ browser }, info) => {
+for (const [name, says] of [['The pilot fish', 'needs a while to chew'], ['Hammerheads', "Your shots bounce off while the hammerhead's ring is white"]]) test(`Space Sharks' How to play page about ${name} fits a 320x568 screen without scrolling`, async ({ browser }, info) => {
   test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
   const { ctx, page } = await openAt(browser, '/sharks.html', { width: 320, height: 568 }, 0);
   await page.evaluate(() => document.getElementById('helpBtn').click());
-  for (let i = 0; i < 9 && await page.locator('.tut-title').textContent() !== 'The pilot fish'; i++) await page.locator('.tut-next').click();
-  await expect(page.locator('.tut-title')).toHaveText('The pilot fish');
+  for (let i = 0; i < 9 && await page.locator('.tut-title').textContent() !== name; i++) await page.locator('.tut-next').click();
+  await expect(page.locator('.tut-title')).toHaveText(name);
+  await expect(page.locator('.tut-card')).toContainText(says);
   expect(await page.locator('.tut-card').evaluate(c => c.scrollHeight - c.clientHeight)).toBeLessThanOrEqual(0);
   await ctx.close();
 });

@@ -36,7 +36,7 @@ const toStage = (page, stage) => page.evaluate(n => {
 const spin = (page, x) => page.evaluate(at => {
   const g = SharksTest.game(), E = SharksTest.engine, e = g.enemies.find(k => k.kind === 'hammer');
   Object.assign(e, { state: 'whirl', x: at, y: E.WHIRL_Y, hp: 2 });
-  g.pool = { id: e.id, x: at, y: E.WHIRL_Y + E.POOL_DROP, t: 0, fed: 0, warn: 0, spit: 0, next: 0 };
+  g.pool = { id: e.id, x: at, y: E.WHIRL_Y + E.POOL_DROP, t: 0, fed: 0, warn: 0, spit: 0, next: 0, ring: 0 };
 }, x);
 
 test('the whirlpool drags the ship off a finger or the mouse held still, and warns before it spits', async ({ page }, info) => {
@@ -68,6 +68,84 @@ test('the whirlpool drags the ship off a finger or the mouse held still, and war
   }));
   expect(seen).toMatchObject({ said: true, shotsWhenSaid: 0 });
   expect(seen.spat).toBeGreaterThan(0);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// The game stands still, set up by `set`, and the picture is read for a dozen frames at each spot: is any of them that color?
+const seenAt = (page, set, spots) => page.evaluate(async ([set, spots]) => {
+  const g = SharksTest.game(), E = SharksTest.engine, step = E.step;
+  E.step = q => { q.events = []; return q; };
+  new Function('g', 'E', set)(g, E);
+  const c = document.getElementById('canvas'), k = c.width / 360, got = spots.map(() => false), frame = () => new Promise(r => requestAnimationFrame(r));
+  await frame();
+  for (let i = 0; i < 12; i++) {
+    await frame();
+    spots.forEach(([x, y, color], n) => {
+      const d = c.getContext('2d').getImageData(Math.round(x * k) - 1, Math.round(y * k) - 1, 3, 3).data, want = [1, 3, 5].map(j => parseInt(color.slice(j, j + 2), 16));
+      for (let p = 0; p < d.length; p += 4) if (want.every((v, j) => Math.abs(d[p + j] - v) < 26)) got[n] = true;
+    });
+  }
+  E.step = step;
+  return got;
+}, [set, spots]);
+
+test('the ring around a spinning hammerhead is white while shots bounce off, and loses a part with each hit', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });      // (it holds still, with its eyes and tail off the spots read)
+  const problems = watchProblems(page);
+  await open(page);
+  await start(page);
+  await toStage(page, 4);
+  await spin(page, 230);
+  // The middle of each third of the ring.
+  const thirds = color => [-30, 90, 210].map(a => [230 + 28 * Math.cos(a * Math.PI / 180), 214 + 28 * Math.sin(a * Math.PI / 180), color]);
+  const ring = (t, more, hp, color) => seenAt(page, `g.player.inv = 9999; const e = g.enemies.find(k => k.state === 'whirl'); e.hp = ${hp}; e.ang = Math.PI * 2 / 3; for (const o of g.enemies) if (o !== e) o.state = 'dead'; g.pshots = []; Object.assign(g.pool, { t: ${t}, ring: ${more} })`, thirds(color));
+  expect(await ring(0.8, 0, 3, '#ffffff')).toEqual([true, true, true]);
+  expect(await ring(2, 0, 3, '#ff4f7a')).toEqual([true, true, true]);
+  expect(await ring(2, 0, 3, '#ffffff')).toEqual([false, false, false]);
+  expect(await ring(2, 0.4, 2, '#ffffff')).toEqual([true, true, false]);
+  expect(await ring(2, 0, 2, '#ff4f7a')).toEqual([true, true, false]);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('"Look out!" goes the moment the whirlpool closes', async ({ page }) => {
+  const problems = watchProblems(page);
+  await open(page);
+  await start(page);
+  await toStage(page, 4);
+  await page.evaluate(() => { SharksTest.game().player.inv = 0; });
+  await spin(page, 230);
+  const seen = await page.evaluate(() => new Promise(done => {
+    const g = SharksTest.game(), E = SharksTest.engine, got = { left: 0, after: null }, until = performance.now() + 8000, word = () => SharksTest.floats().find(f => f.text === 'Look out!');
+    Object.assign(g.pool, { t: 1.6, fed: 4 });
+    const look = () => {
+      if (g.pool) {
+        g.player.x = g.pool.x;
+        const e = g.enemies.find(k => k.id === g.pool.id);
+        // (Said just now, and then its hammerhead is taken out.)
+        if (word() && !got.left) { got.left = word().life; e.hp = 1; g.pool.ring = 0; g.pshots.push({ x: e.x, y: e.y, vx: 0, vy: 540, vol: g.nextVol++, ok: false }); }
+      } else if (got.left) { got.after = SharksTest.floats().map(f => f.text); done(got); return; }
+      if (performance.now() > until) done(got); else requestAnimationFrame(look);
+    };
+    look();
+  }));
+  expect(seen.left).toBeGreaterThan(0.5);
+  expect(seen.after).not.toBe(null);
+  expect(seen.after).not.toContain('Look out!');
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('the pilot fish never hides a shot or the ship', async ({ page }) => {
+  const problems = watchProblems(page);
+  await open(page);
+  await start(page);
+  await toStage(page, 4);
+  for (const chew of [0, 9]) {
+    const at = `g.player.x = 200; g.player.inv = 0; g.shield = false; g.enemies = []; g.pshots = []; g.capsules = [];`;
+    // A tooth and a shot spat back, over the fish; and the ship's window, with the fish right on it.
+    expect(await seenAt(page, `${at} g.pilot = { x: 80, y: 330, ang: 0, chew: ${chew}, rest: 5 }; g.bullets = [{ x: 82, y: 330, vx: 0, vy: 1 }]`, [[82, 328, '#ff8fb5']])).toEqual([true]);
+    expect(await seenAt(page, `${at} g.pilot = { x: 80, y: 330, ang: 0, chew: ${chew}, rest: 5 }; g.bullets = [{ x: 79, y: 330, vx: 0, vy: 1, spat: true }]`, [[79, 330, '#fff36b']])).toEqual([true]);
+    expect(await seenAt(page, `${at} g.bullets = []; g.pilot = { x: 200, y: E.SHIP_Y - 2, ang: 0, chew: ${chew}, rest: 5 }`, [[200, 491.5, '#2de2e6']])).toEqual([true]);
+  }
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
