@@ -118,6 +118,9 @@ function listFor(profile) {
     try { rows.push(...source(profile)); } catch { /* one game's trouble doesn't hide the others */ }
   }
   rows.sort((a, b) => (b.yourTurn - a.yourTurn) || (b.updatedAt - a.updatedAt));
+  // Two games with the same people read the same, so those say when they were last played too (public/hub.js).
+  const titles = rows.map(r => r.title);
+  for (const r of rows) if (titles.indexOf(r.title) !== titles.lastIndexOf(r.title)) r.twin = true;
   return rows.slice(0, MAX_ROWS);
 }
 

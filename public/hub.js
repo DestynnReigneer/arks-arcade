@@ -105,6 +105,9 @@
     const shown = showAll || games.length <= FIRST_ROWS + 1 ? games : games.slice(0, FIRST_ROWS);
     $('continueAll').classList.toggle('hidden', shown.length === games.length);
     $('continueAll').textContent = `Show all ${games.length} games`;
+    // (Two that were last played in the same minute say the second too.)
+    const says = games.map(detailOf);
+    games.forEach((g, i) => { g.seconds = !!g.twin && games.some((o, k) => k !== i && o.title === g.title && says[k] === says[i]); });
     for (const g of shown) {
       const li = document.createElement('li');
       li.className = g.yourTurn ? 'open' : '';
@@ -124,13 +127,15 @@
   // the maintainer's.
   // A waiting Words with Family lobby says when it was opened, so two of them can be told
   // apart: "Waiting for players, opened 14:14" (the date goes in front when it isn't today).
+  // Two games of the same kind with the same people say when they were last played, for the same reason.
   function detailOf(g) {
-    if (!g.openedAt) return g.detail;
-    const at = new Date(g.openedAt);
+    const when = g.openedAt || (g.twin && g.updatedAt);
+    if (!when) return g.detail;
+    const at = new Date(when);
     if (Number.isNaN(at.getTime())) return g.detail;
-    const time = at.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const time = at.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', ...(g.seconds && !g.openedAt ? { second: '2-digit' } : {}), hourCycle: 'h23' });
     const day = at.toDateString() === new Date().toDateString() ? '' : `${at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, `;
-    return `${g.detail}, opened ${day}${time}`;
+    return `${g.detail}, ${g.openedAt ? 'opened' : 'last played'} ${day}${time}`;
   }
   function leaveWords(g) {
     const me = ArcadeProfile.name() || 'you';
