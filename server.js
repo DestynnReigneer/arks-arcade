@@ -161,9 +161,10 @@ if (arks) {
 }
 
 // ---- Rate limiting for public write endpoints ----
+// (The browser tests are every device in one house at once.)
 const leaderboardLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  limit: 20,
+  limit: process.env.NODE_ENV === 'test' ? 600 : 20,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many score submissions. Try again in a few minutes.' }
