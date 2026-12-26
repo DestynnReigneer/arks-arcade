@@ -14,7 +14,8 @@ order they were clicked, and keep the rest pinned here.
 - **A picture the admin added stays,** and takes the character's place as before.
 - A lit car's character lights up and hops. It holds still for someone who keeps avatars still, or whose device asks for less
   motion.
-- Tests: `test/cabinet.test.js` and `test/browser/train.spec.js`.
+- Adding a picture to one car keeps what the admin typed and chose for the others and hasn't saved yet.
+- Tests: `test/cabinet.test.js`, `test/browser/train.spec.js` and `test/browser/train-cars.spec.js`.
 
 ## 24-hour time, and small things (2026-12-26)
 

@@ -602,6 +602,10 @@
   async function loadTrainCars() {
     try { renderTrainCars((await api('/train-cars')).cars); } catch (e) { $('trainCars').textContent = e.message; }
   }
+  // What's typed and chosen in the rows right now, saved or not.
+  const typedCars = () => [...$('trainCars').children].map(row => ({ name: row.querySelector('.train-name').value.trim(), kind: row.querySelector('.train-kind').value, character: row.querySelector('.train-character').value }));
+  // A picture is saved at once and the rest with Save, so a new picture keeps what isn't saved yet.
+  const withTyped = cars => { const typed = typedCars(); return cars.map((c, i) => ({ ...c, ...typed[i] })); };
   function renderTrainCars(cars) {
     const box = $('trainCars');
     box.innerHTML = '';
@@ -633,7 +637,7 @@
         if (!file.files[0]) return;
         try {
           const image = await squareJpeg(file.files[0]);
-          renderTrainCars((await api(`/train-cars/${i + 1}/picture`, { method: 'POST', body: { image } })).cars);
+          renderTrainCars(withTyped((await api(`/train-cars/${i + 1}/picture`, { method: 'POST', body: { image } })).cars));
           say($('trainCarsMsg'), `Car ${i + 1}'s picture is saved. Live in next new train game.`);
         } catch (e) { say($('trainCarsMsg'), e.message, false); }
       };
@@ -642,7 +646,7 @@
         const drop = document.createElement('button');
         drop.type = 'button'; drop.className = 'small-btn'; drop.textContent = 'Remove picture';
         drop.onclick = async () => {
-          try { renderTrainCars((await api(`/train-cars/${i + 1}/picture`, { method: 'DELETE' })).cars); } catch (e) { say($('trainCarsMsg'), e.message, false); }
+          try { renderTrainCars(withTyped((await api(`/train-cars/${i + 1}/picture`, { method: 'DELETE' })).cars)); } catch (e) { say($('trainCarsMsg'), e.message, false); }
         };
         row.append(drop);
       }
@@ -668,7 +672,7 @@
   }
   // Saved by the Game settings tab's one Save (saveGameSettings below).
   async function saveTrainCars() {
-    const cars = [...$('trainCars').children].map(row => ({ name: row.querySelector('.train-name').value.trim(), kind: row.querySelector('.train-kind').value, character: row.querySelector('.train-character').value }));
+    const cars = typedCars();
     renderTrainCars((await api('/train-cars', { method: 'POST', body: { cars } })).cars);
   }
 
