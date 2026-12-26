@@ -67,11 +67,11 @@ function collect(viewer = null) {
   }
 
   // The party card games share one kind of table.
-  for (const [game, mod] of [['partdeux', '../partdeux/tables'], ['daredevil', '../daredevil/tables']]) {
+  for (const [game, mod, cards] of [['partdeux', '../partdeux/tables', '../partdeux/cards'], ['daredevil', '../daredevil/tables', '../daredevil/cards']]) {
     for (const l of require(mod).lobbies(viewer)) {
       add(game, {
         adult: l.adult, code: l.code, mine: !!l.mine, host: l.host, players: l.count, max: l.max, status: l.status,
-        detail: `${l.level[0].toUpperCase() + l.level.slice(1)} deck${l.drinking ? ' · 🍺' : ''}`
+        detail: `${require(cards).LEVELS[l.level].label} deck${l.drinking ? ' · 🍺' : ''}`
       });
     }
   }

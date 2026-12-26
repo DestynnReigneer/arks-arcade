@@ -281,6 +281,9 @@
     safeStorageSet(DIFFICULTY_KEY, id);
     difficultyLabel.textContent = DIFFICULTIES[id].label;
     difficultyOverlay.classList.add('hidden');
+    // The button that was pressed lets go of the keyboard now, not at the next frame: an Enter meant for the first
+    // guess pressed it again, and that started another word.
+    if (!TV && document.activeElement && difficultyOverlay.contains(document.activeElement)) document.activeElement.blur();
     newGame();
   }
 
