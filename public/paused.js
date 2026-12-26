@@ -319,11 +319,13 @@ window.ArcadePaused = (() => {
 
   // 3, 2, 1 before a paused game moves again: a small ring at the top of the game, so the field stays in
   // view. done() runs when it reaches the end; cancel() takes it away without that (paused again meanwhile).
+  // at: { left, top } in the stage, the middle of the ring's top edge, for a game that has something up there.
   const COUNT_EACH = 800;
-  function count(stage, done) {
+  function count(stage, done, at = null) {
     const ring = document.createElement('div');
     ring.className = 'paused-count';
     ring.setAttribute('aria-hidden', 'true');
+    if (at) { ring.style.left = `${at.left}px`; ring.style.top = `${at.top}px`; }
     stage.appendChild(ring);
     let n = 3, timer = 0;
     const show = () => { ring.textContent = String(n); ring.classList.remove('tick'); void ring.offsetWidth; ring.classList.add('tick'); };

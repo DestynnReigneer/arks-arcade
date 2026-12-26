@@ -119,7 +119,7 @@
     stopCount();
     state = 'held';
     document.body.dataset.state = 'held';
-    $('pauseBtn').textContent = '⏸';
+    $('pauseBtn').textContent = '▶';
     message('Brick Breaker', `${pausedLine()}.`);
     heldBtns.show(true);
     hud();

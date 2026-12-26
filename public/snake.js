@@ -117,7 +117,7 @@
     stopCount();
     state = 'held';
     document.body.dataset.state = 'held';
-    $('pauseBtn').textContent = '⏸';
+    $('pauseBtn').textContent = '▶';
     $('options').classList.add('hidden');
     message('Snake', `${pausedLine()}.`);
     held.show(true);
