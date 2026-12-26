@@ -11,6 +11,7 @@ const adultPin = require('../arcade/adult-pin');
 const bank = require('./bank');
 const store = require('./store');
 const rooms = require('./rooms');
+const seats = require('../arcade/seats');
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -112,6 +113,15 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
       res.json(rooms.join(req.params.code, (req.body || {}).name, profile, req.get('X-Trivia-Device'), req.arcadeDev, kid));
     } catch (e) { next(e); }
   });
+  // Your own seat, on this device instead (arcade/seats.js).
+  router.post('/rooms/:code/seat', createLimiter, async (req, res, next) => {
+    try {
+      const profile = await seats.whose(req, res, rooms.going(req.params.code));
+      const kid = await require('../arcade/adult-join').kid(req);
+      require('../arcade/adult-join').refuse(kid, !!bank.LEVELS[rooms.room(req.params.code).settings.level].adult);
+      res.json(rooms.seatFor(req.params.code, profile, req.get('X-Trivia-Device'), req.arcadeDev, kid));
+    } catch (e) { next(e); }
+  });
   // Taking turns: another player on this device, or taking one off again.
   router.post('/rooms/:code/seats', (req, res, next) => { try { res.status(201).json(rooms.addSeat(...creds(req), (req.body || {}).name)); } catch (e) { next(e); } });
   router.post('/rooms/:code/seats/remove', (req, res, next) => { try { rooms.removeSeat(...creds(req), (req.body || {}).seat); res.json({ ok: true }); } catch (e) { next(e); } });
@@ -175,6 +185,6 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
   });
 
   router.use('/admin', admin);
-  router.use((err, req, res, next) => { res.status(err.status || 500).json({ error: err.message }); });
+  router.use((err, req, res, next) => { res.status(err.status || 500).json(seats.answer(err)); });
   return router;
 };

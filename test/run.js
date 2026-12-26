@@ -171,6 +171,7 @@ function resetTestDb() {
   for (const f of ['test.db', 'test.db-journal', 'test.db-wal', 'test.db-shm',
     'test-arksid.db', 'test-arksid.db-journal', 'test-arksid.db-wal', 'test-arksid.db-shm',
     'test-limits.db', 'test-limits.db-journal', 'test-limits.db-wal', 'test-limits.db-shm',
+    'test-seats.db', 'test-seats.db-journal', 'test-seats.db-wal', 'test-seats.db-shm',
     'test-bans.db', 'test-bans.db-journal', 'test-bans.db-wal', 'test-bans.db-shm',
     'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm',
     'test-renew.db', 'test-renew.db-journal', 'test-renew.db-wal', 'test-renew.db-shm',
@@ -281,6 +282,15 @@ ${'='.repeat(60)}`);
     const limitsResult = await require('./limits.test.js').run({ base: LIMITS_BASE });
     total += limitsResult.pass + limitsResult.fail;
     failed += limitsResult.fail;
+    // Seats that follow the person make and join a lot of rooms, so they get a server of their own too.
+    console.log(`\n${'='.repeat(60)}\n  seats\n${'='.repeat(60)}`);
+    await stopServer(server3); server3 = null;
+    const SEATS_PORT = process.env.TEST_PORT ? PORT + 4 : await freePort(), SEATS_BASE = `http://localhost:${SEATS_PORT}`;
+    server3 = await startServer(SEATS_PORT, { RAMBLER_DB: 'test-seats.db' });
+    await waitForHealth(SEATS_BASE);
+    const seatsResult = await require('./seats.test.js').run({ base: SEATS_BASE });
+    total += seatsResult.pass + seatsResult.fail;
+    failed += seatsResult.fail;
 
     // Bans sit people down in a lobby of every game many times over, so they get an arcade of their own too.
     console.log(`\n${'='.repeat(60)}\n  bans\n${'='.repeat(60)}`);

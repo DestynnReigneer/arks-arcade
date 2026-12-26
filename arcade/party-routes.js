@@ -10,6 +10,7 @@ const { rateLimit } = require('express-rate-limit');
 const adultPin = require('./adult-pin');
 const adultJoin = require('./adult-join');
 const removals = require('./removals');
+const seats = require('./seats');
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -81,6 +82,16 @@ function makeRoutes({ tables, config }) {
       res.status(201).json({ code: table.id, playerId: player.id, token: player.token });
     } catch (e) { next(e); }
   });
+  // Your own seat, on this device instead (seats.js).
+  router.post('/rooms/:code/seat', limiter, async (req, res, next) => {
+    try {
+      const profile = await seats.whose(req, res, tables.going(req.params.code));
+      const kid = await adultJoin.kid(req);
+      adultJoin.refuse(kid, tables.isAdult(tables.room(req.params.code).level));
+      const { table, player } = tables.seatFor(req.params.code, profile, kid, req.arcadeDev);
+      res.json({ code: table.id, playerId: player.id, token: player.token });
+    } catch (e) { next(e); }
+  });
   // Passing one phone around: more players on it, or taking one off again.
   router.post('/rooms/:code/seats', (req, res, next) => { try { res.status(201).json(tables.addSeat(...creds(req), (req.body || {}).name)); } catch (e) { next(e); } });
   router.post('/rooms/:code/seats/remove', (req, res, next) => { try { tables.removeSeat(...creds(req), (req.body || {}).seat); res.json({ ok: true }); } catch (e) { next(e); } });
@@ -108,7 +119,7 @@ function makeRoutes({ tables, config }) {
   });
 
   router.use((err, req, res, next) => {
-    res.status(err.status || 500).json({ error: err.message });
+    res.status(err.status || 500).json(seats.answer(err));
   });
   return router;
 }
