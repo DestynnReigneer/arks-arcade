@@ -238,6 +238,16 @@ test('a kept adult word isn\'t erased when the adult themes don\'t load', async 
   expect(await answer(one.page)).toBe('');
   expect((await onArcade(one.page)).paused.stamp).toBe('adultword1');
   await one.page.unroute('**/api/themes?adult=1*');
+  // Adult themes just turned on, and still on their way when the word is found.
+  await one.page.route('**/api/paused/wordless', async r => { if (r.request().method() === 'GET') await new Promise(x => setTimeout(x, 1500)); await r.continue(); });
+  await one.page.route('**/api/themes?adult=1*', async r => { await new Promise(x => setTimeout(x, 4000)); await r.abort(); });
+  await one.page.goto('/wordless.html');
+  await one.page.waitForFunction(() => typeof WordlessTest !== 'undefined' && document.querySelectorAll('#themeSelect option').length > 0);
+  await one.page.locator('#adultBtn').evaluate(b => b.click());
+  await one.page.waitForTimeout(3000);
+  await one.page.unroute('**/api/paused/wordless');
+  expect((await onArcade(one.page)).paused).toMatchObject({ stamp: 'adultword1' });
+  await one.page.unroute('**/api/themes?adult=1*');
   await openPage(one.page, '/wordless.html');
   await expect.poll(() => answer(one.page)).toBe(theme.word);
   await clean(one.page);

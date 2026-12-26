@@ -159,7 +159,7 @@ window.ArcadePaused = (() => {
     try {
       const r = await inLine(() => fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' }));
       if (!r.ok) return local;
-      const { paused, went = [], waiting: rest } = await r.json();
+      const { paused, gone, went = [], waiting: rest } = await r.json();
       // A game started, and was kept, while this was being asked: what waited goes on waiting with the arcade.
       const still = read(k);
       // (Anything else that changed meanwhile, like a second look that was asked at the same time: it looks once more.)
@@ -169,7 +169,7 @@ window.ArcadePaused = (() => {
       const take = rec => { write(k, rec); return rec; };
       if (!local) return theirs ? take(theirs) : null;
       // This device's copy was picked up, ended or replaced somewhere else.
-      if (went.includes(local.stamp)) return take(theirs);
+      if (local.stamp === gone || went.includes(local.stamp)) return take(theirs);
       if (theirs && theirs.stamp === local.stamp) return take({ ...local, sent: true });
       // One this device froze and never got to hand over: the newer of the two opens, and the arcade keeps the other.
       if (!still.sent) {
