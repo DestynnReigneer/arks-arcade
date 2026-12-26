@@ -79,7 +79,9 @@ for (const path of ['/', '/sharks.html', '/daredevil.html', '/trivia.html', '/su
       const got = await places(page);
       expect([got.width, got.height]).toEqual([1920, 1080]);
       expect(got.wide).toBeLessThanOrEqual(1920);
-      const off = Object.entries(want.out).filter(([k, b]) => !got.out[k] || got.out[k].some((n, i) => Math.abs(n - b[i]) > 3));
+      // (Every row can round to a pixel more on the smaller page, so what's far down a long page may be a little lower.)
+      const near = box => 3 + box[1] * 0.004;
+      const off = Object.entries(want.out).filter(([k, b]) => !got.out[k] || got.out[k].some((n, i) => Math.abs(n - b[i]) > near(b)));
       expect(off.map(([k, b]) => `${k}: ${b} became ${got.out[k]}`)).toEqual([]);
       if (process.env.SIZE_SHOTS) await page.screenshot({ path: `${process.env.SIZE_SHOTS}/arcade${path.replace(/\W/g, '-')}${size.viewport.width}.png` });
       await context.close();
