@@ -1524,6 +1524,14 @@ Every game with rooms shares `arcade/live-cap.js`:
 
 The maintainer picked all four from a list.
 
+- **2026-12-26: each person's saved Campaign is their own.** A device kept one save per campaign, so a second person's Play
+  replaced the first person's without a word. Now it's kept under who's playing (`towers.campaign:<who>`, and
+  `towers.campaign2:` and `3:`), so nobody has to be asked about someone else's. A save from before is still offered to its
+  owner and moves over the next time it's written. Someone who takes over in the middle of a Campaign has it kept for them
+  too, unless they have one of their own saved (`run.keepers`).
+- **2026-12-26: at 320x568 and 568x320 all six levels are in sight above Continue and Start over.** The rows sit closer
+  together there, in two columns on the sideways one, and nothing on the setup was left out.
+
 - **On a TV, the setup's highlight starts on Continue** when a Campaign is saved (`start` in `TvPlay.setup`; Continue
   is marked `data-tv-start` in the markup too, ahead of Play, because `tv.js` gives the highlight to the first
   marked button that's showing), since
