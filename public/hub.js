@@ -117,12 +117,12 @@
   // says which kind of leaving a row is (g.leave, arcade/continue.js). The words are
   // the maintainer's.
   // A waiting Words with Family lobby says when it was opened, so two of them can be told
-  // apart: "Waiting for players, opened 2:14 PM" (the date goes in front when it isn't today).
+  // apart: "Waiting for players, opened 14:14" (the date goes in front when it isn't today).
   function detailOf(g) {
     if (!g.openedAt) return g.detail;
     const at = new Date(g.openedAt);
     if (Number.isNaN(at.getTime())) return g.detail;
-    const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const time = at.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const day = at.toDateString() === new Date().toDateString() ? '' : `${at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, `;
     return `${g.detail}, opened ${day}${time}`;
   }
@@ -618,7 +618,7 @@
     $('postEmoji').textContent = p.emoji;
     $('postTitle').textContent = p.title;
     $('postWhen').textContent = parseWhen(p.createdAt).toLocaleString(undefined,
-      { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     $('postBody').textContent = p.body || '';
     const game = GAMES[p.game];
     $('postPlay').classList.toggle('hidden', !game);

@@ -132,6 +132,40 @@ test('two people on one device each keep their own Campaign, and neither one\'s 
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('a guest\'s saved Campaign waits 30 days on the device, like a paused game', async ({ browser }) => {
+  test.skip(test.info().project.name !== 'phone', 'once is enough');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await asGuest(page, 'Ann');
+  await page.locator('#playBtn').click();
+  await winLevel(page, 2);
+  const saves = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('towers.campaign')).sort());
+  const [ann] = await saves();
+  expect(await page.evaluate(k => Date.now() - JSON.parse(localStorage.getItem(k)).at < 60000, ann), 'when it was kept is written down').toBe(true);
+  // Others who played here: two guests, one from before each person had their own, one whose save says no date, and someone with a profile.
+  const aged = days => page.evaluate(([k, d]) => {
+    const rec = JSON.parse(localStorage.getItem(k)), at = n => Date.now() - n * 864e5;
+    localStorage.setItem(k, JSON.stringify({ ...rec, at: at(d) }));
+    localStorage.setItem('towers.campaign2:g:x:cy', JSON.stringify({ ...rec, who: 'g:x:cy', at: at(31) }));
+    localStorage.setItem('towers.campaign3:g:x:di', JSON.stringify({ ...rec, who: 'g:x:di', at: at(29) }));
+    localStorage.setItem('towers.campaign2', JSON.stringify({ ...rec, who: 'g:x:ed', at: at(31) }));
+    localStorage.setItem('towers.campaign:g:x:flo', JSON.stringify({ ...rec, who: 'g:x:flo', at: undefined }));
+    localStorage.setItem('towers.campaign:p:12', JSON.stringify({ ...rec, who: 'p:12', at: at(300) }));
+  }, [ann, days]);
+  await aged(29);
+  await reopen(page);
+  await expect(page.locator('#continueBtn')).toContainText('Continue at level 2');
+  const left = [ann, 'towers.campaign3:g:x:di', 'towers.campaign:g:x:flo', 'towers.campaign:p:12'].sort();
+  expect(await saves()).toEqual(left);
+  expect(await page.evaluate(() => Date.now() - JSON.parse(localStorage.getItem('towers.campaign:g:x:flo')).at < 60000), 'one with no date starts its 30 days').toBe(true);
+  await aged(31);
+  await reopen(page);
+  await expect(page.locator('#playBtn')).toBeVisible();
+  await expect(page.locator('#continueBtn')).toBeHidden();
+  expect(await saves()).not.toContain(ann);
+  await ctx.close();
+});
+
 test('with a saved Campaign, all six levels and both buttons are in sight on the smallest phones', async ({ browser }) => {
   test.skip(test.info().project.name !== 'phone', 'the sizes are set here, so one project is enough');
   const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });

@@ -11,8 +11,28 @@ const PAGES = ['/', '/wordless.html', '/rambler.html', '/spinsolve.html', '/ches
 // themselves with an empty stylesheet, so they don't depend on the internet
 // and a slow font server never fails a run.
 async function quietFonts(page) {
+  await watchRules(page);
   await page.route(/https:\/\/fonts\.(googleapis|gstatic)\.com\//, route =>
     route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+}
+
+// Fails the test when a page does something the arcade's own security rules block (arcade/security.js): a picture from an
+// address they don't allow, say. The page only sees something not work, so nobody notices until a person does.
+// Every page a test opens with quietFonts or openPage is watched.
+const watched = new WeakSet();
+async function watchRules(page) {
+  if (watched.has(page)) return;
+  watched.add(page);
+  const { test, expect } = require('@playwright/test');
+  await page.exposeBinding('rulesBlocked', (source, what) => {
+    try { test.info(); } catch { return; }   // (the test is over)
+    expect.soft(what, 'the page did something its own security rules block').toBe('');
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', e => {
+      if (e.disposition === 'enforce') window.rulesBlocked(`${location.pathname}: ${e.effectiveDirective} blocked ${e.blockedURI || 'something'}${e.sourceFile ? ` (${e.sourceFile}:${e.lineNumber})` : ''}`);
+    });
+  });
 }
 
 // Collects what went wrong while a page was open: console errors, uncaught
@@ -34,6 +54,7 @@ function watchProblems(page) {
 // Opens a page and waits until the quick stops at ARKS ID (silent sign-in,
 // whose device is this) are over and the page has settled.
 async function openPage(page, path) {
+  await watchRules(page);
   const open = new Set(), add = r => open.add(r), drop = r => open.delete(r);
   page.on('request', add); page.on('requestfinished', drop); page.on('requestfailed', drop);
   await page.goto(path);
@@ -87,4 +108,4 @@ const staying = page => page.waitForFunction(() => typeof ArcadeProfile !== 'und
 // The menu, or the list in it, takes taps and clicks again (they wait half a second after one replaces the other).
 const settled = page => page.waitForFunction(() => !document.querySelector('.ah-menu.ah-settling'));
 
-module.exports = { signOutTo, staying, settled, PAGES, quietFonts, watchProblems, openPage, chooser, nextStep, firstStep };
+module.exports = { watchRules, signOutTo, staying, settled, PAGES, quietFonts, watchProblems, openPage, chooser, nextStep, firstStep };

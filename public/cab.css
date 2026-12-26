@@ -134,7 +134,7 @@
   html:not(.tv) .cab:not(.cab-in-setup) > .cab-bar .cab-pause { flex: 1 1 0; min-width: 0; }
   html:not(.tv) .cab:not(.cab-in-setup) > .cab-bar .cab-go,
   html:not(.tv) .cab:not(.cab-in-setup) > .cab-bar .cab-pause { padding-top: 9px; padding-bottom: 9px; }
-  html:not(.tv) .cab:not(.cab-in-setup) > .cab-bar .cab-hud { margin-left: 0; gap: 2px 12px; }
+  html:not(.tv) .cab:not(.cab-in-setup) > .cab-bar .cab-hud { flex: 1 0 100%; margin-left: 0; gap: 2px 12px; }   /* a line of its own: beside the buttons it squeezed their words out */
   html:not(.tv) .cab:not(.cab-in-setup) > .cab-bar .cab-hud b { font-size: 17px; }
   html:not(.tv) .cab:not(.cab-in-setup) > .cab-bar .cab-hud span { font-size: 11px; }
   html:not(.tv) .cab:not(.cab-in-setup) > .cab-wrap { grid-area: wrap; min-height: 0; }

@@ -54,10 +54,10 @@ window.ArksBell = (() => {
     return e;
   }
   const midnight = t => new Date(t).setHours(0, 0, 0, 0);
-  // 2:14 PM today, Thu in the last six days, Dec 13 before that. The one place that says how times look.
+  // 14:14 today, Thu in the last six days, Dec 13 before that. The one place that says how times look.
   function when(at, now) {
     const d = new Date(at), days = Math.round((midnight(now) - midnight(at)) / DAY);
-    if (days <= 0) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    if (days <= 0) return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     return d.toLocaleDateString('en-US', days < 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
   }
   // Where tapping one goes: a page of this app, or a whole address in another one. Nothing else.
