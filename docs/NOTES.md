@@ -7,6 +7,32 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## The lobby chat, bans and small things from a review (2026-12-26)
+
+- **Every lobby's chat** (`LobbyUI.chat` in `public/lobby-ui.js`, looks in `lobby-chat.css`):
+  - The feedback bug steps aside while a chat's box is on a screen up to 900 wide (`html.chat-on`), so nothing covers Send.
+    Report a problem is in the top bar's menu meanwhile.
+  - "The host muted you" is a line over the box, and what was being typed stays in it.
+  - `lobby: true`: a message from someone else while the chat is off the screen shows "New message" at the bottom, and
+    that goes to the chat. Someone reading older messages stays where they are, with the same note over the messages.
+  - When the lobby goes away while someone is typing, their keys go nowhere for a second (`typed`), in every game.
+  - `turns: false` (Rambler and Shuffle Scuffle) leaves out "Your move!". A new game with a lobby passes both.
+  - The host's two buttons go in `LobbyUI.actions()`: on the name's line when there's room, and together under it when not.
+- **The card that asks a guest to sign in** has Sign in with ARKS ID beside OK, and comes back to the same page (`signIn` in
+  `/api/removals/banned`).
+- **Bans:** a TV's screen seat keeps its person and its device, so it's taken out like any other seat. A rematch in Chess waits
+  for the ban to end (`keptOut`). An admin who was let in while banned isn't let off a later ban. `test/ban-rooms-check.js` puts
+  every game's room at its end and starts the next one.
+- **ARKS Train Station:** the characters fill the circles on the light board (`fillDisc` in `cab-train.js`), whatever room their
+  picture leaves around them. On a sideways phone the score has a line of its own under Restart and Pause (`cab.css`, every
+  cabinet game). On the admin page, what happened to a car's picture is said in that car's row.
+- **Tower Defense:** a guest's saved Campaign is cleared after 30 days, with the paused games (`sweepGuests` in `paused.js`).
+- **Browser tests fail when a page does something the arcade's own security rules block** (`watchRules` in
+  `test/browser/helpers.js`, for every page opened with `quietFonts` or `openPage`).
+- **The TV test for Back in Snake** failed on a slow machine because the snake reached the wall first. It has no walls now.
+- Tests: `test/browser/lobby-touches.spec.js`, `rules.spec.js`, `ban-request.spec.js`, `train.spec.js`, `train-cars.spec.js`,
+  `towers-layout.spec.js`, `test/bans.test.js` and `test/arksid.test.js`.
+
 ## 8-Bit characters on the Train Station's light board (2026-12-26)
 
 - Each car's circle on the light board has one of the 32 8-Bit characters, where its first letter was. Each car starts with a
