@@ -67,6 +67,43 @@ const GAMES = [
     start: '#lobbyStart', going: '#board', same: p => p.locator('#bottomName').innerText()
   },
   {
+    game: 'rambler', title: 'Rambler',
+    make: async p => { await p.locator('.mode.no-tv[data-mode="room"]').click(); await nextStep(p); await p.locator('#startBtn').click(); },
+    join: async p => { await p.locator('#hostedName').fill('Milo'); await p.locator('#hostedJoinBtn').click(); },
+    start: '#lobbyStartBtn', going: '#board',
+    // A word on the board, found on the first device: it's in the list on the others.
+    play: async p => {
+      const word = await p.evaluate(async () => {
+        const s = S.room.settings.size, at = [];
+        for (let a = 0; a < s * s; a++) for (let b = 0; b < s * s; b++) for (let c = 0; c < s * s; c++) {
+          const near = (x, y) => x !== y && Math.abs(x % s - y % s) <= 1 && Math.abs(Math.floor(x / s) - Math.floor(y / s)) <= 1;
+          if (near(a, b) && near(b, c) && a !== c) at.push([a, b, c].map(i => S.board[i]).join('').toUpperCase());
+        }
+        for (const w of new Set(at)) {
+          const v = await (await fetch('/api/rambler/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boardId: S.boardId, word: w }) })).json();
+          if (v.valid) return w;
+        }
+        return null;
+      });
+      expect(word).toBeTruthy();
+      await p.locator('#typeRow input').fill(word);
+      await p.locator('#typeRow input').press('Enter');
+      await expect(p.locator('#foundCount')).toHaveText('1 word');
+      await p.waitForTimeout(600);
+      // A reload in the middle of the round keeps the seat, and the word.
+      await p.reload();
+      await expect(p.locator('#board')).toBeVisible();
+      await expect(p.locator('#foundCount')).toHaveText('1 word');
+    },
+    same: p => p.locator('#foundChips').innerText()
+  },
+  {
+    game: 'scuffle', title: 'Shuffle Scuffle',
+    make: async p => { await p.locator('[data-mode="host"]').click(); await nextStep(p); await p.locator('#goBtn').click(); },
+    join: async p => { await p.locator('#joinName').fill('Milo'); await p.locator('#joinBtn').click(); },
+    start: '#startBtn', going: '#play', same: p => p.locator('#tiles').evaluate(e => [...e.children].map(x => x.textContent.trim()).sort().join(''))
+  },
+  {
     game: 'spinsolve', title: 'Spin & Solve', key: 'spin', link: 'room',
     make: async p => { await p.locator('#modeSeg [data-mode="host"]').click(); await nextStep(p); await p.locator('#goBtn').click(); },
     join: async p => { await p.locator('#joinName').fill('Milo'); await p.locator('#joinBtn').click(); await p.locator('#readyBtn').click(); },
@@ -82,7 +119,7 @@ for (const G of GAMES) {
     const tut = first.page.locator('.tut-x');
     if (await tut.isVisible().catch(() => false)) await tut.click();
     await G.make(first.page);
-    await expect(first.page.locator('#lobby')).toBeVisible();
+    await expect(first.page.locator('#lobby, #lobbyScreen')).toBeVisible();
     const code = await mineIn(first.page, G.game);
     expect(code).toBeTruthy();
     const other = await guest(browser, `/${G.game}.html?join=${code}`);
@@ -90,6 +127,7 @@ for (const G of GAMES) {
     await first.page.locator(G.start).click();
     await expect(first.page.locator(G.going)).toBeVisible();
     await first.page.waitForTimeout(700);
+    if (G.play) await G.play(first.page);
     const mine = await G.same(first.page);
 
     // The home page on another device lists it, and opening it is their own seat.
@@ -114,7 +152,7 @@ for (const G of GAMES) {
     // OK leaves it where it is, and a reload doesn't take it back.
     await card(second.page).getByRole('button', { name: 'OK' }).click();
     await second.page.reload();
-    await expect(second.page.locator('#setup')).toBeVisible();
+    await expect(second.page.locator('#setup, #setupScreen')).toBeVisible();
     await second.page.waitForTimeout(800);
     await expect(card(second.page)).toBeHidden();
     await expect(first.page.locator(G.going)).toBeVisible();

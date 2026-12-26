@@ -30,7 +30,7 @@ function collect(viewer = null) {
   const add = (game, room) => out.push({ game, ...GAMES[game], href: `${GAMES[game].page}?join=${room.code}`, ...room });
 
   // Rambler: a room can be joined at any time, even in the middle of a round.
-  for (const l of require('../rambler/rooms').lobbies()) {
+  for (const l of require('../rambler/rooms').lobbies(viewer)) {
     add('rambler', {
       adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max,
       status: l.status === 'playing' ? 'live' : l.status,
@@ -77,7 +77,7 @@ function collect(viewer = null) {
   }
 
   // Shuffle Scuffle: latecomers can jump in mid-game, on the next word.
-  for (const l of require('../scuffle/rooms').lobbies()) {
+  for (const l of require('../scuffle/rooms').lobbies(viewer)) {
     add('scuffle', {
       adult: l.adult, code: l.code, host: l.host, players: l.count, max: l.max,
       status: l.status === 'playing' ? 'live' : l.status,

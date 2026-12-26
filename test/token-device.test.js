@@ -130,7 +130,7 @@ async function run({ base, fake, fetch: bare, admin: ADMIN }) {
   }
 
   // Taking your seat on another device (arcade/seats.js): only a device signed in as that person gets it.
-  for (const game of ['chess', 'trivia', 'partdeux', 'daredevil', 'spinsolve']) {
+  for (const game of ['chess', 'trivia', 'partdeux', 'daredevil', 'spinsolve', 'rambler', 'scuffle']) {
     const body = { name: 'Host', level: 'kids', settings: { level: 'kids', count: 5 } };
     const made = await ask(`/api/${game}/rooms`, { method: 'POST', token: kim.token, cookie: kimPhone.cookie(), body });
     const take = (token, cookie) => ask(`/api/${game}/rooms/${made.data.code}/seat`, { method: 'POST', token, cookie, body: {} });

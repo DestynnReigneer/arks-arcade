@@ -519,7 +519,7 @@ async function run({ base, root, restart }) {
 
   // A seat that moved to another device (arcade/seats.js), in each game with rooms.
   const moved = [];
-  for (const [game, make] of [['chess', { color: 'w' }], ['spinsolve', { level: 'kids' }], ['trivia', { settings: {} }], ['partdeux', { level: 'kids' }]]) {
+  for (const [game, make] of [['chess', { color: 'w' }], ['spinsolve', { level: 'kids' }], ['trivia', { settings: {} }], ['partdeux', { level: 'kids' }], ['rambler', {}], ['scuffle', { settings: {} }]]) {
     const was = (await api(`/api/${game}/rooms`, 'POST', make, kim)).data;
     const now = (await api(`/api/${game}/rooms/${was.code}/seat`, 'POST', {}, kim)).data;
     moved.push({ game, was, now });

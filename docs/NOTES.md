@@ -25,6 +25,12 @@ Signed in as the same person on another device, you get your own seat back there
 - **On the page** (`public/live.js`): `mySeat`, `wasMoved` and `elsewhere`. A link to a game someone is in opens their
   seat with no join card. Once a game has moved away the room's name goes out of the address, so a reload doesn't take
   the game back.
+- **Rambler and Shuffle Scuffle:** the words found so far come along (`mine` in Rambler's snapshot, only for the seat's
+  owner). Someone signed in who reloads or closes Rambler in the middle of a game keeps their seat now; it used to be
+  given up. A guest still gives it up, and so does anyone in the lobby. Both games are in the Continue row while a game is
+  going.
+- **Known and left:** Back in Know-It-All, the card games, Rambler and Shuffle Scuffle still gives the seat up, as before.
+  Chess and Spin & Solve keep it.
 - **Words with Family** isn't part of this: its seat was always the person's, on every device at once, and a move there
   is one request.
 - **A TV that hosts a room** has no person behind its seat, so that can't move. Players on a passed-around device move

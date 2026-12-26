@@ -55,7 +55,9 @@ async function run({ base, only = null }) {
     { game: 'spinsolve', make: { name: 'Ana', level: 'kids' }, ready: 'ready', going: s => s.phase === 'playing', move: ['ready', {}], row: /^(Your move|Round 1 of 3)$/ },
     { game: 'trivia', make: { name: 'Ana', settings: {} }, ready: 'lobby-ready', going: s => s.phase === 'question', move: ['answer', { choice: 0 }], row: /^Question 1 of \d+$/ },
     { game: 'partdeux', make: { name: 'Ana', level: 'kids' }, ready: 'lobby-ready', going: s => !!s.game, hand: s => s.game.players.find(p => p.id === s.you), move: ['act', { action: 'draw', type: 'draw' }], row: /move$/ },
-    { game: 'daredevil', make: { name: 'Ana', level: 'kids' }, ready: 'lobby-ready', going: s => !!s.game, move: ['act', { action: 'draw', type: 'draw' }], row: /move$/ }
+    { game: 'daredevil', make: { name: 'Ana', level: 'kids' }, ready: 'lobby-ready', going: s => !!s.game, move: ['act', { action: 'draw', type: 'draw' }], row: /move$/ },
+    { game: 'rambler', make: { name: 'Ana' }, ready: null, going: s => s.state === 'playing', move: ['words', { words: ['CAT'] }], row: /^Playing a round$/ },
+    { game: 'scuffle', make: { name: 'Ana', settings: {} }, ready: null, going: s => s.phase === 'playing', move: ['word', { word: 'cat' }], row: /^Round 1 of \d+$/ }
   ].filter(k => !only || only.includes(k.game));
 
   for (const K of KINDS) {
@@ -100,6 +102,20 @@ async function run({ base, only = null }) {
     ok('…or open its live updates again', (await listen(`${at(host.code)}/events?playerId=${old.playerId}&token=${old.token}`)).status === 403);
     const here = (await view(Ben.two, host.code, now.data)).data;
     ok('the game carries on there as it was', K.going(here) && JSON.stringify(here.game && here.game.hand) === JSON.stringify(was.game && was.game.hand));
+
+    if (K.game === 'rambler') {
+      // The words found so far come along.
+      const board = here.board;
+      const word = await (async () => {
+        const solver = require('../rambler/solver.js');
+        return [...solver.solve(board, { cols: here.settings.size, rows: here.settings.size }, here.settings.profile, { min: here.minLength }).keys()][0];
+      })();
+      await Ben.two.post(`${at(host.code)}/words`, { ...seat(now.data), words: [word] });
+      now.data = (await Ben.two.post(`${at(host.code)}/seat`)).data;
+      const sees = (await view(Ben.two, host.code, now.data)).data;
+      ok('the words they found come along', JSON.stringify(sees.mine.map(m => m.word)) === JSON.stringify([word]), JSON.stringify(sees.mine));
+      ok('…and nobody else is sent them', !JSON.stringify((await view(Ana.one, host.code, host)).data.players).includes(word) && !(await view(Ana.one, host.code, host)).data.mine.length);
+    }
 
     // Nobody else.
     const cy = await Cy.one.post(`${at(host.code)}/seat`);

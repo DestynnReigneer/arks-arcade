@@ -10,6 +10,7 @@ const { today } = require('../rambler/progress');
 const game = require('./game');
 const solo = require('./solo');
 const rooms = require('./rooms');
+const seats = require('../arcade/seats');
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
@@ -30,7 +31,8 @@ function nextMidnight(now = new Date()) {
 const router = express.Router();
 const limiter = (limit, windowMin = 10, message = 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.') =>
   rateLimit({ windowMs: windowMin * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false, message: { error: message } });
-const startLimit = limiter(120), wordLimit = limiter(3000), saveLimit = limiter(30), roomLimit = limiter(40, 10, 'Too many new games at once.');
+// (statusLimit: the page only reads this, each time it opens and when someone else is picked.)
+const startLimit = limiter(120), statusLimit = limiter(600), wordLimit = limiter(3000), saveLimit = limiter(30), roomLimit = limiter(40, 10, 'Too many new games at once.');
 const body = req => req.body || {};
 const wrap = fn => (req, res, next) => { try { res.json(fn(req)); } catch (e) { next(e); } };
 
@@ -61,13 +63,13 @@ router.post('/solo/:id/save', saveLimit, (req, res, next) => {
 router.get('/board', wrap(req => solo.board({ scope: req.query.scope, day: req.query.day, limit: req.query.limit, dictionary: req.query.dictionary })));
 // Which of today's dailies this profile has finished. A POST, so the profile
 // token stays out of the address.
-router.post('/daily-status', startLimit, wrap(req => solo.dailyStatus(body(req))));
+router.post('/daily-status', statusLimit, wrap(req => solo.dailyStatus(body(req))));
 
 // ---- rooms ---------------------------------------------------------------------------
 const creds = req => [req.params.code, body(req).playerId, body(req).token];
 // List Hosted Games: every room, for anyone to find and join. The page asks every few seconds.
 const listLimit = limiter(600, 10, 'Slow down a little, then try again.');
-router.get('/lobbies', listLimit, (req, res) => res.json({ lobbies: rooms.lobbies() }));
+router.get('/lobbies', listLimit, (req, res) => res.json({ lobbies: rooms.lobbies(require('../arcade/profiles').verify(req.get('X-Profile-Token'))) }));
 router.post('/rooms', roomLimit, async (req, res, next) => {
   try {
     const settings = rooms.cleanSettings(body(req).settings || {});
@@ -88,6 +90,15 @@ router.post('/rooms/:code/join', roomLimit, async (req, res, next) => {
     adultJoin.refuse(kid, rooms.room(req.params.code).settings.dictionary === 'adult');
     const profile = await require('../arcade/removals').enter(req, res);
     res.json(rooms.join(req.params.code, body(req).name, kid, profile, req.arcadeDev));
+  } catch (e) { next(e); }
+});
+// Your own seat, on this device instead (arcade/seats.js).
+router.post('/rooms/:code/seat', roomLimit, async (req, res, next) => {
+  try {
+    const profile = await seats.whose(req, res, rooms.going(req.params.code));
+    const kid = await adultJoin.kid(req);
+    adultJoin.refuse(kid, rooms.room(req.params.code).settings.dictionary === 'adult');
+    res.json(rooms.seatFor(req.params.code, profile, kid, req.arcadeDev));
   } catch (e) { next(e); }
 });
 // Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
@@ -114,7 +125,7 @@ router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, r
 
 router.use((err, req, res, next) => {
   if (!err.status) return next(err);
-  res.status(err.status).json({ error: err.message });
+  res.status(err.status).json(seats.answer(err));
 });
 
 module.exports = router;

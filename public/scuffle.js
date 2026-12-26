@@ -225,7 +225,7 @@
   }
   function stopFinding() { if (S.findTimer) { clearInterval(S.findTimer); S.findTimer = null; } }
   async function fetchLobbies() {
-    const r = await fetch('/api/scuffle/lobbies', { cache: 'no-store' });
+    const r = await fetch('/api/scuffle/lobbies', { headers: whoHeaders(), cache: 'no-store' });
     return (await r.json()).lobbies || [];
   }
   const settingsLine = l => `${l.rounds} rounds of ${l.seconds} seconds · ${l.adult ? 'Unfiltered words' : 'Family words'}`;
@@ -255,6 +255,7 @@
     }
   }
   function openDetails(l) {
+    if (l.mine) return ArcadeLive.mySeat('scuffle', l.code).then(r => (r ? enterRoom(r) : openDetails({ ...l, mine: false })));
     S.details = l;
     $('detailsTitle').textContent = `${l.host}'s Shuffle Scuffle lobby`;
     $('dPlayers').textContent = `${l.players.length ? l.players.join(', ') : 'Nobody yet'} · ${l.count} of ${l.max}`;
@@ -283,6 +284,8 @@
   }
   // Opening scuffle.html?join=CODE (the TV's QR code, or the home page's list): that lobby's details.
   async function openFromLink(code) {
+    const mine = await ArcadeLive.mySeat('scuffle', code);
+    if (mine) return enterRoom(mine);
     try {
       const l = (await fetchLobbies()).find(x => x.code === code);
       if (l) return openDetails(l);
@@ -427,6 +430,7 @@
     S.room = { code: r.code, playerId: r.playerId, token: r.token };
     S.solo = null;
     S.shownReveal = null;
+    S.roundKey = null;   // (back in the round it was in a moment ago: the round is drawn again)
     try { sessionStorage.setItem('scuffle.room', JSON.stringify(S.room)); } catch { /* unavailable */ }
     show('lobby');
     connect();
@@ -454,13 +458,16 @@
       paintSetup();
       toast('The host switched the game mode to adult, you have been removed.', 8000);
     });
+    // The same person opened the game on another device (or in another tab), so this one is out of it.
+    const moved = () => { ArcadeEnd.clear(); leaveRoom(); show('setup'); paintSetup(); ArcadeLive.elsewhere('scuffle', code, enterRoom); };
+    S.es.addEventListener('taken', moved);
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
-      fetch(`/api/scuffle/rooms/${code}?${q}`).then(r => {
-        if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); tellGone(r.status); reopenLink(); } else again();
+      fetch(`/api/scuffle/rooms/${code}?${q}`).then(async r => {
+        if (await ArcadeLive.wasMoved(r)) { if (S.es === es) moved(); } else if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); paintSetup(); tellGone(r.status); reopenLink(); } else again();
       }).catch(again);
     };
   }
