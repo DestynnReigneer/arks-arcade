@@ -79,7 +79,11 @@ window.ArcadePush = (() => {
         try {
           if (!late()) await post('/api/push/subscribe', { subscription: s.toJSON() });
           if (late()) throw new Error(OOPS);
-        } catch (e) { await s.unsubscribe().catch(() => {}); throw e; }
+        } catch (e) {
+          // Too late, it may be a newer try's by now: status() takes a turn of its own and asks before it ends anything.
+          if (late()) status().catch(() => {}); else await s.unsubscribe().catch(() => {});
+          throw e;
+        }
         return s;
       });
     } catch (e) {

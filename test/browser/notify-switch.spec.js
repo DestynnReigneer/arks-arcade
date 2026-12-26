@@ -63,7 +63,7 @@ test('the notifications switch: the pink dot, turning it on, and the Chrome chec
 });
 
 test('stopped from the account page: the switch is off at the next visit, and stays off', async ({ page }) => {
-  test.setTimeout(90000);
+  test.setTimeout(120000);
   test.skip(test.info().project.name !== 'phone', 'once is enough');
   await quietFonts(page);
   const problems = watchProblems(page);
@@ -76,7 +76,7 @@ test('stopped from the account page: the switch is off at the next visit, and st
     window.PushManager = window.PushManager || function PushManager() {};
     navigator.serviceWorker.register = async () => ({ getNotifications: async () => [], pushManager: {
       getSubscription: async () => (get() ? sub() : null),
-      subscribe: async () => { if (window.__stuck) await new Promise(r => { window.__answer = r; }); localStorage.setItem('test.sub', 'https://push.example/' + Math.random()); return sub(); } } });
+      subscribe: async () => { if (window.__stuck) await new Promise(r => { window.__answer = r; }); if (!get()) localStorage.setItem('test.sub', 'https://push.example/' + Math.random()); return sub(); } } });
   });
   // The sign-in service's side: what it knows, and what it can say.
   let known = null, handed = 0, says = () => ({ on: known !== null });
@@ -143,6 +143,22 @@ test('stopped from the account page: the switch is off at the next visit, and st
   await page.evaluate(() => { window.__stuck = false; window.__answer(); });
   await page.waitForTimeout(500);
   expect([await inBrowser(), handed]).toEqual([null, 1]);
+  // The same, but the second try works before the first one's answer comes: that one stays.
+  const [first, second] = await page.evaluate(async () => {
+    const { wanted } = await ArcadePush.status();
+    window.__stuck = true;
+    const one = await ArcadePush.turnOn(wanted).then(() => 'on', () => 'gave up');
+    window.__stuck = false;
+    return [one, await ArcadePush.turnOn(wanted).then(() => 'on', e => e.message)];
+  });
+  expect([first, second]).toEqual(['gave up', 'on']);
+  await page.evaluate(() => window.__answer());
+  await page.waitForTimeout(700);
+  expect(await inBrowser()).toBe(known);
+  await visit(true);
+  known = null;
+  await visit(false);
+  handed = 1;
   // And they can turn it on again.
   await expect(row).toBeEnabled();
   await row.click();
