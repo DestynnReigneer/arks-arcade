@@ -16,6 +16,12 @@
 // and picking it up names that stamp: the first to ask gets a yes and the copy goes, and
 // anyone after that (a second tab, another device) is told it's gone. The last stamp to
 // go is remembered, so a device still holding that copy knows not to offer it again.
+//
+// Two devices can each have a game paused (one of them was offline, or both were in the
+// middle of one). The newest is the one that opens. The others are set aside, and each
+// opens once the one ahead of it is picked up or ended, so none is erased without asking.
+// A page says which copies its own game was in before (replaces), so freezing the same
+// game again never leaves two of it.
 
 const crypto = require('node:crypto');
 const express = require('express');
@@ -40,6 +46,7 @@ const GAMES = {
 const MAX_STATE = 48000;
 const MAX_DETAIL = 80;
 const STAMP = /^[a-z0-9]{6,40}$/;
+const REPLACES_MAX = 12;
 
 db.db.exec(`
   CREATE TABLE IF NOT EXISTS paused_games (
@@ -53,13 +60,15 @@ db.db.exec(`
 `);
 // stamp: which frozen copy this is. gone: the stamp of the last copy that was picked up or ended.
 // A row with nothing in state is only there to remember `gone`.
-for (const col of ["stamp TEXT NOT NULL DEFAULT ''", "gone TEXT NOT NULL DEFAULT ''"]) {
+// aside: the older games, newest first, as [{ state, detail, stamp, at }].
+for (const col of ["stamp TEXT NOT NULL DEFAULT ''", "gone TEXT NOT NULL DEFAULT ''", "aside TEXT NOT NULL DEFAULT '[]'"]) {
   try { db.db.exec(`ALTER TABLE paused_games ADD COLUMN ${col}`); } catch { /* already there */ }
 }
 
 const known = game => typeof game === 'string' && Object.hasOwn(GAMES, game);
 
-const rowOf = (profileId, game) => db.db.prepare('SELECT state, detail, stamp, gone, updated_at FROM paused_games WHERE profile_id = ? AND game = ?').get(String(profileId), game);
+const ASIDE_MAX = 3;
+const rowOf = (profileId, game) => db.db.prepare('SELECT state, detail, stamp, gone, aside, updated_at FROM paused_games WHERE profile_id = ? AND game = ?').get(String(profileId), game);
 
 // { paused: the frozen game or null, gone: the stamp of the last one picked up or ended }
 function look(profileId, game) {
@@ -73,23 +82,47 @@ function look(profileId, game) {
 }
 const get = (profileId, game) => look(profileId, game).paused;
 
-// Keeps a frozen game, in place of the one before. A copy that was already picked up or ended isn't taken back.
-function keep(profileId, game, text, detail, stamp = '') {
+// The games a person has set aside in this game, newest first.
+function asideOf(row) {
+  try {
+    const list = JSON.parse((row && row.aside) || '[]');
+    return Array.isArray(list) ? list.filter(x => x && typeof x.state === 'string' && x.state && typeof x.stamp === 'string') : [];
+  } catch { return []; }
+}
+// Writes the row down: the first of the games is the one that opens, and the rest wait behind it.
+function write(profileId, game, list, gone) {
+  const [top, ...rest] = list;
+  db.db.prepare(`
+    INSERT INTO paused_games (profile_id, game, state, detail, stamp, gone, aside, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (profile_id, game) DO UPDATE SET state = excluded.state, detail = excluded.detail, stamp = excluded.stamp, gone = excluded.gone,
+      aside = excluded.aside, updated_at = excluded.updated_at
+  `).run(String(profileId), game, top ? top.state : '', top ? top.detail : '', top ? top.stamp : '', gone, JSON.stringify(rest.slice(0, ASIDE_MAX)), top ? top.at : Date.now());
+}
+const listOf = row => [...(row && row.state ? [{ state: row.state, detail: row.detail, stamp: row.stamp, at: row.updated_at }] : []), ...asideOf(row)];
+
+// Keeps a frozen game. A copy that was already picked up or ended isn't taken back.
+// replaces: the copies this same game was kept as before, which go. Another game that was waiting is set aside.
+// (A page from before this sends none, and its game takes the place of the one before, as it always did.)
+// older: this copy is the older of two, so it waits behind the one that's here.
+function keep(profileId, game, text, detail, stamp = '', { replaces = null, older = false } = {}) {
   const row = rowOf(profileId, game);
   if (stamp && row && row.gone === stamp) return false;
-  db.db.prepare(`
-    INSERT INTO paused_games (profile_id, game, state, detail, stamp, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT (profile_id, game) DO UPDATE SET state = excluded.state, detail = excluded.detail, stamp = excluded.stamp, updated_at = excluded.updated_at
-  `).run(String(profileId), game, text, detail, stamp, Date.now());
+  const had = listOf(row);
+  const rest = (replaces ? had : had.slice(1)).filter(x => x.stamp !== stamp && !(replaces || []).includes(x.stamp));
+  const mine = { state: text, detail, stamp, at: Date.now() };
+  if (older && rest.length) { mine.at = rest[0].at - 1; rest.splice(1, 0, mine); } else rest.unshift(mine);
+  write(profileId, game, rest, row ? row.gone : '');
   return true;
 }
 
-// Takes the frozen copy away and says whether there was one. With a stamp, only that copy:
+// Takes the frozen copy away and says whether there was one. The next one set aside opens after it. With a stamp, only that copy:
 // a second ask for the same one, or an ask for one that was replaced, gets a no.
 function drop(profileId, game, stamp = '') {
   const row = rowOf(profileId, game);
-  if (!row || !row.state || (stamp && row.stamp !== stamp)) return false;
-  db.db.prepare("UPDATE paused_games SET state = '', detail = '', gone = stamp, stamp = '', updated_at = ? WHERE profile_id = ? AND game = ?").run(Date.now(), String(profileId), game);
+  const had = listOf(row);
+  const gone = stamp ? had.find(x => x.stamp === stamp) : had[0];
+  if (!gone) return false;
+  write(profileId, game, had.filter(x => x !== gone), gone.stamp);
   return true;
 }
 
@@ -121,9 +154,10 @@ router.get('/:game', (req, res) => {
 });
 
 router.put('/:game', (req, res) => {
-  const { state, detail, stamp } = req.body || {};
+  const { state, detail, stamp, replaces, older } = req.body || {};
   if (!state || typeof state !== 'object' || Array.isArray(state)) return res.status(400).json({ error: 'That isn\'t a paused game.' });
   if (stamp !== undefined && !(typeof stamp === 'string' && STAMP.test(stamp))) return res.status(400).json({ error: 'That isn\'t a paused game.' });
+  if (replaces !== undefined && !(Array.isArray(replaces) && replaces.length <= REPLACES_MAX && replaces.every(s => typeof s === 'string' && STAMP.test(s)))) return res.status(400).json({ error: 'That isn\'t a paused game.' });
   let text;
   // (Something nested thousands deep can't be written out again.)
   try { text = JSON.stringify(state); } catch { return res.status(400).json({ error: 'That isn\'t a paused game.' }); }
@@ -131,7 +165,8 @@ router.put('/:game', (req, res) => {
   // The line the Continue row shows under the game's name: plain text, one short line.
   const line = typeof detail === 'string' ? detail.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, MAX_DETAIL) : '';
   // A copy always has a stamp, so the page can always pick it up; one sent without gets one here.
-  res.json({ ok: true, kept: keep(req.profile.id, req.params.game, text, line, stamp || crypto.randomBytes(12).toString('hex')) });
+  res.json({ ok: true, kept: keep(req.profile.id, req.params.game, text, line, stamp || crypto.randomBytes(12).toString('hex'),
+    { replaces: replaces || null, older: older === true }) });
 });
 
 // ?stamp= names the copy being picked up; without it, whatever is kept goes (a new game, or ending it).

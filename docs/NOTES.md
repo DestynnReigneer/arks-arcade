@@ -92,6 +92,20 @@ Built against contract v23 of the sign-in service.
   without the address. Without a sign-in service nothing is handed over.
 - Tests: `test/discord-address.test.js`.
 
+## Two paused games: the newest opens, and the other waits (2026-12-26)
+
+Someone signed in can have a game paused on each of two devices, for example when both pages were open before either
+was paused, or one device had no connection. The later one used to take the other's place without a word. Now the newest
+opens, and the other is set aside with the profile and opens once the newest is picked up or ended.
+
+- **On the arcade** (`arcade/paused.js`): `aside` on the row of `paused_games`, up to three, newest first. The Continue row
+  still shows one line for each game. The column is new and the version before ignores it.
+- **The page says which copies are its own game** (`replaces`, in `public/paused.js`): the stamps the same game was kept
+  under before. So pausing again takes the place of its own copy and never of another game, and the same moment can't be
+  kept twice. A page from before this sends none and works as it did.
+- **Starting a new game** erases the paused game on the screen, after asking, and only that one.
+- Tests: `test/continue.test.js` and `test/browser/pause-two.spec.js`.
+
 ## Announcing a new game, and who lost 1st place (2026-12-24)
 
 Built against ARKS ID contract v22.
