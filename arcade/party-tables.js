@@ -30,7 +30,7 @@ const crypto = require('node:crypto');
 // A table's or a seat's token is compared in constant time, whatever was sent (kit/security.js).
 const { sameSecret } = require('./security');
 const sameToken = (given, real) => typeof given === 'string' && sameSecret(given, real);
-const adultJoin = require('./adult-join');
+const seats = require('./seats');
 // A seat saved before kids were marked (2026-11-15) has no kid field. One that
 // also had no adult's sign-in may be a kid's, so it counts as one.
 const oldKid = p => ('kid' in p ? !!p.kid : !p.adultSignin);
@@ -108,7 +108,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     return {
       id: t.id, kind: 'room', level: t.level, drinking: t.drinking, options: t.options,
       players: [...t.players.values()].map(p => ({
-        id: p.id, token: p.token || null, name: p.name, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
+        id: p.id, token: p.token || null, was: p.was || [], name: p.name, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
         dev: p.dev || null
       })),
       hostId: t.hostId, screen: t.screen ? { id: t.screen.id, token: t.screen.token, name: t.screen.name, kid: !!t.screen.kid } : null,
@@ -139,7 +139,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
           };
           for (const p of data.players) {
             t.players.set(String(p.id), {
-              id: String(p.id), token: p.token ? String(p.token) : null, name: cleanName(p.name, 'Player'), clients: 0,
+              id: String(p.id), token: p.token ? String(p.token) : null, was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), clients: 0,
               owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready, kid: oldKid(p),
               dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null
             });
@@ -197,8 +197,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   const member = (t, id) => t.players.get(id) || (t.screen && t.screen.id === id ? t.screen : null);
   function authenticate(t, playerId, token) {
     const p = member(t, typeof playerId === 'string' ? playerId : '');
-    if (!p || !p.token || !sameToken(token, p.token)) throw fail('You are not in this game.', 403);
-    return p;
+    return seats.check(p, token);
   }
   // The players a device plays for: itself (unless it's the screen) and its seats.
   const controlled = (t, device) => [...t.players.values()].filter(p => p.id === device.id || p.owner === device.id).map(p => p.id);
@@ -267,13 +266,52 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     touch(t);
   }
 
+  const seatOf = (t, profile) => (profile ? [...t.players.values()].find(p => p.token && p.profileId === profile.id) || null : null);
+  // Someone's own seat, on the device asking, with the players they added on the one before. That one is told.
+  function sitDown(t, p, kid, dev) {
+    seats.move(t.clients, p);
+    p.kid = !!kid;
+    if (dev) p.dev = dev;
+    touch(t);
+    return { table: t, player: p };
+  }
+  function mySeat(code, profile) {
+    const t = room(code);
+    const p = seatOf(t, profile);
+    if (!p) throw fail('You don\'t have a seat in this game.', 404);
+    return { t, p };
+  }
+  function seatFor(code, profile, kid = false, dev = null) {
+    const { t, p } = mySeat(code, profile);
+    return sitDown(t, p, kid, dev);
+  }
+  const going = code => playing(room(code));
+  // Leaving from the Continue row, as the person whose seat it is.
+  function quit(code, profile) {
+    const { t, p } = mySeat(code, profile);
+    seats.hangUp(t.clients, p);
+    leaveRoom(code, p.id, p.token);
+  }
+  // The Continue row: the games one person is playing, with whose move it is.
+  function mine(profile) {
+    return [...tables.values()].filter(t => t.kind === 'room' && playing(t) && seatOf(t, profile)).map(t => {
+      const me = seatOf(t, profile);
+      const held = controlled(t, me);
+      const turn = engine.snapshot(t.game, null).turn;
+      return {
+        code: t.id, others: [...t.players.values()].filter(p => !held.includes(p.id)).map(p => p.name),
+        yourTurn: held.includes(turn), turn: (t.players.get(turn) || {}).name || '', updatedAt: t.lastActivity
+      };
+    });
+  }
+
   // kid: this device is a kid's or a teen's (arcade/adult-join.js), so it leaves if the game turns adult.
   // dev: the key of the device joining (arcade/removals.js), kept with the seat.
   function joinRoom(code, name, profile = null, kid = false, dev = null) {
     const t = room(code);
     // One seat per profile: joining again (another device, or after a reload) gets the same seat back.
-    const mine = profile && [...t.players.values()].find(p => p.token && p.profileId === profile.id);
-    if (mine) { mine.kid = !!kid; if (dev) mine.dev = dev; touch(t); return { table: t, player: mine }; }
+    const mine = seatOf(t, profile);
+    if (mine) return sitDown(t, mine, kid, dev);
     if (t.game && t.game.phase !== 'over') throw fail('That game has already started. Wait for the next one.', 409);
     if (t.players.size >= maxPlayers) throw fail(`That game is full (${maxPlayers} players).`, 409);
     const p = addPlayer(t, name, null, profile);
@@ -524,7 +562,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   return {
     MAX_PLAYERS: maxPlayers, isAdult, levelOf,
     createLocal, local, localSnapshot, actLocal, rematchLocal,
-    createRoom, joinRoom, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, settings, startRoom, actRoom, leaveRoom, roomSnapshot, room, authenticate, subscribe,
+    createRoom, joinRoom, seatFor, going, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, settings, startRoom, actRoom, leaveRoom, roomSnapshot, room, authenticate, subscribe,
     _tables: tables
   };
 }

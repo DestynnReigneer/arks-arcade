@@ -86,6 +86,19 @@ function spinRooms(profile) {
   }));
 }
 
+// The other games with rooms (arcade/seats.js): one that's being played, and the seat this person has in it.
+const inRoom = (game, name, page, rooms, detail, leave = () => 'continues') => profile => rooms().mine(profile).map(g => ({
+  game, ref: g.code, leave: leave(g), others: g.others,
+  title: g.others.length ? `${name} with ${g.others.join(', ')}` : name,
+  detail: g.yourTurn ? 'Your move' : detail(g),
+  href: `${page}?join=${encodeURIComponent(g.code)}`, yourTurn: !!g.yourTurn, updatedAt: g.updatedAt
+}));
+const knowItAll = inRoom('trivia', 'Know-It-All', 'trivia.html', () => require('../trivia/rooms'), g => `Question ${g.question} of ${g.questions}`);
+const ramblerRooms = inRoom('rambler', 'Rambler', 'rambler.html', () => require('../rambler/rooms'), g => (g.between ? 'Between rounds' : 'Playing a round'));
+const scuffleRooms = inRoom('scuffle', 'Shuffle Scuffle', 'scuffle.html', () => require('../scuffle/rooms'), g => `Round ${g.round} of ${g.rounds}`);
+// A card game with two players ends when one of them leaves.
+const cardGame = (game, name) => inRoom(game, name, `${game}.html`, () => require(`../${game}/tables`), g => `${g.turn}'s move`, g => ['end', 'ends'][g.others.length] || 'continues');
+
 // A game that was paused partway (arcade/paused.js): one per game, waiting where it stopped.
 function paused(profile) {
   return require('./paused').mine(profile.id).map(r => ({
@@ -95,7 +108,7 @@ function paused(profile) {
   }));
 }
 
-const SOURCES = [wordsWithFamily, chess, spinSolve, spinRooms, daily('sudoku', 'Sudoku', 'sudoku.html'), daily('clueless', 'Clueless Crosswords', 'clueless.html'), paused];
+const SOURCES = [wordsWithFamily, chess, spinSolve, spinRooms, knowItAll, ramblerRooms, scuffleRooms, cardGame('partdeux', 'Uh-Oh: Part Deux'), cardGame('daredevil', 'Dare Devil'), daily('sudoku', 'Sudoku', 'sudoku.html'), daily('clueless', 'Clueless Crosswords', 'clueless.html'), paused];
 
 // Games waiting on you first, then whatever was touched last.
 function listFor(profile) {
@@ -125,11 +138,12 @@ const LEAVE = {
     const games = require('../crisscross/games');
     games.act(ref, { profile, key: '' }, games.moves.resign());
   },
-  chess: (profile, ref) => {
-    const rooms = require('../chess/rooms');
-    const seat = rooms.seatFor(ref, profile);
-    rooms.act(ref, seat.playerId, seat.token, 'resign');
-  },
+  chess: (profile, ref) => { require('../chess/rooms').resign(ref, profile); },
+  trivia: (profile, ref) => { require('../trivia/rooms').quit(ref, profile); },
+  rambler: (profile, ref) => { require('../rambler/rooms').quit(ref, profile); },
+  scuffle: (profile, ref) => { require('../scuffle/rooms').quit(ref, profile); },
+  partdeux: (profile, ref) => { require('../partdeux/tables').quit(ref, profile); },
+  daredevil: (profile, ref) => { require('../daredevil/tables').quit(ref, profile); },
   spinsolve: (profile, ref) => {
     // A lobby's game goes by its four-letter code, and the others play on.
     if (ref.length === 4) { require('../spinsolve/rooms').quit(ref, profile); return; }

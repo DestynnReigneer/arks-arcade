@@ -21,6 +21,7 @@ router.use('/admin', adminRouter);
 // The unfiltered dictionary needs an adult's ARKS ID adult pass (arcade/adult-pin.js).
 const adultPin = require('../arcade/adult-pin');
 const adultJoin = require('../arcade/adult-join');
+const seats = require('../arcade/seats');
 const comm = require('../arcade/comm');
 
 const { boardWho } = require('../arcade/board-who');
@@ -464,7 +465,7 @@ router.post('/leaderboard', leaderboardLimiter, (req, res, next) => {
 
 // List Hosted Games: every room, for anyone to find and join. The page asks every few seconds.
 const listLimiter = limit(10, 600, 'Slow down a little, then try again.');
-router.get('/lobbies', listLimiter, (req, res) => res.json({ lobbies: rooms.lobbies() }));
+router.get('/lobbies', listLimiter, (req, res) => res.json({ lobbies: rooms.lobbies(require('../arcade/profiles').verify(req.get('X-Profile-Token'))) }));
 
 router.post('/rooms', roomLimiter, async (req, res, next) => {
   try {
@@ -512,6 +513,19 @@ router.post('/rooms/:code/join', joinLimiter, async (req, res, next) => {
       token: player.token,
       state: rooms.snapshot(room, player.id)
     });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// Your own seat, on this device instead (arcade/seats.js).
+router.post('/rooms/:code/seat', joinLimiter, async (req, res, next) => {
+  try {
+    const person = await seats.whose(req, res, rooms.going(req.params.code));
+    const kid = await adultJoin.kid(req);
+    adultJoin.refuse(kid, rooms.requireRoom(req.params.code).settings.profile === 'adult');
+    const { room, player } = rooms.seatFor(req.params.code, person, kid, req.arcadeDev);
+    res.json({ code: room.code, playerId: player.id, token: player.token });
   } catch (e) {
     next(e);
   }
@@ -836,7 +850,7 @@ router.delete('/players/:id', (req, res, next) => next(noProfiles()));
 router.use((err, req, res, _next) => {
   const status = err.status || 500;
   if (status >= 500) console.error('rambler:', err);
-  res.status(status).json({ error: status >= 500 ? 'Something went wrong.' : err.message });
+  res.status(status).json(status >= 500 ? { error: 'Something went wrong.' } : seats.answer(err));
 });
 
 module.exports = router;

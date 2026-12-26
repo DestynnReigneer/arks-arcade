@@ -1323,10 +1323,15 @@ async function saveMarathonScore() {
 function openStream() {
   if (S.stream) S.stream.close();
   const { code, playerId, token } = S.creds;
+  // (Kept for this tab, so a reload comes back to the seat.)
+  try { sessionStorage.setItem('rambler.room', JSON.stringify(S.creds)); } catch { /* unavailable */ }
   const url = `${API}/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`;
   S.stream = new EventSource(url);
   S.freshRoom = true;
   S.stream.addEventListener('state', e => applyRoomState(JSON.parse(e.data)));
+  // The same person opened the game on another device (or in another tab), so this one is out of it.
+  const moved = () => { ArcadeEnd.clear(); backToSetup(); ArcadeLive.elsewhere('rambler', code, enterRoom); };
+  S.stream.addEventListener('taken', moved);
   // The card saying who removed them and why comes from removal.js.
   S.stream.addEventListener('removed', () => {
     backToSetup();
@@ -1342,8 +1347,10 @@ function openStream() {
   const stream = S.stream;
   const again = () => ArcadeLive.retry(stream, () => S.stream === stream && !!S.creds, openStream);
   stream.onerror = () => {
-    fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`).then(r => {
+    fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`).then(async r => {
+      const elsewhere = await ArcadeLive.wasMoved(r);
       if (S.stream !== stream) return;
+      if (elsewhere) { moved(); return; }
       if (r.status !== 404 && r.status !== 403) { again(); return; }
       backToSetup();
       // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
@@ -1352,6 +1359,15 @@ function openStream() {
       if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.out().then(told => { if (!told) ended(); }, ended); else ended();
     }).catch(again);
   };
+}
+
+// This person's own seat in a room, on this device from here on (live.js).
+function enterRoom(r) {
+  closeHosted();
+  S.creds = { code: r.code, playerId: r.playerId, token: r.token };
+  S.mode = 'room';
+  S.room = null;
+  openStream();
 }
 
 function closeStream() {
@@ -1394,7 +1410,8 @@ function applyRoomState(snap) {
     S.boardId = snap.boardId;
     S.minLength = snap.minLength;
     if (fresh) {
-      S.found = [];
+      // (Coming back to a round, here or from another device, the words found so far are still theirs.)
+      S.found = (snap.mine || []).map(m => ({ word: m.word, points: pointsFor(m.word, S.minLength) * (m.themed ? 2 : 1), themed: m.themed }));
       trace.path = [];
       trace.ctx = TRACERS.board;
       renderBoard($('board'), S.board, S.size, S.size);
@@ -2125,6 +2142,7 @@ async function loadHosted() {
 }
 
 function openHosted(l) {
+  if (l.mine) return ArcadeLive.mySeat('rambler', l.code).then(r => (r ? enterRoom(r) : openHosted({ ...l, mine: false })));
   S.details = l;
   $('hostedTitle').textContent = `${l.host}'s Rambler lobby`;
   $('hPlayers').textContent = `${l.players.length ? l.players.join(', ') : 'Nobody yet'} · ${l.count} of ${l.max}`;
@@ -2168,6 +2186,8 @@ async function joinHosted() {
 // Opening rambler.html?join=CODE (the TV's QR code, or the home page's list):
 // that lobby's details.
 async function openFromLink(code) {
+  const mine = await ArcadeLive.mySeat('rambler', code);
+  if (mine) return enterRoom(mine);
   try {
     const l = (await fetchHosted()).find(x => x.code === code);
     if (l) return openHosted(l);
@@ -2189,6 +2209,7 @@ function backToSetup() {
   Sound.stopHeartbeat();
   viceOn(false);
   S.creds = null;
+  try { sessionStorage.removeItem('rambler.room'); } catch { /* unavailable */ }
   S.room = null;
   S.results = null;
   S.found = [];
@@ -2385,6 +2406,9 @@ function bind() {
   bindTracing();
 
   window.addEventListener('beforeunload', () => {
+    // Someone signed in keeps their seat in a game that's started: it's in Continue on the home page, and a reload
+    // comes back to it. Anyone else gives it up, as in a lobby.
+    if (S.player && S.room && S.room.state !== 'lobby') return;
     if (S.creds && navigator.sendBeacon) {
       navigator.sendBeacon(
         `${API}/rooms/${S.creds.code}/leave`,
@@ -2416,8 +2440,16 @@ async function boot() {
 
   // A link like rambler.html?join=ABCD (from the TV's QR code or the home
   // page's list of lobbies) opens that lobby's details, with Join.
-  const joinParam = new URLSearchParams(location.search).get('join');
-  if (joinParam && !TV) openFromLink(joinParam.toUpperCase().slice(0, 4));
+  const joinParam = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('rambler.room') || 'null'); } catch { /* nothing saved */ }
+  try { sessionStorage.removeItem('rambler.room'); } catch { /* unavailable */ }
+  // A reload in the middle of a game: this tab still has the seat, unless leaving the page gave it up.
+  if (saved && saved.code && saved.playerId && saved.token && !TV && S.player && (!joinParam || joinParam === saved.code)) {
+    const still = await fetch(`${API}/rooms/${saved.code}?playerId=${encodeURIComponent(saved.playerId)}&token=${encodeURIComponent(saved.token)}`).catch(() => null);
+    if (still && (still.ok || await ArcadeLive.wasMoved(still))) { enterRoom(saved); return; }
+  }
+  if (joinParam && !TV) openFromLink(joinParam);
 }
 
 // On a phone the setup is two steps: the ways to play, and tapping one shows the

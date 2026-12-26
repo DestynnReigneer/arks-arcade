@@ -244,6 +244,7 @@
     }
   }
   function openDetails(l) {
+    if (l.mine) return ArcadeLive.mySeat('trivia', l.code, deviceHeaders()).then(r => (r ? enterRoom(r) : openDetails({ ...l, mine: false })));
     S.details = l;
     $('detailsTitle').textContent = `${l.host}'s Know-It-All lobby`;
     $('dPlayers').textContent = `${l.players.join(', ')} · ${l.count} of ${l.max}`;
@@ -270,6 +271,8 @@
   }
   // Opening trivia.html?join=CODE (from the home page's list): that lobby's details.
   async function openFromLink(code) {
+    const mine = await ArcadeLive.mySeat('trivia', code, deviceHeaders());
+    if (mine) return enterRoom(mine);
     try {
       const l = (await fetchLobbies()).find(x => x.code === code);
       if (l) return openDetails(l);
@@ -383,13 +386,18 @@
     S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The card saying who removed them and why comes from removal.js.
     S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.'); });
+    // The same person opened the game on another device (or in another tab), so this one is out of it.
+    const moved = () => { stopTimer(); ArcadeEnd.clear(); leaveRoom(); show('setup'); ArcadeLive.elsewhere('trivia', code, enterRoom, deviceHeaders()); };
+    S.es.addEventListener('taken', moved);
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/trivia/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
+        .then(async r => {
+          if (await ArcadeLive.wasMoved(r)) { if (S.es === es) moved(); } else if (r.status === 404 || r.status === 403) { leaveRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again();
+        }).catch(again);
     };
   }
 

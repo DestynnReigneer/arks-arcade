@@ -13,7 +13,7 @@
 // time left on its clock all come back, and the pages carry on by themselves.
 
 const crypto = require('node:crypto');
-const { sameSecret } = require('../arcade/security');
+const seats = require('../arcade/seats');
 const game = require('./game');
 const adultJoin = require('../arcade/adult-join');
 // A seat saved before kids were marked (2026-11-15) has no kid field. One that
@@ -99,7 +99,7 @@ function pack(r) {
   return {
     code: r.code, settings: r.settings, phase: r.phase, hostId: r.hostId,
     players: r.players.map(p => ({
-      id: p.id, token: p.token, name: p.name, score: p.score, found: [...p.found], roundScore: p.roundScore,
+      id: p.id, token: p.token, was: p.was || [], name: p.name, score: p.score, found: [...p.found], roundScore: p.roundScore,
       done: p.done, joinedAt: p.joinedAt, kid: !!p.kid, profileId: p.profileId || null, dev: p.dev || null, muted: !!p.muted
     })),
     screen: r.screen ? { id: r.screen.id, token: r.screen.token, name: r.screen.name, kid: !!r.screen.kid } : null,
@@ -119,7 +119,7 @@ function restore(now = Date.now()) {
     const r = {
       code, settings: cleanSettings(data.settings), phase: data.phase, hostId: data.hostId,
       players: data.players.map(p => ({
-        id: String(p.id), token: String(p.token), name: cleanName(p.name, 'Player'), score: Number(p.score) || 0,
+        id: String(p.id), token: String(p.token), was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), score: Number(p.score) || 0,
         found: new Map(Array.isArray(p.found) ? p.found : []), roundScore: Number(p.roundScore) || 0, done: !!p.done,
         clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p),
         profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, muted: !!p.muted
@@ -155,10 +155,43 @@ const member = (r, id) => r.players.find(x => x.id === id) || (r.screen && r.scr
 function authenticate(r, playerId, token) {
   // Only text counts: anything else a request can carry here (a list, an object) is nobody's seat or token.
   const p = member(r, typeof playerId === 'string' ? playerId : '');
-  if (!p || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
-  return p;
+  return seats.check(p, token);
 }
 const requireHost = (r, p) => { if (r.hostId !== p.id) throw fail('Only the host can do that.', 403); };
+
+// One seat per person: joining again gets them their own, on the device asking (arcade/seats.js).
+const seatOf = (r, profile) => (profile ? r.players.find(p => p.profileId === profile.id) || null : null);
+function sitDown(r, p, kid, dev) {
+  seats.move(r.clients, p);
+  p.kid = !!kid;
+  if (dev) p.dev = dev;
+  touch(r);
+  return { code: r.code, playerId: p.id, token: p.token };
+}
+function mySeat(code, profile) {
+  const r = room(code);
+  const p = seatOf(r, profile);
+  if (!p) throw fail('You don\'t have a seat in this game.', 404);
+  return { r, p };
+}
+function seatFor(code, profile, kid = false, dev = null) {
+  const { r, p } = mySeat(code, profile);
+  return sitDown(r, p, kid, dev);
+}
+const isGoing = r => r.phase === 'playing' || r.phase === 'reveal';
+const going = code => isGoing(room(code));
+// Leaving from the Continue row, as the person whose seat it is.
+function quit(code, profile) {
+  const { r, p } = mySeat(code, profile);
+  seats.hangUp(r.clients, p);
+  leave(code, p.id, p.token);
+}
+// The Continue row: the games one person is playing.
+function mine(profile) {
+  return [...rooms.values()].filter(r => isGoing(r) && seatOf(r, profile)).map(r => ({
+    code: r.code, round: r.index + 1, rounds: r.rounds.length, others: r.players.filter(p => p.profileId !== profile.id).map(p => p.name), updatedAt: r.lastActivity
+  }));
+}
 
 // Joining is open any time, even mid-game: a latecomer starts on zero.
 // kid: this device is a kid's or a teen's (arcade/adult-join.js), so it leaves if the game turns adult.
@@ -166,6 +199,8 @@ const requireHost = (r, p) => { if (r.hostId !== p.id) throw fail('Only the host
 // dev: the key of the device joining (arcade/removals.js), kept with the seat.
 function join(code, name, kid = false, profile = null, dev = null) {
   const r = room(code);
+  const mine = seatOf(r, profile);
+  if (mine) return sitDown(r, mine, kid, dev);
   if (r.players.length >= MAX_PLAYERS) throw fail(`That game is full (${MAX_PLAYERS} players).`, 409);
   const p = newPlayer(r, name);
   p.kid = !!kid;
@@ -260,7 +295,8 @@ function moveOutForAdultWords(r) {
 // List Hosted Games and the home page's list of lobbies: every room, for everyone.
 // Joining is open any time, so a room that's in the middle of a game is listed
 // too, with the round it's on.
-function lobbies() {
+// profile: who's asking, so the room they're already in can be marked as theirs.
+function lobbies(profile = null) {
   return [...rooms.values()].map(r => {
     const host = member(r, r.hostId);
     const going = r.phase === 'playing' || r.phase === 'reveal';
@@ -270,7 +306,7 @@ function lobbies() {
       status: r.players.length >= MAX_PLAYERS ? 'full' : going ? 'playing' : 'open',
       round: going ? { index: r.index + 1, total: r.rounds.length } : null,
       rounds: r.settings.rounds, seconds: r.settings.seconds,
-      adult: r.settings.dictionary === 'adult'
+      adult: r.settings.dictionary === 'adult', mine: !!seatOf(r, profile)
     };
   });
 }
@@ -451,6 +487,6 @@ const cameBack = restore();
 if (cameBack) console.log(`Shuffle Scuffle picked ${cameBack} room${cameBack === 1 ? '' : 's'} back up.`);
 
 module.exports = {
-  MAX_PLAYERS, create, join, say, mute, remove, updateSettings, start, word, done, next, leave, snapshot, room, authenticate,
+  MAX_PLAYERS, create, join, seatFor, going, quit, mine, say, mute, remove, updateSettings, start, word, done, next, leave, snapshot, room, authenticate,
   subscribe, cleanSettings, lobbies, _rooms: rooms
 };

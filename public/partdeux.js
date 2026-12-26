@@ -187,13 +187,18 @@
     S.es.addEventListener('removed', () => { closeOpen(); closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.'); });
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
     S.es.addEventListener('moved', () => { closeOpen(); closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
+    // The same person opened the game on another device (or in another tab), so this one is out of it.
+    const moved = () => { closeOpen(); closeRoom(); ArcadeEnd.clear(); show('setup'); ArcadeLive.elsewhere('partdeux', code, enterRoom); };
+    S.es.addEventListener('taken', moved);
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`${API}/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again(); }).catch(again);
+        .then(async r => {
+          if (await ArcadeLive.wasMoved(r)) { if (S.es === es) moved(); } else if (r.status === 404 || r.status === 403) { closeRoom(); show('setup'); toast('That game has ended.'); reopenLink(); } else again();
+        }).catch(again);
     };
   }
 

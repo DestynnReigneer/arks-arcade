@@ -7,6 +7,37 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## A seat in a room follows the person (2026-12-26)
+
+Signed in as the same person on another device, you get your own seat back there, and the device you were on says
+"This game was picked up somewhere else." with OK and Play here. `arcade/seats.js` has it once for every game.
+
+- **The seat moves, it isn't copied.** It gets a new token, and every page that had it open gets a `taken` event and is
+  closed. So two devices never play one seat, and the first one can't see a hand or an answer anymore. The tokens it had
+  before are kept as fingerprints (`was` on the seat, saved with the room), so a device that was asleep, or off during a
+  restart, is told the game moved (`moved: true` with the 403) and not that it ended.
+- **`POST /rooms/:code/seat`** is the way in, in every game, and joining again does the same. Who is asking is the person
+  signed in on the device. A guest gets a 401: a guest's seat stays with their device.
+- **A ban counts for a seat in a lobby** (it's a way in, like joining). In a game that's going, someone who never left it
+  carries on, on any device. A kid's or a teen's device never gets a seat in an adult game.
+- **The Continue row** has Know-It-All, Uh-Oh: Part Deux and Dare Devil now, for as long as a game is being played.
+  Leaving from there gives the seat up (`quit`).
+- **On the page** (`public/live.js`): `mySeat`, `wasMoved` and `elsewhere`. A link to a game someone is in opens their
+  seat with no join card. Once a game has moved away the room's name goes out of the address, so a reload doesn't take
+  the game back.
+- **Rambler and Shuffle Scuffle:** the words found so far come along (`mine` in Rambler's snapshot, only for the seat's
+  owner). Someone signed in who reloads or closes Rambler in the middle of a game keeps their seat now; it used to be
+  given up. A guest still gives it up, and so does anyone in the lobby. Both games are in the Continue row while a game is
+  going.
+- **Known and left:** Back in Know-It-All, the card games, Rambler and Shuffle Scuffle still gives the seat up, as before.
+  Chess and Spin & Solve keep it.
+- **Words with Family** isn't part of this: its seat was always the person's, on every device at once, and a move there
+  is one request.
+- **A TV that hosts a room** has no person behind its seat, so that can't move. Players on a passed-around device move
+  with the seat of whoever added them.
+- Tests: `test/seats.test.js` (every game, on a server of its own), `test/restart.test.js`, `test/token-device.test.js`
+  and `test/browser/seat-moves.spec.js`.
+
 ## Chat while waiting in the Rambler and Shuffle Scuffle lobbies (2026-12-26)
 
 - **It's the chat the other games have** (`arcade/room-chat.js` on the server, `LobbyUI.chat` on the page), with the same

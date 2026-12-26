@@ -1,9 +1,10 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { sameSecret } = require('../arcade/security');
+const seats = require('../arcade/seats');
 const round = require('./round');
 const boards = require('./boards');
+const { isThemeWord } = require('./dictionary');
 
 // Rooms live in memory, and each one is written down as it changes
 // (arcade/room-store.js) and read back when the arcade starts, so a restart
@@ -71,6 +72,8 @@ function snapshot(room, forPlayerId) {
     // Something everyone still in the room should read once (who was moved out, and why).
     notice: room.notice && Date.now() - room.notice.at < NOTICE_MS ? { id: room.notice.id, text: room.notice.text } : null,
     you: me ? { id: me.id, name: me.name } : null,
+    // This player's own words so far, for the device they carry on with the round on.
+    mine: me && room.state === 'playing' ? me.words.map(word => ({ word, themed: isThemeWord(word) })) : null,
     // The lobby's chat, and whether the host turned yours off.
     muted: !!(me && me.muted),
     chat: room.state === 'lobby' ? chat.list(room.code, forPlayerId) : [],
@@ -120,7 +123,7 @@ function pack(room) {
     code: room.code, createdAt: room.createdAt, lastActivity: room.lastActivity, state: room.state, settings: room.settings,
     built: room.built || null, boardId: room.boardId, startedAt: room.startedAt, endsAt: room.endsAt,
     players: [...room.players.values()].map(p => ({
-      id: p.id, token: p.token, name: p.name, words: p.words, ready: p.ready, joinedAt: p.joinedAt, kid: !!p.kid,
+      id: p.id, token: p.token, was: p.was || [], name: p.name, words: p.words, ready: p.ready, joinedAt: p.joinedAt, kid: !!p.kid,
       profileId: p.profileId || null, dev: p.dev || null, muted: !!p.muted
     })),
     hostId: room.hostId, results: room.results,
@@ -147,7 +150,7 @@ function restore(now = Date.now()) {
     };
     for (const p of data.players) {
       room.players.set(String(p.id), {
-        id: String(p.id), token: String(p.token), name: cleanName(p.name, 'Player'), words: Array.isArray(p.words) ? p.words : [],
+        id: String(p.id), token: String(p.token), was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), words: Array.isArray(p.words) ? p.words : [],
         ready: !!p.ready, clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p),
         profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, muted: !!p.muted
       });
@@ -284,14 +287,46 @@ function authenticate(room, id, suppliedToken) {
   // Only text counts: anything else a request can carry here (a list, an object) is nobody's seat or token.
   const key = typeof id === 'string' ? id : '';
   const player = room.players.get(key) || (room.screen && room.screen.id === key ? room.screen : null);
-  if (!player || typeof suppliedToken !== 'string' || !sameSecret(suppliedToken, player.token)) {
-    throw fail('Not a member of this room.', 403);
-  }
-  return player;
+  return seats.check(player, suppliedToken, 'Not a member of this room.');
 }
 
 function requireHost(room, player) {
   if (room.hostId !== player.id) throw fail('Only the host can do that.', 403);
+}
+
+// One seat per person: joining again gets them their own, on the device asking (arcade/seats.js).
+const seatOf = (room, person) => (person ? [...room.players.values()].find(p => p.profileId === person.id) || null : null);
+function sitDown(room, player, kid, dev) {
+  seats.move(room.clients, player);
+  player.kid = !!kid;
+  if (dev) player.dev = dev;
+  touch(room);
+  broadcast(room);
+  return { room, player };
+}
+function mySeat(code, person) {
+  const room = requireRoom(code);
+  const player = seatOf(room, person);
+  if (!player) throw fail('You don\'t have a seat in this game.', 404);
+  return { room, player };
+}
+function seatFor(code, person, kid = false, dev = null) {
+  const { room, player } = mySeat(code, person);
+  return sitDown(room, player, kid, dev);
+}
+const going = code => requireRoom(code).state === 'playing';
+// Leaving from the Continue row, as the person whose seat it is.
+function quit(code, person) {
+  const { room, player } = mySeat(code, person);
+  seats.hangUp(room.clients, player);
+  leaveRoom(code, player.id, player.token);
+}
+// The Continue row: the games one person is in, once the first round has started.
+function mine(person) {
+  return [...rooms.values()].filter(room => room.state !== 'lobby' && seatOf(room, person)).map(room => ({
+    code: room.code, between: room.state === 'results', updatedAt: room.lastActivity,
+    others: [...room.players.values()].filter(p => p.profileId !== person.id).map(p => p.name)
+  }));
 }
 
 // kid: this device is a kid's or a teen's (arcade/adult-join.js), so it leaves if the game turns adult.
@@ -299,6 +334,8 @@ function requireHost(room, player) {
 // dev: the key of the device joining (arcade/removals.js), kept with the seat.
 function joinRoom(code, name, kid = false, person = null, dev = null) {
   const room = requireRoom(code);
+  const mine = seatOf(room, person);
+  if (mine) return sitDown(room, mine, kid, dev);
   if (room.players.size >= MAX_PLAYERS) {
     throw fail(`Room is full (${MAX_PLAYERS} players).`, 409);
   }
@@ -435,7 +472,8 @@ function moveOutForAdultWords(room) {
 // A room can be joined at any time, so one that's in the middle of a round is
 // listed too (playing). between: the last round's results are up and the next
 // round hasn't started.
-function lobbies() {
+// person: who's asking, so the room they're already in can be marked as theirs.
+function lobbies(person = null) {
   return [...rooms.values()].map(room => {
     const host = room.players.get(room.hostId) || (room.screen && room.screen.id === room.hostId ? room.screen : null);
     return {
@@ -444,7 +482,7 @@ function lobbies() {
       status: room.players.size >= MAX_PLAYERS ? 'full' : room.state === 'playing' ? 'playing' : 'open',
       between: room.state === 'results',
       size: room.settings.size, durationSec: room.settings.durationSec,
-      adult: room.settings.profile === 'adult'
+      adult: room.settings.profile === 'adult', mine: !!seatOf(room, person)
     };
   });
 }
@@ -661,7 +699,7 @@ if (cameBack) console.log(`Rambler picked ${cameBack} room${cameBack === 1 ? '' 
 
 module.exports = {
   MAX_PLAYERS,
-  createRoom, joinRoom, say, mute, removePlayer, leaveRoom, getRoom, requireRoom, authenticate,
+  createRoom, joinRoom, seatFor, going, quit, mine, say, mute, removePlayer, leaveRoom, getRoom, requireRoom, authenticate,
   updateSettings, startRound, submitWords, markReady, finishRound,
   resetToLobby, subscribe, snapshot, sweep, lobbies,
   get count() { return rooms.size; },
