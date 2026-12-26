@@ -7,8 +7,11 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
-## 24-hour time (2026-12-26)
+## 24-hour time, and small things (2026-12-26)
 
+- Turning notifications on and turning them off each have a limit of their own, so someone who tried too often to turn them
+  on can still turn them off (`arcade/push.js`).
+- CI checks that no commit of a pull request carries a real email address (`scripts/check-commits.js`, from the shared kit).
 - Every time on the screen is like 14:05 now, never AM or PM: the home page, the bell, bans and removals, the TV and the
   admin page. In code that's `{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }`, and a check in `test/unit.test.js`
   fails when a page shows a time any other way.
@@ -78,7 +81,7 @@ Built against contract v24 of the sign-in service.
 Built against contract v23 of the sign-in service.
 
 - Feedback goes to the sign-in service's inbox, so that's what posts about it on Discord, and it only knew its own channel.
-  The arcade hands it the address in `DISCORD_WEBHOOK_URL` now when it starts (`arcade/discord-address.js`), so feedback
+  The arcade hands it the address in `DISCORD_WEBHOOK_URL` now when it starts (`kit/discord-address.js`), so feedback
   shows up in the arcade's channel. Nothing changes in `.env` or the compose file.
 - Theme requests, trivia requests and recovery warnings are still posted by the arcade itself, exactly as before.
 - The arcade never waits for it. When the service can't be reached, or is an older one, it tries again after a minute, then a
