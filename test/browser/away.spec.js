@@ -81,7 +81,8 @@ for (const G of GAMES) {
     const row = a.page.locator('#continue li', { hasText: `${G.title} with` }).first();
     await expect(row).toBeVisible();
     // It's in Continue, so it isn't in Lobbies a second time.
-    await expect(a.page.locator('#lobbyList li', { hasText: G.title })).toHaveCount(0);
+    // (Other tests' games can be there.)
+    await expect(a.page.locator(`#lobbyList a[href*="join=${code}"]`)).toHaveCount(0);
     await row.locator('a').click();
     await expect(a.page.locator(G.going)).toBeVisible();
     await expect(b.page.locator(G.names)).toContainText(name);
