@@ -183,7 +183,7 @@ test('each person finds their own settings on one device, after someone else sig
     await expect.poll(() => page.evaluate(() => ArcadeProfile.token() || '')).toBe('');
   };
   const saved = () => page.waitForResponse(r => r.url().includes('/api/my-settings/sharks-speed') && r.request().method() === 'PUT');
-  await signIn('kim');
+  await signIn('sam');
   // (From the usual settings, so a second try after a failed one starts the same.)
   await page.evaluate(() => { ArcadeSettings.set('sharks-speed', 'normal'); ArcadeSettings.set('sharks-safe-time', 3); });
   await page.waitForTimeout(500);
@@ -202,12 +202,12 @@ test('each person finds their own settings on one device, after someone else sig
   expect(await shown(page)).toEqual(['Easy (3 seconds)', 'Normal']);
   expect(await settings(page)).toEqual({ safe: 3, speed: 1 });
   await signOut();
-  // On a fresh device, Kim's come from the arcade.
+  // On a fresh device, Sam's come from the arcade.
   await page.evaluate(() => localStorage.clear());
-  await signIn('kim');
+  await signIn('sam');
   await expect.poll(() => shown(page)).toEqual(['Hard (1 second)', 'Fast']);
   expect(await settings(page)).toEqual({ safe: 1, speed: 1.25 });
-  // Back to the usual, for the other tests that sign Kim in.
+  // Back to the usual. (Not Kim: sharks-auto.spec.js changes Kim's settings, maybe at the same moment.)
   await page.locator('.ah-waffle').click();
   told = saved();
   await setTo(page, 'Game speed', 'Normal');

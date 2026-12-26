@@ -580,6 +580,8 @@ test('six pictures on a laptop: all of the tower can be seen, however low the la
 });
 
 test('a double tap that closes a joke doesn\'t open the game behind it', async ({ page }) => {
+  // (Lobbies other tests left open would push the games down.)
+  await page.route('**/api/lobby', r => r.fulfill({ json: { rooms: [] } }));
   await home(page, { luck: SHIP });
   const ship = page.locator('.egg-ship');
   await expect(ship).toBeEnabled({ timeout: 15000 });

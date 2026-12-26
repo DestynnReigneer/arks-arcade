@@ -141,7 +141,7 @@
       const beside = Math.min(pixel(), (wide - 5 - end) / cols);
       if (beside >= 1.8) return { x: Math.min(Math.max(out, end + cols * beside / 2), most(cols * beside)), y: foot, px: beside };
       // Many friends on a small screen leave no room beside them: it's small, and stays between the slogan and them.
-      const floor = Math.min(...row.map(p => p.y)) - 2, px = Math.min(pixel(), Math.max(1.2, (floor - at($('quote'), box).b) / rows));
+      const floor = Math.min(...row.map(p => p.y)) - 2, px = Math.min(pixel(), Math.max(1, (floor - at($('quote'), box).b) / rows));
       return { x: Math.min(Math.max(out, coin.r + 12 + cols * px / 2), most(cols * px)), y: floor, px, snug: true };
     }
 

@@ -208,7 +208,8 @@
   // Play starts a game. With a saved Campaign it reads Start over, and that asks first, because it erases the save.
   $('playBtn').addEventListener('click', async () => {
     Blip.unlock();
-    if (!(await freshCampaigns())) return;
+    const fresh = freshCampaigns();
+    if (fresh !== true && !(await fresh)) return;   // (with nothing to wait for, the map is there at the press)
     const kept = mode === 'campaign' && keptRun();
     if (kept && !(await ArcadeBack.ask('Start over? Your saved Campaign will be erased.', { yes: 'Start over', no: 'Keep it' }))) return;
     startGame(null, !!kept);
@@ -328,12 +329,11 @@
   // device. So it looks again before it plays one, and when someone comes back to the page. False while a first
   // press is still waiting for that. (With no answer it plays the one it knows: the arcade tells the two apart.)
   let pressing = false;
-  async function freshCampaigns() {
+  function freshCampaigns() {
     if (pressing) return false;
     if (mode !== 'campaign' || !isPerson(whoPlays())) return true;
     pressing = true;
-    try { await Promise.race([lookForCampaigns(), new Promise(done => setTimeout(done, 2500))]); } finally { pressing = false; }
-    return screen === 'setup';
+    return Promise.race([lookForCampaigns(), new Promise(done => setTimeout(done, 2500))]).catch(() => {}).then(() => { pressing = false; return screen === 'setup'; });
   }
   const lookAgain = () => { if (!document.hidden && screen === 'setup' && !pressing) lookForCampaigns(); };
   document.addEventListener('visibilitychange', lookAgain);

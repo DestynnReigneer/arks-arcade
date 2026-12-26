@@ -105,6 +105,13 @@ test('someone signed in carries on with their game on another device, and only t
   };
   const hide = (page, on) => page.evaluate(h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, on);
   const one = await open('/chess.html');
+  // (Nothing left over from another test.)
+  await one.page.evaluate(async () => {
+    const h = { 'X-Profile-Token': ArcadeProfile.token() };
+    for (let i = 0; i < 6; i++) { const d = await (await fetch('/api/paused/chess-here', { headers: h })).json(); if (!d.paused) break; await fetch(`/api/paused/chess-here?stamp=${d.paused.stamp}`, { method: 'DELETE', headers: h }); }
+    for (const k of Object.keys(localStorage)) if (k.startsWith('paused.chess-here.')) localStorage.removeItem(k);
+  });
+  await openPage(one.page, '/chess.html');
   await one.page.locator('#levelSeg [data-level="easy"]').click();
   await one.page.locator('#goBtn').click();
   await move(one.page, 'e2', 'e4');

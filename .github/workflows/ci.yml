@@ -27,8 +27,13 @@ jobs:
       - run: npm test
 
   browser:
-    name: Browser tests
+    # In four parts at once, each with an arcade of its own: one after another they take over an hour.
+    name: Browser tests (${{ matrix.part }} of 4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
@@ -41,13 +46,13 @@ jobs:
       # Only Chromium (and the system libraries it needs): the tests don't
       # use the other browsers, and this keeps the job quick.
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
+      - run: npm run test:browser -- --shard=${{ matrix.part }}/4
 
       # When something fails, the report shows what the browser saw.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: playwright-report/
           retention-days: 7
 
