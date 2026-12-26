@@ -2329,6 +2329,26 @@ async function run() {
       { env: { ...process.env, NODE_ENV: 'test' }, encoding: 'utf8' });
     for (const [label, passed] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed);
   }
+  // Bans in every game's rooms, and at the door, in its own process and database too.
+  {
+    const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/ban-rooms-check.js')],
+      { env: { ...process.env, NODE_ENV: 'test', RAMBLER_DB: 'test-ban-rooms.db' }, encoding: 'utf8' });
+    for (const [label, passed, extra] of JSON.parse(out.trim().split('\n').pop())) ok('bans: ' + label, passed, extra || '');
+  }
+  // The check CI runs on every commit of a pull request.
+  for (const [label, passed] of require('./check-commits-check')) ok('commit check: ' + label, passed);
+  // Every time people read is 24-hour time, like 14:05, never AM or PM.
+  {
+    const wrong = [];
+    for (const dir of ['public', 'arcade']) {
+      for (const f of fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map(String).filter(n => /\.(js|html)$/.test(n))) {
+        fs.readFileSync(path.join(ROOT, dir, f), 'utf8').split('\n').forEach((line, i) => {
+          if (/\d ?[AP]M\b|['"` ][AP]M['"`]/.test(line) || (/hour: ?'(numeric|2-digit)'/.test(line) && !line.includes("hourCycle: 'h23'"))) wrong.push(`${dir}/${f}:${i + 1}`);
+        });
+      }
+    }
+    ok('times are 24-hour, everywhere', wrong.length === 0, wrong.join(', '));
+  }
   // Removals' screenshots store (arcade/removals.js): old rows, and telling the admins when it fills, in its own process too.
   {
     const out = require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'test/removal-store-check.js')],

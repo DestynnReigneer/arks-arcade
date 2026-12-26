@@ -98,7 +98,7 @@ window.ArcadeRemoval = (() => {
   }
 
   const day = at => new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-  const time = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const time = at => new Date(at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const stamp = at => `${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time(at)}`;
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -385,7 +385,7 @@ window.ArcadeRemoval = (() => {
     let d = null;
     try { d = await call('/banned'); } catch { return true; }   // the arcade itself still refuses
     if (!d || !d.banned) return true;
-    await tell(d.line);
+    await tell(d.line, '', { signIn: !!d.signIn });
     return false;
   }
   // What the host reads right after asking for a ban.
@@ -399,13 +399,17 @@ window.ArcadeRemoval = (() => {
     c.box.setAttribute('aria-label', 'The admin will review the ban.');
     c.focus(ok);
   }
-  // A card with a line, maybe a second line, and OK.
-  function tell(titleText, under) {
+  // A card with a line, maybe a second line, and OK. signIn: signing in is the way on, so there's a button for it,
+  // which comes back to this page. (Not on a TV, which signs in with a code.)
+  function tell(titleText, under, { signIn = false } = {}) {
     return new Promise(resolve => {
       const c = card({ onClose: resolve });
-      const ok = btn('OK', 'go');
+      const id = typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId();
+      const into = signIn && id && id.on && !document.documentElement.classList.contains('tv') ? btn('Sign in with ARKS ID', 'go') : null;
+      if (into) into.onclick = () => { location.href = '/auth/signin?return=' + encodeURIComponent(location.pathname + location.search + location.hash); };
+      const ok = btn('OK', into ? '' : 'go');
       ok.onclick = () => c.close();
-      const row = make('div', 'arm-btns'); row.append(ok);
+      const row = make('div', 'arm-btns'); row.append(...(into ? [into] : []), ok);
       c.box.append(make('h2', '', titleText), ...(under ? [make('p', '', under)] : []), foot(row));
       c.box.setAttribute('aria-label', titleText);
       c.focus(ok);

@@ -1972,7 +1972,7 @@
   $('readyBtn').addEventListener('click', setReady);
   $('lobbyStart').addEventListener('click', startRoom);
   $('lobbyLeave').addEventListener('click', leaveRoom);
-  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: text => roomCall('chat', { text }) });
+  S.lobbyChat = LobbyUI.chat($('lobbyChat'), { send: text => roomCall('chat', { text }), lobby: true });
   $('setupMenuBtn').addEventListener('click', () => $('quitBtn').click());
   $('totalsBtn').addEventListener('click', openTotals);
   $('totalsClose').addEventListener('click', () => $('totalsView').classList.add('hidden'));

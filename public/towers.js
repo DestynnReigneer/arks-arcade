@@ -252,7 +252,7 @@
       const who = whoPlays();
       if (!run || !run.keepers.has(who)) return;
       const key = keptKey(run.camp, who), old = readKept(oldKey(run.camp));
-      if (run.step > 0 && !run.done) localStorage.setItem(key, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who }));
+      if (run.step > 0 && !run.done) localStorage.setItem(key, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who, at: Date.now() }));
       else localStorage.removeItem(key);
       if (old && old.who === who) localStorage.removeItem(oldKey(run.camp));
     } catch { /* private mode */ }
@@ -2296,6 +2296,7 @@
   }
 
   paintBar();
+  ArcadePaused.sweep();   // (a guest's Campaign waits 30 days, like a paused game)
   showSetup();
   // A level paused earlier by whoever is playing waits on its map.
   pausedGame.look();

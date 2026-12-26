@@ -489,7 +489,8 @@ for (const g of WORD_GAMES) {
     // Mute, from the button beside the player.
     const people = host.locator(g.people);
     await people.getByRole('button', { name: 'Mute', exact: true }).click();
-    await expect(joiner.getByPlaceholder('The host muted you')).toBeDisabled();
+    await expect(joiner.locator('#lobbyChat').getByText('The host muted you')).toBeVisible();
+    await expect(joiner.getByLabel('Chat message')).toBeDisabled();
     await expect(people).toContainText('🔇');
     await expect(joiner.locator('.lb-mute')).toHaveCount(0);
 
