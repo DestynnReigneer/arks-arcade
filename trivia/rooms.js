@@ -515,8 +515,8 @@ function leave(code, playerId, token) {
   if (p.screen) { close(r); return; }
   // Someone signed in keeps their seat and their score in a game that's going (the Continue row opens it).
   if (isGoing(r) && p.profileId) {
-    away.leave(r, p);
     chat.note(r.code, `${p.name} left`);
+    away.leave(r, p);
     touch(r);
     return;
   }

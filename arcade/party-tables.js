@@ -475,8 +475,8 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     if (p.screen) return close(t);
     // Someone signed in keeps their seat and their cards in a game that's going (the Continue row opens it).
     if (playing(t) && p.profileId) {
-      away.leave(t, p);
       chat.note(t.id, `${p.name} left`);
+      away.leave(t, p);
       return touch(t);
     }
     giveUp(t, p);
