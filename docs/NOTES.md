@@ -1456,13 +1456,19 @@ different thing and aren't part of this.
 - **Known and left:** on a TV the New game question has two answers (Start a new game anyway, Cancel), because
   the TV's card has two buttons, and the TV's big button still reads Play while a paused game waits (it
   continues it). The phone's or the remote's Back while the New game card is up leaves the page (the game is
-  kept). The top bar's menu calls its pause item Pause while the game is paused. A paused game kept with a profile has no end date.
+  kept). A paused game kept with a profile has no end date.
   The arcade remembers only the last copy that went, so a device holding an older unsent copy can hand it in
   again. A guest's copy stays in the device's storage under that guest's name until it's picked up, or for 30 days
   (the maintainer, 2026-12-07): `find()` clears every guest's older copy, for every game.
   A guest's paused game isn't in the Continue row (the row is for profiles); it shows when the game is opened. A
   game paused on a TV belongs to the TV. Snake, Block Drop and Brick Breaker pause this way too (the next section); each other
   action game needs its own freeze and thaw.
+- **The menu while a paused game waits (2026-12-26):** its pause item says Keep going (Keep running in Dino Dash) on the start
+  screen too, and carries the game on. A game's `hold()` turns the pause button into ▶, which is what the menu reads.
+- **Block Drop's 3, 2, 1 (2026-12-26)** sits beside the well, under HOLD, because a new piece starts at the top of the well
+  where the ring used to be. `ArcadePaused.count(stage, done, at)` takes a place of its own for a game that needs one.
+  Tests for both: `test/browser/pause-menu.spec.js`.
+
 ## Snake, Block Drop and Brick Breaker keep a paused game too (2026-12-07)
 
 The maintainer's order for what pauses next. Each works like Space Sharks: Back, a reload, the page closing or
