@@ -1020,6 +1020,7 @@
   $('insertCoin').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); insertCoin(); } });
   ArcadeMedia.ready.then(info => { showBrand(info.brand || {}); placeCharacters(info.sprites || []); });
 
+  TvIdle.page();   // the home page is always just a page to look at (tv-idle.js)
   loadFeed();
   rotateQuotes();
   setInterval(loadFeed, 60000);

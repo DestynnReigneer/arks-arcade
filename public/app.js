@@ -743,6 +743,12 @@
     handleKey(e.key);
   });
 
+  // For the TV's screen saver (tv-idle.js): a word nobody has typed in yet, or one being kept hidden, is only a page to
+  // look at. One that's begun waits for the next letter.
+  const begun = () => !gameOver && (guesses.length > 0 || guessSlots.some(Boolean)) && !Tutorial.open;
+  TvIdle.page(begun);
+  TvIdle.waits(() => (begun() && !revealing ? 'word' : null));
+
   // The speed bonus's clock waits while How to play or the Points chart is open: the time they're up is added to
   // the start, so it carries on from where it was when they close.
   let coveredAt = 0;

@@ -1087,6 +1087,8 @@
     hint: 'Move around the board with the arrows and press OK on one of your pieces, then OK on the square to move it to. Left of the board are Suggest, Undo and the rest.'
   });
   if (TvPlay.on) $('boardWrap').closest('.tv-stage').classList.add('hidden');
+  // For the TV's screen saver (tv-idle.js): a game always waits for somebody's move.
+  TvIdle.waits(() => (S.state && !S.ended && !$('game').classList.contains('hidden') ? `${S.state.turn} ${JSON.stringify(S.lastMove || 0)}` : null));
 
   // ---- boot --------------------------------------------------------------------------------
 

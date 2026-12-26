@@ -2492,4 +2492,7 @@ ArcadeBack.setup({
   }
 });
 
+// For the TV's screen saver (tv-idle.js): passing the device to the next player waits for them. Every round has its clock.
+TvIdle.waits(() => ($('gateScreen').classList.contains('hidden') ? null : `${$('gateScreen').textContent}`));
+
 boot();

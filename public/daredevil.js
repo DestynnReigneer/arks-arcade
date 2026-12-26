@@ -426,7 +426,7 @@
       paintTimer('', 'Go!', secs, 1);
       timer.run = Blip.think(secs, {
         onTick: left => paintTimer(left <= 3 ? 'final' : '', 'Go!', left, left / secs),
-        onDone: () => paintTimer('done', 'Time!', '⏰', 0)
+        onDone: () => { timer.run = null; paintTimer('done', 'Time!', '⏰', 0); }
       });
     };
     let wait = GRACE;
@@ -529,6 +529,9 @@
     busy: () => !$('game').classList.contains('hidden') && !ArcadeEnd.has,
     asks: losesSeat
   });
+
+  // For the TV's screen saver (tv-idle.js): whoever's turn it is, the game waits for them, unless a card's timer is running.
+  TvIdle.waits(() => (S.snap && S.snap.game && !$('game').classList.contains('hidden') && !ArcadeEnd.has && !timer.run && !timer.grace ? `${S.snap.game.turn} ${S.snap.game.left} ${S.snap.game.phase}` : null));
 
   // ---- wiring -------------------------------------------------------------------------------
   for (const b of $('modeSeg').querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode);

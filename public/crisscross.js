@@ -1118,6 +1118,10 @@
     if (e.key === 'Enter') { e.preventDefault(); playWord(); }
     if (e.key === 'Escape') $('recallBtn').click();
   });
+  // For the TV's screen saver (tv-idle.js): a game going, which always waits for somebody's word.
+  const going = () => !$('game').classList.contains('hidden') && !!S.view && !S.view.over;
+  TvIdle.page(going);
+  TvIdle.waits(() => (going() ? `${S.view.id} ${(S.view.moves || []).length}` : null));
   Blip.muteButton($('muteBtn'));
   Blip.musicButton($('musicBtn'));
   Blip.music('crisscross');
