@@ -83,6 +83,8 @@
     $('pauseBtn').textContent = '▶';
   }
   function stopCount() { if (counting) counting.cancel(); counting = null; }
+  // The 3, 2, 1 goes beside the well, under HOLD: a new piece starts at the top of the well, where it would cover it.
+  const countAt = () => { const c = view.size.w / W_CELLS, cv = $('canvas'); return { left: cv.offsetLeft + c * 2.1, top: cv.offsetTop + c * 5 }; };
   // 3, 2, 1, and the piece falls again. Nothing moves during the count.
   function resume() {
     if (state !== 'paused' && state !== 'held') return;
@@ -94,7 +96,7 @@
     $('pauseBtn').textContent = '⏸';
     heldBtns.show(false);
     message(null);
-    counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; last = performance.now(); } });
+    counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; last = performance.now(); } }, countAt());
   }
   // How to play and the Points chart (points.js) stop the game while they're open. A game that was moving when one
   // opened counts 3, 2, 1 after it closes, the same as carrying on from Pause, so nobody is caught out.
@@ -109,7 +111,7 @@
     if (state !== 'playing') return;
     state = 'counting';
     held = null; down = null;
-    counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; last = performance.now(); } });
+    counting = ArcadePaused.count($('stage'), () => { counting = null; if (state === 'counting') { state = 'playing'; last = performance.now(); } }, countAt());
   });
   // The start screen with the paused game behind it: Continue, or New game.
   function hold() {
@@ -117,7 +119,7 @@
     state = 'held';
     held = null; down = null;
     document.body.dataset.state = 'held';
-    $('pauseBtn').textContent = '⏸';
+    $('pauseBtn').textContent = '▶';
     $('options').classList.add('hidden');
     message('Block Drop', `${pausedLine()}.`);
     heldBtns.show(true);
