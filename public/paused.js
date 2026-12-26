@@ -189,10 +189,17 @@ window.ArcadePaused = (() => {
     write(k, left.length ? left : null);
     return first;
   }
+  // Only one tab says so at a time: the answer tells the tab that ended the game whether the game was still its own, and
+  // a second tab that asked first would get that answer instead, and the first would lose its score.
+  // -> undefined when another tab is on it (only asked for with elsewhere: false).
+  const saying = (stamp, fn, elsewhere = true) => {
+    if (!navigator.locks || !navigator.locks.request) return fn();
+    return navigator.locks.request(`arcade.over.${stamp}`, elsewhere ? {} : { ifAvailable: true }, lock => (lock ? fn() : undefined));
+  };
   function over(game, who, t, stamps, run = '') {
     const k = overKey(game, who), it = { stamps, run };
     write(k, [it, ...overOf(k).filter(o => o.stamps[0] !== stamps[0])].slice(0, OVER_MAX));
-    return inLine(() => sayOver(game, k, it, t));
+    return inLine(() => saying(stamps[0], () => sayOver(game, k, it, t)));
   }
 
   // deviceOnly: kept on this device and not handed to the arcade yet (the game does that while it's still
@@ -233,7 +240,10 @@ window.ArcadePaused = (() => {
     try {
       const ends = overKey(game, who);
       const r = await inLine(async () => {
-        for (const it of overOf(ends)) { try { await sayOver(game, ends, it, t); } catch { break; } }
+        for (const it of overOf(ends)) {
+          const left = () => overOf(ends).some(o => o.stamps[0] === it.stamps[0]);
+          try { await saying(it.stamps[0], () => (left() ? sayOver(game, ends, it, t) : null), false); } catch { break; }
+        }
         return fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' });
       });
       if (!r.ok) return local;

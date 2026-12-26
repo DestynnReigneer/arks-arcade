@@ -197,6 +197,32 @@ test('Wordless played on for a long time without the arcade is still this device
   await one.close();
 });
 
+// The arcade is slow to answer that the word is over, and Wordless is opened in a second tab meanwhile.
+test('a word solved while a second tab opens is scored, and the second tab doesn\'t offer it', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  await openPage(one.page, '/wordless.html');
+  await start(one.page);
+  await wrongGuess(one.page);
+  await expect.poll(async () => ((await onArcade(one.page)).paused || {}).detail).toBe('Paused after 1 guess');
+  const word = await answer(one.page);
+  await one.page.route('**/api/paused/wordless*', async r => { if (r.request().method() === 'DELETE') await new Promise(x => setTimeout(x, 3000)); await r.continue(); });
+  const ending = one.page.waitForRequest(r => /api\/paused\/wordless/.test(r.url()) && r.method() === 'DELETE');
+  const posted = scored(one.page);
+  await solve(one.page);
+  await ending;
+  const two = await one.ctx.newPage();
+  await quietFonts(two);
+  await openPage(two, '/wordless.html');
+  await expect(two.locator('.difficulty-choice', { hasText: 'Normal' })).toBeVisible();
+  expect(await answer(two)).not.toBe(word);
+  expect((await posted).status()).toBe(201);
+  await expect(one.page.locator('#difficultyNote')).not.toHaveText(MOVED);
+  await expect.poll(async () => (await onArcade(two)).paused).toBe(null);
+  await one.close();
+});
+
 // The end of a word can get lost too. The device says it again the next time it looks for a paused word.
 for (const lost of ['only the end', 'the last guesses and the end']) {
   test(`a word that was solved while the arcade missed ${lost} doesn't open or score again`, async ({ browser }) => {
