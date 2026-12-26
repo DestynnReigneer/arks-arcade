@@ -7,6 +7,21 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Chess keeps a game on one device (2026-12-26)
+
+Leaving a game against the computer, or one two players share a device for, used to end it, after asking. Now Back asks
+nothing: the game waits on the setup screen behind Continue paused game, and Start asks before it's erased.
+
+- **It's kept like a paused game** (`public/paused.js`, `chess-here` in `GAMES` of `arcade/paused.js`): on the device, and with
+  the profile of someone signed in, so it's in Continue and opens on any of their devices. Hiding or closing the page
+  keeps it too, and a copy is only handed out once.
+- **It's kept as the list of its moves** and played through again when it opens (`replay` in `public/chess.js`), so it can
+  only be a position a real game got to. Undo works on it, and the suggestions used still count.
+- **Leaving while the computer is thinking** (or a piece is still moving): the move that comes after belongs to a game
+  that isn't on the board anymore, and is dropped. The computer thinks again when the game is back.
+- Games on several devices are rooms, as before (`chess/rooms.js`).
+- Tests: `test/browser/chess-keep.spec.js` and `test/continue.test.js`.
+
 ## Whose seat it is, and a tidier Remove Player card (2026-12-25)
 
 - **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game

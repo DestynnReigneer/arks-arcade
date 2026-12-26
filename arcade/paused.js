@@ -34,7 +34,9 @@ const GAMES = {
   towers: { label: 'Tower Defense', page: 'towers.html' },
   bigswing: { label: 'Big Swing', page: 'bigswing.html' },
   launcher: { label: 'ARKS Launcher', page: 'launcher.html' },
-  train: { label: 'ARKS Train Station', page: 'train.html' }
+  train: { label: 'ARKS Train Station', page: 'train.html' },
+  // (Against the computer, or two players on one device. A game on several devices is a room, chess/rooms.js.)
+  'chess-here': { label: 'Chess', page: 'chess.html' }
 };
 // A frozen game is about ten thousand characters; this is far more than any of them needs (counted in bytes).
 const MAX_STATE = 48000;

@@ -24,6 +24,9 @@
   const S = {
     mode: 'ai', level: 'medium', colorPref: 'w',
     state: null, history: [], moves: [], lastMove: null,
+    played: [],         // every move of a game on this device, as { from, to, promo }: what a paused game is kept as
+    held: null,         // the paused game waiting on the setup screen
+    away: false,        // the page is hidden, and the game is kept
     me: 'w', picked: null, targets: [], hintMove: null,
     thinking: false, ended: null, suggestions: 0, overShown: null,
     room: null, es: null, snap: null,
@@ -88,6 +91,9 @@
     $('setupMsg').textContent = '';
     const color = S.colorPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : S.colorPref;
     try {
+      // Asks before the paused one goes. (Once it's gone, this is Start again.)
+      if (S.held) return void paused.wantNew().then(() => { if (!S.held && !$('setup').classList.contains('hidden')) start(); });
+      paused.began();
       return newLocalGame(color);
     } catch (e) {
       $('setupMsg').textContent = e.message;
@@ -195,6 +201,7 @@
     S.state = E.fromFen();
     S.history = [];
     S.moves = [];
+    S.played = [];
     S.lastMove = null;
     S.ended = null;
     S.overShown = null;
@@ -215,6 +222,7 @@
     const played = E.play(S.state, move);
     if (!played) return false;
     S.moves.push(played.san);
+    S.played.push({ from: played.from, to: played.to, ...(played.promo ? { promo: played.promo } : {}) });
     S.lastMove = { from: played.from, to: played.to };
     S.lastPlayed = { ...played, by: mover };
     clearPick();
@@ -225,7 +233,9 @@
     S.animating = true;
     render();
     moveSound(played);
+    const game = S.state;
     await animateMove(played, theirs ? 520 : 200);
+    if (S.state !== game) return true;   // they left the game meanwhile
     S.animating = false;
     // Pass and play turns the board around only after the move has landed.
     if (S.mode === 'local' && !S.ended) await new Promise(r => setTimeout(r, 350));
@@ -239,9 +249,11 @@
     S.thinking = true;
     render();
     const started = Date.now();
+    const game = S.state;
     const move = await askEngine(S.level);
     // A beat of "thinking" even when it's instant, so you see your move land.
     await new Promise(r => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
+    if (S.state !== game) return;   // they left the game meanwhile
     S.thinking = false;
     if (move && S.state && !S.ended) playHere(move);
     else render();
@@ -256,6 +268,7 @@
     if (!snap) return;
     S.state = snap.state;
     S.moves = snap.moves;
+    S.played.length = S.moves.length;
     S.lastMove = snap.lastMove;
     S.lastPlayed = snap.lastPlayed;
     S.ended = null;
@@ -276,6 +289,66 @@
     pick(move.from);
     toast(S.mode === 'ai' ? '💡 Try the highlighted move. Suggestions cost a few points.' : '💡 Try the highlighted move.');
   }
+
+  // ---- a paused game (paused.js) ----------------------------------------------------
+  // Leaving a game against the computer, or one two players share this device for, keeps it: it waits on the setup
+  // screen behind Continue paused game, on every device of someone signed in. It's kept as the list of its moves and
+  // played through again when it opens, so it can only ever be a position a real game got to.
+  const here = () => S.mode !== 'room' && !!S.state && !S.ended && S.moves.length > 0 && !$('game').classList.contains('hidden');
+  // Continue paused game is the big button, at the top, while there's one, and Start is the quieter one.
+  function offer(on) {
+    $('keptBtn').classList.toggle('hidden', !on);
+    $('goBtn').classList.toggle('primary', !on);
+    $('goBtn').classList.toggle('ghost', on);
+  }
+  const paused = ArcadePaused.keeper('chess-here', {
+    at: () => (here() ? (S.away ? 'paused' : 'live') : S.held ? 'held' : S.ended && !$('game').classList.contains('hidden') ? 'over' : $('setup').classList.contains('hidden') ? 'live' : 'ready'),
+    freeze: () => ({ v: 1, mode: S.mode, level: S.level, me: S.me, suggestions: S.suggestions, moves: S.played }),
+    line: () => `Paused after ${S.moves.length} move${S.moves.length === 1 ? '' : 's'}`,
+    load: d => { S.held = replay(d); return !!S.held; },
+    hold: () => offer(true),
+    fresh: () => { S.held = null; S.state = null; S.away = false; offer(false); ArcadeEnd.clear(); show('setup'); },
+    resume: carryOn
+  });
+  // The game a list of moves makes, or null when it isn't one that could be going.
+  function replay(d) {
+    if (!d || d.v !== 1 || !['ai', 'local'].includes(d.mode) || !Object.hasOwn(LEVEL_NAME, d.level) || !Object.hasOwn(COLOR_NAME, d.me)) return null;
+    if (!Array.isArray(d.moves) || !d.moves.length || d.moves.length > 1200 || !(Number.isInteger(d.suggestions) && d.suggestions >= 0)) return null;
+    const g = { mode: d.mode, level: d.level, me: d.me, suggestions: d.suggestions, state: E.fromFen(), history: [], moves: [], played: [], lastMove: null, lastPlayed: null };
+    for (const m of d.moves) {
+      if (!m || E.status(g.state).over) return null;
+      const before = { state: E.clone(g.state), moves: g.moves.slice(), lastMove: g.lastMove, lastPlayed: g.lastPlayed };
+      const mover = g.state.turn, played = E.play(g.state, { from: m.from, to: m.to, promo: m.promo });
+      if (!played) return null;
+      g.history.push(before);
+      g.moves.push(played.san);
+      g.played.push({ from: played.from, to: played.to, ...(played.promo ? { promo: played.promo } : {}) });
+      g.lastMove = { from: played.from, to: played.to };
+      g.lastPlayed = { ...played, by: mover };
+    }
+    return E.status(g.state).over ? null : g;
+  }
+  function carryOn() {
+    const g = S.held;
+    if (!g || !paused.pickUp()) return;
+    S.held = null;
+    offer(false);
+    leaveRoom();
+    setMode(g.mode);
+    Object.assign(S, g, { ended: null, overShown: null, thinking: false, animating: false, away: false, localBottom: null });
+    pressed($('levelSeg'), 'level', S.level);
+    clearPick();
+    show('game');
+    ArcadeEnd.clear();
+    render();
+    if (S.mode === 'ai' && S.state.turn !== S.me) computerMove();
+  }
+  // The page is hidden or closed in the middle of a game: it's kept. Back on the page, it's picked up again.
+  function stepAway() { if (here() && !S.away) { S.away = true; paused.keep(); } }
+  function stepBack() { if (S.away) { S.away = false; paused.pickUp(); } }
+  document.addEventListener('visibilitychange', () => (document.hidden ? stepAway() : stepBack()));
+  addEventListener('pagehide', stepAway);
+  addEventListener('pageshow', e => { if (e.persisted) stepBack(); });
 
   // ---- two phones ------------------------------------------------------------------
 
@@ -813,9 +886,12 @@
     else if (S.room && S.state && !S.ended) toast('Your game is saved. Find it in Continue on the arcade\'s home page.');
     leaveRoom();
     $('gameChat').classList.add('hidden');
+    // A game on this device waits on the setup screen.
+    if (here()) { if (!S.away) paused.keep(); S.away = false; S.held = replay({ v: 1, mode: S.mode, level: S.level, me: S.me, suggestions: S.suggestions, moves: S.played }); offer(!!S.held); }
     if (S.mode === 'room') setMode('ai');
     S.state = null;
     show('setup');
+    if (!S.held) paused.look();
   }
 
   function openScores(board, highlightId) {
@@ -891,6 +967,7 @@
   for (const b of $('colorSeg').children) b.addEventListener('click', () => { S.colorPref = b.dataset.color; pressed($('colorSeg'), 'color', S.colorPref); });
   for (const b of $('scoreBoardSeg').children) b.addEventListener('click', () => openScores(b.dataset.board));
   $('goBtn').addEventListener('click', start);
+  $('keptBtn').addEventListener('click', () => { Blip.unlock(); carryOn(); });
   // A phone turned sideways: the choices in two columns and Start at the bottom of the screen (setup-steps.js).
   SetupSteps.create($('setup'), { start: $('goBtn'), msg: $('setupMsg'), phone: false, single: true });
   $('createBtn').addEventListener('click', createLobby);
@@ -935,7 +1012,6 @@
   // Tapping the result line under the board brings the results back.
   $('statusLine').addEventListener('click', () => { if (S.ended && ArcadeEnd.has) ArcadeEnd.reopen(); });
   $('quitBtn').addEventListener('click', async () => {
-    if (S.mode !== 'room' && S.state && !S.ended && S.moves.length && !(await ArcadeBack.ask('Leave this game? It ends here and won\'t be saved.'))) return;
     backToSetup();
   });
   $('scoresBtn').addEventListener('click', () => openScores(S.level));
@@ -946,9 +1022,7 @@
   Blip.muteButton($('muteBtn'));
 
   // Back: from a game (or its results, or the two-phone lobby) to the setup
-  // screen, asking first if moves have been played, and from there to the arcade.
-  const midGame = () => S.mode !== 'room' && !$('game').classList.contains('hidden') && !!S.state && !S.ended && S.moves.length > 0;
-  ArcadeBack.losing(midGame);
+  // screen, where it waits, and from there to the arcade. Nothing is lost, so nothing is asked.
   ArcadeBack.setup({
     atMenu: () => !$('setup').classList.contains('hidden'),
     back: () => {
@@ -956,10 +1030,7 @@
       closeDetails();
       if (!$('create').classList.contains('hidden') || !$('find').classList.contains('hidden')) return show('setup');
       backToSetup();
-    },
-    // A game on two phones is saved, so leaving it needs no question.
-    busy: midGame,
-    question: () => 'Leave this game? It ends here and won\'t be saved.'
+    }
   });
 
   // ---- on the TV ---------------------------------------------------------------------------
@@ -996,4 +1067,7 @@
   } else if (roomParam) {
     openRoom(roomParam);
   }
+  // A game paused earlier, here or on another device, waits on the setup screen (once the page knows who's here).
+  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.arksId().ready.then(() => paused.look(), () => paused.look());
+  if (navigator.webdriver) window.ChessTest = { moves: () => S.moves.slice(), me: () => S.me, thinking: () => S.thinking || S.animating };
 })();
