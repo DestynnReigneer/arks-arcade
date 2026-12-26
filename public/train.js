@@ -14,7 +14,8 @@
     const d = r.ok ? await r.json() : null;
     if (d && Array.isArray(d.cars) && d.cars.length === 8) {
       game.cars = d.cars.map(c => [c.name, c.kind]);
-      // The cars' pictures, loaded before the station is built (a few seconds at most; a car without one keeps its letter).
+      // The cars' pictures and 8-Bit characters, loaded before the station is built (a few seconds at most; a car whose
+      // picture doesn't come keeps its letter).
       const load = src => new Promise(resolve => {
         if (!src) return resolve(null);
         const img = new Image();
@@ -24,6 +25,10 @@
         img.src = src;
       });
       game.carPics = await Promise.all(d.cars.map(c => load(c.picture)));
+      // The character alone, without its circle, and holding still: the station moves it (cab-train.js).
+      const drawn = id => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(Avatars.html(id)
+        .replace('<svg ', '<svg width="512" height="512" ').replace(/<circle [^>]*\/>/, '').replace(/<animateTransform [^>]*\/>/g, ''));
+      game.carBits = await Promise.all(d.cars.map(c => load(!c.picture && c.character ? drawn(c.character) : null)));
     }
   } catch { /* made-up names it is */ }
 

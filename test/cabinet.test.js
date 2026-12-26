@@ -123,6 +123,15 @@ async function run({ base, root }) {
   ok('the admin can name the cars', saved.status === 200, String(saved.status));
   const now = await (await fetch(`${base}/api/train-cars`)).json();
   ok("the game gets the admin's names", now.cars.map(c => c.name).join() === mine.map(c => c.name).join(), JSON.stringify(now.cars.map(c => c.name)));
+  // The 8-Bit character in each car's circle.
+  const bits = list => list.map(c => c.character);
+  ok('every car has an 8-Bit character of its own until the admin chooses', bits(cars.cars).every(b => /^bit:\d+$/.test(b)) && new Set(bits(cars.cars)).size === 8, bits(cars.cars).join());
+  ok('…and naming the cars from an older page changes none of them', bits(now.cars).join() === bits(cars.cars).join());
+  const chosen = await (await asAdmin('POST', { cars: mine.map((c, i) => ({ ...c, character: i ? undefined : 'bit:4' })) })).json();
+  ok('the admin chooses a character for car 1', chosen.cars[0].character === 'bit:4' && bits(chosen.cars).slice(1).join() === bits(cars.cars).slice(1).join(), bits(chosen.cars).join());
+  for (const bad of ['bit:99', 'shiba:0', '<svg>', 7, null, '']) {
+    ok(`something that isn't an 8-Bit character is refused (${JSON.stringify(bad)})`, (await asAdmin('POST', { cars: mine.map((c, i) => (i ? c : { ...c, character: bad })) })).status === 400);
+  }
   const repo = fs.readFileSync(path.join(root, 'public/cab-train.js'), 'utf8');
   ok('the repo only has the made-up names', /\['Comet', 'easy'\]/.test(repo));
 

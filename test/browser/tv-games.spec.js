@@ -646,6 +646,9 @@ test('Chess against the computer with the remote', async ({ page }) => {
 // answer; from the game's menu, Back leaves for the arcade.
 test('Back on the remote goes one screen back in Snake', async ({ page }) => {
   await quietFonts(page);
+  // With walls the snake runs into one a second and a half after Play. On a slow machine Back then came after the game
+  // was over, which is the start screen with nothing kept. Without walls it goes around until Back is pressed.
+  await page.addInitScript(() => localStorage.setItem('snake.mode', 'wrap'));
   await page.goto('/');
   await page.waitForLoadState('networkidle');
   const problems = await openTv(page, '/snake.html');

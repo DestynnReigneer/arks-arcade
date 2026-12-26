@@ -6,7 +6,7 @@
 
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { quietFonts, openPage, nextStep, settled, signOutTo } = require('./helpers');
+const { quietFonts, openPage, nextStep, settled, signOutTo, staying } = require('./helpers');
 
 const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
 const shot = async (page, name) => {
@@ -256,6 +256,8 @@ test('from the host asking for a ban to the admin\'s notification, the admin pag
   await openPage(player, '/scuffle.html');
   await player.getByRole('button', { name: /Play as a guest/ }).click();
   await player.getByRole('button', { name: 'Play', exact: true }).click();
+  // (The card closes once the choice is kept. A page opened before that opens with the question again.)
+  await expect(player.locator('.apf')).toBeHidden();
   const post = async (page, path, body) => (await page.evaluate(async ([p, b]) => {
     const t = ArcadeProfile.token();
     const res = await fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { 'X-Profile-Token': t } : {}) }, body: JSON.stringify(b) });
@@ -351,12 +353,33 @@ test('a banned person who signs out can\'t come back as a guest, and is told wha
     await page.setViewportSize({ width: w, height: h });
     await page.waitForTimeout(200);
     await expect(card.getByRole('button', { name: 'OK' })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('button', { name: 'Sign in with ARKS ID' })).toBeInViewport({ ratio: 1 });
     await shot(page, `guest-wait-${w}x${h}`);
   }
   await card.getByRole('button', { name: 'OK' }).click();
   await expect(page.locator('#lobby')).toBeHidden();
+  // The way in is on the card, on every page with a lobby, and it comes back to that page.
+  const asked = [];
+  await page.route('**/auth/signin**', route => { asked.push(new URL(route.request().url()).searchParams.get('return')); return route.fulfill({ status: 204 }); });
+  const pages = ['rambler', 'chess', 'trivia', 'partdeux', 'daredevil', 'spinsolve', 'crisscross', 'scuffle'].map(g => `/${g}.html?join=ABCD`);
+  for (const where of pages) {
+    await page.goto(where);
+    await staying(page);
+    await page.evaluate(() => { ArcadeRemoval.mayEnter(); });
+    await card.getByRole('button', { name: 'Sign in with ARKS ID' }).click();
+    await expect.poll(() => asked.length).toBe(pages.indexOf(where) + 1);
+  }
+  // (Spin & Solve takes a lobby's code off its own address once it has read it.)
+  expect(asked).toEqual(pages.map(p => (p.startsWith('/spinsolve') ? '/spinsolve.html' : p)));
+  await page.unroute('**/auth/signin**');
   // The person who signs in there next isn't kept out. (The ban is ended after, so the other tests' Alex can join lobbies.)
-  await signIn(ctx, page, 'kim', '/scuffle.html');
+  await ctx.addCookies([{ name: 'fake_as', value: 'kim', url: `http://127.0.0.1:${PORT + 1}` }]);
+  await page.goto('/scuffle.html');
+  await staying(page);
+  await page.evaluate(() => { ArcadeRemoval.mayEnter(); });
+  await card.getByRole('button', { name: 'Sign in with ARKS ID' }).click();
+  await expect.poll(() => page.evaluate(() => (ArcadeProfile.get() || {}).name).catch(() => '')).toBe('Kim');
+  expect(new URL(page.url()).pathname).toBe('/scuffle.html');
   expect((await api(page, '/api/removals/banned')).banned).toBe(false);
   const admin = await browser.newContext();
   await admin.request.post('/api/admin/login', { data: { password: 'browser-test-admin' } });

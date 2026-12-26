@@ -122,7 +122,7 @@ window.PartyLobby = (() => {
     const chatBox = make('div');
     $('leaveBtn').before(chatLabel, chatBox);
     const send = text => { const c = creds(); return post(`/rooms/${c.code}/chat`, { playerId: c.playerId, token: c.token, text }); };
-    const lobbyChat = LobbyUI.chat(chatBox, { send });
+    const lobbyChat = LobbyUI.chat(chatBox, { send, lobby: true });
     const gameChatBox = make('div', 'hidden');
     gameChatBox.style.marginTop = '12px';
     $('game').append(gameChatBox);
@@ -145,13 +145,14 @@ window.PartyLobby = (() => {
         if (!p.host && p.device) { const t = make('span', 'tag', p.ready ? 'ready' : 'not ready'); li.append(t); }
         if (p.mutedChat) li.append(make('span', 'tag', '🔇'));
         if (snap.youAreHost && p.device && p.id !== snap.you) {
+          const acts = LobbyUI.actions();
           for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => roomPost('mute', { seat: p.id, on: !p.mutedChat })], ['Remove Player', () => ArcadeRemoval.ask({ game, ...creds(), seat: p.id, name: p.name })]]) {
             const b = make('button', 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : ''), label);
             b.type = 'button';
-            b.style.marginLeft = '8px';
             b.addEventListener('click', act);
-            li.append(b);
+            acts.append(b);
           }
+          li.append(acts);
         }
       });
       if (snap.youAreHost && !onTv) {

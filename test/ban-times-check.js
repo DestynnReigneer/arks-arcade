@@ -17,7 +17,7 @@ console.log(JSON.stringify([
   ['part of a minute counts as a minute', R.left(at(21), at(20, 8) + 1) === 'for 52 more minutes' && R.left(at(21), at(20, 59, 0) + 30000) === 'for 1 more minute'],
   ['the last minute', R.left(at(21), at(20, 59)) === 'for 1 more minute'],
   ['the rest of today, from the morning', R.left(R.endsFor('today', at(9)), at(9)) === 'until midnight'],
-  ['later the same day says the time', R.left(at(17), at(9)) === 'until 5:00 PM' && R.endsWords(at(17), at(9)) === 'Today at 5:00 PM'],
+  ['later the same day says the time', R.left(at(17), at(9)) === 'until 17:00' && R.endsWords(at(17), at(9)) === 'Today at 17:00'],
   ['the next day is tomorrow', R.left(new Date(2026, 11, 9, 10).getTime(), at(20)) === 'until tomorrow' && R.endsWords(new Date(2026, 11, 9, 10).getTime(), at(20)) === 'Tomorrow'],
   ['a week', R.left(R.endsFor('1w', at(20, 42)), at(20, 42)) === 'until December 15'],
   ['no end', R.left(null, at(20)) === 'until the admin ends it'],

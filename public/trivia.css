@@ -131,6 +131,11 @@
   html:not(.tv) #play > .score-strip { grid-area: scores; margin: 0 0 6px; max-height: 100%; overflow-y: auto; }
   html:not(.tv) #play > #gameChat { grid-area: chat; margin: 0 !important; min-height: 0; overflow: hidden; }
   html:not(.tv) #play > #gameChat .lb-lines { height: 50px; }
+  /* (There's room for a line or two of the chat and the box under it. The quick buttons were cut to a sliver here, so
+     they're left out, and the box and "The host muted you" are never the ones that shrink.) */
+  html:not(.tv) #play > #gameChat .lb-quick { display: none; }
+  html:not(.tv) #play > #gameChat .lb-say { flex: none; padding: 4px 8px; }
+  html:not(.tv) #play > #gameChat .lb-muted { flex: none; padding-top: 3px; }
   html:not(.tv) #play > .row-btns { grid-area: next; margin: 0; }
   html:not(.tv) #play > .row-btns:not(:has(button:not(.hidden))) { display: none; }
   html:not(.tv) #play > #quitBtn { grid-area: quit; align-self: end; margin: 8px 0 0; padding-top: 10px; padding-bottom: 10px; }
