@@ -90,6 +90,8 @@ for (const g of GAMES) {
     await say(host, 'anyone there?');
     await expect(note).toBeVisible();
     await expect(note).toBeInViewport({ ratio: 1 });
+    // Under the top bar, away from the host's Start button at the bottom of the screen.
+    expect(await note.evaluate(n => { const b = document.querySelector('.ah').getBoundingClientRect(), r = n.getBoundingClientRect(); return [r.top >= b.bottom, r.top - b.bottom <= 12]; })).toEqual([true, true]);
     await shot(page, `${g.game}-note-360x300`);
     await note.click();
     await expect(send).toBeInViewport();
@@ -164,6 +166,15 @@ for (const g of GAMES) {
       await page.setViewportSize({ width: 844, height: 390 });
       await expect.poll(() => page.locator('#gameChat .lb-send').evaluate(b => { const r = b.getBoundingClientRect(), c = b.closest('.lb-chat').getBoundingClientRect(); return r.bottom <= c.bottom && r.top >= c.top; })).toBe(true);
       await shot(page, 'trivia-game-844');
+      // The turned phone's smaller list still follows along: a new message is in view, with no note over it.
+      const list = page.locator('#gameChat .lb-lines');
+      const left = () => list.evaluate(n => n.scrollHeight - n.scrollTop - n.clientHeight);
+      await expect.poll(left, 'still at the newest').toBeLessThan(3);
+      await page.waitForTimeout(10500);      // (five messages in ten seconds is the most one person can send)
+      await say(host, 'after the turn');
+      await expect(list).toContainText('after the turn');
+      await expect.poll(left, 'and it follows along').toBeLessThan(3);
+      await expect(page.locator('#gameChat .lb-new')).toBeHidden();
       await page.setViewportSize({ width: 390, height: 844 });
     }
     // The feedback bug is back once there's no chat on the screen, and nothing is left of the note.

@@ -159,8 +159,8 @@ window.LobbyUI = (() => {
     const read = make('div', 'lb-read');
     const lines = make('div', 'lb-lines');
     lines.setAttribute('aria-live', 'polite');
-    // A message came: this one is over the older messages someone is reading, and the other is at the bottom of the
-    // screen when the chat itself is off it.
+    // A message came: this one is over the older messages someone is reading, and the other is under the top bar when
+    // the chat itself is off the screen.
     const newer = make('button', 'lb-new hidden', '💬 New message');
     newer.type = 'button';
     const far = make('button', 'lb-new lb-far hidden', '💬 New message');
@@ -189,8 +189,11 @@ window.LobbyUI = (() => {
     el.append(read, quick, panel, muteLine, form);
 
     const atEnd = () => lines.scrollHeight - lines.scrollTop - lines.clientHeight < 24;
-    const toEnd = () => { lines.scrollTop = lines.scrollHeight; newer.classList.add('hidden'); };
-    lines.addEventListener('scroll', () => { if (atEnd()) newer.classList.add('hidden'); }, { passive: true });
+    let end = true;      // they're at the newest message
+    const toEnd = () => { lines.scrollTop = lines.scrollHeight; end = true; newer.classList.add('hidden'); };
+    lines.addEventListener('scroll', () => { end = atEnd(); if (end) newer.classList.add('hidden'); }, { passive: true });
+    // The list got smaller or bigger (a turned phone, the muted line): whoever was at the newest message still is.
+    if (window.ResizeObserver) new ResizeObserver(() => { if (seen(lines) && (end || atEnd())) toEnd(); }).observe(lines);
     newer.addEventListener('click', toEnd);
     far.addEventListener('click', e => {
       far.classList.add('hidden');
@@ -258,7 +261,7 @@ window.LobbyUI = (() => {
       const news = others.some(m => !m.system && !m.mine);
       known = new Set(messages.map(m => m.id));
       // Someone reading older messages stays on the one they're at.
-      const stay = seen(lines) && !atEnd() && !others.some(m => m.mine);
+      const stay = seen(lines) && !end && !atEnd() && !others.some(m => m.mine);
       const at = stay ? [...lines.children].find(n => n.offsetTop + n.offsetHeight > lines.scrollTop) : null;
       const place = at ? { id: at.dataset.id, off: at.offsetTop - lines.scrollTop } : null;
       lines.replaceChildren();
@@ -278,7 +281,12 @@ window.LobbyUI = (() => {
         lines.scrollTop = n ? n.offsetTop - place.off : 0;
         if (news) newer.classList.remove('hidden');
       } else toEnd();
-      if (news && lobby && seen(el) && !boxes.has(el)) far.classList.remove('hidden');
+      if (news && lobby && seen(el) && !boxes.has(el)) {
+        // Right under the top bar, so it's never on the host's Start button.
+        const bar = document.querySelector('.ah');
+        far.style.top = Math.max(8, bar ? bar.getBoundingClientRect().bottom + 8 : 8) + 'px';
+        far.classList.remove('hidden');
+      }
     }
     return { render };
   }

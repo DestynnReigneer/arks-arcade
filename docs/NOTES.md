@@ -13,7 +13,7 @@ order they were clicked, and keep the rest pinned here.
   - The feedback bug steps aside while a chat's box is on a screen up to 900 wide (`html.chat-on`), so nothing covers Send.
     Report a problem is in the top bar's menu meanwhile.
   - "The host muted you" is a line over the box, and what was being typed stays in it.
-  - `lobby: true`: a message from someone else while the chat is off the screen shows "New message" at the bottom, and
+  - `lobby: true`: a message from someone else while the chat is off the screen shows "New message" under the top bar, and
     that goes to the chat. Someone reading older messages stays where they are, with the same note over the messages.
   - When the lobby goes away while someone is typing, their keys go nowhere for a second (`typed`), in every game.
   - `turns: false` (Rambler and Shuffle Scuffle) leaves out "Your move!". A new game with a lobby passes both.
@@ -1201,10 +1201,10 @@ The second half of the maintainer's preview, built on the removals below.
     a guest there has to sign in to join or create a lobby ("Guests can't join or create lobbies on this device for 42 more
     minutes. Sign in to use one now, or play on your own."). The line names nobody and no ban, because the guest can be
     someone else. It ends sooner when the ban does, or when anyone else signs in there. Trying again doesn't start the hour
-    over. It goes by the device's own key and never the address, so other devices in the house aren't touched
+    over. Other devices in the house aren't touched
     (`sawHere` and `guestsWait` in `arcade/removals.js`, table `lobby_ban_devices`, and the sign-out in `arcade/arksid.js`).
     Someone else with no account who uses the device within that hour has to wait it out or sign in.
-  - A ban made for a **guest** keeps that device out while nobody is signed in on it.
+  - A ban made for a **guest** keeps that device out.
   - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
 - **One ask a day about one player** (the maintainer, 2026-12-08): once any host has asked about a player
   today, nobody asks again that day, whatever the admin answered and whether it's still waiting or lapsed
@@ -1234,7 +1234,7 @@ The second half of the maintainer's preview, built on the removals below.
   the server's next midnight. Only one ban is waiting or running for a player at a time.
 - **What the player is told** (`ArcadeRemoval.news()`): the card when it happens, the admin's answer, and "You
   can join lobbies again." once a ban is over, each once (`told` on the ban), on any device for a profile.
-- **A ban follows the profile, and a guest's follows the device** (the `arcade_seat` cookie).
+- **A ban follows the profile, and a guest's follows the device.**
 - **The admin page** (`public/admin-removals.js`): Bans waiting for your review (only while something waits),
   Active bans, and the log, which now has the admin's answers as lines of their own.
 - **The notification:** `removals.setNotifier` in `server.js` tells every profile whose account is an admin,

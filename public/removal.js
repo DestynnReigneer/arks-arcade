@@ -400,12 +400,12 @@ window.ArcadeRemoval = (() => {
     c.focus(ok);
   }
   // A card with a line, maybe a second line, and OK. signIn: signing in is the way on, so there's a button for it,
-  // which comes back to this page.
+  // which comes back to this page. (Not on a TV, which signs in with a code.)
   function tell(titleText, under, { signIn = false } = {}) {
     return new Promise(resolve => {
       const c = card({ onClose: resolve });
       const id = typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId();
-      const into = signIn && id && id.on ? btn('Sign in with ARKS ID', 'go') : null;
+      const into = signIn && id && id.on && !document.documentElement.classList.contains('tv') ? btn('Sign in with ARKS ID', 'go') : null;
       if (into) into.onclick = () => { location.href = '/auth/signin?return=' + encodeURIComponent(location.pathname + location.search + location.hash); };
       const ok = btn('OK', into ? '' : 'go');
       ok.onclick = () => c.close();

@@ -102,6 +102,15 @@ const GAMES = {
     unban(id);
     chess.act(h.code, j.playerId, j.token, 'rematch');
     ok('Chess: ...and can once the ban is over', !r.ended);
+    // The other way around: they had said yes before the ban.
+    chess.act(h.code, h.playerId, h.token, 'resign');
+    chess.act(h.code, j.playerId, j.token, 'rematch');
+    const again = ban({ profile: 'prof-out' });
+    chess.act(h.code, h.playerId, h.token, 'rematch');
+    ok('Chess: a yes from before the ban doesn\'t start the next one', !!r.ended && r.rematch.size === 1);
+    unban(again);
+    chess.act(h.code, j.playerId, j.token, 'rematch');
+    ok('Chess: ...and a new yes after the ban does', !r.ended);
   }
 
   // ---- who the door lets in ----------------------------------------------------------------------------

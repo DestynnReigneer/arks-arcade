@@ -21,12 +21,11 @@
 .lb-muted { padding: 8px 10px 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .lb-chat .hidden, .lb-new.hidden { display: none; }
 
-/* "New message": over the older ones someone is reading, and at the bottom of the screen when the chat is off it.
-   (--app-h is the height you can really see, so Chrome's row of tabs never covers it.) */
+/* "New message": over the older ones someone is reading, and under the top bar when the chat is off the screen. */
 .lb-new { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 2; min-height: 36px; padding: 6px 14px; border-radius: 999px;
   border: 1px solid #00ffc2; background: #170a2e; color: #f5eaff; font: 700 13px/1.2 system-ui, sans-serif; white-space: nowrap; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, .55); }
 .lb-new:focus-visible { outline: 3px solid #00ffc2; outline-offset: 2px; }
-.lb-far { position: fixed; z-index: 850; min-height: 40px; bottom: max(12px, calc(100dvh - var(--app-h, 100dvh) + 12px)); }
+.lb-far { position: fixed; z-index: 850; min-height: 40px; bottom: auto; }
 
 /* The feedback bug sits in the corner where Send is on a phone. Report a problem is in the top bar's menu meanwhile. */
 @media (max-width: 900px) { html.chat-on .fb-corner { display: none; } }
