@@ -7,6 +7,15 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## The home page's bar on phones, and a second tab (2026-12-26)
+
+- **The profile button is 36 pixels on every phone** (it used to shrink to nothing at 360 wide), and the logo is as big as the
+  room that leaves. `hub.js` says how wide the whole logo is (`--lock-w`), and `index.html` works out the rest (`--bit`).
+- **While a game is being hosted and the page is scrolled,** the LIVE button takes the trophy's place, because both don't fit.
+- **A word solved while a second tab opens keeps its score:** only one tab at a time tells the arcade that a paused game is over
+  (`saying` in `public/paused.js`, a browser lock named after the copy).
+- Tests: `test/browser/home-header.spec.js` and "a second tab opens" in `pickup-once.spec.js`.
+
 ## Six new easter eggs (2026-12-26)
 
 All drawn in code, with sounds from `blip.js` while Sound is on. The README doesn't mention them on purpose.
