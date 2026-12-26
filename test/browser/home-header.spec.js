@@ -9,7 +9,7 @@ const { quietFonts, openPage } = require('./helpers');
 const LOGO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 678 445"><path d="M0 0h678v445H0z"/></svg>');
 const room = { game: 'rambler', code: 'ABCD', host: 'Milo', players: 1, max: 8, status: 'open', detail: '4x4 board', label: 'Rambler' };
 
-for (const width of [320, 360, 390, 412]) {
+for (const width of [320, 344, 350, 360, 390, 412]) {
   for (const live of [false, true]) {
     test(`the bar at ${width} wide${live ? ', with a game being hosted' : ''}`, async ({ page, isMobile }) => {
       test.skip(!isMobile, 'a phone\'s bar');
@@ -17,7 +17,7 @@ for (const width of [320, 360, 390, 412]) {
       await page.setViewportSize({ width, height: 760 });
       await page.addInitScript(() => localStorage.setItem('arcade.profile', JSON.stringify({ guest: true, name: 'Guest 7', avatar: 'shiba:2' })));
       await page.route('**/api/custom', r => r.fulfill({ json: { brand: { avatar: LOGO, wide: LOGO, square: LOGO }, sprites: [], coin: [], clips: [], images: [], surprise: 0 } }));
-      await page.route('**/api/lobby', r => r.fulfill({ json: { rooms: live ? [room] : [] } }));
+      await page.route('**/api/lobby', r => r.fulfill({ json: { rooms: live ? Array.from({ length: width % 20 ? 1 : 12 }, (_, i) => ({ ...room, code: `AB${i}` })) : [] } }));
       await openPage(page, '/');
       await expect(page.locator('#lockup')).toBeVisible();
       await expect.poll(() => page.evaluate(() => document.getElementById('lockup').style.getPropertyValue('--lock-w'))).not.toBe('');
@@ -26,17 +26,73 @@ for (const width of [320, 360, 390, 412]) {
         const box = s => { const e = document.querySelector(s), r = e && e.getBoundingClientRect(); return r && r.width > 4 ? r : null; };
         const chip = box('#playerChip'), logo = box('#lockup'), left = [chip, box('#trophyLink'), box('#liveDock')].filter(Boolean), right = box('.ah-waffle');
         const apart = left.every((b, i) => !i || b.left >= left[i - 1].right);
-        return { chip: [Math.round(chip.width), Math.round(chip.height)], trophy: !!box('#trophyLink'), live: !!box('#liveDock'), apart, wide: logo.width > 40,
+        return { chip: [Math.round(chip.width), Math.round(chip.height)], trophy: !!box('#trophyLink'), live: !!box('#liveDock'), apart, wide: logo.width > 40, word: !!box('#lockup .word'), helm: Math.round((box('.lockup .helm') || {}).width || 0),
           clear: logo.left >= left.at(-1).right + 6 && logo.right <= right.left - 6, middle: Math.abs((logo.left + logo.right) / 2 - innerWidth / 2) < 2, page: document.documentElement.scrollWidth };
       });
       const good = { chip: [36, 36], apart: true, wide: true, clear: true, middle: true, page: width };
       await expect.poll(look).toMatchObject({ ...good, trophy: true });
       await page.evaluate(() => scrollTo(0, 700));
       await expect(page.locator('.top-bar')).toHaveClass(/docked/);
+      if (live) await page.waitForTimeout(600);   // (LIVE opens over a third of a second)
       // The LIVE button takes the trophy's place while it's there.
-      await expect.poll(look).toMatchObject({ ...good, trophy: !live, live });
+      await expect.poll(look).toMatchObject({ ...good, trophy: !live, live, ...(live && width <= 350 ? { wide: false, word: false, helm: 24 } : { word: true }) });
       await page.evaluate(() => scrollTo(0, 0));
       await expect.poll(look).toMatchObject({ ...good, trophy: true });
     });
   }
 }
+
+// Without the owner's logos the bar has the plain title, with the arcade's name in front of it when there is one. It gets
+// smaller for its room, and ends in an ellipsis when that isn't enough.
+for (const width of [320, 344, 360, 375, 390, 412]) {
+  test(`the plain title at ${width} wide, with a name and without, and with LIVE`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a phone\'s bar');
+    test.slow();
+    if (process.env.HEADER_SHOTS) await page.route('**/nothing', r => r.continue()); else await quietFonts(page);
+    await page.setViewportSize({ width, height: 760 });
+    await page.addInitScript(() => localStorage.setItem('arcade.profile', JSON.stringify({ guest: true, name: 'Guest 7', avatar: 'shiba:2' })));
+    let name = '', hosted = 0;
+    await page.route('**/api/arcade-info', async r => { const got = await r.fetch(); await r.fulfill({ response: got, json: { ...(await got.json()), name } }); });
+    await page.route('**/api/lobby', r => r.fulfill({ json: { rooms: Array.from({ length: hosted }, (_, i) => ({ ...room, code: `AB${i}` })) } }));
+    const look = () => page.evaluate(() => {
+      const box = s => { const e = document.querySelector(s), r = e && e.getBoundingClientRect(); return r && r.width > 4 ? r : null; };
+      const h = document.getElementById('arcadeTitle'), t = h.getBoundingClientRect(), left = [box('#playerChip'), box('#trophyLink'), box('#liveDock')].filter(Boolean), right = box('.ah-waffle');
+      return { live: !!box('#liveDock'), trophy: !!box('#trophyLink'), clear: t.left >= left.at(-1).right + 6 && t.right <= right.left - 6, middle: Math.abs((t.left + t.right) / 2 - innerWidth / 2) < 2,
+        readable: parseFloat(getComputedStyle(h).fontSize) >= 10, page: document.documentElement.scrollWidth, cut: h.scrollWidth > h.clientWidth + 1, whole: h.scrollWidth <= h.clientWidth + 1 };
+    });
+    for (name of ['', 'Example']) for (hosted of [0, 1, 12]) {
+      await openPage(page, '/');
+      await expect.poll(() => page.evaluate(() => document.getElementById('arcadeTitle').style.getPropertyValue('--title-em'))).not.toBe('');
+      const good = { clear: true, middle: true, readable: true, page: width };
+      await expect.poll(look, `${name || 'no name'}, at the top`).toMatchObject({ ...good, trophy: true, ...(name ? {} : { cut: false }), ...(!name || width >= 390 ? { whole: true } : {}) });
+      if (process.env.HEADER_SHOTS) await page.screenshot({ path: `${process.env.HEADER_SHOTS}/title-${width}-${name || 'plain'}-${hosted}-top.png`, clip: { x: 0, y: 0, width, height: 80 } });
+      await page.evaluate(() => scrollTo(0, 1600));
+      await expect(page.locator('.top-bar')).toHaveClass(/docked/);
+      await page.waitForTimeout(600);   // (LIVE opens over a third of a second)
+      await expect.poll(look, `${name || 'no name'}, scrolled with ${hosted}`).toMatchObject({ ...good, live: hosted > 0, trophy: !hosted });
+      if (process.env.HEADER_SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.HEADER_SHOTS}/title-${width}-${name || 'plain'}-${hosted}-scrolled.png`, clip: { x: 0, y: 0, width, height: 80 } }); }
+    }
+  });
+}
+
+// The trophy and LIVE swap when LIVE is half faded in and can be tapped, so there's always one of them to see.
+test('the trophy stays until LIVE is half there', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a phone\'s bar');
+  await quietFonts(page);
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.route('**/api/lobby', r => r.fulfill({ json: { rooms: [room, { ...room, code: 'EFGH' }, { ...room, code: 'JKLM' }] } }));
+  await openPage(page, '/');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('#liveN')).toHaveText('3');
+  const seen = [];
+  for (let y = 0; y < 1600; y += 12) {
+    await page.evaluate(to => new Promise(done => { scrollTo(0, to); requestAnimationFrame(() => requestAnimationFrame(done)); }), y);
+    seen.push(await page.evaluate(() => { const l = document.getElementById('liveDock'), t = document.getElementById('trophyLink'); return { fade: Number(l.style.opacity) || 0, tap: !l.inert, trophy: t.getBoundingClientRect().width > 4, wide: getComputedStyle(l).maxWidth !== '0px' }; }));
+  }
+  const early = seen.filter(s => s.fade > 0.02 && s.fade < 0.5), late = seen.filter(s => s.fade >= 0.5);
+  expect(early.length).toBeGreaterThan(1);
+  expect(late.length).toBeGreaterThan(1);
+  expect(early.every(s => s.trophy && !s.tap)).toBe(true);
+  expect(late.every(s => !s.trophy && s.tap)).toBe(true);
+});

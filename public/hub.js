@@ -310,6 +310,7 @@
     const name = (info.name || '').trim();
     $('arcadeName').textContent = name ? name + ' ' : '';
     document.title = name ? `${name} Arcade` : 'Arcade';
+    document.fonts.load('800 20px Orbitron').then(fitPlainTitle, fitPlainTitle);
     // The admin page decides which games show. The order is the admin's,
     // unless sorting by most played is on (the default).
     if (!info.games) return;
@@ -813,6 +814,16 @@
       $('footLogo').appendChild(img);
       $('footLogo').classList.remove('hidden');
     }
+  }
+  // Without them, how wide the plain title is for each pixel of its lettering, so a phone can draw it as big as its
+  // room (index.html).
+  function fitPlainTitle() {
+    const h = $('arcadeTitle');
+    if (h.classList.contains('hidden')) return;
+    const words = document.createRange();
+    words.selectNodeContents(h);
+    const w = words.getBoundingClientRect().width / parseFloat(getComputedStyle(h).fontSize);
+    if (w) h.style.setProperty('--title-em', w.toFixed(3));
   }
   // The app's name as a see-through outline in the logo's pink-to-turquoise
   // blend, drawn on the logo's own 445-unit-tall canvas so its capitals sit
