@@ -1607,6 +1607,7 @@
   // spinsolve.html?join=CODE (the home page's list, a QR code) or ?room=CODE (a chat notification).
   // Your profile finds your seat; anyone else sees the lobby's details first.
   async function openRoom(code) {
+    if (typeof ArcadeProfile !== 'undefined') await ArcadeProfile.arksId().ready;   // (the page knows who's here by then)
     if (profileHeaders()['X-Profile-Token']) {
       try { return enterRoom(await api(`/api/spinsolve/rooms/${code}/seat`, {}, profileHeaders())); } catch (e) {
         if (e.status === 403) return toast(e.message, 5000);   // not allowed in; anything else: not in it yet
@@ -1675,12 +1676,17 @@
     });
     es.addEventListener('moved', () => { if (S.es === es) { exitRoom(); toast('The host switched the game mode to adult, you have been removed.', 8000); } });
     es.addEventListener('left', () => { if (S.es === es) exitRoom(); });
+    // The same person opened the game on another device (or in another tab), so this one is out of it.
+    const moved = () => { if (S.es !== es) return; exitRoom(); ArcadeLive.elsewhere('spinsolve', code, enterRoom); };
+    es.addEventListener('taken', moved);
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/spinsolve/rooms/${code}?${q}`, { cache: 'no-store' })
-        .then(r => { if (r.status === 404 || r.status === 403) { if (S.es === es) { gone('That game has ended.'); reopenLink(); } } else again(); })
+        .then(async r => {
+          if (await ArcadeLive.wasMoved(r)) moved(); else if (r.status === 404 || r.status === 403) { if (S.es === es) { gone('That game has ended.'); reopenLink(); } } else again();
+        })
         .catch(again);
     };
   }

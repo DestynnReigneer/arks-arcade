@@ -104,7 +104,9 @@ async function run({ base }) {
   console.log('\n-- chess: your seat follows you --');
   const other = (await api(`${room(code)}/seat`, 'POST', {}, Sam.h)).data;
   ok('Sam on another device gets the same seat', other.playerId === host.playerId && other.color === 'b');
-  ok('joining again with a profile gives back the same seat too', (await api(`${room(code)}/join`, 'POST', {}, Sam.h)).data.playerId === host.playerId);
+  const joined = (await api(`${room(code)}/join`, 'POST', {}, Sam.h)).data;
+  ok('joining again with a profile gives back the same seat too', joined.playerId === host.playerId);
+  host.token = joined.token;   // the seat is with the device that asked last
   ok('someone without a seat there gets none', (await api(`${room(code)}/seat`, 'POST', {}, Kim.h)).status === 404);
   ok('…and a seat needs a profile', (await api(`${room(code)}/seat`, 'POST', {})).status === 401);
 

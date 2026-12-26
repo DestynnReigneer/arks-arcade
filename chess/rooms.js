@@ -16,7 +16,7 @@
 //  - The lobby and the game have a chat (arcade/room-chat.js), filtered with the
 //    kids word list, and the host can mute someone.
 //  - A seat taken with a profile belongs to that profile, not the browser tab:
-//    opening the room on another device (seatFor) puts them back in it.
+//    opening the room on another device (seatFor) moves it there (arcade/seats.js).
 //  - Rooms are saved in the database on every change and read back when the
 //    server starts, so a restart doesn't lose a game. A game between two
 //    profiles that nobody touches for 30 days is cleared, chat and all. Anything
@@ -26,7 +26,7 @@
 //    host at most 10 at once.
 
 const crypto = require('node:crypto');
-const { sameSecret } = require('../arcade/security');
+const seats = require('../arcade/seats');
 const Chess = require('../public/chess-engine');
 const db = require('../db');
 const chat = require('../arcade/room-chat').create('chess');
@@ -70,7 +70,7 @@ db.db.exec(`
 function save(r) {
   const data = {
     code: r.code, phase: r.phase, hostId: r.hostId, settings: r.settings, muted: [...r.muted], ip: r.ip || '',
-    players: r.players.map(({ id, token, name, color, profileId, ready, dev, kid }) => ({ id, token, name, color, profileId, ready: !!ready, dev: dev || null, kid: !!kid })),
+    players: r.players.map(({ id, token, was, name, color, profileId, ready, dev, kid }) => ({ id, token, was: was || [], name, color, profileId, ready: !!ready, dev: dev || null, kid: !!kid })),
     state: r.state, moves: r.moves, lastMove: r.lastMove, ended: r.ended, drawOffer: r.drawOffer,
     rematch: [...r.rematch], lastActivity: r.lastActivity
   };
@@ -88,7 +88,7 @@ function load() {
       if (old) d.ip = live.fingerprint(d.ip, 'chess');
       rooms.set(d.code, {
         ...d, muted: new Set(d.muted || []), rematch: new Set(d.rematch || []), clients: new Set(),
-        players: d.players.map(p => ({ ...p, clients: 0 }))
+        players: d.players.map(p => ({ ...p, was: seats.readWas(p.was), clients: 0 }))
       });
       if (old) save(rooms.get(d.code));
     } catch { /* a broken row is skipped */ }
@@ -157,9 +157,7 @@ function room(code) {
 }
 
 function authenticate(r, playerId, token) {
-  const p = r.players.find(x => x.id === playerId);
-  if (!p || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
-  return p;
+  return seats.check(r.players.find(x => x.id === playerId), token);
 }
 
 function host(r, playerId, token) {
@@ -171,6 +169,15 @@ function host(r, playerId, token) {
 const seatOf = (r, profile) => (profile ? r.players.find(p => p.profileId && p.profileId === profile.id) : null);
 const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token, color: p.color });
 
+// Someone's own seat, on the device asking. The one that had it is told, and can't play it anymore.
+function sitDown(r, p, dev, kid) {
+  seats.move(r.clients, p);
+  if (dev) p.dev = dev;
+  p.kid = !!kid;
+  changed(r);
+  return ticket(r, p);
+}
+
 // Joining from a list or a link. Someone already in it with this profile gets
 // their own seat back.
 // dev: the key of the device joining (arcade/removals.js), kept with the seat.
@@ -178,7 +185,7 @@ const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token, color:
 function join(code, name, profile, dev = null, kid = false) {
   const r = room(code);
   const mine = seatOf(r, profile);
-  if (mine) { if (dev) mine.dev = dev; return ticket(r, mine); }
+  if (mine) return sitDown(r, mine, dev, kid);
   if (r.phase !== 'lobby') throw fail('That game has already started.', 409);
   if (r.players.length >= 2) throw fail('That game already has two players.', 409);
   roomForProfile(profile);
@@ -191,11 +198,18 @@ function join(code, name, profile, dev = null, kid = false) {
 }
 
 // Your seat in a room, on any device, found by your profile.
-function seatFor(code, profile) {
+function seatFor(code, profile, dev = null, kid = false) {
   const r = room(code);
   const mine = seatOf(r, profile);
   if (!mine) throw fail('You don\'t have a seat in this game.', 404);
-  return ticket(r, mine);
+  return sitDown(r, mine, dev, kid);
+}
+const going = code => { const r = room(code); return r.phase === 'playing' && !r.ended; };
+// Giving up a game from the Continue row, as the person whose seat it is.
+function resign(code, profile) {
+  const p = seatOf(room(code), profile);
+  if (!p) throw fail('You don\'t have a seat in this game.', 404);
+  return act(code, p.id, p.token, 'resign');
 }
 
 function setSettings(code, playerId, token, { color }) {
@@ -502,5 +516,5 @@ function find(code, playerId, token, target) {
 }
 require('../arcade/removals').register('chess', { title: 'Chess', find, remove });
 
-module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, move, act, snapshot, room,
+module.exports = { create, join, seatFor, going, resign, setSettings, ready, start, say, mute, remove, leave, move, act, snapshot, room,
   authenticate, subscribe, mine, lobbies, sweep, setNotifier, _rooms: rooms };

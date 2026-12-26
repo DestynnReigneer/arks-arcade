@@ -517,7 +517,22 @@ async function run({ base, root, restart }) {
   for (const who of [scAlex, sc]) await api(scRoom(`${sc.code}/leave`), 'POST', seat(who));
   for (const who of [rbBo, rb]) await api(rbRoom(`${rb.code}/leave`), 'POST', seat(who));
 
+  // A seat that moved to another device (arcade/seats.js), in each game with rooms.
+  const moved = [];
+  for (const [game, make] of [['chess', { color: 'w' }], ['spinsolve', { level: 'kids' }], ['trivia', { settings: {} }], ['partdeux', { level: 'kids' }]]) {
+    const was = (await api(`/api/${game}/rooms`, 'POST', make, kim)).data;
+    const now = (await api(`/api/${game}/rooms/${was.code}/seat`, 'POST', {}, kim)).data;
+    moved.push({ game, was, now });
+  }
+  await wait(600);   // (a room is written down within a moment)
   await restart();
+  for (const { game, was, now } of moved) {
+    const view = s => api(`/api/${game}/rooms/${s.code}?playerId=${s.playerId}&token=${s.token}`);
+    const [old, mineNow] = [await view(was), await view(now)];
+    ok(`${game}: a seat that moved is still on the newer device after a restart, and the first one hears why`,
+      was.token !== now.token && mineNow.status === 200 && old.status === 403 && old.data.moved === true, `${mineNow.status} ${old.status} ${JSON.stringify(old.data)}`);
+    await api(`/api/${game}/rooms/${now.code}/leave`, 'POST', seat(now));
+  }
 
   ok('a saved Spin & Solve game stays gone after another restart', (await look(mine.id, kim)).status === 404);
   ok('…and the others are still there', (await look(guests.id)).status === 200 && (await look(untouched.id)).status === 200);

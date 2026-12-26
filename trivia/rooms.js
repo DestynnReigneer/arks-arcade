@@ -22,7 +22,7 @@
 // the game have a chat (arcade/room-chat.js).
 
 const crypto = require('node:crypto');
-const { sameSecret } = require('../arcade/security');
+const seats = require('../arcade/seats');
 const store = require('./store');
 const bank = require('./bank');
 const Rules = require('../public/trivia-rules');
@@ -102,7 +102,7 @@ function create({ name, settings, screen = false, profile = null, device = null,
 // never leaves the server.
 function pack(r) {
   const seat = p => ({
-    id: p.id, token: p.token || null, name: p.name, score: p.score, streak: p.streak, owner: p.owner || null,
+    id: p.id, token: p.token || null, was: p.was || [], name: p.name, score: p.score, streak: p.streak, owner: p.owner || null,
     profileId: p.profileId || null, ready: !!p.ready, device: p.device || null, dev: p.dev || null, kid: !!p.kid
   });
   return {
@@ -118,7 +118,7 @@ function pack(r) {
 // the rooms that came back. -> how many came back.
 function restore(now = Date.now()) {
   const seat = p => ({
-    id: String(p.id), token: p.token ? String(p.token) : null, name: cleanName(p.name, 'Player'), score: Number(p.score) || 0,
+    id: String(p.id), token: p.token ? String(p.token) : null, was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), score: Number(p.score) || 0,
     streak: Number(p.streak) || 0, clients: 0, owner: p.owner || null, profileId: p.profileId || null, ready: !!p.ready,
     device: cleanDevice(p.device), dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, kid: !!p.kid
   });
@@ -169,9 +169,7 @@ function room(code) {
 const member = (r, id) => r.players.find(x => x.id === id) || (r.screen && r.screen.id === id ? r.screen : null);
 
 function authenticate(r, playerId, token) {
-  const p = member(r, playerId);
-  if (!p || !p.token || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
-  return p;
+  return seats.check(member(r, playerId), token);
 }
 
 // Can this device answer for that player? Its own, or a seat it holds.
@@ -185,11 +183,14 @@ function uniqueName(r, raw) {
   return out;
 }
 
+// One seat per person: joining again gets them their own (arcade/seats.js).
 // profile: { id, name } when the person joining has one.
 // dev: the key of the device joining (arcade/removals.js), kept with the seat.
 // kid: a kid's or a teen's device, kept with the seat: a lobby whose host leaves passes to the next seat.
 function join(code, name, profile = null, device = null, dev = null, kid = false) {
   const r = room(code);
+  const mine = seatOf(r, profile);
+  if (mine) return sitDown(r, mine, device, dev, kid);
   if (r.phase !== 'lobby' && !joinsLate(r)) {
     throw fail(turns(r) ? 'That game takes turns, so it can\'t be joined partway. Catch the next one!' : 'That game has already started.', 409);
   }
@@ -203,6 +204,45 @@ function join(code, name, profile = null, device = null, dev = null, kid = false
   chat.note(r.code, late ? `${p.name} joined the game in progress` : `${p.name} joined`);
   touch(r);
   return { code: r.code, playerId: p.id, token: p.token };
+}
+
+const seatOf = (r, profile) => (profile ? r.players.find(p => p.token && p.profileId === profile.id) || null : null);
+// Someone's own seat, on the device asking, with the players they added on the one before. That one is told.
+function sitDown(r, p, device, dev, kid) {
+  seats.move(r.clients, p);
+  if (cleanDevice(device)) p.device = cleanDevice(device);
+  if (dev) p.dev = dev;
+  p.kid = !!kid;
+  touch(r);
+  return { code: r.code, playerId: p.id, token: p.token };
+}
+function mySeat(code, profile) {
+  const r = room(code);
+  const p = seatOf(r, profile);
+  if (!p) throw fail('You don\'t have a seat in this game.', 404);
+  return { r, p };
+}
+function seatFor(code, profile, device = null, dev = null, kid = false) {
+  const { r, p } = mySeat(code, profile);
+  return sitDown(r, p, device, dev, kid);
+}
+const isGoing = r => ['ready', 'question', 'reveal'].includes(r.phase);
+const going = code => isGoing(room(code));
+// Leaving from the Continue row, as the person whose seat it is.
+function quit(code, profile) {
+  const { r, p } = mySeat(code, profile);
+  seats.hangUp(r.clients, p);
+  leave(code, p.id, p.token);
+}
+// The Continue row: the games one person is playing.
+function mine(profile) {
+  return [...rooms.values()].filter(r => isGoing(r) && seatOf(r, profile)).map(r => {
+    const me = seatOf(r, profile);
+    return {
+      code: r.code, question: r.qIndex + 1, questions: r.questions.length, others: r.players.filter(p => p !== me && p.owner !== me.id).map(p => p.name),
+      yourTurn: r.phase === 'ready' && controls(me, r.players.find(p => p.id === r.turnId)), updatedAt: r.lastActivity
+    };
+  });
 }
 
 // Someone in the lobby saying they're ready (or not yet). The host always is.
@@ -543,4 +583,4 @@ function find(code, playerId, token, target) {
 }
 require('../arcade/removals').register('trivia', { title: 'Know-It-All', find, remove });
 
-module.exports = { create, join, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };
+module.exports = { create, join, seatFor, going, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };

@@ -87,7 +87,9 @@ window.PartyLobby = (() => {
     document.body.append(view);
     const q = s => view.querySelector(s);
     let current = null;
-    function details(l) {
+    const mySeat = async code => { const r = await ArcadeLive.mySeat(game, code); if (r) { close(); stop(); enterRoom(r); } return !!r; };
+    async function details(l) {
+      if (l.mine && await mySeat(l.code)) return;
       current = l;
       q('h2').textContent = `${l.host}'s ${title} lobby`;
       q('[data-players]').textContent = `${l.players.join(', ')} · ${l.count} of ${l.max}`;
@@ -178,6 +180,7 @@ window.PartyLobby = (() => {
       if (on) gameChat.render(snap.chat || [], { muted: snap.muted });
     }
     async function openFromLink(code) {
+      if (await mySeat(code)) return;
       try {
         const l = (await fetchLobbies()).find(x => x.code === code);
         if (l) return details(l);

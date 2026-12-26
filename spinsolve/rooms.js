@@ -19,7 +19,7 @@ const chat = roomChat.create('spinsolve');
 const store = require('../arcade/room-store')('spinsolve');
 const clock = require('../arcade/room-clock');
 const live = require('../arcade/live-cap');
-const { sameSecret } = require('../arcade/security');
+const seats = require('../arcade/seats');
 const { makesRoom } = require('./make-room');
 
 const rooms = new Map();
@@ -62,7 +62,7 @@ function makeCode() {
 function pack(r) {
   return {
     code: r.code, phase: r.phase, hostId: r.hostId, settings: r.settings, lastActivity: r.lastActivity, ip: r.ip,
-    players: r.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId, ready: p.ready, kid: !!p.kid, dev: p.dev || null, left: !!p.left, lostHost: !!p.lostHost })),
+    players: r.players.map(p => ({ id: p.id, token: p.token, was: p.was || [], name: p.name, profileId: p.profileId, ready: p.ready, kid: !!p.kid, dev: p.dev || null, left: !!p.left, lostHost: !!p.lostHost })),
     muted: [...r.muted], order: r.order, gameId: r.gameId, seq: r.seq, final: r.final, clock: r.clock
   };
 }
@@ -92,7 +92,7 @@ function restore() {
     if (!data.players.some(p => p.id === data.hostId) || !data.settings || !['lobby', 'playing', 'over'].includes(data.phase)) return false;
     const r = {
       code, phase: data.phase, hostId: data.hostId, settings: cleanSettings(data.settings), lastActivity: Number(data.lastActivity) || Date.now(), ip: isText(data.ip) ? data.ip : '',
-      players: data.players.map(p => ({ id: p.id, token: p.token, name: p.name, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
+      players: data.players.map(p => ({ id: p.id, token: p.token, was: seats.readWas(p.was), name: p.name, profileId: p.profileId || null, ready: !!p.ready, kid: !!p.kid,
         dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, left: !!p.left, lostHost: !!p.lostHost, clients: 0 })),
       muted: new Set(Array.isArray(data.muted) ? data.muted : []), order: Array.isArray(data.order) ? data.order.filter(isText) : [],
       gameId: isText(data.gameId) ? data.gameId : null, seq: Number.isInteger(data.seq) ? data.seq : 0, final: data.final || null,
@@ -193,8 +193,7 @@ function room(code) {
 }
 function authenticate(r, playerId, token) {
   const p = r.players.find(x => x.id === playerId);
-  if (!p || p.left || typeof token !== 'string' || !sameSecret(token, p.token)) throw fail('You are not in this game.', 403);
-  return p;
+  return seats.check(p && !p.left ? p : null, token);
 }
 function host(r, playerId, token) {
   const p = authenticate(r, playerId, token);
@@ -204,13 +203,11 @@ function host(r, playerId, token) {
 const seatOf = (r, profile) => (profile ? r.players.find(p => p.profileId && p.profileId === profile.id) : null);
 const ticket = (r, p) => ({ code: r.code, playerId: p.id, token: p.token });
 
-// Someone's own seat, on any device their profile is on. If they had left the game, they're back in it.
+// Someone's own seat, on the device asking (arcade/seats.js). If they had left the game, they're back in it.
 function sitDown(r, p, kid, dev) {
-  if (p.kid !== !!kid || (dev && p.dev !== dev)) {
-    p.kid = !!kid;
-    if (dev) p.dev = dev;
-    store.saveSoon(r.code, () => (rooms.get(r.code) === r ? pack(r) : null));
-  }
+  seats.move(r.clients, p);
+  p.kid = !!kid;
+  if (dev) p.dev = dev;
   if (p.left) {
     p.left = false;
     saveNow(r);
@@ -223,8 +220,10 @@ function sitDown(r, p, kid, dev) {
       game.comeBack(g, seat);
       publish(r, g, 'back', seat, { name: p.name }, '');
     }
-    changed(r);
   }
+  saveNow(r);
+  changed(r);
+  watchHost(r);
   return ticket(r, p);
 }
 
@@ -255,11 +254,12 @@ function isAway(code, profile) {
   const mine = seatOf(room(code), profile);
   return !!mine && !!mine.left;
 }
-function seatFor(code, profile, kid = false) {
+const going = code => room(code).phase === 'playing';
+function seatFor(code, profile, kid = false, dev = null) {
   const r = room(code);
   const mine = seatOf(r, profile);
   if (!mine) throw fail('You don\'t have a seat in this game.', 404);
-  return sitDown(r, mine, kid, null);
+  return sitDown(r, mine, kid, dev);
 }
 
 function tell(r, p, event, data = {}) {
@@ -685,5 +685,5 @@ function hurry(code, what) {
   return { ok: true };
 }
 
-module.exports = { hurry, isAway, create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, quit, again, act, doing, snapshot, room,
+module.exports = { hurry, isAway, going, create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, quit, again, act, doing, snapshot, room,
   authenticate, subscribe, lobbies, mine, sweep, restore, MAX_PLAYERS, ROUNDS, TURN_SECS, CLOCK_GRACE_MS, _rooms: rooms };

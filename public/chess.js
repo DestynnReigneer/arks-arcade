@@ -298,11 +298,8 @@
   // ?join=CODE (the Lobbies list on the home page). Your profile finds your seat; anyone
   // else sees the lobby's details first, the same as from List Hosted Games.
   async function openRoom(code) {
-    // (Your own seat opens once the page knows who you are.)
-    if (typeof ArcadeProfile !== 'undefined') await ArcadeProfile.arksId().ready;
-    if (profileToken()) {
-      try { return enterRoom(await api(`/api/chess/rooms/${code}/seat`, {}, profileHeaders())); } catch { /* not in it yet */ }
-    }
+    const mine = await ArcadeLive.mySeat('chess', code);
+    if (mine) return enterRoom(mine);
     try {
       const r = await fetch('/api/chess/lobbies', { headers: profileHeaders(), cache: 'no-store' });
       const l = ((await r.json()).lobbies || []).find(x => x.code === code);
@@ -370,13 +367,18 @@
     S.es.addEventListener('closed', () => { roomGone(); toast('The host closed the lobby.'); });
     // The card saying who removed them and why comes from removal.js.
     S.es.addEventListener('removed', () => { roomGone(); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
+    // The same person opened the game on another device (or in another tab), so this one is out of it.
+    const moved = () => { roomGone(); ArcadeLive.elsewhere('chess', code, enterRoom); };
+    S.es.addEventListener('taken', moved);
     // The game is gone (or this seat is): back to the setup screen. Anything else is the arcade being
     // away for a moment, and the live updates start again, by the browser or by live.js.
     const es = S.es;
     const again = () => ArcadeLive.retry(es, () => S.es === es, connect);
     es.onerror = () => {
       fetch(`/api/chess/rooms/${code}?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`)
-        .then(r => { if (r.status === 404 || r.status === 403) { roomGone(); toast('That game has ended.'); } else again(); })
+        .then(async r => {
+          if (await ArcadeLive.wasMoved(r)) { if (S.es === es) moved(); } else if (r.status === 404 || r.status === 403) { roomGone(); toast('That game has ended.'); } else again();
+        })
         .catch(again);
     };
   }
