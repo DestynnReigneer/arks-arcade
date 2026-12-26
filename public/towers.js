@@ -77,7 +77,7 @@
   let drag = null;            // a tower being dragged from the bar: { type, id, x0, y0, on, touch, btn }
   let dragAt = null;          // the square it's over, or null off the map
   let dragged = false;        // the click that ends a drag isn't a tap on the tower
-  let run = null;             // a campaign: { step, score, kills, saved, saving }
+  let run = null;             // a campaign: { step, score, kills, saved, saving, who, keepers } (keepers: whose saved Campaign it is)
   let barKey = '';
   const couldPay = {};        // which towers could be paid for last time the bar was drawn
   let banner = null;          // { text, sub, t }
@@ -233,8 +233,11 @@
   // A Campaign is kept on this device as it goes (the level it's on, the score from
   // the levels before, and its row on the board), so a reload or Back doesn't lose it.
   // It belongs to whoever was playing: someone else on the same device is never offered it.
-  // Each campaign is kept by itself; the first under the name it had when there was only one.
-  const keptKey = i => (i ? `towers.campaign${i + 1}` : 'towers.campaign');
+  // Each campaign is kept by itself, and each person's apart, so nobody's Play erases someone else's.
+  const keptKey = (i, who) => `${oldKey(i)}:${who}`;
+  // Before 2026-12-26 a device kept one per campaign, whoever's it was. One of those is still its owner's.
+  const oldKey = i => (i ? `towers.campaign${i + 1}` : 'towers.campaign');
+  const readKept = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
   // A short upright phone: the score column stands beside the map (towers.html), and the map takes all the height there is.
   const shortUpright = window.matchMedia('(max-width: 600px) and (max-height: 760px) and (orientation: portrait)');
   function whoPlays() {
@@ -246,18 +249,22 @@
   function keepRun() {
     try {
       // A Free Play game leaves a kept Campaign alone; a Campaign back at level 1, or over, has nothing to keep.
-      if (!run) return;
-      if (run.step > 0 && !run.done) localStorage.setItem(keptKey(run.camp), JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who: whoPlays() }));
-      else localStorage.removeItem(keptKey(run.camp));
+      const who = whoPlays();
+      if (!run || !run.keepers.has(who)) return;
+      const key = keptKey(run.camp, who), old = readKept(oldKey(run.camp));
+      if (run.step > 0 && !run.done) localStorage.setItem(key, JSON.stringify({ step: run.step, score: run.score, kills: run.kills, saved: run.saved, who }));
+      else localStorage.removeItem(key);
+      if (old && old.who === who) localStorage.removeItem(oldKey(run.camp));
     } catch { /* private mode */ }
   }
-  function keptRun() {
+  function keptRun(i = camp) {
     try {
-      const r = JSON.parse(localStorage.getItem(keptKey(camp)) || 'null');
-      if (!r || !Number.isInteger(r.step) || r.step < 1 || r.step >= E.CAMPAIGNS[camp].length || !Number.isFinite(r.score) || r.score < 0) return null;
-      if (r.who !== whoPlays()) return null;
+      const who = whoPlays();
+      const r = readKept(keptKey(i, who)) || readKept(oldKey(i));
+      if (!r || !Number.isInteger(r.step) || r.step < 1 || r.step >= E.CAMPAIGNS[i].length || !Number.isFinite(r.score) || r.score < 0) return null;
+      if (r.who !== who) return null;
       const saved = r.saved && Number.isInteger(r.saved.id) && typeof r.saved.key === 'string' ? { id: r.saved.id, key: r.saved.key } : null;
-      return { camp, step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? Math.max(0, r.kills) : 0, saved, saving: null };
+      return { camp: i, step: r.step, score: Math.floor(r.score), kills: Number.isInteger(r.kills) ? Math.max(0, r.kills) : 0, saved, saving: null };
     } catch { return null; }
   }
 
@@ -271,7 +278,7 @@
     if (resume) run = resume;
     else if (mode === 'campaign') run = { camp, step: 0, score: 0, kills: 0, saved: null, saving: null };
     else run = null;
-    if (run) { run.who = whoPlays(); [mapId, level] = levels()[run.step]; }
+    if (run) { run.who = whoPlays(); run.keepers = new Set([run.who]); [mapId, level] = levels()[run.step]; }
     keepRun();
     pausedGame.began();
     reset();
@@ -281,7 +288,12 @@
   // Someone else taking over in the middle of a Campaign plays on, but their score goes on a row of their own.
   if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => {
     if (screen === 'setup') return paintSetup();
-    if (run && run.who !== whoPlays()) { run.who = whoPlays(); run.saved = null; keepRun(); }
+    if (!run || run.who === whoPlays()) return;
+    run.who = whoPlays();
+    run.saved = null;
+    // It's kept for them too, unless they have a Campaign of their own saved: that one stays as it is.
+    if (!keptRun(run.camp)) run.keepers.add(run.who);
+    keepRun();
   });
 
   // A new map: gold, lives and towers start over; a Campaign's score carries on.
@@ -527,7 +539,7 @@
       $('setup').classList.add('hidden');
       $('play').classList.remove('hidden');
       run = t.run;
-      if (run) run.who = whoPlays();
+      if (run) { run.who = whoPlays(); run.keepers = new Set([run.who]); }
       else { mapId = t.game.map.id; level = t.game.level; }
       setSpeed(t.speed);
       reset(t.game);

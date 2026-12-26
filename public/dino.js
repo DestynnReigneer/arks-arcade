@@ -186,8 +186,9 @@
   function paintPause() {
     const b = $('pauseBtn');
     if (!b) return;
-    b.textContent = S.paused ? '▶' : '⏸';
-    b.title = S.paused ? 'Keep running' : 'Pause (P)';
+    const waits = S.paused || S.mode === 'held';   // (held: on the start screen, with the paused run behind it)
+    b.textContent = waits ? '▶' : '⏸';
+    b.title = waits ? 'Keep running' : 'Pause (P)';
   }
   // Where the page is: ready | held | playing | counting (the 3, 2, 1 before a paused run moves again) | paused | over.
   let counting = null;
