@@ -1472,6 +1472,7 @@ function renderLobby(snap) {
     if (p.mutedChat) row.querySelector('.nm').insertAdjacentHTML('afterend', '<span class="tag">🔇</span>');
     // The host can mute someone's chat, or take them out of the lobby. removal.js asks why first.
     if (snap.youAreHost && !snap.screen && !p.isHost) {
+      const acts = LobbyUI.actions();
       for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => lobbyPost('mute', { seat: p.id, on: !p.mutedChat }).catch(e => notice(e.message))],
         ['Remove Player', () => ArcadeRemoval.ask({ game: 'rambler', ...S.creds, seat: p.id, name: p.name })]]) {
         const b = document.createElement('button');
@@ -1479,8 +1480,9 @@ function renderLobby(snap) {
         b.className = 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : '');   // (arm-remove: hidden for a kid's or a teen's device, removal.js)
         b.textContent = label;
         b.onclick = act;
-        row.appendChild(b);
+        acts.appendChild(b);
       }
+      row.appendChild(acts);
     }
     roster.appendChild(row);
   }
@@ -1494,7 +1496,7 @@ function renderLobby(snap) {
   // The chat is on everyone's own device, not on the TV.
   $('chatPart').classList.toggle('hidden', !!snap.isScreen);
   if (!snap.isScreen) {
-    lobbyChat = lobbyChat || LobbyUI.chat($('lobbyChat'), { send: text => lobbyPost('chat', { text }) });
+    lobbyChat = lobbyChat || LobbyUI.chat($('lobbyChat'), { send: text => lobbyPost('chat', { text }), lobby: true, turns: false });
     lobbyChat.render(snap.chat, { muted: snap.muted });
   }
 
