@@ -161,9 +161,10 @@ if (arks) {
 }
 
 // ---- Rate limiting for public write endpoints ----
+// (The browser tests are every device in one house at once.)
 const leaderboardLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  limit: 20,
+  limit: process.env.NODE_ENV === 'test' ? 600 : 20,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many score submissions. Try again in a few minutes.' }
@@ -542,6 +543,11 @@ app.post('/api/leaderboard', leaderboardLimiter, (req, res) => {
   const theme = db.getTheme(themeId);
   if (!theme) {
     return res.status(400).json({ error: 'Unknown theme.' });
+  }
+  // kept: a page that closed as its word was solved (arcade/paused.js, endedBy).
+  const kept = require('./arcade/paused');
+  if (won && profile && kept.isKept(body.kept) && !kept.endedBy(profile.id, 'wordless', body.kept.stamps, body.kept.run)) {
+    return res.status(409).json({ error: 'This game was picked up somewhere else.' });
   }
 
   // A guest's name and avatar are kept like a profile's, with no profile id.

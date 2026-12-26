@@ -27,6 +27,29 @@ test('the trophy on the home page opens the trophy page', async ({ page }) => {
   await expect(page.locator('h1')).toContainText('TROPHY');
 });
 
+// Won in a game, it's on the home page's trophy the next time that opens, straight from the leaderboards.
+test('a 1st place someone takes shows on the home page\'s trophy', async ({ browser }) => {
+  const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
+  const ctx = await browser.newContext();
+  await ctx.addCookies([{ name: 'fake_as', value: test.info().project.name === 'phone' ? 'kim' : 'alex', url: `http://127.0.0.1:${PORT + 1}` }]);
+  const page = await ctx.newPage();
+  await quietFonts(page);
+  await page.goto('/auth/signin?return=/');
+  await page.waitForFunction(() => typeof ArcadeProfile !== 'undefined' && !!ArcadeProfile.token());
+  const gold = () => page.evaluate(async () => (await (await fetch('/api/trophies?summary=1', { headers: { 'X-Profile-Token': ArcadeProfile.token() } })).json()).gold);
+  const was = await gold(), shown = n => (n ? String(n) : '');
+  await expect(page.locator('#trophyN')).toHaveText(shown(was));
+  // The best a word can score, on a level nobody else in these tests plays; the second to do it needs one more board.
+  const difficulty = test.info().project.name === 'phone' ? 'ludicrous' : 'hard';
+  const status = await page.evaluate(async d => (await fetch('/api/leaderboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profileToken: ArcadeProfile.token(), themeId: 'classic', won: true, guesses: 1, hintsUsed: 0, word: 'strawberry', elapsedMs: 1, difficulty: d }) })).status, difficulty);
+  expect(status).toBe(201);
+  expect(await gold()).toBe(was + 1);
+  await openPage(page, '/');
+  await expect(page.locator('#trophyN')).toHaveText(shown(was + 1));
+  await expect(page.locator('#trophyLink')).toHaveAccessibleName(`Trophy Room. You're in 1st place on ${was + 1} leaderboard${was ? 's' : ''}.`);
+  await ctx.close();
+});
+
 test('Tower Defense\'s card shows its campaigns, and its maps six at a time', async ({ page }) => {
   await openPage(page, '/trophies.html');
   await asGuest(page);

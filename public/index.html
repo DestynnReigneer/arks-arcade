@@ -378,17 +378,27 @@
        each side, 14 on each side of the logo and the bar's edges. */
     .top-bar .player-chip { flex: none; justify-content: center; width: 36px; height: 36px; padding: 1px; }
     .top-bar .lockup { --bit: calc((100vw - 226px) / var(--lock-w, 210)); gap: min(6px, calc(var(--bit) * 6)); min-width: 0; }
-    .ah-brand h1 { font-size: 18px; letter-spacing: 2px; }
+    /* The plain title does the same, down to 10 pixels, and then it ends in an ellipsis. */
+    .top-bar { --title-room: calc(100vw - 226px); }
+    .ah.top-bar .ah-brand h1 { font-size: clamp(10px, calc(var(--title-room) / var(--title-em, 6)), 18px); letter-spacing: .11em; max-width: var(--title-room); overflow: hidden; text-overflow: ellipsis; }
     .top-bar .lockup .helm { width: min(30px, calc(var(--bit) * 30)); height: min(30px, calc(var(--bit) * 30)); }
     .top-bar .lockup .wide, .top-bar .lockup .word { height: min(32px, calc(var(--bit) * 32)); }
     .ah.top-bar.docked .lockup .helm { width: min(24px, calc(var(--bit) * 30)); height: min(24px, calc(var(--bit) * 30)); }
     .ah.top-bar.docked .lockup .wide, .ah.top-bar.docked .lockup .word { height: min(24px, calc(var(--bit) * 32)); }
-    /* While someone's hosting and the page is scrolled, the LIVE button takes the trophy's place, and the logo makes room. */
-    .top-bar .ah-side:has(.live-dock.in:not(.hidden)) .trophy { display: none; }
-    .ah-bar:has(.live-dock.in:not(.hidden)) .lockup { --bit: calc((100vw - 270px) / var(--lock-w, 210)); }
-    .live-dock.in { padding: 0 9px; }
+    /* While someone's hosting and the page is scrolled, the LIVE button takes the trophy's place, and the logo makes room.
+       They swap when LIVE is half faded in and can be tapped (dock.js takes its `inert` off then). */
+    .live-dock.in { padding: 0 7px; }
+    .live-dock.in[inert] { max-width: 0; padding: 0; border-color: transparent; }
+    .top-bar .ah-side:has(.live-dock.in:not(.hidden):not([inert])) .trophy { display: none; }
+    .top-bar:has(.live-dock.in:not(.hidden):not([inert])) { --title-room: calc(100vw - 262px); }
+    .ah-bar:has(.live-dock.in:not(.hidden):not([inert])) .lockup { --bit: calc((100vw - 270px) / var(--lock-w, 210)); }
     .foot-logo img { height: 100px; }
     h1 { font-size: 26px; }
+  }
+  /* Beside LIVE on the narrowest phones there's no room for a logo anyone could read, so the helm stands alone. */
+  @media (max-width: 350px) {
+    .ah.top-bar.docked .ah-bar:has(.live-dock.in:not(.hidden):not([inert])) .lockup .helm { width: 24px; height: 24px; }
+    .ah.top-bar.docked .ah-bar:has(.live-dock.in:not(.hidden):not([inert])) .lockup :is(.wide, .word) { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     .spin-turn, .pal.hop, .pal.jig, body.dancing .lockup { animation: none; }

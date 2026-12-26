@@ -219,6 +219,37 @@
   paintContinue();
   setInterval(() => { if (!document.hidden) paintContinue(); }, 60 * 1000);
 
+  // ---- the trophy -------------------------------------------------------------
+  // The pink number on the trophy in the top bar: how many leaderboards the person signed in is in 1st place on. It's
+  // asked for once when the page opens and once when someone else starts playing, and the last person's number goes
+  // before the new one is asked for.
+  const TROPHY_ROOM = $('trophyLink').title;
+  let trophiesOf = null, trophyAsk = 0;
+  function showTrophies(n) {
+    $('trophyN').textContent = n ? String(n) : '';
+    $('trophyN').classList.toggle('hidden', !n);
+    const says = n ? `${TROPHY_ROOM}. You're in 1st place on ${n} leaderboard${n === 1 ? '' : 's'}.` : TROPHY_ROOM;
+    $('trophyLink').title = says;
+    $('trophyLink').setAttribute('aria-label', says);
+  }
+  async function paintTrophies() {
+    const token = ArcadeProfile.token() || '';
+    if (token === trophiesOf) return;
+    trophiesOf = token;
+    const now = ++trophyAsk;
+    showTrophies(0);
+    if (!token) return;
+    let n = 0;
+    try {
+      const r = await fetch('/api/trophies?summary=1', { headers: { 'X-Profile-Token': token }, cache: 'no-store' });
+      n = r.ok ? (await r.json()).gold || 0 : 0;
+    } catch { /* no number */ }
+    if (now === trophyAsk) showTrophies(n);
+  }
+  ArcadeProfile.onChange(paintTrophies);
+  paintTrophies();
+  // (Back from a game that brings this page back as it was left reloads it, profile.js, so a trophy won there shows.)
+
   // Every room being hosted anywhere in the arcade, refreshed every few seconds.
   const STATUS = { open: 'Join', live: 'Join game in progress?', playing: 'Playing now', full: 'Full' };
   // While a finger is on a row, or its menu is open, the list isn't rebuilt under it.
@@ -310,6 +341,7 @@
     const name = (info.name || '').trim();
     $('arcadeName').textContent = name ? name + ' ' : '';
     document.title = name ? `${name} Arcade` : 'Arcade';
+    document.fonts.load('800 20px Orbitron').then(fitPlainTitle, fitPlainTitle);
     // The admin page decides which games show. The order is the admin's,
     // unless sorting by most played is on (the default).
     if (!info.games) return;
@@ -813,6 +845,16 @@
       $('footLogo').appendChild(img);
       $('footLogo').classList.remove('hidden');
     }
+  }
+  // Without them, how wide the plain title is for each pixel of its lettering, so a phone can draw it as big as its
+  // room (index.html).
+  function fitPlainTitle() {
+    const h = $('arcadeTitle');
+    if (h.classList.contains('hidden')) return;
+    const words = document.createRange();
+    words.selectNodeContents(h);
+    const w = words.getBoundingClientRect().width / parseFloat(getComputedStyle(h).fontSize);
+    if (w) h.style.setProperty('--title-em', w.toFixed(3));
   }
   // The app's name as a see-through outline in the logo's pink-to-turquoise
   // blend, drawn on the logo's own 445-unit-tall canvas so its capitals sit

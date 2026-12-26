@@ -125,9 +125,10 @@
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Request failed');
     return res.json();
   }
-  async function apiPost(url, body) {
+  // keepalive: it finishes even when the page closes.
+  async function apiPost(url, body, { keepalive = false } = {}) {
     const res = await reach(url, {
-      method: 'POST',
+      method: 'POST', keepalive,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
@@ -288,6 +289,8 @@
   }
 
   function computeTileSize(cols) {
+    // On a TV the board has a side of the screen to itself (style.css), and the rows are what limits it.
+    if (TV) return Math.max(20, Math.min(76, Math.floor(((board.clientWidth || 560) - (cols - 1) * 6) / cols)));
     // clientWidth leaves out the scrollbar; innerWidth counts it, which made
     // the board a few pixels wider than a phone screen.
     const available = Math.min(document.documentElement.clientWidth - 24, 600);
@@ -337,6 +340,7 @@
         btn.className = 'key' + (k === 'enter' || k === 'back' ? ' wide' : '');
         btn.textContent = k === 'back' ? '⌫' : (k === 'enter' ? 'Enter' : k);
         btn.id = `key-${k}`;
+        if (k === 'q') btn.dataset.tvStart = '';   // (where the TV's highlight starts)
         btn.addEventListener('click', () => handleKey(k === 'back' ? 'Backspace' : (k === 'enter' ? 'Enter' : k)));
         row.appendChild(btn);
       });
@@ -376,7 +380,7 @@
     ArcadePaused.began('wordless', mine);
     run = '';
     away = 0;
-    ended = null;
+    ended = win = null;
     drawWord();
     loadPuzzle();
     updateHintUI();
@@ -401,6 +405,11 @@
   let run = '';         // the word's id among the kept ones, the same on every device
   let away = 0;         // how long the word had been played when the page went away, or 0
   let ended = null;     // once it's over: was it still this page's word?
+  // The word that was just solved, until its score is on its way: { sent (the answer to come), mine (ended's answer) }.
+  // The letters take a second to turn before the card saves it, and a page that closes meanwhile sends it then. (Not on
+  // a TV, which has to ask who played: there the word is only over once the letters have turned, and a TV that's
+  // turned off meanwhile has the word back, before its last guess.)
+  let win = null;
   const over = () => gameOver || guesses.length >= MAX_GUESSES || guesses[guesses.length - 1] === answer;
   const started = () => !!answer && !over() && (guesses.length > 0 || hintsUsed > 0);
   // (While a guess is turning over, its letters are still in guessSlots. The next row starts empty.)
@@ -419,7 +428,26 @@
     noWord();
     difficultyNote.textContent = 'This game was picked up somewhere else.';
   }
+  const scoreOf = r => ({ themeId: r.themeId, won: r.won, guesses: r.guesses, hintsUsed: r.hintsUsed, word: r.word, elapsedMs: r.elapsedMs, difficulty: r.difficulty });
+  const resultOf = won => ({ won, guesses: guesses.length, hintsUsed, elapsedMs: Date.now() - startTime, word: answer, themeId: currentTheme.id, difficulty });
+  // The word is over, so no other page gets it from here on.
+  function endWord(won) {
+    ended = ArcadePaused.finish('wordless', mine);
+    run = '';
+    if (!won || TV) return;
+    const it = win = { sent: null, mine: null };
+    ended.then(yes => { it.mine = yes; });
+  }
+  // (The arcade's answer can still be on its way, or have been cut off as the page closes, so the score names the page's
+  // copies and the arcade decides.)
+  function sendWin() {
+    const who = win && !win.sent && win.mine !== false && ended.here ? ArcadeEnd.boardWho() : null, r = who && resultOf(true);
+    if (!r || !(computeScoreClient(r) > 0)) return;
+    win.sent = apiPost('/api/leaderboard', { ...who, ...scoreOf(r), ...(ended.names ? { kept: ended.names } : {}) }, { keepalive: true });
+    win.sent.catch(() => { /* the card says so, if the page is still here */ });
+  }
   function leaveWord() {
+    sendWin();
     if (away || !started()) return;
     away = Math.max(1, Date.now() - startTime);
     keepWord();
@@ -435,7 +463,9 @@
     run = '';
     away = 0;
     guesses = [];
+    guessSlots = [];
     startTime = 0;
+    ended = win = null;
     clearTimeout(revealTimer);
     revealing = false;
     openDifficulty();
@@ -494,6 +524,7 @@
     guessSlots = new Array(wordLen).fill('');
     gameOver = false;
     lastResult = null;
+    ended = win = null;
     away = Math.max(1, d.elapsedMs);
     drawWord();
     puzzleToken++;
@@ -690,7 +721,7 @@
     const isLastGuess = guesses.length === MAX_GUESSES;
 
     revealing = true;
-    keepWord();
+    if ((isWin || isLastGuess) && !TV) endWord(isWin); else keepWord();
     revealTimer = setTimeout(() => {
       revealing = false;
       if (isWin) {
@@ -777,12 +808,10 @@
   function endGame(won) {
     gameOver = true;
     // (The word can have been picked up somewhere else since the last guess: then it, and its score, are there.)
-    ended = ArcadePaused.finish('wordless', mine);
-    run = '';
-    const elapsedMs = Date.now() - startTime;
-    const guessesUsed = guesses.length;
-    const score = computeScoreClient({ won, guesses: guessesUsed, hintsUsed, elapsedMs });
-    lastResult = { won, guesses: guessesUsed, hintsUsed, elapsedMs, score, word: answer, themeId: currentTheme.id, difficulty };
+    if (!ended) endWord(won);
+    const stillMine = ended, solved = win;
+    lastResult = resultOf(won);
+    lastResult.score = computeScoreClient(lastResult);
     const line = won ? "🎉 You got it! " + answer.toUpperCase() : "😔 Out of tries. The word was... " + answer.toUpperCase() + ".";
     showMessage(line, true);
     newGameBtn.style.display = "inline-block";
@@ -797,11 +826,9 @@
         ? ` · ${r.guesses} guess${r.guesses === 1 ? '' : 'es'} · ${r.hintsUsed} hint${r.hintsUsed === 1 ? '' : 's'} · ${secs}s`
         : ''),
       save: r.won && r.score > 0 ? async who => {
-        if (!(await ended)) throw new Error('This game was picked up somewhere else.');
-        const out = await apiPost('/api/leaderboard', {
-          ...who, themeId: r.themeId, won: r.won, guesses: r.guesses, hintsUsed: r.hintsUsed,
-          word: r.word, elapsedMs: r.elapsedMs, difficulty: r.difficulty
-        });
+        if (!(solved && solved.sent) && !(await stillMine)) throw new Error('This game was picked up somewhere else.');
+        const post = () => apiPost('/api/leaderboard', { ...who, ...scoreOf(r) }, { keepalive: true });
+        const out = await (solved ? solved.sent = solved.sent || post() : post());
         return { rank: out.rank, id: out.id, where: `on ${DIFFICULTIES[r.difficulty].label}` };
       } : null,
       noSave: 'Solve the word, like the wheel of... anyways, get on the board.',

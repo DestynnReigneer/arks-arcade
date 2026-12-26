@@ -194,7 +194,13 @@ window.ArcadePaused = (() => {
   // -> undefined when another tab is on it (only asked for with elsewhere: false).
   const saying = (stamp, fn, elsewhere = true) => {
     if (!navigator.locks || !navigator.locks.request) return fn();
-    return navigator.locks.request(`arcade.over.${stamp}`, elsewhere ? {} : { ifAvailable: true }, lock => (lock ? fn() : undefined));
+    // (A browser can have locks and still refuse the request, in some private windows. It's said without one then.)
+    let began = false;
+    const go = () => { began = true; return fn(); };
+    try {
+      return navigator.locks.request(`arcade.over.${stamp}`, elsewhere ? {} : { ifAvailable: true }, lock => (lock ? go() : undefined))
+        .catch(e => { if (began) throw e; return go(); });
+    } catch { return go(); }
   };
   function over(game, who, t, stamps, run = '') {
     const k = overKey(game, who), it = { stamps, run };
@@ -320,10 +326,15 @@ window.ArcadePaused = (() => {
 
   // A game that was kept while it was played is over: its copy goes. False when it had gone on somewhere else, so
   // the end of it, and its score, are that device's.
+  // For a page that closes before that's answered, the promise also says what's known already: here, whether this
+  // device's own copy was still this page's, and names, what the arcade needs to decide it with the score
+  // ({ stamps, run }, or null for a game it never had).
   function finish(game, who = owner()) {
-    const [stamp] = wasKept(keyFor(game, who));
+    const k = keyFor(game, who), stamps = [...wasKept(k)], local = read(k);
     began(game, who);
-    return stamp ? take(game, stamp, who) : Promise.resolve(true);
+    const here = !stamps.length || !works || (!!local && local.stamp === stamps[0]);
+    const names = stamps.length && local && local.run && online(who) ? { stamps, run: local.run } : null;
+    return Object.assign(stamps.length ? take(game, stamps[0], who) : Promise.resolve(true), { here, names });
   }
 
   // Is the game that's being played here still this device's? Asked now and then by a game that's only kept once in a

@@ -12,9 +12,29 @@ order they were clicked, and keep the rest pinned here.
 - **The profile button is 36 pixels on every phone** (it used to shrink to nothing at 360 wide), and the logo is as big as the
   room that leaves. `hub.js` says how wide the whole logo is (`--lock-w`), and `index.html` works out the rest (`--bit`).
 - **While a game is being hosted and the page is scrolled,** the LIVE button takes the trophy's place, because both don't fit.
+  They swap when LIVE is half faded in and can be tapped, so one of them is always there. Up to 350 wide only the helm
+  stands beside LIVE, because the logo would be 9 pixels tall.
+- **The trophy's pink number is back** (`paintTrophies` in `hub.js`): how many leaderboards the person signed in is in 1st
+  place on. It was lost by accident on 2026-11-14. It's asked for once a visit and once each time someone else plays.
+- **Without the owner's logos** the plain title (with `ARCADE_NAME` in front of it) gets smaller for its room, down to 10
+  pixels, and then ends in an ellipsis (`--title-em` from `hub.js`).
 - **A word solved while a second tab opens keeps its score:** only one tab at a time tells the arcade that a paused game is over
   (`saying` in `public/paused.js`, a browser lock named after the copy).
+  A browser that refuses the lock says it without one.
 - Tests: `test/browser/home-header.spec.js` and "a second tab opens" in `pickup-once.spec.js`.
+
+## Wordless on a TV, and the second its letters turn (2026-12-26)
+
+- **On a TV the board is on one side and the keyboard on the other,** so the category, the hints, all six rows and the whole
+  keyboard are on the screen at once, above the TV's name (`style.css`). The highlight starts on Q. Tests: `tv-size.spec.js`.
+- **A word is over when its last guess is in,** not once the letters have turned over, so a tab opened in that second doesn't
+  take it (`endWord` in `public/app.js`). The card still comes after the letters.
+- **A page that closes in that second sends the score then** (`sendWin`), so it's always the score that's kept and never the
+  word. That score names the page's copies (`kept`), and the arcade decides whose word it was and saves it
+  in one go (`endedBy` in `arcade/paused.js`). A TV has to ask who played first, so there the word is only over once the
+  letters have turned: turned off before that, it has the word back, before its last guess.
+- **A word that went to another device** leaves nothing typed behind, so the TV's screen saver can come on.
+- Tests: `pickup-once.spec.js`, `tv-idle.spec.js` and `test/continue.test.js`.
 
 ## Six new easter eggs (2026-12-26)
 
@@ -3083,7 +3103,7 @@ The maintainer's call, the same in all three ARKS apps, from an approved mockup.
 Built from the mockup the maintainer approved, with their answers to its three questions.
 
 - **The trophy** sits beside who's playing in the home page's top bar and opens `trophies.html`. Its pink number is
-  how many boards the person playing is #1 on (`GET /api/trophies?summary=1`, painted by `public/hub.js`).
+  how many leaderboards the person playing is in 1st place on (`GET /api/trophies?summary=1`, painted by `public/hub.js`).
 - **The page** (`public/trophies.*`): the Trophy Shelf (boards you're #1 on, top 3 on, and on), your closest climb
   (the smallest real gap to the score right above yours, with Go get it), filters (Every game, Only mine and the four
   kinds of game), and one card per game with its boards. A board opens to its top 10 with a Play button. A guest sees

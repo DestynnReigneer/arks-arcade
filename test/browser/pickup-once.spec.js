@@ -223,6 +223,95 @@ test('a word solved while a second tab opens is scored, and the second tab doesn
   await one.close();
 });
 
+// A word is over the moment its last guess is in, not once the letters have turned over: whatever happens in that second,
+// it's scored once and doesn't open again.
+const scores = (page, word) => page.evaluate(async w => (await (await fetch('/api/leaderboard?theme=all&difficulty=normal&limit=500')).json()).filter(r => r.word === w).length, word);
+test('a tab opened while the winning letters turn doesn\'t take the word', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  await openPage(one.page, '/wordless.html');
+  await start(one.page);
+  await wrongGuess(one.page);
+  await expect.poll(async () => ((await onArcade(one.page)).paused || {}).detail).toBe('Paused after 1 guess');
+  const word = await answer(one.page);
+  const two = await one.ctx.newPage();
+  await quietFonts(two);
+  await openPage(two, '/trophies.html');
+  const posted = scored(one.page), over = one.page.waitForResponse(r => /api\/paused\/wordless/.test(r.url()) && r.request().method() === 'DELETE', { timeout: 900 });
+  await solve(one.page);
+  await over;   // (well before the letters are done)
+  await expect(one.page.locator('.ew-card')).toBeHidden();
+  await openPage(two, '/wordless.html');
+  await expect(two.locator('.difficulty-choice', { hasText: 'Normal' })).toBeVisible();
+  expect(await answer(two)).not.toBe(word);
+  expect((await posted).status()).toBe(201);
+  await expect(one.page.locator('.ew-card')).toContainText('Saved as');
+  await one.close();
+});
+for (const [when, slow] of [['', false], [' before the arcade said the word was its own', true]]) {
+  test(`a page that closes while the winning letters turn${when} still gets its score, once`, async ({ browser }) => {
+    test.slow();
+    const one = await open(browser, '/wordless.html');
+    await clean(one.page);
+    await openPage(one.page, '/wordless.html');
+    await start(one.page);
+    await wrongGuess(one.page);
+    await expect.poll(async () => ((await onArcade(one.page)).paused || {}).detail).toBe('Paused after 1 guess');
+    const word = await answer(one.page), before = await scores(one.page, word);
+    // (Held up, the word that it's over never leaves the page.)
+    if (slow) await one.page.route('**/api/paused/wordless*', async r => { if (r.request().method() === 'DELETE') await new Promise(x => setTimeout(x, 4000)); await r.continue().catch(() => {}); });
+    // (What a page sends as it closes isn't told to the test, so the page writes it down.)
+    await one.page.evaluate(() => { const real = window.fetch; window.fetch = (u, o = {}) => { if (/api\/leaderboard/.test(u) && o.method === 'POST') sessionStorage.setItem('sent', o.body); return real(u, o); }; });
+    await solve(one.page);
+    if (!slow) await one.page.waitForTimeout(400);
+    await one.page.evaluate(() => { location.href = '/trophies.html'; });
+    await one.page.waitForURL(/trophies/);
+    expect(await one.page.evaluate(() => !!JSON.parse(sessionStorage.getItem('sent')).kept)).toBe(true);
+    const two = await one.ctx.newPage();
+    await quietFonts(two);
+    await openPage(two, '/wordless.html');
+    await expect.poll(() => scores(two, word)).toBe(before + 1);
+    await expect.poll(async () => (await onArcade(two)).paused).toBe(null);
+    expect(await answer(two)).not.toBe(word);
+    await two.waitForTimeout(3000);
+    expect(await scores(two, word)).toBe(before + 1);
+    await one.close();
+  });
+}
+test('hidden while the winning letters turn, and looked at again: one score, and the card says so', async ({ page }) => {
+  await quietFonts(page);
+  await openPage(page, '/wordless.html');
+  await page.getByRole('button', { name: /Play as a guest/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await start(page);
+  await wrongGuess(page);
+  let posts = 0;
+  page.on('request', r => { if (/api\/leaderboard/.test(r.url()) && r.method() === 'POST') posts++; });
+  await solve(page);
+  await hide(page, true);
+  await expect.poll(() => posts).toBe(1);
+  await hide(page, false);
+  await expect(page.locator('.ew-card')).toContainText('Saved as', { timeout: 15000 });
+  expect(posts).toBe(1);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.wordless')))).toEqual([]);
+});
+test('a browser that refuses its locks still tells the arcade the word is over', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  await one.page.addInitScript(() => { navigator.locks.request = () => Promise.reject(new DOMException('no', 'SecurityError')); });
+  await openPage(one.page, '/wordless.html');
+  await start(one.page);
+  await wrongGuess(one.page);
+  await expect.poll(async () => ((await onArcade(one.page)).paused || {}).detail).toBe('Paused after 1 guess');
+  const posted = scored(one.page);
+  await solve(one.page);
+  expect((await posted).status()).toBe(201);
+  expect((await onArcade(one.page)).paused).toBe(null);
+  await one.close();
+});
+
 // The end of a word can get lost too. The device says it again the next time it looks for a paused word.
 for (const lost of ['only the end', 'the last guesses and the end']) {
   test(`a word that was solved while the arcade missed ${lost} doesn't open or score again`, async ({ browser }) => {

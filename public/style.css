@@ -450,7 +450,28 @@ header h1 span#titleSuffix { color: var(--accent); }
 
 /* ---- on a TV (tv.js puts .tv on <html>): the keyboard on the screen is how
    you type, so its keys are big targets for the remote's highlight. */
-html.tv #tvHint { text-align: center; font-size: 13px; opacity: 0.7; margin: 10px 0 0; }
-html.tv .key { min-height: 46px; font-size: 18px; }
-html.tv .key.wide { max-width: 90px; font-size: 13px; }
-html.tv #board { --tile-size: 54px !important; }
+html.tv #tvHint { text-align: center; font-size: 13px; opacity: 0.7; margin: 6px 0 0; }
+html.tv .key { min-height: 46px; max-width: 41px; padding: 0; font-size: 18px; }
+html.tv .key.wide { max-width: 72px; font-size: 13px; }
+/* The board on one side and everything the remote uses on the other, so it's all on the screen at once: the
+   category, the hints, the six rows and the whole keyboard, above the TV's own bar. */
+html.tv body {
+  display: grid; max-width: 1280px; width: 100%; column-gap: 32px; justify-items: center; align-content: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto auto auto auto auto 1fr;
+  grid-template-areas: "bar bar" "head head" "board title" "board status" "board hints" "board again" "board keys" "board tip" "board .";
+}
+html.tv .ah-spacer { grid-area: bar; height: 60px; }
+html.tv header { grid-area: head; max-width: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 0 8px; }
+html.tv #headerTop { gap: 14px; }
+html.tv #subtitle { display: none; }
+html.tv #themeBar { margin: 0; flex-wrap: nowrap; }
+html.tv #themeSelect { max-width: 260px; }
+html.tv #board { grid-area: board; width: 100%; margin: 14px 0 0; padding: 0; align-content: start; }
+html.tv #puzzleTitle { grid-area: title; margin: 14px 0 0; }
+html.tv #statusBar { grid-area: status; margin-top: 10px; padding: 0; min-height: 34px; }
+html.tv #hintList { grid-area: hints; margin: 4px 0 0; width: 100%; }
+html.tv #newGameBtn { grid-area: again; margin-top: 8px; }
+html.tv #keyboard { grid-area: keys; margin-top: 14px; padding: 0; }
+html.tv .key-row { margin-bottom: 6px; }
+html.tv #tvHint { grid-area: tip; }
