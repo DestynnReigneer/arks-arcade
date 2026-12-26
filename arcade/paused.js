@@ -76,7 +76,7 @@ db.db.exec(`
 // aside: the older games, newest first, as [{ state, detail, stamp, at, run, far }].
 // run, far: only for a game that stays here while it's played (a Tower Defense Campaign): which one it is, on every
 // device, and how far along this copy is. There's never more than one copy of the same one.
-// done: the runs that are over (won, lost, ended or started over), newest first.
+// done: the runs that are over (won, lost, ended or started over), newest first, each with the copy that ended it.
 for (const col of ["stamp TEXT NOT NULL DEFAULT ''", "gone TEXT NOT NULL DEFAULT ''", "aside TEXT NOT NULL DEFAULT '[]'", "went TEXT NOT NULL DEFAULT '[]'", "run TEXT NOT NULL DEFAULT ''", 'far INTEGER NOT NULL DEFAULT 0', "done TEXT NOT NULL DEFAULT '[]'"]) {
   try { db.db.exec(`ALTER TABLE paused_games ADD COLUMN ${col}`); } catch { /* already there */ }
 }
@@ -91,6 +91,8 @@ const rowOf = (profileId, game) => db.db.prepare('SELECT state, detail, stamp, g
 
 const texts = json => { try { const v = JSON.parse(json || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : []; } catch { return []; } };
 const doneOf = row => texts(row && row.done);
+// (One is 'run:stamp'. The first ones were only 'run'.)
+const isRun = run => x => x === run || x.startsWith(`${run}:`);
 // The stamps of the copies that went. The version before this one writes only `gone`, so that one counts too.
 function wentOf(row) {
   const list = texts(row && row.went);
@@ -141,7 +143,7 @@ const listOf = row => [...(row && row.state ? [{ state: row.state, detail: row.d
 function keep(profileId, game, text, detail, stamp = '', { replaces = null, older = false, run = '', far = 0 } = {}) {
   const row = rowOf(profileId, game), went = wentOf(row), done = doneOf(row);
   if (stamp && went.includes(stamp)) return false;
-  if (run && done.includes(run)) return false;
+  if (run && done.some(isRun(run))) return false;
   const had = listOf(row);
   // (It got here before, and the page never heard so.)
   if (run && had.some(x => x.stamp === stamp)) return true;
@@ -168,7 +170,7 @@ function drop(profileId, game, stamp = '') {
   if (!it) return false;
   // (The newest to go is first: it's the one the version before this reads.)
   const went = [it.stamp, ...wentOf(row).filter(x => x !== it.stamp)].slice(0, WENT_MAX);
-  const done = it.run ? [it.run, ...doneOf(row).filter(x => x !== it.run)].slice(0, DONE_MAX) : doneOf(row);
+  const done = it.run ? [`${it.run}:${it.stamp}`, ...doneOf(row).filter(x => !isRun(it.run)(x))].slice(0, DONE_MAX) : doneOf(row);
   write(profileId, game, had.filter(x => x !== it), went, done);
   return true;
 }
@@ -176,8 +178,20 @@ function drop(profileId, game, stamp = '') {
 // (run: the game it's a copy of, when that one is kept while it's played. Once that's over, so is every copy of it.)
 function isGone(profileId, game, stamp, run = '') {
   const row = rowOf(profileId, game);
-  return !!stamp && (wentOf(row).includes(stamp) || (!!run && doneOf(row).includes(run)));
+  return !!stamp && (wentOf(row).includes(stamp) || (!!run && doneOf(row).some(isRun(run))));
 }
+// A page that closes the moment its game is won sends the score before it hears whether the game was still its own, so
+// the score brings the page's copies along and this decides both at once: the copy goes, and the score counts only if
+// nobody else went on with the game. (The page's own word that it's over can have got here first.)
+function endedBy(profileId, game, stamps, run) {
+  const row = rowOf(profileId, game), it = listOf(row).find(x => stamps.includes(x.stamp));
+  if (it) return drop(profileId, game, it.stamp);
+  const was = doneOf(row).find(isRun(run));
+  if (was) return stamps.includes(was.slice(run.length + 1));
+  return !listOf(row).some(x => x.run === run) && !wentOf(row).includes(stamps[0]);
+}
+const areStamps = v => Array.isArray(v) && v.length > 0 && v.length <= REPLACES_MAX + 1 && v.every(s => typeof s === 'string' && STAMP.test(s));
+const isKept = v => !!v && typeof v === 'object' && areStamps(v.stamps) && typeof v.run === 'string' && STAMP.test(v.run);
 
 // Everything one person has paused, for the home page's Continue row.
 function mine(profileId) {
@@ -235,4 +249,4 @@ router.delete('/:game', (req, res) => {
   res.json({ ok: true, had: drop(req.profile.id, req.params.game, stamp), gone });
 });
 
-module.exports = { router, GAMES, get, look, keep, drop, mine };
+module.exports = { router, GAMES, get, look, keep, drop, mine, endedBy, isKept };

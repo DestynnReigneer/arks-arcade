@@ -104,6 +104,32 @@ test('How to play over a game stands still, and Sudoku and Clueless wait for you
   }
 });
 
+test('Wordless: still again once the word went to another tab in the middle of a guess', async ({ page, context }) => {
+  await open(page, '/wordless.html');
+  const word = await (async () => {
+    await page.locator('.difficulty-choice').nth(1).click();
+    await expect(page.locator('.board-row')).toHaveCount(6);
+    return page.evaluate(() => WordlessTest.answer());
+  })();
+  const guess = () => page.evaluate(w => { const l = 'qxzjv'.split('').find(c => !w.includes(c)); for (let i = 0; i < w.length; i++) document.getElementById(`key-${l}`).click(); document.getElementById('key-enter').click(); }, word);
+  await guess();
+  await page.waitForTimeout(word.length * 250 + 500);
+  expect(await page.evaluate(() => window.arksTvIdle())).toMatch(/^wait:/);
+  const two = await context.newPage();
+  await open(two, '/wordless.html');
+  await expect.poll(() => two.evaluate(() => WordlessTest.answer())).toBe(word);
+  await guess();
+  await expect(page.locator('#difficultyNote')).toHaveText('This game was picked up somewhere else.');
+  expect(await page.evaluate(() => window.arksTvIdle())).toMatch(/^still:/);
+  // (Nothing left over for the next test.)
+  await two.evaluate(async () => {
+    const h = { 'X-Profile-Token': ArcadeProfile.token() || '' }, d = await (await fetch('/api/paused/wordless', { headers: h })).json();
+    if (d.paused) await fetch(`/api/paused/wordless?stamp=${d.paused.stamp}`, { method: 'DELETE', headers: h });
+  });
+  await two.goto('about:blank');
+  await two.close();
+});
+
 test('Wordless: still until the first letter', async ({ page }) => {
   await open(page, '/wordless.html');
   expect(await answer(page)).toBe('still:0');

@@ -397,6 +397,20 @@ async function run({ base }) {
       (await api('/api/paused/wordless', 'GET', null, Cy.h)).data.paused === null);
     const late = (await take('word0x4', 'runword0')).data;
     ok('…or be finished a second time', late.had === false && late.gone === true, JSON.stringify(late));
+    // A page that closed as its word was solved: the score names the page's copies, and counts if nobody else went on.
+    const win = (stamps, run) => api('/api/leaderboard', 'POST', { profileToken: Cy.h['X-Profile-Token'], themeId: 'classic', won: true, guesses: 2, hintsUsed: 0, word: 'plant', elapsedMs: 9000, difficulty: 'normal', kept: { stamps, run } });
+    const there = async () => (await api('/api/paused/wordless', 'GET', null, Cy.h)).data.paused;
+    await word('closea1', [], 'runclose1');
+    ok('a score that names its kept word ends that word', (await win(['closea2', 'closea1'], 'runclose1')).status === 201 && (await there()) === null);
+    await word('closeb1', [], 'runclose2');
+    await take('closeb1', 'runclose2');
+    ok('…and counts when the page\'s word that it was over got there first', (await win(['closeb1'], 'runclose2')).status === 201);
+    await word('closec1', [], 'runclose3');
+    await word('closec2', ['closec1'], 'runclose3');
+    ok('…but not when another device went on with it', (await win(['closec1'], 'runclose3')).status === 409 && (await there()).stamp === 'closec2');
+    await take('closec2', 'runclose3');
+    ok('…or finished it', (await win(['closec1'], 'runclose3')).status === 409 && (await word('closec3', [], 'runclose3')).data.kept === false);
+    ok('…and one the arcade never got counts', (await win(['closed1'], 'runclose4')).status === 201);
     await word('fresh0', [], 'runfresh');
     ok('a copy that gets there twice is taken twice', (await word('fresh0', [], 'runfresh')).data.kept === true && (await take('fresh0')).data.had === true);
   }

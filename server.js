@@ -543,6 +543,11 @@ app.post('/api/leaderboard', leaderboardLimiter, (req, res) => {
   if (!theme) {
     return res.status(400).json({ error: 'Unknown theme.' });
   }
+  // kept: a page that closed as its word was solved (arcade/paused.js, endedBy).
+  const kept = require('./arcade/paused');
+  if (won && profile && kept.isKept(body.kept) && !kept.endedBy(profile.id, 'wordless', body.kept.stamps, body.kept.run)) {
+    return res.status(409).json({ error: 'This game was picked up somewhere else.' });
+  }
 
   // A guest's name and avatar are kept like a profile's, with no profile id.
   const { firstPlace, takesFirst } = require('./arcade/trophies');

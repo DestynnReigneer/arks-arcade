@@ -126,6 +126,71 @@ test('the remote and a finger land where they should on a TV that says it\'s 960
   await context.close();
 });
 
+// Wordless: the board and the keyboard side by side, so all of it is on the screen at once, for the shortest words and the
+// longest, with three hints showing (a long clue among them).
+test('Wordless is on the TV\'s screen all at once, and the remote starts on the keyboard', async ({ browser }) => {
+  test.setTimeout(300000);
+  const words = ['cat', 'boat', 'plant', 'orange', 'kitchen', 'elephant', 'crocodile', 'strawberry'];
+  for (const size of [BIG, SMALL[0]]) {
+    const { context, page } = await tvAt(browser, size);
+    let word = '';
+    // (A word that's begun is kept, and would open again instead of the next one.)
+    await page.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('paused')) localStorage.removeItem(k); });
+    await page.route('**/api/paused/wordless*', r => r.fulfill({ json: { paused: null, gone: '', went: [], waiting: 0, kept: true, had: true } }));
+    await page.route('**/api/themes*', r => r.fulfill({ json: [{ id: 'classic', label: 'Classic', emoji: '🔤', subject: 'Word', words: [word] }] }));
+    await page.route('**/api/wordless/hints*', r => r.fulfill({ json: { category: 'Something you see every day', clue: 'You would look for one of these in the kitchen, in the garden or beside the sea, and it is hard to miss once you know what it looks like', endsLike: 'banana' } }));
+    for (word of size === BIG ? words : ['cat', 'kitchen', 'strawberry']) {
+      await openPage(page, '/wordless.html');
+      const level = [4, 6, 8, 10].findIndex(n => word.length <= n) + 1;
+      await expect(page.locator('#difficultyOverlay')).toBeVisible();
+      await page.locator(`.difficulty-choice:nth-child(${level})`).click();
+      await expect(page.locator('#key-q')).toBeFocused();
+      await page.keyboard.press('ArrowUp');
+      await expect(page.locator('#hintBtn')).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(page.locator('.key:focus')).toHaveCount(1);
+      await page.locator('#key-q').focus();
+      // One wrong guess, typed with OK on the key the highlight is on, and the three hints.
+      const letter = 'qw'.split('').find(l => !word.includes(l));
+      if (letter === 'w') await page.keyboard.press('ArrowRight');
+      for (let i = 0; i < word.length; i++) await page.keyboard.press('Enter');
+      await page.evaluate(() => document.getElementById('key-enter').click());
+      await page.waitForTimeout(word.length * 250 + 400);
+      for (let i = 0; i < 3; i++) await page.evaluate(() => document.getElementById('hintBtn').click());
+      await expect(page.locator('#hintList li')).toHaveCount(3);
+      await page.waitForTimeout(400);
+      const got = await page.evaluate(() => {
+        const box = e => { const r = e.getBoundingClientRect(); return { what: e.id || e.className, left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+        const all = [...document.querySelectorAll('#puzzleTitle, #hintBtn, #hintList li, .tile, .key, #tvHint')].map(box);
+        const bar = box(document.querySelector('.ah')), foot = box(document.getElementById('tvBar'));
+        const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        return {
+          scrolled: scrollY, tiles: document.querySelectorAll('.tile').length, small: Math.min(...all.filter(b => /tile/.test(b.what)).map(b => b.right - b.left)),
+          outside: all.filter(b => b.left < innerWidth * 0.05 - 1 || b.right > innerWidth * 0.95 + 1 || b.top < bar.bottom || b.bottom > innerHeight * 0.95).map(b => b.what),
+          covered: all.filter(b => over(b, foot)).map(b => b.what),
+          touching: all.filter((a, i) => all.some((b, k) => k > i && over(a, b))).map(b => b.what)
+        };
+      });
+      expect(got, `${word} at ${size.viewport.width}`).toMatchObject({ scrolled: 0, tiles: word.length * 6, outside: [], covered: [], touching: [] });
+      expect(got.small).toBeGreaterThan(60);
+      if (process.env.SIZE_SHOTS) await page.screenshot({ path: `${process.env.SIZE_SHOTS}/wordless-${size.viewport.width}-${word.length}.png` });
+      if (word.length === 3) {
+        // Everything there is to press can be reached with the arrows, and it's all in sight on the way.
+        const met = new Set();
+        const go = async (key, times) => { for (let i = 0; i < times; i++) { await page.keyboard.press(key); met.add(await page.evaluate(() => document.activeElement.id || document.activeElement.className)); } };
+        await go('ArrowDown', 2);
+        await go('ArrowRight', 7);
+        await go('ArrowUp', 3);
+        await go('ArrowRight', 3);
+        await go('ArrowLeft', 6);
+        for (const id of ['key-enter', 'difficultyBtn', 'themeSelect', 'helpBtn', 'leaderboardBtn']) expect([...met], id).toContain(id);
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      }
+    }
+    await context.close();
+  }
+});
+
 test('a small TV\'s own browser gets the whole width too', async ({ browser }) => {
   const context = await browser.newContext({ ...SMALL[0], userAgent: TV_UA.replace(/ ARKS-TV.*/, ''), baseURL: `http://localhost:${PORT}` });
   const page = await context.newPage();
