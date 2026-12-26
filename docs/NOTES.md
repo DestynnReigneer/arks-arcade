@@ -53,6 +53,21 @@ moves a kid out when the host switches to the unfiltered words.
 - Tests: `test/removals.test.js`, `test/tv-party-arksid.test.js` (kids' devices), `test/restart.test.js`, and
   `test/browser/remove-player.spec.js` and `join-reload.spec.js`.
 
+## Chess keeps a game on one device (2026-12-26)
+
+Leaving a game against the computer, or one two players share a device for, used to end it, after asking. Now Back asks
+nothing: the game waits on the setup screen behind Continue paused game, and Start asks before it's erased.
+
+- **It's kept like a paused game** (`public/paused.js`, `chess-here` in `GAMES` of `arcade/paused.js`): on the device, and with
+  the profile of someone signed in, so it's in Continue and opens on any of their devices. Hiding or closing the page
+  keeps it too, and a copy is only handed out once.
+- **It's kept as the list of its moves** and played through again when it opens (`replay` in `public/chess.js`), so it can
+  only be a position a real game got to. Undo works on it, and the suggestions used still count.
+- **Leaving while the computer is thinking** (or a piece is still moving): the move that comes after belongs to a game
+  that isn't on the board anymore, and is dropped. The computer thinks again when the game is back.
+- Games on several devices are rooms, as before (`chess/rooms.js`).
+- Tests: `test/browser/chess-keep.spec.js` and `test/continue.test.js`.
+
 ## A page left open says when its sign-in ended (2026-12-25)
 
 - `watchSignIn` in `public/profile.js` asks when someone comes back to the page, when another tab changes who's playing,
