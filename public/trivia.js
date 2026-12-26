@@ -385,7 +385,7 @@
     S.es = new EventSource(`/api/trivia/rooms/${code}/events?playerId=${encodeURIComponent(playerId)}&token=${encodeURIComponent(token)}`);
     S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The card saying who removed them and why comes from removal.js.
-    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.news(); else toast('The host removed you from the lobby.'); });
+    S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.'); });
     // The same person opened the game on another device (or in another tab), so this one is out of it.
     const moved = () => { stopTimer(); ArcadeEnd.clear(); leaveRoom(); show('setup'); ArcadeLive.elsewhere('trivia', code, enterRoom, deviceHeaders()); };
     S.es.addEventListener('taken', moved);

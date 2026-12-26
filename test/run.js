@@ -67,6 +67,7 @@ const SUITES = [
   ['tv-party', require('./tv-party.test.js')],
   ['party-lobby', require('./party-lobby.test.js')],
   ['removals', require('./removals.test.js')],
+  ['lobby-chat', require('./lobby-chat.test.js')],
   ['points', require('./points.test.js')],
   ['bell-kit', require('./bell-kit.test.js')],
   ['discord-address', require('./discord-address.test.js')]
@@ -171,6 +172,7 @@ function resetTestDb() {
     'test-arksid.db', 'test-arksid.db-journal', 'test-arksid.db-wal', 'test-arksid.db-shm',
     'test-limits.db', 'test-limits.db-journal', 'test-limits.db-wal', 'test-limits.db-shm',
     'test-seats.db', 'test-seats.db-journal', 'test-seats.db-wal', 'test-seats.db-shm',
+    'test-bans.db', 'test-bans.db-journal', 'test-bans.db-wal', 'test-bans.db-shm',
     'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm',
     'test-renew.db', 'test-renew.db-journal', 'test-renew.db-wal', 'test-renew.db-shm',
     'test-hold.db', 'test-hold.db-journal', 'test-hold.db-wal', 'test-hold.db-shm',
@@ -289,6 +291,16 @@ ${'='.repeat(60)}`);
     const seatsResult = await require('./seats.test.js').run({ base: SEATS_BASE });
     total += seatsResult.pass + seatsResult.fail;
     failed += seatsResult.fail;
+
+    // Bans sit people down in a lobby of every game many times over, so they get an arcade of their own too.
+    console.log(`\n${'='.repeat(60)}\n  bans\n${'='.repeat(60)}`);
+    await stopServer(server3);
+    const BANS_PORT = process.env.TEST_PORT ? PORT + 3 : await freePort();
+    server3 = await startServer(BANS_PORT, { RAMBLER_DB: 'test-bans.db' });
+    await waitForHealth(`http://localhost:${BANS_PORT}`);
+    const bansResult = await require('./bans.test.js').run({ base: `http://localhost:${BANS_PORT}` });
+    total += bansResult.pass + bansResult.fail;
+    failed += bansResult.fail;
   } catch (e) {
     console.error('\nRUNNER FAILED:', e.message);
     failed++;

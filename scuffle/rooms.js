@@ -21,6 +21,8 @@ const adultJoin = require('../arcade/adult-join');
 const oldKid = p => ('kid' in p ? !!p.kid : !p.adultSignin);
 const store = require('../arcade/room-store')('scuffle');
 const clock = require('../arcade/room-clock');
+// The lobby has a chat while everyone waits. It isn't there during the game.
+const chat = require('../arcade/room-chat').create('scuffle');
 
 const rooms = new Map();
 const MAX_ROOMS = 200;
@@ -62,7 +64,8 @@ function newPlayer(r, name) {
 // screen: this device (a TV) hosts and shows the game, and doesn't play.
 // profile: { id, name } when the host has one.
 // kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
-function create({ name, settings, screen = false, profile = null, kid = false }) {
+// dev: the key of the device making it, for a ban (arcade/removals.js).
+function create({ name, settings, screen = false, profile = null, kid = false, dev = null }) {
   if (rooms.size >= MAX_ROOMS) sweep();
   if (rooms.size >= MAX_ROOMS) throw fail('Too many games running right now. Try again later.', 503);
   const r = {
@@ -80,6 +83,7 @@ function create({ name, settings, screen = false, profile = null, kid = false })
   const host = newPlayer(r, name || 'Host');
   host.profileId = profile ? profile.id : null;
   host.kid = !!kid;
+  host.dev = dev || null;
   r.players.push(host);
   r.hostId = host.id;
   rooms.set(r.code, r);
@@ -96,7 +100,7 @@ function pack(r) {
     code: r.code, settings: r.settings, phase: r.phase, hostId: r.hostId,
     players: r.players.map(p => ({
       id: p.id, token: p.token, was: p.was || [], name: p.name, score: p.score, found: [...p.found], roundScore: p.roundScore,
-      done: p.done, joinedAt: p.joinedAt, kid: !!p.kid, profileId: p.profileId || null, dev: p.dev || null
+      done: p.done, joinedAt: p.joinedAt, kid: !!p.kid, profileId: p.profileId || null, dev: p.dev || null, muted: !!p.muted
     })),
     screen: r.screen ? { id: r.screen.id, token: r.screen.token, name: r.screen.name, kid: !!r.screen.kid } : null,
     rounds: r.rounds, index: r.index, endsAt: r.endsAt, firstFull: r.firstFull, history: r.history,
@@ -108,7 +112,7 @@ function pack(r) {
 // gets the time it had left when it was last written down, because the clock
 // stood still while the arcade was away. -> how many came back.
 function restore(now = Date.now()) {
-  return store.restoreEach(({ code, data, savedAt }) => {
+  const back = store.restoreEach(({ code, data, savedAt }) => {
     const good = typeof data.code === 'string' && data.code === code && !rooms.has(code) && Array.isArray(data.players) &&
       data.settings && ['lobby', 'playing', 'reveal', 'over'].includes(data.phase) && (data.players.length || data.screen);
     if (!good || now - (Number(data.lastActivity) || savedAt) > TTL_MS) return false;
@@ -118,7 +122,7 @@ function restore(now = Date.now()) {
         id: String(p.id), token: String(p.token), was: seats.readWas(p.was), name: cleanName(p.name, 'Player'), score: Number(p.score) || 0,
         found: new Map(Array.isArray(p.found) ? p.found : []), roundScore: Number(p.roundScore) || 0, done: !!p.done,
         clients: 0, joinedAt: Number(p.joinedAt) || now, kid: oldKid(p),
-        profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null
+        profileId: p.profileId || null, dev: typeof p.dev === 'string' && /^[a-f0-9]{32}$/.test(p.dev) ? p.dev : null, muted: !!p.muted
       })),
       screen: data.screen ? { id: String(data.screen.id), token: String(data.screen.token), name: cleanName(data.screen.name, 'TV'), clients: 0, screen: true, kid: !!data.screen.kid } : null,
       rounds: Array.isArray(data.rounds) ? data.rounds : [], index: Number.isInteger(data.index) ? data.index : -1,
@@ -136,6 +140,8 @@ function restore(now = Date.now()) {
     rooms.set(code, r);
     return true;
   });
+  chat.keepOnly([...rooms.keys()]);
+  return back;
 }
 
 function room(code) {
@@ -201,8 +207,29 @@ function join(code, name, kid = false, profile = null, dev = null) {
   p.profileId = profile ? profile.id : null;
   p.dev = dev || null;
   r.players.push(p);
+  if (r.phase === 'lobby') chat.note(r.code, `${p.name} joined`);
   touch(r);
   return { code: r.code, playerId: p.id, token: p.token };
+}
+
+// A message in the lobby's chat (arcade/room-chat.js). Everyone in the lobby can write one, until the game starts.
+function say(code, playerId, token, text) {
+  const r = room(code);
+  const p = authenticate(r, playerId, token);
+  if (r.phase !== 'lobby') throw fail('The game has already started.', 409);
+  chat.say(r.code, { seat: p.id, name: p.screen ? 'TV' : p.name, muted: !!p.muted, family: r.settings.dictionary !== 'adult',
+    tell: { to: r.players.filter(x => x.profileId && !(x.clients > 0)).map(x => x.profileId), from: p.profileId || null, game: 'Shuffle Scuffle', url: `/scuffle.html?join=${r.code}` } }, text);
+  touch(r);
+}
+// The host turning someone's messages off or back on.
+function mute(code, playerId, token, target, on) {
+  const r = room(code);
+  requireHost(r, authenticate(r, playerId, token));
+  const t = r.players.find(p => p.id === target);
+  if (!t) throw fail('That player already left.', 400);
+  if (t.id === r.hostId) throw fail('Choose someone else in the game.', 400);
+  t.muted = !!on;
+  touch(r);
 }
 
 // Who a seat is, for the host asking (arcade/removals.js).
@@ -229,10 +256,10 @@ function remove(code, playerId, token, target, made) {
     try { c.res.write(`event: removed\ndata: ${JSON.stringify(done ? { removal: done.id } : {})}\n\n`); c.res.end(); } catch { /* gone */ }
     r.clients.delete(c);
   }
-  r.notice = { id: makeId(), at: Date.now(), text: `${who.player.name} was removed.` };
+  chat.note(r.code, `${who.player.name} was removed.`);
   touch(r);
 }
-require('../arcade/removals').register('scuffle', { title: 'Shuffle Scuffle', find, remove, chat: false });
+require('../arcade/removals').register('scuffle', { title: 'Shuffle Scuffle', find, remove });
 
 function updateSettings(code, playerId, token, settings = {}) {
   const r = room(code);
@@ -241,6 +268,7 @@ function updateSettings(code, playerId, token, settings = {}) {
   const next = cleanSettings({ ...r.settings, ...settings });
   const turningAdult = next.dictionary === 'adult' && r.settings.dictionary !== 'adult';
   if (turningAdult) moveOutForAdultWords(r);
+  if (next.dictionary !== 'adult' && r.settings.dictionary === 'adult') chat.familyNow(r.code);
   r.settings = next;
   touch(r);
 }
@@ -284,6 +312,7 @@ function lobbies(profile = null) {
 }
 
 function start(code, playerId, token) {
+  require('../arcade/removals').tidy('scuffle', code);
   const r = room(code);
   requireHost(r, authenticate(r, playerId, token));
   if (r.phase === 'playing' || r.phase === 'reveal') throw fail('A game is already going.', 409);
@@ -364,7 +393,11 @@ function leave(code, playerId, token) {
   if (p.screen) { close(r); return; }
   r.players = r.players.filter(x => x.id !== p.id);
   if (!r.players.length && !r.screen) { close(r); return; }
-  if (r.hostId === p.id) r.hostId = r.players.slice().sort((a, b) => a.joinedAt - b.joinedAt)[0].id;
+  if (r.hostId === p.id) {
+    const next = r.players.slice().sort((a, b) => a.joinedAt - b.joinedAt)[0];
+    r.hostId = next.id;
+    next.muted = false;   // nobody could turn the new host's messages back on
+  }
   touch(r);
 }
 
@@ -382,6 +415,9 @@ function snapshot(r, viewerId) {
     screen: !!r.screen, isScreen: !!(r.screen && r.screen.id === viewerId),
     // Something everyone still in the room should read once (who was moved out, and why).
     notice: r.notice && Date.now() - r.notice.at < NOTICE_MS ? { id: r.notice.id, text: r.notice.text } : null,
+    // The lobby's chat, and whether the host turned yours off.
+    muted: !!(me && me.muted),
+    chat: r.phase === 'lobby' ? chat.list(r.code, viewerId) : [],
     settings: r.settings, maxPlayers: MAX_PLAYERS,
     index: r.index, totalRounds: r.rounds.length || r.settings.rounds,
     endsAt: r.phase === 'playing' ? r.endsAt : null, serverNow: Date.now(),
@@ -393,7 +429,7 @@ function snapshot(r, viewerId) {
     players: r.players.map(p => ({
       id: p.id, name: p.name, score: p.score, roundScore: p.roundScore, count: p.found.size,
       gotFull: def ? [...p.found.keys()].some(w => w.length === def.letters.length) : false,
-      done: p.done, online: p.clients > 0
+      done: p.done, online: p.clients > 0, mutedChat: !!p.muted
     })),
     reveal: showing && last ? last : null
   };
@@ -432,7 +468,12 @@ function close(r) {
   for (const c of r.clients) { try { c.res.end(); } catch { /* gone */ } }
   rooms.delete(r.code);
   store.remove(r.code);
+  chat.clear(r.code);
 }
+
+// The seats a ban can take someone out of.
+require('../arcade/removals').waiting('scuffle', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => r.players.map(p => (
+  { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => leave(r.code, p.id, p.token) }))));
 
 function sweep() {
   const cutoff = Date.now() - TTL_MS;
@@ -446,6 +487,6 @@ const cameBack = restore();
 if (cameBack) console.log(`Shuffle Scuffle picked ${cameBack} room${cameBack === 1 ? '' : 's'} back up.`);
 
 module.exports = {
-  MAX_PLAYERS, create, join, seatFor, going, quit, mine, remove, updateSettings, start, word, done, next, leave, snapshot, room, authenticate,
+  MAX_PLAYERS, create, join, seatFor, going, quit, mine, say, mute, remove, updateSettings, start, word, done, next, leave, snapshot, room, authenticate,
   subscribe, cleanSettings, lobbies, _rooms: rooms
 };

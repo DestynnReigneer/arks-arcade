@@ -484,7 +484,8 @@ router.post('/rooms', roomLimiter, async (req, res, next) => {
       // screen: a TV hosts the room and shows the board; it doesn't play.
       screen: body.screen === true,
       person,
-      kid
+      kid,
+      dev: req.arcadeDev
     });
     res.status(201).json({
       code: room.code,
@@ -545,6 +546,26 @@ router.get('/rooms/:code', (req, res, next) => {
 router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, res, next) => {
   try {
     rooms.subscribe(req.params.code, req.query.playerId, req.query.token, res);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// The lobby's chat, and the host's Mute.
+router.post('/rooms/:code/chat', limit(1, 40, 'Slow down a little, then try again.'), (req, res, next) => {
+  try {
+    const body = req.body || {};
+    rooms.say(req.params.code, body.playerId, body.token, body.text);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+router.post('/rooms/:code/mute', limit(1, 120, 'Slow down a little, then try again.'), (req, res, next) => {
+  try {
+    const body = req.body || {};
+    rooms.mute(req.params.code, body.playerId, body.token, body.seat, !!body.on);
+    res.json({ ok: true });
   } catch (e) {
     next(e);
   }

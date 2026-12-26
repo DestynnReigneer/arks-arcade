@@ -1335,7 +1335,7 @@ function openStream() {
   // The card saying who removed them and why comes from removal.js.
   S.stream.addEventListener('removed', () => {
     backToSetup();
-    if (window.ArcadeRemoval) ArcadeRemoval.news(); else say($('setupMsg'), 'The host removed you from the lobby.', 'err');
+    if (window.ArcadeRemoval) ArcadeRemoval.out(); else say($('setupMsg'), 'The host removed you from the lobby.', 'err');
   });
   // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
   S.stream.addEventListener('moved', () => {
@@ -1356,7 +1356,7 @@ function openStream() {
       // A device that was asleep when the host removed its player never got the message: the seat is just gone (403).
       // The card says so then. The game has only ended when there's no removal to tell about.
       const ended = () => { if (!S.creds) say($('setupMsg'), 'That game has ended.', 'err'); };
-      if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.news().then(told => { if (!told) ended(); }, ended); else ended();
+      if (r.status === 403 && window.ArcadeRemoval) ArcadeRemoval.out().then(told => { if (!told) ended(); }, ended); else ended();
     }).catch(again);
   };
 }
@@ -1465,6 +1465,8 @@ function renderPlayRoster(snap) {
   }
 }
 
+let lobbyChat = null;   // the lobby's chat (lobby-ui.js), built the first time a lobby opens
+const lobbyPost = (path, body) => api(`/rooms/${S.creds.code}/${path}`, { method: 'POST', body: { ...S.creds, ...body } });
 function renderLobby(snap) {
   $('lobbyTitle').textContent = snap.screen ? 'Rambler on the TV' : snap.youAreHost ? 'Your Rambler lobby' : `${snap.hostName}'s Rambler lobby`;
   $('lobbyHow').textContent = snap.isScreen
@@ -1484,14 +1486,18 @@ function renderLobby(snap) {
       `<span class="dot"></span><span class="nm"></span>` +
       (p.isHost ? '<span class="tag">Host</span>' : '');
     row.querySelector('.nm').textContent = p.name + (p.id === snap.you?.id ? ' (you)' : '');
-    // The host can take someone out of the lobby. removal.js asks why first.
+    if (p.mutedChat) row.querySelector('.nm').insertAdjacentHTML('afterend', '<span class="tag">🔇</span>');
+    // The host can mute someone's chat, or take them out of the lobby. removal.js asks why first.
     if (snap.youAreHost && !snap.screen && !p.isHost) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'lb-mute arm-remove';   // (hidden for a kid's or a teen's device, removal.js)
-      b.textContent = 'Remove Player';
-      b.onclick = () => ArcadeRemoval.ask({ game: 'rambler', ...S.creds, seat: p.id, name: p.name });
-      row.appendChild(b);
+      for (const [label, act] of [[p.mutedChat ? 'Unmute' : 'Mute', () => lobbyPost('mute', { seat: p.id, on: !p.mutedChat }).catch(e => notice(e.message))],
+        ['Remove Player', () => ArcadeRemoval.ask({ game: 'rambler', ...S.creds, seat: p.id, name: p.name })]]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lb-mute' + (label === 'Remove Player' ? ' arm-remove' : '');   // (arm-remove: hidden for a kid's or a teen's device, removal.js)
+        b.textContent = label;
+        b.onclick = act;
+        row.appendChild(b);
+      }
     }
     roster.appendChild(row);
   }
@@ -1502,6 +1508,12 @@ function renderLobby(snap) {
   $('guestWaiting').textContent = snap.youAreHost ? 'Waiting for someone to join…' : snap.screen ? 'Waiting for the TV to start the round…' : 'Waiting for the host to start…';
   $('lobbyStartBtn').disabled = !snap.players.length;
   $('lobbyStartBtn').toggleAttribute('data-tv-start', snap.players.length > 0);
+  // The chat is on everyone's own device, not on the TV.
+  $('chatPart').classList.toggle('hidden', !!snap.isScreen);
+  if (!snap.isScreen) {
+    lobbyChat = lobbyChat || LobbyUI.chat($('lobbyChat'), { send: text => lobbyPost('chat', { text }) });
+    lobbyChat.render(snap.chat, { muted: snap.muted });
+  }
 
   if (snap.youAreHost) {
     segment($('lobbySizeSeg'), S.config.sizes.map(s => ({ label: s.label, value: s.size })),

@@ -142,6 +142,16 @@ function create(game) {
     trim(room);
   }
 
+  // The room just turned into a family one: what was said before that is starred out too, since
+  // the next person to join reads it.
+  function familyNow(room) {
+    const put = db.db.prepare('UPDATE room_chat SET text = ? WHERE id = ?');
+    for (const m of db.db.prepare('SELECT id, text FROM room_chat WHERE game = ? AND room = ? AND system = 0').all(game, String(room))) {
+      const text = familyFilter(m.text);
+      if (text !== m.text) put.run(text, m.id);
+    }
+  }
+
   function clear(room) {
     db.db.prepare('DELETE FROM room_chat WHERE game = ? AND room = ?').run(game, String(room));
     for (const k of [...recent.keys()]) if (k.startsWith(`${game}|${room}|`)) recent.delete(k);
@@ -156,7 +166,7 @@ function create(game) {
       if (!keep.has(row.room)) clear(row.room);
     }
   }
-  return { list, say, note, clear, clearAll, keepOnly };
+  return { list, say, note, familyNow, clear, clearAll, keepOnly };
 }
 
 // A room's whole chat as it stands, oldest first, for the record of a removal (arcade/removals.js).

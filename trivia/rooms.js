@@ -79,10 +79,11 @@ const turns = r => r.settings.style === 'turns';
 // profile: { id, name } when the host has one.
 // device: the random key the page keeps for not repeating questions (store.memoryKeys).
 // kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
-function create({ name, settings, screen = false, profile = null, device = null, kid = false }) {
+// dev: the key of the device making it, for a ban (arcade/removals.js).
+function create({ name, settings, screen = false, profile = null, device = null, kid = false, dev = null }) {
   if (rooms.size >= MAX_ROOMS) throw fail('Too many trivia games running. Try again later.', 503);
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile && !screen ? profile.name : name, screen ? 'TV' : 'Host'), score: 0, streak: 0, clients: 0, owner: null,
-    profileId: profile && !screen ? profile.id : null, ready: true, device: cleanDevice(device), kid: !!kid };
+    profileId: profile && !screen ? profile.id : null, ready: true, device: cleanDevice(device), kid: !!kid, dev: dev || null };
   const r = {
     code: makeCode(), hostId: host.id, players: screen ? [] : [host], screen: screen ? { ...host, screen: true } : null,
     settings: cleanSettings(settings),
@@ -327,6 +328,7 @@ const extras = level => bank.LEVELS[level].adult
   : { drinks: null, dares: null };
 
 function start(code, playerId, token) {
+  require('../arcade/removals').tidy('trivia', code);
   const r = room(code);
   const p = authenticate(r, playerId, token);
   if (p.id !== r.hostId) throw fail('Only the host can start.', 403);
@@ -582,5 +584,8 @@ function find(code, playerId, token, target) {
   return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
 }
 require('../arcade/removals').register('trivia', { title: 'Know-It-All', find, remove });
+// The seats a ban can take someone out of.
+require('../arcade/removals').waiting('trivia', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => r.players.filter(p => p.token).map(p => (
+  { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => leave(r.code, p.id, p.token) }))));
 
 module.exports = { create, join, seatFor, going, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };

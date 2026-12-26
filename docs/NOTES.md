@@ -38,6 +38,22 @@ Signed in as the same person on another device, you get your own seat back there
 - Tests: `test/seats.test.js` (every game, on a server of its own), `test/restart.test.js`, `test/token-device.test.js`
   and `test/browser/seat-moves.spec.js`.
 
+## Chat while waiting in the Rambler and Shuffle Scuffle lobbies (2026-12-26)
+
+- **It's the chat the other games have** (`arcade/room-chat.js` on the server, `LobbyUI.chat` on the page), with the same
+  rules: anyone in the lobby can write, rude words are starred out in a family lobby, five messages in ten seconds is the
+  most, and the host has Mute beside each player. On a TV the chat is on the players' devices, not on the TV.
+- **Only in the lobby.** `say` in both games' `rooms.js` answers "The game has already started." outside it, and the game's
+  live updates carry no chat. Rambler's comes back, with what was said before, when the host returns to the lobby.
+- **A lobby that goes from the unfiltered words back to the family ones** gets what was already said starred out too
+  (`familyNow`), because the next person to join reads it.
+- **Mute is kept with the seat** (`muted`) and survives a restart. A muted player who becomes the host is unmuted.
+- **Removals:** both games now register like the rest, so `hasChat` is true: the card offers "Spamming the chat", and the log
+  has the lobby's chat. "Sam was removed." is a line in the chat instead of a notice.
+- The chat's looks moved out of `lobby-ui.css` into `lobby-chat.css`, which `lobby-ui.css` imports. Rambler loads only that
+  one, because its leaderboard already uses the name `.lb-row`.
+- Tests: `test/lobby-chat.test.js`, `test/removals.test.js`, `test/restart.test.js`, `test/browser/remove-player.spec.js`.
+
 ## Whose seat it is, and a tidier Remove Player card (2026-12-25)
 
 - **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game
@@ -63,11 +79,8 @@ moves a kid out when the host switches to the unfiltered words.
 - **Seats remember more now:** the player's profile, their device's key, and whether the host's device is a kid's or a
   teen's. All of it survives a restart. Shuffle Scuffle's page sends who's signed in when it makes or joins a lobby,
   which it didn't before, so a removal or a ban follows a profile and not only the device.
-- **There's no chat in these two lobbies,** so everyone still there reads "Sam was removed." where the page already says
-  such things (`notice`). They register with `chat: false`, so the cards leave out the chat log and the reason about spamming the chat.
 - **A device that was asleep** when its player was removed asks for its card when it wakes up and finds the seat gone (403).
   The other games say "That game has ended." then, and show the card the next time a page opens.
-- **Not decided: chat while waiting** in these two lobbies. Nothing was built for it.
 - Tests: `test/removals.test.js`, `test/tv-party-arksid.test.js` (kids' devices), `test/restart.test.js`, and
   `test/browser/remove-player.spec.js` and `join-reload.spec.js`.
 
@@ -83,6 +96,19 @@ moves a kid out when the host switches to the unfiltered words.
 - The line waits while a game is going (`ArcadeBack.inside`, or `wouldLose` in Wordless) or a window is open, and ignores
   taps for its first half second. The card at the end of a game says the same sentence (`ArcadeProfile.signInEnded`).
 - TVs and pages nobody was signed in on never ask.
+
+## Stop on the account page stays stopped (2026-12-25)
+
+Built against contract v24 of the sign-in service.
+
+- `ArcadePush.status()` (`public/push-optin.js`) used to hand this device's subscription over again on every visit, which
+  turned notifications back on after someone had pressed Stop on their account page. It asks whether the device is still on
+  now (`POST /api/push/check`, `arcade/push.js`), and a no ends the browser's subscription and shows the switch off.
+- Only a clear no does that. When the service is away, is an older one or doesn't answer, everything stays as it was.
+- The browser has its subscription a moment before the service knows about it, so turning on, turning off and asking take turns,
+  in every tab (`navigator.locks`). The browser's own question comes before that, so a list never waits for its answer.
+- Someone else signing in on a device starts with notifications off there, instead of getting the last person's switch.
+- Tests: `test/arksid.test.js` and "stopped from the account page" in `test/browser/notify-switch.spec.js`.
 
 ## Feedback is posted in the arcade's own Discord channel again (2026-12-25)
 
@@ -1153,10 +1179,17 @@ The second half of the maintainer's preview, built on the removals below.
   the arcade answers `/api/Chess/rooms/` the same as `/api/chess/rooms`. Games on one device and games played alone
   never call it. The pages ask first (`ArcadeRemoval.mayEnter()`), so the player gets a card with OK, not a red line.
 - **Who a ban keeps out, said plainly:**
-  - A ban made for a **profile** keeps that profile out on every device, and nobody else: someone signed out on
-    the same device, or signed in as someone else, isn't kept out.
-  - So **a banned profile that signs out can come back as a guest** where the device allows guests. Guest play
-    is only offered on a device no family member owns (or an admin's), which is what limits that.
+  - A ban made for a **profile** keeps that profile out on every device, and nobody signed in as someone else.
+  - **Signing out isn't a way around it (2026-12-26).** For an hour after a banned person was last signed in on a device,
+    a guest there has to sign in to join or create a lobby ("Guests can't join or create lobbies on this device for 42 more
+    minutes. Sign in to use one now, or play on your own."). The line names nobody and no ban, because the guest can be
+    someone else. It ends sooner when the ban does, or when anyone else signs in there. Trying again doesn't start the hour
+    over. It goes by the device's own key and never the address, so other devices in the house aren't touched
+    (`sawHere` and `guestsWait` in `arcade/removals.js`, table `lobby_ban_devices`, and the sign-out in `arcade/arksid.js`).
+  - **What's left:** after that hour, or in a private window, another browser or with the browser's data cleared, a banned
+    person can still come in as a guest where the device allows guests. And a guest with no account who uses the same device
+    within that hour has to wait it out. Nothing tells those two apart, so an hour is the balance between them. Guest play is
+    only offered on a device no family member owns (or an admin's).
   - A ban made for a **guest** keeps that device out while nobody is signed in on it. A guest gets around it by
     clearing the browser's data, a private window, another browser, or signing in.
   - **An admin is never kept out,** and a ban can't be asked for about an admin's profile.
@@ -1200,8 +1233,16 @@ The second half of the maintainer's preview, built on the removals below.
 - **Ending a ban early** is a line in the admin's log ("You ended Sam's ban early.") and on the host's list.
 - **How long is left, in words:** minutes up to an hour, then "until 5:00 PM" for later the same day, "until
   midnight", "until tomorrow", or the date (`left` and `endsWords`, on the server's clock).
-- **Known and left:** a player already sitting in another lobby when a ban is asked for stays in it. A ban with
-  no end read to the host says "until the admin ends it".
+- **Lobbies they're already in (2026-12-26):** when a ban is asked for, and when the admin gives one, the player is taken out
+  of every other lobby they're sitting in, in every game (`clearOut`). Each game says who is waiting where with
+  `removals.waiting(game, seats)`, and what happens is what happens when that player leaves by themselves: the next player
+  becomes the host, or the lobby closes in the games where the host leaving closes it. Their page shows the card about the
+  removal, or the line about their ban (`ArcadeRemoval.out()`). A game that's being played is left alone for the others'
+  sake, and they're out before the next one in that room starts (`tidy`, called by each game's start). A new game with
+  lobbies needs both, and the device's key with the host's seat. An admin is never taken out.
+- **Tests for both:** `test/bans.test.js`, and `test/browser/ban-request.spec.js`, which also follows the admin's
+  notification from the host's ask to the list in the menu, the admin page and the answer.
+- A ban with no end read to the host says "until the admin ends it".
 - **New lines the maintainer hasn't seen:** "a moment ago", "1 hour ago" (how long ago), "until you end it" (the
   log, for a ban with no end), "Nobody is banned right now.", the waiting card's line for a reason with no "for"
   ("Dest removed Sam 2 times today. Away or not playing."), and the refusals only a made-up request can get.

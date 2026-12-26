@@ -98,7 +98,7 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
       const kid = await require('../arcade/adult-join').kid(req);
       const profile = await require('../arcade/removals').enter(req, res);
       res.status(201).json(rooms.create({ name: body.name, settings, screen: body.screen === true,
-        profile, device: req.get('X-Trivia-Device'), kid }));
+        profile, device: req.get('X-Trivia-Device'), kid, dev: req.arcadeDev }));
     } catch (e) { next(e); }
   });
   // Guests don't need an ARKS ID adult pass to join an adult game. With ARKS ID on,

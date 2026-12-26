@@ -346,8 +346,13 @@ textarea:focus { outline: none; border-color: var(--accent); }
   color: var(--accent);
 }
 /* The host's Remove Player: the same button the other games' lobbies have (.lb-mute in lobby-ui.css, which this
-   page doesn't load because its leaderboard already uses some of those names). */
+   page doesn't load because its leaderboard already uses some of those names; the chat's looks are in lobby-chat.css). */
 .roster .who .lb-mute { flex: 0 0 auto; font: inherit; font-size: 12px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; }
+/* On a narrow phone the two buttons go under the name, so the name keeps its line. */
+@media (max-width: 480px) {
+  .roster .who:has(.lb-mute) { flex-wrap: wrap; justify-content: flex-end; }
+  .roster .who:has(.lb-mute) .nm { flex: 1 1 calc(100% - 60px); }
+}
 .roster .who .count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---- play ---- */
