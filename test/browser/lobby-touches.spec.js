@@ -159,6 +159,13 @@ for (const g of GAMES) {
       await page.keyboard.press((await page.locator('#tiles .sc-tile').first().textContent()).toLowerCase());
       await expect(page.locator('#guess .sc-slot.on')).toHaveCount(1);
     }
+    if (g.game === 'trivia') {
+      // Its chat goes on beside the question. On a sideways phone it's small, and the box and Send are still whole.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect.poll(() => page.locator('#gameChat .lb-send').evaluate(b => { const r = b.getBoundingClientRect(), c = b.closest('.lb-chat').getBoundingClientRect(); return r.bottom <= c.bottom && r.top >= c.top; })).toBe(true);
+      await shot(page, 'trivia-game-844');
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
     // The feedback bug is back once there's no chat on the screen, and nothing is left of the note.
     await expect(page.locator('.lb-far')).toBeHidden();
     await shot(page, `${g.game}-game`);
