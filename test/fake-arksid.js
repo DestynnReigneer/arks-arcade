@@ -256,7 +256,14 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       deviceCodes.delete(b.code);
       return json(res, 200, owner ? { known: true, owner: { id: users[owner].id, name: users[owner].name, role: users[owner].role } } : { known: false, owner: null });
     }
-    // Notifications (v15).
+    // Notifications (v15). pushOld acts like a service from before v24, which can't say whether a device is still on.
+    if (req.method === 'POST' && u.pathname === '/api/app/push/check' && !fake.pushOld) {
+      const b = await readBody(req), s = fake.sessions.get(b.session);
+      if (fake.pushDown) return json(res, 500, { error: 'down' });
+      if (!s || !s.valid || users[s.key].kind === 'tv') return json(res, 401, { error: "That sign-in isn't one this app holds." });
+      if (!b.endpoint) return json(res, 400, { error: "That isn't a push address." });
+      return json(res, 200, { on: (fake.pushSubs[users[s.key].id] || []).some(x => x.endpoint === b.endpoint) });
+    }
     if (req.method === 'GET' && u.pathname === '/api/app/push/key') return json(res, 200, { publicKey: fake.pushKey || 'B' + 'A'.repeat(86) });
     if (req.method === 'POST' && ['/api/app/push/subscribe', '/api/app/push/unsubscribe'].includes(u.pathname)) {
       const b = await readBody(req);

@@ -59,6 +59,19 @@ moves a kid out when the host switches to the unfiltered words.
   taps for its first half second. The card at the end of a game says the same sentence (`ArcadeProfile.signInEnded`).
 - TVs and pages nobody was signed in on never ask.
 
+## Stop on the account page stays stopped (2026-12-25)
+
+Built against contract v24 of the sign-in service.
+
+- `ArcadePush.status()` (`public/push-optin.js`) used to hand this device's subscription over again on every visit, which
+  turned notifications back on after someone had pressed Stop on their account page. It asks whether the device is still on
+  now (`POST /api/push/check`, `arcade/push.js`), and a no ends the browser's subscription and shows the switch off.
+- Only a clear no does that. When the service is away, is an older one or doesn't answer, everything stays as it was.
+- The browser has its subscription a moment before the service knows about it, so turning on, turning off and asking take turns,
+  in every tab (`navigator.locks`). The browser's own question comes before that, so a list never waits for its answer.
+- Someone else signing in on a device starts with notifications off there, instead of getting the last person's switch.
+- Tests: `test/arksid.test.js` and "stopped from the account page" in `test/browser/notify-switch.spec.js`.
+
 ## Feedback is posted in the arcade's own Discord channel again (2026-12-25)
 
 Built against contract v23 of the sign-in service.
