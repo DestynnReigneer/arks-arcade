@@ -344,18 +344,19 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   expect(row.right).toBeLessThanOrEqual(row.left);
   await page.setViewportSize(upright);
   // It isn't offered to someone else on this device, or when what's stored makes no sense.
-  const stored = await page.evaluate(() => localStorage.getItem('towers.campaign'));
+  const key = await page.evaluate(() => Object.keys(localStorage).find(k => k.startsWith('towers.campaign:')));
+  const stored = await page.evaluate(k => localStorage.getItem(k), key);
   // A guest's Campaign is kept under the device's guest id and the guest's name.
   expect(JSON.parse(stored).who).toMatch(/^g:[^:]*:.+$/);
   for (const junk of [JSON.stringify({ ...JSON.parse(stored), who: 'g:someone-else' }), JSON.stringify({ ...JSON.parse(stored), who: JSON.parse(stored).who.replace(/:[^:]*$/, ':another guest') }), JSON.stringify({ ...JSON.parse(stored), step: 99 }), JSON.stringify({ ...JSON.parse(stored), score: -1 }), 'not json']) {
-    await page.evaluate(v => localStorage.setItem('towers.campaign', v), junk);
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, junk]);
     await page.reload();
     await page.waitForFunction(() => window.TowersTest);
     await expect(page.locator('#playBtn')).toHaveText('▶ Play');
     await expect(go).toBeHidden();
     await expect(page.locator('#playBtn')).toHaveClass(/primary/);
   }
-  await page.evaluate(v => localStorage.setItem('towers.campaign', v), stored);
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, stored]);
   await page.reload();
   await page.waitForFunction(() => window.TowersTest);
   // Start over erases the saved Campaign, so it asks first. Keep it changes nothing.
@@ -366,13 +367,13 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   await expect(asks).toHaveCount(0);
   await expect(page.locator('#setup')).toBeVisible();
   await expect(go).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBe(stored);
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(stored);
   // A double click on Start over doesn't answer its own question, wherever the card's button lands.
   await page.locator('#playBtn').click();
   await asks.getByRole('button', { name: 'Start over' }).evaluate(b => b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })));
   await expect(asks).toBeVisible();
   await expect(page.locator('#setup')).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBe(stored);
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(stored);
   await asks.getByRole('button', { name: 'Keep it' }).click();
   await expect(asks).toHaveCount(0);
   await go.click();
@@ -408,7 +409,7 @@ test('a Campaign goes through all six levels with the score carrying on', async 
   expect(lava.some(r => r.score === final.score)).toBe(false);
   // A Campaign that's over isn't kept on the device, even once its last save has landed.
   await page.evaluate(() => window.TowersTest.runSaved());
-  expect(await page.evaluate(() => localStorage.getItem('towers.campaign'))).toBeNull();
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
   // The high scores, inside the end window, open on the Campaign board.
   await panel.getByRole('button', { name: '🏆 High scores' }).click();
   await expect(panel.locator('.ew-tabs button', { hasText: 'Campaign 1' })).toHaveAttribute('aria-pressed', 'true');
