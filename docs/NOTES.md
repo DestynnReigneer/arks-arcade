@@ -7,6 +7,18 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## What a page tells the TV app's screen saver (2026-12-26)
+
+- **`public/tv-idle.js`**, on every page a TV can open: the TV app asks `window.arksTvIdle()` every few seconds before and while
+  its screen saver is on. `still` is a menu, a paused game or the card at the end, `lobby` an open lobby (it waits 30 minutes
+  instead of 5), and `busy` a game, a clip or the TV being set up. No answer counts as busy. Nothing on the page changes.
+- **A new game needs nothing extra** when it has `TvPlay.setup` with an `active` that's false while it's paused, or
+  `ArcadeBack.setup` with a `busy`. A page with neither calls `TvIdle.page(() => true while it's being used)`.
+- The number after the word is made from what the lobby says, so a new player, a Ready! or a chat message starts the 30 minutes
+  again. **Nothing in a lobby may count or change by itself** on the TV, or the 30 minutes are never up.
+- A game nobody touches is still a game: a Sudoku left open and not paused keeps the screen on.
+- Tests: `test/tv-idle.test.js` and `test/browser/tv-idle.spec.js`.
+
 ## The lobby chat, bans and small things from a review (2026-12-26)
 
 - **Every lobby's chat** (`LobbyUI.chat` in `public/lobby-ui.js`, looks in `lobby-chat.css`):

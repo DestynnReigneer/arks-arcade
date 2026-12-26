@@ -610,6 +610,7 @@
   TvPlay.setup({
     stage: document.querySelector('.dino-stage'),
     steering: () => S.mode === 'running',
+    active: () => S.mode === 'running' && !S.paused,
     begin: () => (S.mode === 'held' ? resume() : jump()),
     ready: () => S.mode === 'ready' || S.mode === 'held',
     enter: ' ',

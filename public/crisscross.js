@@ -1124,7 +1124,10 @@
 
   // Back: every other screen goes back to your games. Games are kept, so
   // nothing needs asking. From your games, Back goes to the arcade.
-  ArcadeBack.setup({ atMenu: () => !$('home').classList.contains('hidden'), back: home });
+  ArcadeBack.setup({
+    atMenu: () => !$('home').classList.contains('hidden'), back: home,
+    busy: () => !$('game').classList.contains('hidden') && !(S.view && S.view.over)
+  });
 
   // ---- how to play ---------------------------------------------------------------------------------------------------
   const help = Tutorial.create('crisscross', [

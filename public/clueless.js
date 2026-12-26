@@ -809,6 +809,8 @@
   // progress is kept, so nothing needs asking), and from the paused puzzle,
   // or one that's done, Back goes to the arcade.
   ArcadeBack.setup({ atMenu: () => !run || !!run.paused || !!run.finished, back: () => setPaused(true) });
+  // For the TV's screen saver (tv-idle.js): the clock stops while How to play is up, so that's only a page to read.
+  TvIdle.page(() => playing() && !Tutorial.open);
 
   // ---- the page's shape --------------------------------------------------------------------------------
   // Off the TV, the grid and everything you play with are grouped into two columns

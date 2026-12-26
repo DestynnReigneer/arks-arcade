@@ -592,6 +592,8 @@
   // For the browser tests: how long the speed bonus has counted so far.
   // A word that's been started is lost if the page goes somewhere else.
   ArcadeBack.losing(() => !gameOver && guesses.length > 0);
+  // For the TV's screen saver (tv-idle.js): a word nobody has typed in yet, or one being kept hidden, is only a page to look at.
+  TvIdle.page(() => !gameOver && (guesses.length > 0 || guessSlots.some(Boolean)) && !Tutorial.open);
   if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0) };
 
   newGameBtn.addEventListener('click', newGame);
