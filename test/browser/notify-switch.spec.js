@@ -67,11 +67,11 @@ test('stopped from the account page: the switch is off at the next visit, and st
   await quietFonts(page);
   const problems = watchProblems(page);
   // This device's one subscription, kept across page loads the way a real one is.
-  await page.addInitScript(() => {
+  await page.context().addInitScript(() => {
     const get = () => localStorage.getItem('test.sub');
     const sub = () => ({ endpoint: get(), options: { applicationServerKey: Uint8Array.from(atob('B' + 'A'.repeat(86) + '='), c => c.charCodeAt(0)).buffer },
       toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'x', auth: 'y' } }; }, unsubscribe: async () => { localStorage.removeItem('test.sub'); return true; } });
-    Object.defineProperty(window, 'Notification', { value: { permission: 'granted', requestPermission: async () => 'granted' }, configurable: true });
+    Object.defineProperty(window, 'Notification', { value: { permission: 'granted', requestPermission: () => (window.__unanswered ? new Promise(() => {}) : Promise.resolve('granted')) }, configurable: true });
     window.PushManager = window.PushManager || function PushManager() {};
     navigator.serviceWorker.register = async () => ({ getNotifications: async () => [], pushManager: {
       getSubscription: async () => (get() ? sub() : null),
@@ -79,8 +79,8 @@ test('stopped from the account page: the switch is off at the next visit, and st
   });
   // The sign-in service's side: what it knows, and what it can say.
   let known = null, handed = 0, says = () => ({ on: known !== null });
-  await page.route('**/api/push/subscribe', async r => { handed++; await new Promise(done => setTimeout(done, 300)); known = r.request().postDataJSON().subscription.endpoint; await r.fulfill({ json: { ok: true } }); });
-  await page.route('**/api/push/check', r => { const a = says(); return a ? r.fulfill({ json: a }) : r.fulfill({ status: 429, json: { error: 'Too many tries' } }); });
+  await page.context().route('**/api/push/subscribe', async r => { handed++; await new Promise(done => setTimeout(done, 300)); known = r.request().postDataJSON().subscription.endpoint; await r.fulfill({ json: { ok: true } }); });
+  await page.context().route('**/api/push/check', r => { const a = says(); return a ? r.fulfill({ json: a }) : r.fulfill({ status: 429, json: { error: 'Too many tries' } }); });
   const row = page.locator('.apf-notify'), inBrowser = () => page.evaluate(() => localStorage.getItem('test.sub'));
   const visit = async on => { await page.goto('/'); await page.evaluate(() => { ArcadeProfile.open(); }); await expect(row).toHaveAttribute('aria-checked', String(on)); };
 
@@ -88,15 +88,32 @@ test('stopped from the account page: the switch is off at the next visit, and st
   await page.goto('/auth/signin?return=/');
   await page.waitForURL(u => new URL(u).pathname === '/');
   await visit(false);
-  // Something else on the page asking meanwhile doesn't undo it: the service doesn't know this device yet.
-  const seen = await page.evaluate(async () => {
+  // While the browser's question is unanswered, nothing else waits for it.
+  expect(await page.evaluate(async () => {
     const { wanted } = await ArcadePush.status();
-    const on = ArcadePush.turnOn(wanted);
-    const during = ArcadePush.status();
-    await on;
+    window.__unanswered = true;
+    ArcadePush.turnOn(wanted);
+    const st = await Promise.race([ArcadePush.status(), new Promise(r => setTimeout(() => r({ state: 'stuck' }), 5000))]);
+    window.__unanswered = false;
+    return st.state;
+  })).toBe('off');
+  // Something asking meanwhile doesn't undo it, on this page or in another tab: the service doesn't know this device yet.
+  const tab = await page.context().newPage();
+  await quietFonts(tab);
+  await tab.goto('/');
+  await tab.addScriptTag({ url: '/push-optin.js' });
+  const turning = page.evaluate(async () => {
+    const { wanted } = await ArcadePush.status();
+    const before = ArcadePush.status(), on = ArcadePush.turnOn(wanted), during = ArcadePush.status();
+    await Promise.all([before, on]);
     return (await during).state;
   });
-  expect(seen).toBe('on');
+  await expect.poll(() => handed).toBe(1);
+  expect(known, 'the service is still saving it').toBe(null);
+  expect(await tab.evaluate(async () => (await ArcadePush.status()).state)).toBe('on');
+  expect(await turning).toBe('on');
+  expect(await inBrowser()).toBe(known);
+  await tab.close();
   await visit(true);
   expect(handed, 'a visit never hands it over again').toBe(1);
   // No answer changes nothing: the service is away, an older one, or the arcade had too many questions.

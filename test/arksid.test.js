@@ -475,7 +475,7 @@ async function run({ base, root, fake, admin: ADMIN }) {
 
   {
     const on = async (c = samCB, endpoint = sub('sam').endpoint) => (await c.call('/api/push/check', { method: 'POST', body: { endpoint } })).data.on;
-    ok('a device can ask whether it\'s still on, for its own person only', await on() === true && await on(kimCB) === false && await on(samCB, '') === false);
+    ok('a device can ask whether it\'s still on, for its own person only', await on() === true && await on(kimCB) === false && await on(samCB, '') === null);
     ok('someone signed out can\'t ask', (await browser().call('/api/push/check', { method: 'POST', body: { endpoint: sub('sam').endpoint } })).status === 401);
     fake.pushDown = true;
     ok('with the sign-in service away, it can\'t say', await on() === null);
