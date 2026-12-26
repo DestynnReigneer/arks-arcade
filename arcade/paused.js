@@ -46,7 +46,9 @@ const GAMES = {
   // by itself. (quiet: it's on the game's own setup screen, not in the Continue row.)
   'towers-campaign1': { label: 'Tower Defense', page: 'towers.html', quiet: true },
   'towers-campaign2': { label: 'Tower Defense', page: 'towers.html', quiet: true },
-  'towers-campaign3': { label: 'Tower Defense', page: 'towers.html', quiet: true }
+  'towers-campaign3': { label: 'Tower Defense', page: 'towers.html', quiet: true },
+  // (Against the computer, or two players on one device. A game on several devices is a room, chess/rooms.js.)
+  'chess-here': { label: 'Chess', page: 'chess.html' }
 };
 // A frozen game is about ten thousand characters; this is far more than any of them needs (counted in bytes).
 const MAX_STATE = 48000;
