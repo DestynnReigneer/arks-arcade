@@ -158,6 +158,105 @@ test('a word left open on one device is in Continue on another, and solving it o
   for (const d of [one, two]) await d.close();
 });
 
+// A game that goes on while the arcade can't be reached: every copy is kept on the device, and the first one to arrive
+// takes the place of the one the arcade had, however many there were in between.
+test('Wordless played on for a long time without the arcade is still this device\'s, and is scored once', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  await clean(one.page);
+  await openPage(one.page, '/wordless.html');
+  await start(one.page);
+  await wrongGuess(one.page);
+  const word = await answer(one.page);
+  await expect.poll(async () => ((await onArcade(one.page)).paused || {}).detail).toBe('Paused after 1 guess');
+  let failed = 0;
+  const down = async () => { await one.page.route('**/api/paused/wordless*', r => { if (r.request().method() === 'PUT') failed++; return r.abort(); }); };
+  await down();
+  // (Hidden and back is two copies.)
+  for (let i = 0; i < 7; i++) { await hide(one.page, true); await hide(one.page, false); }
+  await expect.poll(() => failed).toBeGreaterThanOrEqual(13);
+  // A reload in the middle of it (a copy or two gets there as the page closes, and it never hears), and on for as long again.
+  await one.page.reload();
+  await expect.poll(() => answer(one.page)).toBe(word);
+  for (let i = 0; i < 7; i++) { await hide(one.page, true); await hide(one.page, false); }
+  await expect.poll(() => failed).toBeGreaterThanOrEqual(26);
+  await one.page.unroute('**/api/paused/wordless*');
+  await wrongGuess(one.page);
+  await expect.poll(async () => ((await onArcade(one.page)).paused || {}).detail).toBe('Paused after 2 guesses');
+  expect((await onArcade(one.page)).waiting).toBe(0);
+  expect(await answer(one.page)).toBe(word);
+  await expect(one.page.locator('#difficultyNote')).not.toHaveText(MOVED);
+  // Its last copy doesn't get there either, and it's solved once the arcade is back: it's scored, and nothing is left.
+  await down();
+  await wrongGuess(one.page);
+  await one.page.unroute('**/api/paused/wordless*');
+  const posted = scored(one.page);
+  await solve(one.page);
+  expect((await posted).status()).toBe(201);
+  expect((await onArcade(one.page)).paused).toBe(null);
+  await one.close();
+});
+
+test('Chess played on for a long time without the arcade is still this device\'s', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/chess.html');
+  await clean(one.page, 'chess-here');
+  await openPage(one.page, '/chess.html');
+  await one.page.locator('#modeSeg [data-mode="local"]').click();
+  await one.page.locator('#goBtn').click();
+  const move = async (from, to) => {
+    await one.page.locator(`.sq[aria-label="${from}"]`).click();
+    await one.page.locator(`.sq[aria-label="${to}"]`).click();
+    await expect.poll(() => one.page.evaluate(() => ChessTest.thinking())).toBe(false);
+  };
+  await move('e2', 'e4');
+  await expect.poll(async () => ((await onArcade(one.page, 'chess-here')).paused || { state: { moves: [] } }).state.moves.length).toBe(1);
+  let failed = 0;
+  await one.page.route('**/api/paused/chess-here*', r => { if (r.request().method() === 'PUT') failed++; return r.abort(); });
+  for (const m of ['a7a6', 'a2a3', 'b7b6', 'b2b3', 'c7c6', 'c2c3', 'd7d6', 'd2d3', 'g7g6', 'g2g3', 'h7h6', 'h2h3', 'a6a5', 'a3a4']) await move(m.slice(0, 2), m.slice(2));
+  expect(failed).toBeGreaterThanOrEqual(13);
+  await one.page.unroute('**/api/paused/chess-here*');
+  // The first one to get there names the copy the arcade has, fourteen copies ago.
+  const had = (await onArcade(one.page, 'chess-here')).paused.stamp;
+  const next = one.page.waitForRequest(q => /api\/paused\/chess-here/.test(q.url()) && q.method() === 'PUT');
+  await move('f7', 'f6');
+  expect((await next).postDataJSON().replaces).toContain(had);
+  await expect(one.page.locator('#board')).toBeVisible();
+  await expect.poll(async () => { const d = await onArcade(one.page, 'chess-here'); return `${d.paused && d.paused.state.moves.length} ${d.waiting}`; }).toBe('16 0');
+  await expect(one.page.locator('.toast, #toast').filter({ hasText: MOVED })).toHaveCount(0);
+  await clean(one.page, 'chess-here');
+  await one.close();
+});
+
+test('Wordless says when another word waits behind the one that opens', async ({ browser }) => {
+  test.slow();
+  const one = await open(browser, '/wordless.html');
+  const problems = [];
+  one.page.on('pageerror', e => problems.push(e.message));
+  one.page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
+  await clean(one.page);
+  await one.page.evaluate(async () => {
+    const t = (await (await fetch('/api/themes')).json()).find(x => !x.adult && x.words.some(w => w.length === 5)), words = t.words.filter(w => w.length === 5);
+    for (const [i, word] of words.slice(0, 2).entries()) {
+      await fetch('/api/paused/wordless', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': ArcadeProfile.token() },
+        body: JSON.stringify({ state: { v: 1, theme: t.id, adult: false, difficulty: 'normal', answer: word, guesses: ['zzzzz'], typed: [], hints: [], puzzle: {}, elapsedMs: 5000 }, detail: 'Paused after 1 guess', stamp: `twowords${i}`, replaces: [], run: `runtwo${i}`, far: 0 }) });
+    }
+  });
+  await openPage(one.page, '/wordless.html');
+  await expect(one.page.locator('#message')).toHaveText('Your other paused game opens after this one.');
+  const line = await one.page.locator('#message').boundingBox();
+  expect(line.x).toBeGreaterThanOrEqual(8);
+  if (process.env.SEAT_SHOTS) {
+    const was = one.page.viewportSize();
+    for (const [n, width, height] of [['320', 320, 568], ['sideways', 844, 390], ['wide', 1280, 800]]) { await one.page.setViewportSize({ width, height }); await one.page.screenshot({ path: path.join(process.env.SEAT_SHOTS, `${test.info().project.name}-wordless-another-waits-${n}.png`) }); }
+    await one.page.setViewportSize(was);
+  }
+  await expect(one.page.locator('#message')).toHaveText('', { timeout: 8000 });
+  expect(problems).toEqual([]);
+  await clean(one.page);
+  await one.close();
+});
+
 test('a new word started before the kept one is found doesn\'t erase it', async ({ browser }) => {
   test.slow();
   const one = await open(browser, '/wordless.html');

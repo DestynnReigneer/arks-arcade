@@ -278,13 +278,28 @@
     if (!rec) { ArcadePaused.clear(campGame(i)); return; }
     const mine = run;
     const stamp = ArcadePaused.keep(campGame(i), rec, '', ArcadePaused.owner(), { run: rec.id, far: rec.step, ...how, lost: () => {
-      if (!mine || run !== mine || screen !== 'play' || mine.who !== who) return;
-      toast('This game was picked up somewhere else.');
-      pausedGame.drop();
-      mine.done = true;   // (a save that's still on its way doesn't keep it again)
-      showSetup();
+      if (mine && run === mine && screen === 'play' && mine.who === who) playedElsewhere();
     } });
     if (mine && !how.older) mine.stamp = stamp;
+  }
+  // The Campaign that was being played here goes on somewhere else, so this page is out of it.
+  function playedElsewhere() {
+    pausedGame.drop();
+    run.done = true;   // (a save that's still on its way doesn't keep it again)
+    showSetup();
+    toast('This game was picked up somewhere else.', 6000);
+  }
+  // A level is only kept once it's won, and that's a long time to play for nothing: after each wave the page asks
+  // whether the Campaign is still its own.
+  let checking = false;
+  async function checkCampaign() {
+    const mine = run;
+    if (!mine || checking || !mine.stamp || !isPerson(mine.who) || mine.who !== whoPlays()) return;
+    checking = true;
+    try {
+      const ok = await ArcadePaused.still(campGame(mine.camp));
+      if (!ok && run === mine && screen === 'play' && state !== 'over') playedElsewhere();
+    } finally { checking = false; }
   }
   let asked = 0;
   async function lookForCampaigns() {
@@ -1027,6 +1042,7 @@
       } else if (ev.startsWith('wave-clear:')) {
         if (g.phase !== 'won') banner = { text: `Wave ${g.wave} cleared!`, sub: `+${ev.split(':')[1]} gold · next wave in ${E.BREAK}s`, t: 1.8 };
         Blip.tune([[659, 0.08], [880, 0.12]], { type: 'triangle', volume: 0.05 });
+        checkCampaign();
       } else if (ev.startsWith('early:')) toast(`Brave! +${ev.split(':')[1]} gold`);
       else if (ev === 'lost' || ev === 'won') end(ev === 'won');
     }

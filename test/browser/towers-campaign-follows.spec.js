@@ -117,6 +117,46 @@ test('two devices with the same Campaign: only one goes on with it, the one furt
   for (const d of [one, two]) await d.ctx.close();
 });
 
+test('a level that\'s being played for nothing says so after the next wave', async ({ browser }) => {
+  test.slow();
+  const as = test.info().project.name === 'phone' ? 'kim' : 'alex';
+  const one = await device(browser, as), two = await device(browser, as);
+  await clean(one.page);
+  await save(one.page, 2, 5200);
+  await again(one.page);
+  await expect.poll(async () => ((await onArcade(one.page)) || { state: {} }).state.step).toBe(2);
+  await toCampaign(one.page);
+  await one.page.locator('#continueBtn').click();
+  await expect.poll(() => one.page.evaluate(() => TowersTest.state().screen)).toBe('play');
+  // One wave comes and goes with nobody in it.
+  const wave = async page => { const was = await page.evaluate(() => TowersTest.state().wave); await page.evaluate(() => { const g = TowersTest.game(); g.phase = 'build'; g.enemies = []; g.spawnQueue = []; TowersEngine.startWave(g); g.spawnQueue = []; g.enemies = []; }); await expect.poll(() => page.evaluate(() => TowersTest.game() && TowersTest.game().phase !== 'wave' && TowersTest.game().wave)).toBe(was + 1); };
+  const asked = () => one.page.waitForResponse(r => /api\/paused\/towers-campaign1$/.test(r.url()) && r.request().method() === 'GET');
+  let answer = asked();
+  await wave(one.page);
+  await answer;
+  await one.page.waitForTimeout(300);
+  expect(await one.page.evaluate(() => TowersTest.state().screen)).toBe('play');   // (still its own)
+  await again(two.page);
+  await toCampaign(two.page);
+  await two.page.locator('#continueBtn').click();
+  await expect.poll(() => two.page.evaluate(() => TowersTest.state().screen)).toBe('play');
+  await two.page.waitForTimeout(400);
+  await wave(one.page);
+  await expect(one.page.locator('#toast')).toHaveText('This game was picked up somewhere else.');
+  await expect(one.page.locator('#setup')).toBeVisible();
+  await shot(one.page, 'campaign-moved-after-wave');
+  // Long enough to read.
+  await one.page.waitForTimeout(4500);
+  await expect(one.page.locator('#toast')).toBeVisible();
+  await expect(one.page.locator('#toast')).toHaveText('This game was picked up somewhere else.');
+  // The one that has it plays on, and hears nothing.
+  await wave(two.page);
+  await two.page.waitForTimeout(500);
+  expect(await two.page.evaluate(() => TowersTest.state().screen)).toBe('play');
+  await clean(two.page);
+  for (const d of [one, two]) await d.ctx.close();
+});
+
 test('a Campaign that goes on somewhere else tells the page that was playing it', async ({ browser }) => {
   test.slow();
   const as = test.info().project.name === 'phone' ? 'kim' : 'alex';

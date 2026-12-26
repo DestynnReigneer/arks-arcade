@@ -118,13 +118,15 @@
   ];
 
   // ---- API helpers ----
+  // (With no connection the browser's own error is "Failed to fetch".)
+  const reach = (url, options) => fetch(url, options).catch(() => { throw new Error('That didn\'t work. Try again in a moment.'); });
   async function apiGet(url, headers) {
-    const res = await fetch(url, headers ? { headers } : undefined);
+    const res = await reach(url, headers ? { headers } : undefined);
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Request failed');
     return res.json();
   }
   async function apiPost(url, body) {
-    const res = await fetch(url, {
+    const res = await reach(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
@@ -464,7 +466,7 @@
     run = found.run || '';
     ArcadePaused.own('wordless', found.stamp, mine);
     comeBack();
-    if (ArcadePaused.more('wordless')) ArcadeKit.toast(ArcadePaused.MORE, 4000);
+    if (ArcadePaused.more('wordless')) showMessage(ArcadePaused.MORE, false, 5000);
   }
   // Puts a kept word back on the board. False for anything that isn't a word this page could have been in the middle of.
   function thaw(d) {
@@ -555,10 +557,12 @@
     fitBoard();
   }
 
-  function showMessage(msg, persist) {
+  let messageTimer = 0;
+  function showMessage(msg, persist, ms = 1400) {
     messageEl.textContent = msg;
+    clearTimeout(messageTimer);
     if (!persist) {
-      setTimeout(() => { if (!gameOver) messageEl.textContent = ""; }, 1400);
+      messageTimer = setTimeout(() => { if (!gameOver) messageEl.textContent = ""; }, ms);
     }
   }
 

@@ -379,6 +379,43 @@ async function run({ base }) {
     await end('other2x');
     ok('that was all of them', (await has()) === null);
   }
+  {
+    // A word goes through a copy with every guess, so after a dozen more words none of the finished one's stamps is
+    // remembered. The word itself is.
+    const word = (stamp, replaces, run) => api('/api/paused/wordless', 'PUT', { state: { v: 1, run }, stamp, replaces, run, far: 0 }, Cy.h);
+    const take = (stamp, run = '') => api(`/api/paused/wordless?stamp=${stamp}${run ? `&run=${run}` : ''}`, 'DELETE', null, Cy.h);
+    const play = async (n, guesses) => {
+      let last = [];
+      for (let i = 0; i < guesses; i++) { await word(`word${n}x${i}`, last, `runword${n}`); last = [`word${n}x${i}`]; }
+      return last[0];
+    };
+    await take(await play(0, 5));
+    for (let n = 1; n <= 12; n++) await take(await play(n, 6));
+    const { went, paused } = (await api('/api/paused/wordless', 'GET', null, Cy.h)).data;
+    ok('a dozen words later the stamps of the first one are forgotten', paused === null && !went.some(s => s.startsWith('word0x')), String(went.length));
+    ok('…and the finished word still can\'t come back', (await word('word0x2', [], 'runword0')).data.kept === false && (await word('word0y', ['word0x4'], 'runword0')).data.kept === false &&
+      (await api('/api/paused/wordless', 'GET', null, Cy.h)).data.paused === null);
+    const late = (await take('word0x4', 'runword0')).data;
+    ok('…or be finished a second time', late.had === false && late.gone === true, JSON.stringify(late));
+    await word('fresh0', [], 'runfresh');
+    ok('a copy that gets there twice is taken twice', (await word('fresh0', [], 'runfresh')).data.kept === true && (await take('fresh0')).data.had === true);
+  }
+  {
+    // Two games with the same person say which is which: when each was last played.
+    const seat = d => ({ playerId: d.playerId, token: d.token }), codes = [];
+    const milo = async code => { const g = (await api(`/api/spinsolve/rooms/${code}/join`, 'POST', { name: 'Milo' })).data; await api(`/api/spinsolve/rooms/${code}/ready`, 'POST', { ...seat(g), ready: true }); };
+    const rows = async () => (await mine(Cy)).filter(g => g.game === 'spinsolve');
+    for (let i = 0; i < 2; i++) {
+      const r = (await api('/api/spinsolve/rooms', 'POST', { level: 'kids' }, Cy.h)).data;
+      await milo(r.code);
+      await api(`/api/spinsolve/rooms/${r.code}/start`, 'POST', seat(r));
+      codes.push(r.code);
+      const now = await rows();
+      ok(i ? 'two games with the same person are marked as two that read the same' : 'one game with someone needs nothing more', now.length === i + 1 && now.every(g => !!g.twin === !!i && g.title === 'Spin & Solve with Milo' && g.updatedAt > 0), JSON.stringify(now));
+    }
+    // (One address has ten rooms at once, so these make place for the suites after this one.)
+    for (const ref of codes) await api(`/api/spinsolve/test/hurry/${ref}`, 'POST', { what: 'close' });
+  }
   ok('a list of copies that isn\'t one is refused', (await pauseOn('badlist1', 7, { replaces: 'laptop1' })).status === 400 && (await pauseOn('badlist1', 7, { replaces: ['<b>'] })).status === 400 && (await waits()) === null);
 
   return { pass, fail };

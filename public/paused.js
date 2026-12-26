@@ -28,6 +28,7 @@
 //   ArcadePaused.began('sharks', me);                   // a new game starts: no copy anywhere is of this one yet
 //   ArcadePaused.keep(..., me, { run, lost });          // a game that's kept while it's played: see below
 //   ArcadePaused.finish('wordless', me);                // it ended: false when another device had taken it
+//   await ArcadePaused.still('wordless', me);           // false: this game is being played somewhere else now
 //
 // Wordless, Chess on one device and the Tower Defense Campaigns are kept while they're played, after every guess, move
 // or level, so a page left open on one device doesn't keep the game from another. The copy is never taken away while
@@ -59,12 +60,34 @@ window.ArcadePaused = (() => {
   const wasKept = k => kept.get(k) || [];
   // A copy is this page's own only from the moment the page opens it. One that was only found is another game: it may
   // still be waiting when a new one starts here.
-  const own = (game, stamp, who = owner()) => { kept.set(keyFor(game, who), [stamp]); };
+  // (A copy the arcade never got brings the ones it was before along: the arcade can still have one of those.)
+  const own = (game, stamp, who = owner()) => {
+    const k = keyFor(game, who), rec = read(k);
+    ours.add(stamp);
+    if (rec && rec.stamp === stamp && !rec.sent) {
+      for (const s of rec.replaces || []) ours.add(s);
+      arcadeHas.set(k, rec.has || '');
+      nowKept(k, rec);
+      return;
+    }
+    arcadeHas.set(k, stamp);
+    kept.set(k, [stamp]);
+  };
   const stampHere = (game, who = owner()) => (read(keyFor(game, who)) || {}).stamp || '';
-  const began = (game, who = owner()) => { kept.delete(keyFor(game, who)); };
+  const began = (game, who = owner()) => { kept.delete(keyFor(game, who)); arcadeHas.delete(keyFor(game, who)); };
   // The copies the arcade is known to have got, from this page.
   const arrived = new Set();
-  const nowKept = (k, rec) => kept.set(k, [...new Set([rec.stamp, ...(rec.replaces || [])])].slice(0, 12));
+  // …and the last one it said it has, of the game this page is in. A game can go on for a long time while the arcade
+  // can't be reached, and that's the copy the next one to arrive takes the place of, so it's always named.
+  const arcadeHas = new Map();
+  // Every copy of its games this page kept or opened. The arcade can have got one without the page hearing so.
+  const ours = new Set();
+  const NAMED = 12;   // (as many as the arcade takes: REPLACES_MAX in arcade/paused.js)
+  function nowKept(k, rec) {
+    const all = [...new Set([rec.stamp, ...(rec.replaces || [])])], has = arcadeHas.get(k), list = all.slice(0, NAMED);
+    if (has && all.includes(has) && !list.includes(has)) list[NAMED - 1] = has;
+    kept.set(k, list);
+  }
   const url = game => `/api/paused/${encodeURIComponent(game)}`;
   const newStamp = () => {
     const a = new Uint8Array(12);
@@ -112,15 +135,33 @@ window.ArcadePaused = (() => {
   // lost(): it wasn't taken, because this game went on somewhere else.
   // -> false when it wasn't taken, true when it was, undefined when the arcade didn't answer.
   function send(game, k, rec, t, { older = false, lost = null } = {}) {
-    return inLine(() => fetch(url(game), {
+    const put = replaces => fetch(url(game), {
       method: 'PUT', keepalive: true,
       headers: { 'Content-Type': 'application/json', 'X-Profile-Token': t },
-      body: JSON.stringify({ state: rec.state, detail: rec.detail, stamp: rec.stamp, replaces: rec.replaces || [], ...(older ? { older: true } : {}), ...(rec.run ? { run: rec.run, far: rec.far } : {}) })
-    }).then(async r => {
+      body: JSON.stringify({ state: rec.state, detail: rec.detail, stamp: rec.stamp, replaces, ...(older ? { older: true } : {}), ...(rec.run ? { run: rec.run, far: rec.far } : {}) })
+    });
+    return inLine(() => put(rec.replaces || []).then(async r => {
       if (!r.ok) return;
-      const took = (await r.json()).kept !== false;
+      let took = (await r.json()).kept !== false;
+      // Not taken, but the one the arcade has is an old copy of this page's own: nobody else went on with the game, and
+      // this copy goes in its place. (That one got there with its answer lost, and too long ago to be named.)
+      if (!took && rec.run) {
+        const there = await fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' }).then(x => (x.ok ? x.json() : {})).catch(() => ({}));
+        if (there.paused && there.paused.run === rec.run && ours.has(there.paused.stamp)) {
+          const again = await put([there.paused.stamp, ...(rec.replaces || []).filter(s => s !== there.paused.stamp).slice(0, NAMED - 1)]);
+          if (!again.ok) return;
+          took = (await again.json()).kept !== false;
+        }
+      }
       const now = read(k), same = !!now && now.stamp === rec.stamp;
-      if (took) { arrived.add(rec.stamp); if (same) write(k, { ...now, sent: true }); return true; }
+      if (took) {
+        arrived.add(rec.stamp);
+        if (wasKept(k).includes(rec.stamp)) arcadeHas.set(k, rec.stamp);
+        if (same) write(k, { ...now, sent: true });
+        // (Kept again while this one was on its way.)
+        else if (now && (now.replaces || []).includes(rec.stamp)) write(k, { ...now, has: rec.stamp });
+        return true;
+      }
       if (same) write(k, null);
       if (lost) lost();
       return false;
@@ -139,7 +180,8 @@ window.ArcadePaused = (() => {
     }
     // A game that was waiting on this device and never got to the arcade is another one: the arcade gets it first.
     if (t && before && before.state && before.stamp && !before.sent && !wasKept(k).includes(before.stamp)) send(game, k, before, t);
-    const rec = { state, detail: String(detail), at: Date.now(), stamp: newStamp(), sent: false, replaces: older ? [] : wasKept(k), ...(run ? { run, far } : {}) };
+    const rec = { state, detail: String(detail), at: Date.now(), stamp: newStamp(), sent: false, replaces: older ? [] : wasKept(k), has: older ? '' : arcadeHas.get(k) || '', ...(run ? { run, far } : {}) };
+    ours.add(rec.stamp);
     if (!older) nowKept(k, rec);
     write(k, rec);
     if (t) send(game, k, rec, t, { older, lost });
@@ -212,10 +254,16 @@ window.ArcadePaused = (() => {
     write(k, null);
     // (or is getting to it right now)
     if (!(await only(stamp))) return false;
-    const t = online(who);
+    const t = online(who), run = (local && local.run) || '';
     if (!t) return true;
+    // A game that's kept while it's played, whose last copy never got there: the arcade gets it now, and says whether
+    // the game is still this device's. (Taken without that, the copy from before would stay behind and open again.)
+    if (run && !local.sent) {
+      await inLine(async () => {});   // (it can still be on its way)
+      if (!arrived.has(stamp) && (await send(game, k, local, t)) === false) return false;
+    }
     try {
-      const r = await inLine(() => fetch(`${url(game)}?stamp=${encodeURIComponent(stamp)}`, { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } }));
+      const r = await inLine(() => fetch(`${url(game)}?stamp=${encodeURIComponent(stamp)}${run ? `&run=${encodeURIComponent(run)}` : ''}`, { method: 'DELETE', keepalive: true, headers: { 'X-Profile-Token': t } }));
       if (!r.ok) return true;
       const { had, gone } = await r.json();
       if (had) return true;
@@ -234,6 +282,21 @@ window.ArcadePaused = (() => {
     const [stamp] = wasKept(keyFor(game, who));
     began(game, who);
     return stamp ? take(game, stamp, who) : Promise.resolve(true);
+  }
+
+  // Is the game that's being played here still this device's? Asked now and then by a game that's only kept once in a
+  // while. (With no answer it is: the next copy it keeps says so.)
+  async function still(game, who = owner()) {
+    const k = keyFor(game, who), t = online(who), has = arcadeHas.get(k);
+    if (!t || !has) return true;
+    try {
+      const r = await inLine(() => fetch(url(game), { headers: { 'X-Profile-Token': t }, cache: 'no-store' }));
+      if (!r.ok) return true;
+      const { paused, went = [] } = await r.json();
+      if (paused && wasKept(k).includes(paused.stamp)) return true;
+      const { run } = read(k) || {};
+      return !(run && paused && paused.run === run) && !went.includes(has);
+    } catch { return true; }
   }
 
   // Throws the paused game away, wherever it's kept: the one this page has, never one it hasn't shown.
@@ -445,5 +508,5 @@ window.ArcadePaused = (() => {
     return { cancel() { if (timer) clearTimeout(timer); timer = 0; ring.remove(); } };
   }
 
-  return { sweep: sweepGuests, owner, own, began, finish, newRun, more, MORE, stampHere, keep, find, take, forget, clear, askNew, keeper, buttons, count };
+  return { sweep: sweepGuests, owner, own, began, finish, still, newRun, more, MORE, stampHere, keep, find, take, forget, clear, askNew, keeper, buttons, count };
 })();

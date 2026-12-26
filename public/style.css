@@ -116,7 +116,10 @@ header h1 span#titleSuffix { color: var(--accent); }
   justify-content: center;
   gap: 12px;
   margin-top: 14px;
+  padding: 0 12px;
+  box-sizing: border-box;
 }
+#statusBar .hint-btn { flex: none; }
 #message {
   min-height: 24px;
   font-size: 14px;

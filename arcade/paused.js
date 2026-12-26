@@ -15,8 +15,10 @@
 // A frozen game is handed out once. The page gives each one a stamp when it freezes it,
 // and picking it up names that stamp: the first to ask gets a yes and the copy goes, and
 // anyone after that (a second tab, another device) is told it's gone. The stamps that went
-// (picked up, ended, or replaced by a later copy of the same game) are remembered, so a device
-// that still has one of those copies doesn't get to play it again, however late it asks.
+// (picked up, ended, or replaced by a later copy of the same game) are remembered, the last 60 of
+// them, so a device that still has one of those copies doesn't get to play it again. A game that's kept
+// while it's played goes through many copies, so once one is over its id is remembered in a list of its
+// own, the last 200 of them: a device that still has any copy of it is told no then too.
 //
 // Two devices can each have a game paused (one of them was offline, or both were in the
 // middle of one). The newest is the one that opens. The others are set aside, and each
@@ -74,7 +76,8 @@ db.db.exec(`
 // aside: the older games, newest first, as [{ state, detail, stamp, at, run, far }].
 // run, far: only for a game that stays here while it's played (a Tower Defense Campaign): which one it is, on every
 // device, and how far along this copy is. There's never more than one copy of the same one.
-for (const col of ["stamp TEXT NOT NULL DEFAULT ''", "gone TEXT NOT NULL DEFAULT ''", "aside TEXT NOT NULL DEFAULT '[]'", "went TEXT NOT NULL DEFAULT '[]'", "run TEXT NOT NULL DEFAULT ''", 'far INTEGER NOT NULL DEFAULT 0']) {
+// done: the runs that are over (won, lost, ended or started over), newest first.
+for (const col of ["stamp TEXT NOT NULL DEFAULT ''", "gone TEXT NOT NULL DEFAULT ''", "aside TEXT NOT NULL DEFAULT '[]'", "went TEXT NOT NULL DEFAULT '[]'", "run TEXT NOT NULL DEFAULT ''", 'far INTEGER NOT NULL DEFAULT 0', "done TEXT NOT NULL DEFAULT '[]'"]) {
   try { db.db.exec(`ALTER TABLE paused_games ADD COLUMN ${col}`); } catch { /* already there */ }
 }
 
@@ -83,12 +86,14 @@ const known = game => typeof game === 'string' && Object.hasOwn(GAMES, game);
 const ASIDE_MAX = 3;
 // Every time a page is hidden and shown again uses one up, so there's room for a long evening of that.
 const WENT_MAX = 60;
-const rowOf = (profileId, game) => db.db.prepare('SELECT state, detail, stamp, gone, aside, went, run, far, updated_at FROM paused_games WHERE profile_id = ? AND game = ?').get(String(profileId), game);
+const DONE_MAX = 200;
+const rowOf = (profileId, game) => db.db.prepare('SELECT state, detail, stamp, gone, aside, went, run, far, done, updated_at FROM paused_games WHERE profile_id = ? AND game = ?').get(String(profileId), game);
 
+const texts = json => { try { const v = JSON.parse(json || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : []; } catch { return []; } };
+const doneOf = row => texts(row && row.done);
 // The stamps of the copies that went. The version before this one writes only `gone`, so that one counts too.
 function wentOf(row) {
-  let list = [];
-  try { const v = JSON.parse((row && row.went) || '[]'); if (Array.isArray(v)) list = v.filter(x => typeof x === 'string' && x); } catch { list = []; }
+  const list = texts(row && row.went);
   return row && row.gone && !list.includes(row.gone) ? [row.gone, ...list] : list;
 }
 const also = (list, stamps) => [...stamps.filter((x, i) => x && !list.includes(x) && stamps.indexOf(x) === i), ...list].slice(0, WENT_MAX);
@@ -116,13 +121,13 @@ function asideOf(row) {
   } catch { return []; }
 }
 // Writes the row down: the first of the games is the one that opens, and the rest wait behind it.
-function write(profileId, game, list, went) {
+function write(profileId, game, list, went, done) {
   const [top, ...rest] = list;
   db.db.prepare(`
-    INSERT INTO paused_games (profile_id, game, state, detail, stamp, gone, aside, went, run, far, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO paused_games (profile_id, game, state, detail, stamp, gone, aside, went, run, far, done, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (profile_id, game) DO UPDATE SET state = excluded.state, detail = excluded.detail, stamp = excluded.stamp, gone = excluded.gone,
-      aside = excluded.aside, went = excluded.went, run = excluded.run, far = excluded.far, updated_at = excluded.updated_at
-  `).run(String(profileId), game, top ? top.state : '', top ? top.detail : '', top ? top.stamp : '', went[0] || '', JSON.stringify(rest.slice(0, ASIDE_MAX)), JSON.stringify(went), top ? top.run || '' : '', top ? top.far || 0 : 0, top ? top.at : Date.now());
+      aside = excluded.aside, went = excluded.went, run = excluded.run, far = excluded.far, done = excluded.done, updated_at = excluded.updated_at
+  `).run(String(profileId), game, top ? top.state : '', top ? top.detail : '', top ? top.stamp : '', went[0] || '', JSON.stringify(rest.slice(0, ASIDE_MAX)), JSON.stringify(went), top ? top.run || '' : '', top ? top.far || 0 : 0, JSON.stringify(done), top ? top.at : Date.now());
 }
 const listOf = row => [...(row && row.state ? [{ state: row.state, detail: row.detail, stamp: row.stamp, at: row.updated_at, run: row.run || '', far: row.far || 0 }] : []), ...asideOf(row)];
 
@@ -134,12 +139,15 @@ const listOf = row => [...(row && row.state ? [{ state: row.state, detail: row.d
 // Defense Campaign). Once another device has played on from it, this one is only kept when it's further along, and
 // then it takes that one's place. One that was ended or started over isn't taken back. So one game can't become two.
 function keep(profileId, game, text, detail, stamp = '', { replaces = null, older = false, run = '', far = 0 } = {}) {
-  const row = rowOf(profileId, game), went = wentOf(row);
+  const row = rowOf(profileId, game), went = wentOf(row), done = doneOf(row);
   if (stamp && went.includes(stamp)) return false;
+  if (run && done.includes(run)) return false;
   const had = listOf(row);
+  // (It got here before, and the page never heard so.)
+  if (run && had.some(x => x.stamp === stamp)) return true;
   const same = run ? had.filter(x => x.run === run) : [];
   if (run && !had.some(x => (replaces || []).includes(x.stamp))) {
-    if (went.includes(run) || same.some(x => x.far >= far)) return false;
+    if (same.some(x => x.far >= far)) return false;
     if (!same.length && (replaces || []).some(x => went.includes(x))) return false;
     if (same.length) older = false;
   }
@@ -147,7 +155,7 @@ function keep(profileId, game, text, detail, stamp = '', { replaces = null, olde
   const mine = { state: text, detail, stamp, at: Date.now(), run, far };
   if (older && rest.length) { mine.at = rest[0].at - 1; rest.splice(1, 0, mine); } else rest.unshift(mine);
   const before = replaces || (had[0] ? [had[0].stamp] : []);
-  write(profileId, game, rest, also(went, [...before, ...same.map(x => x.stamp)].filter(x => x !== stamp)));
+  write(profileId, game, rest, also(went, [...before, ...same.map(x => x.stamp)].filter(x => x !== stamp)), done);
   return true;
 }
 
@@ -159,12 +167,17 @@ function drop(profileId, game, stamp = '') {
   const it = stamp ? had.find(x => x.stamp === stamp) : had[0];
   if (!it) return false;
   // (The newest to go is first: it's the one the version before this reads.)
-  const went = [it.stamp, ...(it.run ? [it.run] : [])];
-  write(profileId, game, had.filter(x => x !== it), [...went, ...wentOf(row).filter(x => !went.includes(x))].slice(0, WENT_MAX));
+  const went = [it.stamp, ...wentOf(row).filter(x => x !== it.stamp)].slice(0, WENT_MAX);
+  const done = it.run ? [it.run, ...doneOf(row).filter(x => x !== it.run)].slice(0, DONE_MAX) : doneOf(row);
+  write(profileId, game, had.filter(x => x !== it), went, done);
   return true;
 }
 // Did this copy go already (picked up, ended or replaced)? Not the same as one the arcade never got.
-const isGone = (profileId, game, stamp) => !!stamp && wentOf(rowOf(profileId, game)).includes(stamp);
+// (run: the game it's a copy of, when that one is kept while it's played. Once that's over, so is every copy of it.)
+function isGone(profileId, game, stamp, run = '') {
+  const row = rowOf(profileId, game);
+  return !!stamp && (wentOf(row).includes(stamp) || (!!run && doneOf(row).includes(run)));
+}
 
 // Everything one person has paused, for the home page's Continue row.
 function mine(profileId) {
@@ -174,8 +187,9 @@ function mine(profileId) {
 }
 
 const router = express.Router();
+// (The browser tests are every device in one house at once.)
 const limit = rateLimit({
-  windowMs: 10 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false,
+  windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 6000 : 600, standardHeaders: true, legacyHeaders: false,
   message: { error: 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.' }
 });
 
@@ -210,12 +224,14 @@ router.put('/:game', (req, res) => {
     { replaces: replaces || null, older: older === true, run: run || '', far: run ? far : 0 }) });
 });
 
-// ?stamp= names the copy being picked up; without it, whatever is kept goes (a new game, or ending it).
+// ?stamp= names the copy being picked up, and &run= the game it's a copy of, when that has an id. Without a stamp,
+// whatever is kept goes (a new game, or ending it).
 router.delete('/:game', (req, res) => {
   const stamp = typeof req.query.stamp === 'string' && STAMP.test(req.query.stamp) ? req.query.stamp : '';
   if (req.query.stamp !== undefined && !stamp) return res.status(400).json({ error: 'That isn\'t a paused game.' });
   // gone: it was here, and someone got to it first. (Neither had nor gone: the arcade never got this copy.)
-  const gone = isGone(req.profile.id, req.params.game, stamp);
+  const run = typeof req.query.run === 'string' && STAMP.test(req.query.run) ? req.query.run : '';
+  const gone = isGone(req.profile.id, req.params.game, stamp, run);
   res.json({ ok: true, had: drop(req.profile.id, req.params.game, stamp), gone });
 });
 
