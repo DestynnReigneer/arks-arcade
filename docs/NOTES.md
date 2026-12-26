@@ -7,6 +7,22 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Chat while waiting in the Rambler and Shuffle Scuffle lobbies (2026-12-26)
+
+- **It's the chat the other games have** (`arcade/room-chat.js` on the server, `LobbyUI.chat` on the page), with the same
+  rules: anyone in the lobby can write, rude words are starred out in a family lobby, five messages in ten seconds is the
+  most, and the host has Mute beside each player. On a TV the chat is on the players' devices, not on the TV.
+- **Only in the lobby.** `say` in both games' `rooms.js` answers "The game has already started." outside it, and the game's
+  live updates carry no chat. Rambler's comes back, with what was said before, when the host returns to the lobby.
+- **A lobby that goes from the unfiltered words back to the family ones** gets what was already said starred out too
+  (`familyNow`), because the next person to join reads it.
+- **Mute is kept with the seat** (`muted`) and survives a restart. A muted player who becomes the host is unmuted.
+- **Removals:** both games now register like the rest, so `hasChat` is true: the card offers "Spamming the chat", and the log
+  has the lobby's chat. "Sam was removed." is a line in the chat instead of a notice.
+- The chat's looks moved out of `lobby-ui.css` into `lobby-chat.css`, which `lobby-ui.css` imports. Rambler loads only that
+  one, because its leaderboard already uses the name `.lb-row`.
+- Tests: `test/lobby-chat.test.js`, `test/removals.test.js`, `test/restart.test.js`, `test/browser/remove-player.spec.js`.
+
 ## Whose seat it is, and a tidier Remove Player card (2026-12-25)
 
 - **A seat in a lobby is whoever is signed in on the device.** `removals.enter()` answers with that person, and every game
@@ -32,11 +48,8 @@ moves a kid out when the host switches to the unfiltered words.
 - **Seats remember more now:** the player's profile, their device's key, and whether the host's device is a kid's or a
   teen's. All of it survives a restart. Shuffle Scuffle's page sends who's signed in when it makes or joins a lobby,
   which it didn't before, so a removal or a ban follows a profile and not only the device.
-- **There's no chat in these two lobbies,** so everyone still there reads "Sam was removed." where the page already says
-  such things (`notice`). They register with `chat: false`, so the cards leave out the chat log and the reason about spamming the chat.
 - **A device that was asleep** when its player was removed asks for its card when it wakes up and finds the seat gone (403).
   The other games say "That game has ended." then, and show the card the next time a page opens.
-- **Not decided: chat while waiting** in these two lobbies. Nothing was built for it.
 - Tests: `test/removals.test.js`, `test/tv-party-arksid.test.js` (kids' devices), `test/restart.test.js`, and
   `test/browser/remove-player.spec.js` and `join-reload.spec.js`.
 

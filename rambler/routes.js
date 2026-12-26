@@ -536,6 +536,26 @@ router.get('/rooms/:code/events', require('../arcade/live-cap').limiter, (req, r
   }
 });
 
+// The lobby's chat, and the host's Mute.
+router.post('/rooms/:code/chat', limit(1, 40, 'Slow down a little, then try again.'), (req, res, next) => {
+  try {
+    const body = req.body || {};
+    rooms.say(req.params.code, body.playerId, body.token, body.text);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+router.post('/rooms/:code/mute', limit(1, 120, 'Slow down a little, then try again.'), (req, res, next) => {
+  try {
+    const body = req.body || {};
+    rooms.mute(req.params.code, body.playerId, body.token, body.seat, !!body.on);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
 // Remove Player goes through /api/removals (arcade/removals.js), which asks the host why.
 router.post('/rooms/:code/settings', (req, res, next) => {
   try {
