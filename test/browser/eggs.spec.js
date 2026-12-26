@@ -305,6 +305,7 @@ test('during the wave Enter and Space go nowhere, the top bar works, and the gam
   expect(await lands(page, '.ah-menu.open button')).toBe(true);
   await page.keyboard.press('Escape');
   await waveOver(page);
+  await page.waitForFunction(() => window.__still.free > 0);
   const { moved, free } = await page.evaluate(() => window.__still);
   expect(moved).toBeGreaterThan(0);
   expect(free - moved).toBeGreaterThan(430);
@@ -760,11 +761,11 @@ test.describe('on a TV', () => {
     await go(page, 'ArrowLeft', '.pal[data-friend="0"]');
     for (let i = 0; i < 4; i++) { await page.keyboard.press('Enter'); if (i < 3) await page.keyboard.press('ArrowRight'); }
     await expect(page.locator('.egg-flag')).toBeAttached({ timeout: 8000 });
-    // The highlight stays where it was, and nobody stands on a game.
+    // The highlight stays where it was, and nobody stands on a game. (They wobble a few pixels, and so do the games.)
     expect(await on(page, '.pal[data-friend="3"]')).toBe(true);
     const tower = await page.evaluate(() => {
       const left = Math.min(...[...document.querySelectorAll('.game')].map(g => g.getBoundingClientRect().left));
-      return [...document.querySelectorAll('.egg-friend')].every(f => { const b = f.getBoundingClientRect(); return b.left >= 60 && b.right <= left + 4 && b.top >= 0 && b.bottom <= innerHeight; });
+      return [...document.querySelectorAll('.egg-friend')].every(f => { const b = f.getBoundingClientRect(); return b.left >= 60 && b.right <= left + 10 && b.top >= 0 && b.bottom <= innerHeight; });
     });
     expect(tower).toBe(true);
     await expect(page.locator('.egg-layer')).toHaveCount(0, { timeout: 10000 });
