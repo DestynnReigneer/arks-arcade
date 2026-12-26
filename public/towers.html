@@ -92,6 +92,14 @@
     .map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
     .td-levels { grid-template-columns: 1fr; }
   }
+  /* The smallest phones, upright: with a saved Campaign the two buttons covered the last level. Everything a little closer
+     together, so all six levels and both buttons are on the screen. */
+  @media (max-width: 400px) and (max-height: 600px) {
+    html:not(.tv) .td-setup .td-levels { margin-top: 6px; gap: 4px; }
+    html:not(.tv) .td-setup .td-levels li { padding: 4px 10px; }
+    html:not(.tv) .td-go { margin-top: 0; gap: 6px; padding-bottom: 0; }
+    html:not(.tv) .td-go button.big { padding: 9px 8px; font-size: 15px; }
+  }
 
   /* The build bar: every tower, all the time. One you can pay for is lit up in
      gold; one you can't is gray with its price muted; one picked to build
@@ -399,6 +407,14 @@
     html:not(.tv) .td-play > .info { margin-top: 4px; }
     html:not(.tv) .tower-head small { line-height: 1.18; }
     html:not(.tv) .td-play > .hud { margin: 0 0 2px; }
+  }
+  /* The smallest phones, sideways: three columns made every name two lines, and the buttons covered the second row. */
+  @media (orientation: landscape) and (max-height: 350px) and (max-width: 640px) {
+    html:not(.tv) .td-setup .td-levels { margin: 4px 0 0; gap: 3px 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    html:not(.tv) .td-setup .td-levels li { padding: 2px 10px; line-height: 1.35; }
+    html:not(.tv) .td-setup .td-mode-about { margin-top: 3px; }
+    html:not(.tv) .td-go { margin-top: 0; padding: 7px 0 0; }
+    html:not(.tv) .td-go button.big { min-height: 44px; padding: 4px 8px; line-height: 1.25; }
   }
 </style>
 </head>
