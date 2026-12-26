@@ -597,6 +597,8 @@ function createArksId({ client, now = Date.now, profiles }) {
     router.post('/auth/signout', async (req, res) => {
       const token = readCookie(req, COOKIE);
       const row = token && token.length <= 100 ? db.db.prepare('SELECT session_id FROM arcade_signins WHERE token_hash = ?').get(hash(token)) : null;
+      // Someone banned from the lobbies doesn't come straight back as a guest (arcade/removals.js).
+      try { const me = glance(req); require('./removals').signingOut(req, res, me && me.profileId); } catch { /* signing out goes on */ }
       if (client && row) {
         try { await client.appCall('POST', '/push/unsubscribe', { session: row.session_id }); } catch { /* ARKS ID away: the page also unsubscribes the browser itself (public/profile.js) */ }
       }

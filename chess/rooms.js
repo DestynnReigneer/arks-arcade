@@ -131,7 +131,8 @@ function roomForProfile(profile) {
 // profile: { id, name } when the host has one.
 // ip: who's asking, for the per-address cap.
 // kid: the lobby is being made on a kid's or a teen's device, which its host seat remembers.
-function create({ name, color, profile, ip = '', kid = false }) {
+// dev: the key of the device making it, for a ban (arcade/removals.js).
+function create({ name, color, profile, ip = '', kid = false, dev = null }) {
   if (rooms.size >= MAX_ROOMS) throw fail('The arcade is full of chess games. Try again later.', 503);
   // Counted the way the rate limiter counts a visitor, and only a fingerprint of the address is kept.
   ip = require('../arcade/live-cap').fingerprint(ip, 'chess');
@@ -140,7 +141,7 @@ function create({ name, color, profile, ip = '', kid = false }) {
   }
   roomForProfile(profile);
   const host = { id: makeId(), token: makeToken(), name: cleanName(profile ? profile.name : name, 'Player 1'), color: null,
-    profileId: profile ? profile.id : null, ready: true, clients: 0, kid: !!kid };
+    profileId: profile ? profile.id : null, ready: true, clients: 0, kid: !!kid, dev: dev || null };
   const r = { code: makeCode(), phase: 'lobby', hostId: host.id,
     settings: { color: COLORS.includes(color) ? color : 'w' },
     players: [host], muted: new Set(), clients: new Set(), lastActivity: Date.now(), ip };
@@ -501,6 +502,9 @@ function find(code, playerId, token, target) {
   return { host: { name: h.name, profileId: h.profileId || null, kid: !!h.kid }, player: { name: t.name, profileId: t.profileId || null, dev: t.dev || null } };
 }
 require('../arcade/removals').register('chess', { title: 'Chess', find, remove });
+// The seats a ban can take someone out of.
+require('../arcade/removals').waiting('chess', () => [...rooms.values()].filter(r => r.phase === 'lobby').flatMap(r => r.players.map(p => (
+  { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => leave(r.code, p.id, p.token) }))));
 
 module.exports = { create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, move, act, snapshot, room,
   authenticate, subscribe, mine, lobbies, sweep, setNotifier, _rooms: rooms };
