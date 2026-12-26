@@ -20,15 +20,26 @@ All drawn in code, with sounds from `blip.js` while Sound is on. The README does
   gets no bottle. The bottle has no hint of its own, because hints only come in it.
 - **The flying ship:** about 1 in 20 openings, never with a bottle. It stops beside INSERT COIN for 10 seconds and brings one of
   the 36 `JOKES`. A device hears all of them before one comes back.
-- **The lighthouse:** 00:00, 11:11 and 22:22 by the device's clock, until the minute is over.
+- **The lighthouse:** 00:00, 11:11, 22:22 and 23:11 (a 12-hour clock says 11:11 then) by the device's clock, until the minute is
+  over. It stands at the top of the page and waits for someone to be there. The page only gets darker, and it only counts as
+  found, while the lighthouse itself is on the screen. It also waits until the page knows who's here (`staying`), so a find isn't
+  kept for a guest while a first visit is on its way to sign in.
 - **The friend tower:** all the pixel friends pressed within 5 seconds, a second more for each one past four, and 8 to begin with
   where they're spread out (a computer's page, a TV). It takes any number of the owner's pictures from two up. A trick that covers
-  the page (a clip, `/help`, `/respawn`) now waits a second, and is left out if another friend is pressed meanwhile.
+  the page (a clip, `/help`, `/respawn`) now waits a second, and is left out if anything else is pressed meanwhile or something
+  is open by then. On a small screen the slogan fades out while the tower stands, because a long one is as wide as the page.
 - **The crab:** on the end card, never before it. It walks along the card's top edge, takes no tap or key, and goes the moment the
   card closes. On a TV it waits until "Who played?" is answered.
 - **The big wave:** the logo at the bottom, held for 3 seconds and let go (a finger, the mouse, Enter, Space or OK). The page goes
-  up to the games with it when they're out of sight, and back after. Nothing under the top bar can be pressed until the games
-  have been still for half a second, and a press that started before that doesn't count however late it ends (`shield`).
+  up to the games with it when they're out of sight, and back after, unless someone scrolled or moved the highlight meanwhile.
+  What has the highlight afterwards is always on the screen. Nothing under the top bar can be pressed until the games have been
+  still for half a second, and a press or a key from before that doesn't count however late it ends (`shield`). An open card, menu
+  or question can still be used. If it took more than a second to load, or something is open by then, there's no wave.
+- **Where they stand** (`topSpot`): beside INSERT COIN, clear of the slogan, the words and the friends. With no room beside the
+  friends (six on a small screen) they're small and stay in the strip above them. The layer they're in (`layer`) is always as wide
+  as the page and as tall as all of it. When the page changes size the ship and the lighthouse find a new place, and the tower
+  comes down at once.
+- **A card that just closed** still catches taps for 0.4 seconds, so a double tap doesn't open the game behind it.
 - **Finds** are kept as `egg-ship`, `egg-light`, `egg-tower`, `egg-crab` and `egg-wave` in `profile_settings`
   (`arcade/my-settings.js`) for someone signed in, and on the device for a guest.
 - **Nothing comes by itself while a card, a menu or a question is open** (`busy` in `eggs.js`). A new kind of window without

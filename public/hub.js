@@ -858,15 +858,18 @@
     return b;
   }
   // Most tricks happen right away. One that covers the page or loads it again (a clip, /help, /respawn) waits a
-  // moment, and is left out when another friend is pressed meanwhile, so it can't get in the way of pressing them all.
+  // moment, so it can't get in the way of pressing them all. It's left out when anything else is pressed meanwhile, or
+  // when a card or a menu is open by then: /respawn would take whatever someone is typing in it with it.
   let waiting = null;
+  const forget = () => clearTimeout(waiting);
+  for (const press of ['pointerdown', 'keydown']) document.addEventListener(press, e => { if (!e.repeat) forget(); }, true);
   function trick(cmd) {
-    clearTimeout(waiting);
+    forget();
     const covers = !COMMANDS[cmd] || ['/help', '/feedback', '/respawn'].includes(cmd);
-    if (covers && $('spriteRow').children.length > 1) waiting = setTimeout(() => runCommand(cmd), 1100);
+    if (covers && $('spriteRow').children.length > 1) waiting = setTimeout(() => { if (!window.ArcadeEggs || !ArcadeEggs.busy()) runCommand(cmd); }, 1100);
     else runCommand(cmd);
   }
-  document.addEventListener('arcade:tower', () => clearTimeout(waiting));
+  document.addEventListener('arcade:tower', forget);
   function placeCharacters(sprites) {
     const friends = sprites.length
       ? sprites.slice(0, 6).map((sp, i) => {

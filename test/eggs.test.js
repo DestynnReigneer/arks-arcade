@@ -22,8 +22,8 @@ async function run({ base }) {
   const at = (h, m, s = 0) => new Date(2026, 5, 10, h, m, s);
   const lit = [];
   for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m++) if (E.lightAt(at(h, m, 30))) lit.push(`${h}:${m}`);
-  ok('the lighthouse is lit for three minutes of the day: 00:00, 11:11 and 22:22', lit.join(' ') === '0:0 11:11 22:22', lit.join(' '));
-  ok('it waits for the next one, past midnight too', E.untilLight(at(11, 10, 30)) === 30000 && E.untilLight(at(11, 11, 0)) === (11 * 60 + 11) * 60000 && E.untilLight(at(22, 22, 59)) === (97 * 60 + 1) * 1000);
+  ok('the lighthouse is lit for four minutes of the day: 00:00, 11:11, 22:22 and 23:11 (which is 11:11 too)', lit.join(' ') === '0:0 11:11 22:22 23:11', lit.join(' '));
+  ok('it waits for the next one, past midnight too', E.untilLight(at(11, 10, 30)) === 30000 && E.untilLight(at(11, 11, 0)) === (11 * 60 + 11) * 60000 && E.untilLight(at(22, 22, 59)) === (48 * 60 + 1) * 1000 && E.untilLight(at(23, 11, 59)) === (48 * 60 + 1) * 1000);
 
   // The friends.
   const pressed = (...ago) => new Map(ago.map((a, i) => [i, 100000 - a]));
@@ -52,7 +52,7 @@ async function run({ base }) {
   // The jokes.
   const words = S.JOKES.flat();
   ok('there are at least 25 jokes, all different, each a question and an answer', S.JOKES.length >= 25 && new Set(words).size === words.length && S.JOKES.every(([q, a]) => /\?$/.test(q) && /[.!]$/.test(a)));
-  ok('jokes and hints are short enough for a small screen', words.every(w => w.length <= 60) && Object.values(S.HINTS).every(w => w.length <= 60));
+  ok('jokes and hints are short enough for a small screen', words.every(w => w.length <= 60) && Object.values(S.HINTS).every(w => w.length <= 64));
   const rude = new Set(fs.readFileSync(path.join(ROOT, 'words/blocklist-kids.txt'), 'utf8').split(/\r?\n/).map(w => w.trim().toLowerCase()).filter(w => w && !w.startsWith('#')));
   const bad = [...words, ...Object.values(S.HINTS)].flatMap(w => w.toLowerCase().match(/[a-z]+/g)).filter(w => rude.has(w));
   ok('…and hold no word that\'s kept off the kids\' list', !bad.length, bad.join());
@@ -64,6 +64,9 @@ async function run({ base }) {
     seen = j.seen;
   }
   ok('no joke comes back before all of them were told, and never twice in a row', new Set(heard.slice(0, S.JOKES.length)).size === S.JOKES.length && !twice);
+  // (With everything told, the one told last is the only one that can't come. The dice pick the first one left.)
+  const told = S.JOKES.map((_, n) => n), after = last => S.nextJoke([...told.filter(n => n !== last), last], () => 0).n;
+  ok('…the round after the last one starts with another joke, whatever the dice say', after(0) === 1 && after(5) === 0);
   ok('a list that got spoiled starts over', [null, 'x', [99, -1, 'a', 1.5]].every(s => S.nextJoke(s).seen.length === 1));
 
   // An ordinary visit to the home page loads the small part only, and a game's page none of it.

@@ -154,7 +154,7 @@ test('what someone signed in has found is asked of the arcade, not of the device
   await openPage(page, '/');
   await expect(page.locator('.egg-bottle')).toBeAttached({ timeout: 10000 });
   await page.locator('.egg-bottle').evaluate(b => b.click());
-  await expect(page.locator('.egg-hint')).toHaveText('When all four numbers match, the lighthouse wakes.');
+  await expect(page.locator('.egg-hint')).toHaveText('When all four numbers on the clock match, the lighthouse wakes.');
   await page.evaluate(async names => {
     for (const n of names) await fetch(`/api/my-settings/egg-${n}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Profile-Token': ArcadeProfile.token() }, body: '{"value":false}' });
   }, ALL);
@@ -166,7 +166,7 @@ test('the lighthouse is there from 22:22 until 22:23, and everything can still b
   await expect(page.locator('.egg-house')).toHaveCount(0);
   await page.clock.fastForward(32000);
   await expect(page.locator('.egg-house')).toBeVisible({ timeout: 10000 });
-  expect(await kept(page, 'light')).toBe(true);
+  await expect.poll(() => kept(page, 'light')).toBe(true);
   const blocked = await page.evaluate(() => [...document.querySelectorAll('.lobby button, .games .game, #insertCoin, .pal')].filter(e => {
     const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (!r.width || y > innerHeight || y < 0) return false;
@@ -255,6 +255,370 @@ test('a wave rolls up when the logo is held, and nothing can be pressed by mista
   await page.locator('.game.snake').click();
   await expect(page).toHaveURL(/snake\.html/);
   expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// ---- the wave, and everything else that can happen meanwhile ------------------------------------------------
+// Holds the logo with the keyboard until a wave comes, or would have.
+async function holdKey(page, ms = 3200) {
+  await bottom(page);
+  await expect(page.locator('#footLogo')).toHaveClass(/holdable/);
+  await page.waitForTimeout(300);
+  await page.locator('#footLogo').focus();
+  await page.keyboard.down('Enter');
+  await page.waitForTimeout(ms);
+  await page.keyboard.up('Enter');
+}
+const waveOver = page => expect(page.locator('.egg-shield')).toHaveCount(0, { timeout: 12000 });
+// What the page does with a click (detail 1) or a key on this, without letting it do anything: false when it's swallowed.
+const lands = (page, sel, type = 'click', init = {}) => page.evaluate(([s, type, init]) => {
+  let got = false;
+  const e = document.querySelector(s), hear = ev => { got = true; ev.preventDefault(); ev.stopPropagation(); };
+  e.addEventListener(type, hear, { once: true });
+  e.dispatchEvent(type === 'click' ? new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, ...init }) : new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+  e.removeEventListener(type, hear);
+  return got;
+}, [sel, type, init]);
+const openHelp = page => page.evaluate(() => document.getElementById('helpModal').classList.remove('hidden'));
+
+test('during the wave Enter and Space go nowhere, the top bar works, and the games are still for half a second before anything else does', async ({ page }) => {
+  await home(page);
+  await page.evaluate(() => {
+    // When something last moved, and when the games could be pressed again.
+    window.__still = { moved: 0, free: 0 };
+    let y = -1, up = false;
+    (function look() {
+      const now = performance.now(), sheet = !!document.querySelector('.egg-shield');
+      if (sheet && (scrollY !== y || [...document.querySelectorAll('.games > .game')].some(g => g.getAnimations().some(a => a.playState === 'running')))) window.__still.moved = now;
+      if (up && !sheet && !window.__still.free) window.__still.free = now;
+      up = sheet; y = scrollY;
+      requestAnimationFrame(look);
+    })();
+  });
+  await holdKey(page);
+  await expect(page.locator('.egg-wave')).toBeAttached({ timeout: 4000 });
+  for (const key of ['Enter', ' ']) expect(await lands(page, '.game.snake', 'keydown', { key }), `"${key}"`).toBe(false);
+  expect(await lands(page, '.game.snake')).toBe(false);
+  // The menu in the top bar opens, and what's in it can be pressed.
+  await page.locator('.ah-waffle').click();
+  await expect(page.locator('.ah-menu.open')).toBeVisible();
+  await expect(page.locator('.egg-shield')).toBeAttached();
+  expect(await lands(page, '.ah-menu.open button')).toBe(true);
+  await page.keyboard.press('Escape');
+  await waveOver(page);
+  const { moved, free } = await page.evaluate(() => window.__still);
+  expect(moved).toBeGreaterThan(0);
+  expect(free - moved).toBeGreaterThan(430);
+});
+
+test('a press or a key from before the wave ended doesn\'t count, however late it comes up', async ({ page }) => {
+  await home(page);
+  await holdKey(page);
+  await expect(page.locator('.egg-wave')).toBeAttached({ timeout: 4000 });
+  await waveOver(page);
+  // Nothing was pressed since the logo, so this one is a finger that was down before the wave. A held key repeats.
+  expect(await lands(page, '.game.snake')).toBe(false);
+  expect(await lands(page, '.game.snake', 'keydown', { key: 'Enter', repeat: true })).toBe(false);
+  // New ones count.
+  expect(await lands(page, '.game.snake', 'keydown', { key: 'Enter' })).toBe(true);
+  await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true })));
+  expect(await lands(page, '.game.snake')).toBe(true);
+});
+
+test('a finger that held a game down since before the wave doesn\'t open it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'it takes a mouse and a finger');
+  await home(page);
+  await bottom(page);
+  await page.waitForTimeout(500);
+  const spot = await page.evaluate(() => {
+    const g = [...document.querySelectorAll('.games > .game')].map(e => e.getBoundingClientRect()).filter(r => r.bottom < innerHeight - 10).at(-1);
+    const logo = document.getElementById('footLogo').getBoundingClientRect();
+    return { x: g.left + 20, y: g.bottom - 12, lx: logo.left + logo.width / 2, ly: logo.top + logo.height / 2 };
+  });
+  const finger = await page.context().newCDPSession(page);
+  await page.mouse.move(spot.x, spot.y);
+  await page.mouse.down();
+  await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: spot.lx, y: spot.ly }] });
+  await page.waitForTimeout(3200);
+  await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.egg-wave')).toBeAttached({ timeout: 4000 });
+  await waveOver(page);
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  expect(new URL(page.url()).pathname).toBe('/');
+});
+
+test('no wave comes over an open card: not when the logo is pressed, let go, or when it took long to load', async ({ page }) => {
+  await home(page);
+  // Pressed with a card open.
+  await bottom(page);
+  await openHelp(page);
+  await page.locator('#footLogo').evaluate(l => l.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  await page.waitForTimeout(300);
+  await expect(page.locator('#footLogo')).not.toHaveClass(/winding/);
+  await page.locator('#helpClose').click();
+  // A card that opens while it's held.
+  await page.locator('#footLogo').focus();
+  await page.keyboard.down('Enter');
+  await page.waitForTimeout(3100);
+  await expect(page.locator('#footLogo')).toHaveClass(/wound/);
+  await openHelp(page);
+  await page.keyboard.up('Enter');
+  await page.waitForTimeout(700);
+  await expect(page.locator('.egg-wave, .egg-shield')).toHaveCount(0);
+  expect(await kept(page, 'wave')).toBeUndefined();
+});
+
+test('a wave that took long to load is left out, with a card open or not', async ({ page }) => {
+  let hold = 3700;
+  await page.route('**/eggs-show.js', async r => { await new Promise(done => setTimeout(done, hold)); await r.continue(); });
+  await home(page);
+  await holdKey(page);
+  await openHelp(page);
+  await expect.poll(() => page.evaluate(() => !!window.EggShow), { timeout: 10000 }).toBe(true);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.egg-wave, .egg-shield')).toHaveCount(0);
+  hold = 5500;
+  await openPage(page, '/');
+  await expect(page.locator('.pal').first()).toBeAttached();
+  await holdKey(page);
+  await expect.poll(() => page.evaluate(() => !!window.EggShow), { timeout: 10000 }).toBe(true);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.egg-wave, .egg-shield')).toHaveCount(0);
+  expect(await kept(page, 'wave')).toBeUndefined();
+});
+
+test('a question that comes up during the wave can be answered', async ({ page }) => {
+  await home(page);
+  await holdKey(page);
+  await expect(page.locator('.egg-wave')).toBeAttached({ timeout: 4000 });
+  await openHelp(page);
+  await page.locator('#helpClose').click();
+  await expect(page.locator('#helpModal')).toBeHidden();
+  await expect(page.locator('.egg-shield')).toBeAttached();
+  await waveOver(page);
+});
+
+test('someone who scrolls with a key or the scroll bar during the wave stays where they went', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'it takes a keyboard, or a scroll bar');
+  await home(page);
+  for (const move of [() => page.keyboard.press('Home'), () => page.evaluate(() => window.scrollTo(0, 0))]) {   // (a scroll bar sends nothing but the scrolling)
+    await holdKey(page);
+    await expect(page.locator('.egg-wave')).toBeAttached({ timeout: 4000 });
+    await page.waitForTimeout(300);
+    await move();
+    await waveOver(page);
+    expect(await page.evaluate(() => Math.round(scrollY))).toBeLessThan(10);
+  }
+});
+
+// ---- a friend's trick that waits a second -------------------------------------------------------------------
+test('a friend\'s trick that waits is left out when something was opened or pressed since', async ({ page }) => {
+  await home(page, { sprites: [{ name: 'respawn-one', url: LOGO }, { name: 'help-two', url: LOGO }] });
+  await page.evaluate(() => { window.__same = true; });
+  // Someone starts writing before the page would load again.
+  await pals(page).first().click();
+  await page.evaluate(() => ArcadeFeedback.open());
+  await page.locator('.fb-veil textarea').first().fill('The dinosaur is great');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__same)).toBe(true);
+  await expect(page.locator('.fb-veil textarea').first()).toHaveValue('The dinosaur is great');
+  await page.evaluate(() => document.querySelectorAll('.fb-veil').forEach(v => v.remove()));
+  // Anything else that's pressed: a key, or somewhere on the page.
+  for (const press of [() => page.keyboard.press('ArrowDown'), () => page.locator('#insertCoin').click()]) {
+    await pals(page).nth(1).click();
+    await press();
+    await page.waitForTimeout(1500);
+    await expect(page.locator('#helpModal')).toBeHidden();
+  }
+  // And left alone, it does its trick.
+  await pals(page).nth(1).click();
+  await expect(page.locator('#helpModal')).toBeVisible();
+});
+
+// ---- the lighthouse, and where it may come --------------------------------------------------------------------
+const LIT = new Date(2026, 5, 10, 22, 22, 2);
+test('the lighthouse waits for a question, and only counts once someone sees it', async ({ page }) => {
+  await page.clock.install({ time: LIT });
+  await home(page, { guest: false });
+  await expect(page.locator('.apf')).toBeVisible();
+  await page.waitForTimeout(2500);
+  await expect(page.locator('.egg-house')).toHaveCount(0);
+  expect(await kept(page, 'light')).toBeUndefined();
+  await asGuest(page);
+  await expect(page.locator('.egg-house')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.egg-night')).toHaveClass(/seen/);
+  await expect.poll(() => kept(page, 'light')).toBe(true);
+  // Further down it can't be seen, so the page isn't darker there.
+  await page.evaluate(() => window.scrollTo(0, 900));
+  await expect.poll(() => page.locator('.egg-dark').evaluate(d => getComputedStyle(d).opacity)).toBe('0');
+});
+
+test('someone further down the page at 22:22 gets no darker page, and hasn\'t found it', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 5, 10, 22, 21, 30) });
+  await home(page);
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await page.waitForTimeout(400);
+  await page.clock.fastForward(32000);
+  await page.waitForTimeout(2500);
+  await expect(page.locator('.egg-dark')).toHaveCount(0);
+  expect(await kept(page, 'light')).toBeUndefined();
+  // They come up in time, and there it is.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('.egg-house')).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => kept(page, 'light')).toBe(true);
+});
+
+test('the lighthouse isn\'t found while a first visit is still on its way to sign in', async ({ page }) => {
+  await page.clock.install({ time: LIT });
+  // The way there takes its time, with the page still on the screen. What a guest finds stays on the device, so it
+  // would still be there after the way back.
+  await quietFonts(page);
+  let trips = 0;
+  await page.route('**/auth/signin**', async r => { trips++; await new Promise(done => setTimeout(done, 3000)); await r.continue(); });
+  await openPage(page, '/');
+  await expect(page.locator('.apf')).toBeVisible({ timeout: 10000 });
+  expect(trips).toBeGreaterThan(0);
+  expect(await kept(page, 'light')).toBeUndefined();
+});
+
+// ---- turning a phone, and a page full of the owner's pictures ----------------------------------------------------
+// What the egg stands on: words, or a friend.
+const LONG = 'Thank you Mario! But our princess is in another castle.';
+const slogan = (page, text) => page.evaluate(t => {
+  const q = document.getElementById('quote'), set = () => { if (q.textContent !== t) q.textContent = t; };
+  set();
+  new MutationObserver(set).observe(q, { childList: true });   // (it changes by itself)
+}, text);
+const covers = (page, sel) => page.evaluate(sel => {
+  const words = id => { const r = document.createRange(); r.selectNodeContents(document.getElementById(id)); return r; };
+  const s = document.querySelector(sel).getBoundingClientRect(), hits = r => r.width && r.left < s.right - 1 && r.right > s.left + 1 && r.top < s.bottom - 1 && r.bottom > s.top + 1;
+  return [['slogan', words('quote')], ['coin', words('insertCoin')], ...[...document.querySelectorAll('.pal')].map((p, i) => [`friend ${i}`, p])].filter(([, e]) => hits(e.getBoundingClientRect())).map(([n]) => n)
+    .concat(s.left < 0 || s.right > innerWidth ? 'edge' : []);
+}, sel);
+const six = Array.from({ length: 6 }, (_, i) => ({ name: `pic-${i}`, url: LOGO }));
+
+test.describe('turning a phone', () => {
+  test.beforeEach(({ isMobile }) => { test.skip(!isMobile, 'a laptop isn\'t turned'); });
+  const SIDE = { width: 844, height: 390 }, UP = { width: 390, height: 844 };
+  const fits = page => expect.poll(() => page.evaluate(() => [innerWidth, Math.round(visualViewport.scale * 100), document.documentElement.scrollWidth]), { timeout: 4000 }).toEqual([390, 100, 390]);
+
+  test('the ship finds a new place, both ways', async ({ page }) => {
+    await page.setViewportSize(SIDE);
+    await home(page, { luck: SHIP });
+    await expect(page.locator('.egg-ship')).toBeEnabled({ timeout: 15000 });
+    await page.setViewportSize(UP);
+    await fits(page);
+    await expect.poll(() => covers(page, '.egg-ship')).toEqual([]);
+    await page.setViewportSize(SIDE);
+    await page.waitForTimeout(400);
+    expect(await covers(page, '.egg-ship')).toEqual([]);
+  });
+
+  test('so does the lighthouse', async ({ page }) => {
+    await page.clock.install({ time: LIT });
+    await page.setViewportSize(SIDE);
+    await home(page);
+    await expect(page.locator('.egg-house')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(1500);
+    await page.setViewportSize(UP);
+    await fits(page);
+    await expect.poll(() => covers(page, '.egg-house')).toEqual([]);
+  });
+
+  test('the tower comes down at once, and the friends are back', async ({ page }) => {
+    await page.setViewportSize(SIDE);
+    await home(page);
+    await pressAll(page);
+    await expect(page.locator('.egg-friend')).toHaveCount(4);
+    await page.waitForTimeout(800);
+    await page.setViewportSize(UP);
+    await fits(page);
+    await expect(page.locator('.egg-layer')).toHaveCount(0, { timeout: 1000 });
+    expect(await pals(page).evaluateAll(list => list.every(p => !p.style.opacity))).toBe(true);
+  });
+
+  test('a bottle and its hint stay on the page', async ({ page }) => {
+    await page.setViewportSize(SIDE);
+    await home(page, { luck: BOTTLE });
+    await expect(page.locator('.egg-bottle')).toBeAttached({ timeout: 10000 });
+    await page.setViewportSize(UP);
+    await fits(page);
+  });
+
+  for (const width of [320, 390]) {
+    test(`six pictures at ${width}: the ship and the lighthouse stand clear of the friends and the words`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await home(page, { luck: SHIP, sprites: six });
+      await slogan(page, LONG);
+      const ship = page.locator('.egg-ship');
+      await expect(ship).toBeEnabled({ timeout: 15000 });
+      expect(await covers(page, '.egg-ship')).toEqual([]);
+      const anchor = await page.evaluate(() => {
+        const a = document.querySelector('.egg-anchor').getBoundingClientRect();
+        return a.height > 1 && [...document.querySelectorAll('.pal')].some(p => { const r = p.getBoundingClientRect(); return r.width && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; });
+      });
+      expect(anchor, 'the anchor touches a friend').toBe(false);
+      await expect(ship).toHaveCount(0, { timeout: 15000 });
+      // The lighthouse, in the same place on the same page.
+      await page.evaluate(() => { window.__out = false; ArcadeEggs.stage().then(s => s.light(() => window.__out)); });
+      await expect(page.locator('.egg-house')).toBeVisible();
+      expect(await covers(page, '.egg-house')).toEqual([]);
+    });
+  }
+
+  for (const width of [320, 412]) {
+    test(`at ${width} the tower is as big as there's room for, and the slogan makes way`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await home(page);
+      await slogan(page, LONG);
+      await pressAll(page);
+      await expect(page.locator('.egg-flag')).toBeAttached({ timeout: 9000 });
+      const t = await page.evaluate(() => ({ wide: Math.min(...[...document.querySelectorAll('.egg-friend')].map(f => f.getBoundingClientRect().width)), slogan: getComputedStyle(document.getElementById('quote')).opacity,
+        bottom: document.querySelector('.egg-friend').getBoundingClientRect().bottom < document.querySelector('.lobby:not(.hidden)').getBoundingClientRect().top + 1 }));
+      expect(t.wide).toBeGreaterThan(26);
+      expect(t.slogan).toBe('0');
+      expect(t.bottom, 'it stands above the Lobbies card').toBe(true);
+      await expect(page.locator('.egg-layer')).toHaveCount(0, { timeout: 10000 });
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.getElementById('quote')).opacity)).toBe('1');
+    });
+  }
+});
+
+test('six pictures on a laptop: all of the tower can be seen, however low the last friend stands', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the friends are only on the walls of a wide page');
+  await home(page, { sprites: six });
+  await bottom(page);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { const all = [...document.querySelectorAll('.wall .pal')]; for (const p of all) p.click(); });
+  await expect(page.locator('.egg-flag')).toBeAttached({ timeout: 12000 });
+  const seen = await page.evaluate(() => {
+    const l = document.querySelector('.egg-layer').getBoundingClientRect();
+    return [...document.querySelectorAll('.egg-friend, .egg-flag')].every(f => { const r = f.getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom && r.top >= 0 && r.bottom <= innerHeight; });
+  });
+  expect(seen).toBe(true);
+});
+
+test('a double tap that closes a joke doesn\'t open the game behind it', async ({ page }) => {
+  await home(page, { luck: SHIP });
+  const ship = page.locator('.egg-ship');
+  await expect(ship).toBeEnabled({ timeout: 15000 });
+  // A game is in the lower part of the screen, under the card.
+  const spot = await page.evaluate(() => {
+    const r = [...document.querySelectorAll('.games > .game')].map(g => g.getBoundingClientRect()).filter(r => r.bottom < innerHeight - 20).at(-1);
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await luckOff(page);
+  await ship.click();
+  await expect(page.locator('.egg-tell')).toBeVisible({ timeout: 6000 });
+  await page.mouse.click(spot.x, spot.y);
+  await page.waitForTimeout(130);
+  await page.mouse.click(spot.x, spot.y);
+  await page.waitForTimeout(700);
+  await expect(page.locator('.egg-veil')).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/');
+  // The next press is a real one.
+  await page.mouse.click(spot.x, spot.y);
+  await expect.poll(() => new URL(page.url()).pathname).not.toBe('/');
 });
 
 test.describe('for someone whose device asks for less motion', () => {
@@ -350,7 +714,7 @@ test('a crab snips three of the same number on the end card, and is never there 
     return { over: a.bottom > s.top + 2, taps: getComputedStyle(c).pointerEvents, under: [...document.querySelectorAll('.egg-line')].every(l => l.getBoundingClientRect().bottom <= s.bottom + 1) };
   });
   expect(clear).toEqual({ over: false, taps: 'none', under: true });
-  expect(await kept(page, 'crab')).toBe(true);
+  await expect.poll(() => kept(page, 'crab')).toBe(true);
   // Play again: gone at once, and it doesn't come over the game.
   await page.getByRole('button', { name: '▶ Play again' }).click();
   expect(await page.evaluate(() => window.__again)).toBe(1);
@@ -432,6 +796,36 @@ test.describe('on a TV', () => {
     await expect(page.locator('.egg-shield')).toHaveCount(0, { timeout: 12000 });
     expect(await on(page, '#footLogo')).toBe(true);
     expect(new URL(page.url()).pathname).toBe('/');
+  });
+
+  test('arrows during the wave: what has the highlight afterwards is on the screen', async ({ page }) => {
+    await tv(page, { luck: NOTHING });
+    await go(page, 'ArrowDown', '#chin');
+    await go(page, 'ArrowRight', '#footLogo');
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(3200);
+    await page.keyboard.up('Enter');
+    await expect(page.locator('.egg-wave')).toBeAttached({ timeout: 4000 });
+    for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(80); }
+    await expect(page.locator('.egg-shield')).toHaveCount(0, { timeout: 12000 });
+    expect(await on(page, '.game')).toBe(true);
+    expect(await page.evaluate(() => tvSeen(document.activeElement))).toBe(true);
+  });
+
+  test('Down from every game in the last row reaches the friends and the logo', async ({ page }) => {
+    await tv(page, { luck: NOTHING });
+    await expect(page.locator('#chin .pal')).toHaveCount(4);
+    const last = await page.evaluate(() => {
+      const all = [...document.querySelectorAll('.games > .game')], low = Math.max(...all.map(g => g.getBoundingClientRect().top));
+      return all.map((g, i) => [g, i]).filter(([g]) => g.getBoundingClientRect().top > low - 5).map(([, i]) => i);
+    });
+    expect(last.length).toBeGreaterThan(1);
+    for (const i of last) {
+      await page.locator('.games > .game').nth(i).focus();
+      await page.keyboard.press('ArrowDown');
+      expect(await on(page, '#chin'), `down from game ${i}`).toBe(true);
+      await go(page, 'ArrowLeft', '.pal[data-friend="0"]');
+    }
   });
 
   test('the ship waits beside the title, and the highlight goes back after its joke', async ({ page }) => {

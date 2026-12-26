@@ -5,7 +5,7 @@
 // show, so an ordinary visit loads this file and nothing else, and nothing runs in the background but one timer.
 //
 //   - a bottle with a hint in it (about 1 visit in 30) or a ship (about 1 in 20), never both on the same visit
-//   - the lighthouse, by the device's own clock
+//   - the lighthouse, by the device's own clock, while the top of the page is on the screen
 //   - the friends' tower, when all of the pixel friends are pressed quickly
 //   - the big wave, when the logo at the bottom is held and let go
 //
@@ -18,7 +18,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const BOTTLE = 30, SHIP = 20;      // one visit in this many
   const HOLD_MS = 3000;              // how long the logo is held
-  const LIGHTS = [[0, 0], [11, 11], [22, 22]];
+  // (A 12-hour clock says 11:11 at 23:11 too.)
+  const LIGHTS = [[0, 0], [11, 11], [22, 22], [23, 11]];
+  // A card, a menu, a question, or the games being put in order: whatever is open right now has the screen.
+  const OPEN = '.modal, .apf, .lp-card, .tv-overlay, .ah-menu.open, .fb-veil, .arm-back, .games.reorder, [role="dialog"], [aria-modal="true"]';
 
   const lightAt = d => LIGHTS.some(([h, m]) => d.getHours() === h && d.getMinutes() === m);
   // Milliseconds until the next one starts, after `now`.
@@ -53,8 +56,6 @@
     }
     const stage = () => script('egg-kit.js').then(() => script('eggs-show.js')).then(() => window.EggKit.ready).then(() => window.EggShow);
 
-    // A card, a menu, a question, or the games being put in order: whatever is open right now has the screen.
-    const OPEN = '.modal, .apf, .lp-card, .tv-overlay, .ah-menu.open, .fb-veil, .arm-back, .games.reorder, [role="dialog"], [aria-modal="true"]';
     const busy = () => [...document.querySelectorAll(OPEN)].some(e => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0));
     const atTop = () => window.scrollY < 60;
     // Waits for a quiet moment. Gives up (false) when `over` says it's too late.
@@ -65,6 +66,10 @@
       }
       return !over();
     }
+
+    // The page's first quick trip to the sign-in service is over, and it isn't about to leave for another one. (Before
+    // that nobody knows who's here, and what they find would be kept for a guest.)
+    const staying = async () => { const id = await ArcadeProfile.arksId().ready.catch(() => null); return !(id && id.leaving); };
 
     // One at a time at the top of the page: the ship and the lighthouse use the same spot.
     let top = null;
@@ -77,8 +82,7 @@
     // ---- once a visit: a bottle or a ship ------------------------------------------------------
     async function visit() {
       await ArcadeMedia.ready;
-      const id = await ArcadeProfile.arksId().ready.catch(() => null);
-      if (id && id.leaving) return;
+      if (!await staying()) return;
       const chance = Math.random();
       if (chance < 1 / BOTTLE) { await wait(1500); await quiet(); (await stage()).bottle(); return; }
       if (Math.random() >= 1 / SHIP) return;
@@ -92,7 +96,10 @@
     let clock = null;
     async function light() {
       const over = () => !lightAt(new Date());
-      if (await quiet(() => !top, over)) atTheTop(async () => (await stage()).light(over));
+      if (!await staying()) return;
+      if (!ArcadeProfile.get()) await wait(900);   // "Who's playing?" is about to come up
+      // (It stands at the top of the page. Someone further down only gets it if they come up before the minute is over.)
+      if (await quiet(() => !top && atTop(), over)) atTheTop(async () => (await stage()).light(over));
     }
     let asked = false;
     function watchClock() {
@@ -152,7 +159,10 @@
         logo.classList.remove('winding', 'wound');
         if (!go || held < HOLD_MS || busy()) return;
         waving = true;
-        stage().then(s => s.wave()).catch(() => {}).then(() => { waving = false; });
+        // On a slow connection it may only be here later. By then something else can be open, and a wave out of nowhere
+        // would be in the way, so it comes within a second or not at all.
+        const free = performance.now();
+        stage().then(s => (performance.now() - free > 1000 || document.hidden || busy() ? null : s.wave())).catch(() => {}).then(() => { waving = false; });
       }
       logo.addEventListener('pointerdown', e => {
         if (!e.isPrimary || e.button) return;
@@ -185,5 +195,5 @@
     return { busy, stage };
   }
 
-  return { BOTTLE, SHIP, HOLD_MS, lightAt, untilLight, pressTime, allPressed, start };
+  return { BOTTLE, SHIP, HOLD_MS, OPEN, lightAt, untilLight, pressTime, allPressed, start };
 });
