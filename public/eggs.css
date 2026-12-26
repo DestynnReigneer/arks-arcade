@@ -24,7 +24,7 @@
 
 /* ---- the bottle, in the page's bottom part, right of the logo ---- */
 #chin { position: relative; }
-.egg-sea { position: absolute; left: calc(50% + 64px); bottom: 0; width: 100px; height: 76px; overflow: hidden; }
+.egg-sea { position: absolute; left: calc(50% + 64px); bottom: 0; width: min(100px, calc(50vw - 64px)); height: 76px; overflow: hidden; }
 .egg-sea.alone { position: relative; left: auto; margin: 0 auto; }
 .egg-sea .egg-bottle { position: absolute; left: 30px; bottom: 6px; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; transform: translateX(110px) rotate(18deg); }
 .egg-sea.here .egg-bottle { transform: rotate(18deg); transition: transform 2.6s cubic-bezier(.2,.6,.3,1); }

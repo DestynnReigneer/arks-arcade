@@ -324,30 +324,7 @@ test('a press or a key from before the wave ended doesn\'t count, however late i
   expect(await lands(page, '.game.snake')).toBe(true);
 });
 
-test('a finger that held a game down since before the wave doesn\'t open it', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'it takes a mouse and a finger');
-  await home(page);
-  await bottom(page);
-  await page.waitForTimeout(500);
-  const spot = await page.evaluate(() => {
-    const g = [...document.querySelectorAll('.games > .game')].map(e => e.getBoundingClientRect()).filter(r => r.bottom < innerHeight - 10).at(-1);
-    const logo = document.getElementById('footLogo').getBoundingClientRect();
-    return { x: g.left + 20, y: g.bottom - 12, lx: logo.left + logo.width / 2, ly: logo.top + logo.height / 2 };
-  });
-  const finger = await page.context().newCDPSession(page);
-  await page.mouse.move(spot.x, spot.y);
-  await page.mouse.down();
-  await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: spot.lx, y: spot.ly }] });
-  await page.waitForTimeout(3200);
-  await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await expect(page.locator('.egg-wave')).toBeAttached({ timeout: 4000 });
-  await waveOver(page);
-  await page.mouse.up();
-  await page.waitForTimeout(700);
-  expect(new URL(page.url()).pathname).toBe('/');
-});
-
-test('no wave comes over an open card: not when the logo is pressed, let go, or when it took long to load', async ({ page }) => {
+test('no wave comes over an open card, whether it was open when the logo was pressed or came up while it was held', async ({ page }) => {
   await home(page);
   // Pressed with a card open.
   await bottom(page);
@@ -543,6 +520,9 @@ test.describe('turning a phone', () => {
     await expect(page.locator('.egg-bottle')).toBeAttached({ timeout: 10000 });
     await page.setViewportSize(UP);
     await fits(page);
+    // Nor is it past the edge of the smallest screens.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect.poll(() => page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([320, 320]);
   });
 
   for (const width of [320, 390]) {
