@@ -5,7 +5,7 @@
 
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { quietFonts, openPage } = require('./helpers');
+const { quietFonts, openPage, wordlessGuess } = require('./helpers');
 
 const shot = async (page, name) => { if (process.env.WORD_SHOTS) await page.screenshot({ path: path.join(process.env.WORD_SHOTS, `${test.info().project.name}-${name}.png`) }); };
 async function guest(page) {
@@ -264,9 +264,54 @@ test('a key is lighter while it is held down, a colored one too', async ({ page 
   await press(other);
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
-  await page.keyboard.type(word[0] + other.repeat(word.length - 1));
-  await page.keyboard.press('Enter');
+  await expect(page.locator('#row-0 .filled')).toHaveCount(0);
+  await wordlessGuess(page, 0, word[0] + other.repeat(word.length - 1));
   await expect(page.locator(`#key-${word[0]}`)).toHaveClass(/correct/);
-  await page.waitForTimeout(word.length * 250 + 400);
   await press(word[0]);
+});
+
+test('Escape closes High scores and Suggest a theme, and keeps what was typed until it is sent', async ({ page }) => {
+  await page.route('**/api/theme-requests', r => r.fulfill({ status: 201, json: { ok: true } }));
+  await guest(page);
+  await start(page);
+  const word = await answer(page);
+  const open = id => page.evaluate(i => document.getElementById(i).click(), id);   // (on a phone they're in the menu)
+  await open('leaderboardBtn');
+  await expect(page.locator('#leaderboardOverlay')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#leaderboardOverlay')).toBeHidden();
+  await open('suggestThemeBtn');
+  await page.locator('#requestTopicInput').fill('Space sha');
+  await page.locator('#requestNoteInput').fill('Comets');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#themeRequestOverlay')).toBeHidden();
+  expect(await answer(page)).toBe(word);
+  await open('suggestThemeBtn');
+  await expect(page.locator('#requestTopicInput')).toHaveValue('Space sha');
+  await expect(page.locator('#requestNoteInput')).toHaveValue('Comets');
+  // Sent, it starts empty the next time, and the thanks on its way out doesn't close the new one.
+  await page.locator('#themeRequestForm button[type="submit"]').click();
+  await expect(page.locator('#themeRequestThanks')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#themeRequestOverlay')).toBeHidden();
+  await open('suggestThemeBtn');
+  await expect(page.locator('#requestTopicInput')).toHaveValue('');
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#themeRequestForm')).toBeVisible();
+});
+
+test('with two fingers on the keys, each key goes back when its own finger lifts', async ({ page }) => {
+  await guest(page);
+  await start(page);
+  // (Two fingers' events, as the browser sends them: a test can't lift one finger of two.)
+  const finger = (type, k, pointerId) => page.evaluate(([t, key, id]) => { document.getElementById(`key-${key}`).dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', bubbles: true })); }, [type, k, pointerId]);
+  const down = () => page.evaluate(() => ['q', 'm'].filter(k => document.getElementById(`key-${k}`).classList.contains('down')).join(''));
+  await finger('pointerdown', 'q', 11);
+  await finger('pointerdown', 'm', 12);
+  expect(await down()).toBe('qm');
+  await finger('pointerup', 'q', 11);
+  await page.waitForTimeout(300);
+  expect(await down()).toBe('m');
+  await finger('pointercancel', 'm', 12);
+  await expect.poll(down).toBe('');
 });

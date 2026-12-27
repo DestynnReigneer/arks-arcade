@@ -29,7 +29,12 @@ order they were clicked, and keep the rest pinned here.
   while it's held down (`.key.down`).
 - **Wordless on a laptop:** from 900 wide and under 1080 tall, the board is on one side and everything else on the other, like
   on a TV (`wl-side`, set in `fitBoard`), so the tiles are big and nothing scrolls. A smaller window (under 1020 tall)
-  gets the phones' layout. The line about typing goes once the word is over.
+  gets the phones' layout. The line about typing goes once the word is over. The board is as wide as its word and the keys
+  start about 74 pixels after it, with the pair in the middle, so nothing moves as hints come up. Under 1200 wide what to
+  do is under the keys, so the title and theme stay on one line.
+- **Escape** closes High scores and Suggest a theme. What was typed in a suggestion stays until it's sent.
+- **Browser tests that play Wordless** use `wordlessGuess` (`test/browser/helpers.js`): the page takes no letters while a
+  guess is turning, and a fixed wait for that is too short on a slow computer.
 - **Chess in a room:** a piece that's picked up stays up through a chat message or a draw offer. It goes down when the
   position changes, when it isn't your turn, or when the game ends.
 - Tests: `older-answers.spec.js`, `leave-asks.spec.js`, `seat-moves.spec.js`, `fit.spec.js`, `wordless-screen.spec.js`

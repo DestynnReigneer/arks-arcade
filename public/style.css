@@ -547,15 +547,33 @@ html.tv .key.wide { max-width: 72px; font-size: 13px; }
 :is(html.tv, html.wl-side) #keyboard { grid-area: keys; margin-top: 14px; padding: 0; }
 :is(html.tv, html.wl-side) .key-row { margin-bottom: 6px; }
 html.tv #tvHint { grid-area: tip; }
-html.wl-side body { min-height: 0; padding: 0 20px; }
+/* The board is as wide as its word and the other side as wide as the keys, with the pair in the middle. The bar and the
+   title have the whole width. */
+html.wl-side body {
+  min-height: 0; padding: 0 20px; column-gap: 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 560px) minmax(0, 1fr);
+  grid-template-rows: repeat(9, auto) 1fr;
+  grid-template-areas: "bar bar bar bar" "head head head head" ". board title ." ". board status ." ". board hints ." ". board again ." ". board keys ." ". board goal ." ". board tip ." ". board . .";
+}
 html.wl-side .ah-spacer { height: 76px; }
 html.wl-side header { padding: 6px 0 8px; }
-html.wl-side #subtitle { display: block; margin: 0; }
-html.wl-side #themeBar { flex-wrap: wrap; justify-content: flex-end; }
-html.wl-side #board { margin-top: 12px; }
+html.wl-side #headerTop { flex: none; }
+html.wl-side #subtitle { display: block; margin: 0; white-space: nowrap; }
+html.wl-side #themeBar { min-width: 0; }
+html.wl-side #themeBar .small-btn { flex: none; white-space: nowrap; }
+html.wl-side #themeSelect { flex: 0 1 auto; min-width: 0; }
+html.wl-side #board { width: auto; margin: 12px 54px 0 0; }
 html.wl-side #puzzleTitle { margin-top: 12px; }
 html.wl-side #hint { grid-area: tip; margin: 6px 0 0; }
+/* Where the title's line has no room for what to do, it's under the keys. */
+@media (max-width: 1199px) {
+  html.wl-side #subtitle { display: none; }
+  html.wl-side:not(.wl-over) #goal { display: block; grid-area: goal; margin-top: 8px; }
+}
 /* A narrow window on a laptop that's too short for the roomy layout has the phone's, no wider. */
-@media (min-width: 641px) { html.wl-short:not(.wl-wide) body { max-width: 640px; } }
+@media (min-width: 641px) {
+  html.wl-short:not(.wl-wide) body { max-width: 640px; }
+  html.wl-short:not(.wl-wide) .ah-spacer { height: 74px; }   /* (the top bar is taller here than on a phone) */
+}
 /* Once the word is over there's nothing to type. */
 html.wl-over #hint { display: none; }

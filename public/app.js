@@ -303,7 +303,9 @@
     // (Turned sideways, and on a laptop, the board has the left side to itself.)
     const has = c => document.documentElement.classList.contains(c), side = has('wl-side'), wide = has('wl-wide') || side;
     const most = side || (!wide && has('wl-short')) ? 72 : 60;
-    const size = Math.floor(((wide ? board.clientWidth || available / 2 : available) - (cols - 1) * gap) / cols);
+    // (On a laptop, half the room beside the keys, whatever the word: the board itself is only as wide as its tiles.)
+    const half = side ? (document.body.clientWidth - 72) / 2 : board.clientWidth || available / 2;
+    const size = Math.floor(((wide ? half : available) - (cols - 1) * gap) / cols);
     // Tall enough for the hints and the keyboard too, so nothing scrolls away.
     const top = board.getBoundingClientRect().top + window.scrollY;
     const keys = wide || has('wl-nokeys') ? 0 : keyboardEl.offsetHeight || 170;
@@ -828,6 +830,11 @@
 
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Escape closes High scores and Suggest a theme, like How to play. (On a TV it's Back, topbar.js.)
+    if (e.key === 'Escape' && !TV && !e.defaultPrevented && !e.isComposing && !document.querySelector('.ah-menu.open')) {
+      const card = [leaderboardOverlay, themeRequestOverlay].find(o => !o.classList.contains('hidden'));
+      if (card) { e.preventDefault(); card.classList.add('hidden'); return; }
+    }
     // On a TV, OK (Enter) presses whatever the highlight is on: a key on the
     // screen, or a button. The arrows belong to the highlight.
     if (TV && (e.key === 'Enter' || e.key.startsWith('Arrow')) && e.target.closest && e.target.closest('button, a, select')) return;
@@ -865,7 +872,8 @@
     const key = e.target.closest('.key'), at = Date.now();
     if (!key) return;
     key.classList.add('down');
-    const up = () => {
+    const up = lifted => {
+      if (lifted.pointerId !== e.pointerId) return;   // (another finger's)
       for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, up);
       setTimeout(() => key.classList.remove('down'), Math.max(0, 120 - (Date.now() - at)));
     };
@@ -1041,8 +1049,10 @@
   leaderboardDifficultyFilter.addEventListener('change', () => openLeaderboard(leaderboardThemeFilter.value));
 
   // ---- Suggest a theme (kid-facing request, no direct creation power) ----
+  // (What was typed stays until it's sent, however the card was closed.)
+  let sentTimer = 0;
   suggestThemeBtn.addEventListener('click', () => {
-    themeRequestForm.reset();
+    clearTimeout(sentTimer);
     themeRequestForm.classList.remove('hidden');
     themeRequestThanks.classList.add('hidden');
     themeRequestError.textContent = '';
@@ -1067,7 +1077,8 @@
       await apiPost('/api/theme-requests', { topic, note, requestedBy });
       themeRequestForm.classList.add('hidden');
       themeRequestThanks.classList.remove('hidden');
-      setTimeout(() => themeRequestOverlay.classList.add('hidden'), 1800);
+      themeRequestForm.reset();
+      sentTimer = setTimeout(() => themeRequestOverlay.classList.add('hidden'), 1800);
     } catch (e) {
       themeRequestError.textContent = e.message;
     }
