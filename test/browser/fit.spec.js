@@ -416,6 +416,76 @@ for (const [viewport, covered] of [[{ width: 360, height: 640 }, 136], [{ width:
   });
 }
 
+// A lost word with every hint used: its letters can still be read on the shortest phones. The board takes the keys' room
+// where it has to, and New Game is on the screen. (FIT_SHOTS keeps pictures.)
+test('Wordless: a finished board is never smaller than 24 pixels a tile, with every hint used', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+  test.setTimeout(240000);
+  for (const [viewport, covered] of [[{ width: 360, height: 640 }, 136], [{ width: 320, height: 568 }, 0], [{ width: 390, height: 844 }, 0], [{ width: 667, height: 375 }, 0], [{ width: 844, height: 390 }, 0]]) {
+    const { ctx, page } = await openAt(browser, '/trophies.html', viewport, covered);
+    let word = '';
+    await page.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('paused')) localStorage.removeItem(k); });
+    await page.route('**/api/themes*', r => r.fulfill({ json: [{ id: 'classic', label: 'Classic', emoji: '🔤', subject: 'word', accent: '#7dd3fc', bg: '#0f1115', font: 'sans-serif', words: [word] }] }));
+    await page.route('**/api/wordless/hints*', r => r.fulfill({ json: { category: 'Something at home', clue: 'You would look for one of these in the kitchen, or in the garden beside the shed', endsLike: 'banana' } }));
+    for (word of ['plant', 'strawberry']) {
+      await openPage(page, '/wordless.html');
+      await page.locator(`.difficulty-choice:nth-child(${word.length > 8 ? 4 : 2})`).click();
+      for (let i = 0; i < 3; i++) await page.locator('#hintBtn').click();
+      for (let r = 0; r < 6; r++) {
+        await expect(page.locator(`#row-${r} .hinted`)).toHaveCount(1);
+        await page.keyboard.type('q'.repeat(word.length - 1));
+        await page.keyboard.press('Enter');
+        await expect(page.locator(`#row-${r} .absent`)).toHaveCount(word.length - 1);
+        await page.waitForTimeout(700);
+      }
+      await expect(page.locator('.ew-card')).toBeVisible({ timeout: 10000 });
+      await page.evaluate(() => ArcadeEnd.close());
+      await page.waitForTimeout(300);
+      if (process.env.FIT_SHOTS) await page.screenshot({ path: `${process.env.FIT_SHOTS}/hintslost-${viewport.width}x${viewport.height - covered}-${word.length}.png` });
+      const got = await page.evaluate(cov => {
+        const box = e => e.getBoundingClientRect(), tiles = [...document.querySelectorAll('.tile')].map(box), again = box(document.getElementById('newGameBtn'));
+        const whole = b => b.top >= 0 && b.bottom <= innerHeight - cov + 1 && b.left >= -1 && b.right <= innerWidth + 1;
+        return { tile: Math.floor(tiles[0].width), board: tiles.every(whole), again: whole(again) && again.width > 60, clear: tiles.every(t => t.top >= again.bottom || t.right <= again.left),
+          keys: [...document.querySelectorAll('.key')].filter(k => k.getClientRects().length).map(box).every(whole) };
+      }, covered);
+      const what = `${word} at ${viewport.width}×${viewport.height - covered}`;
+      expect(got, what).toMatchObject({ board: true, again: true, clear: true, keys: true });
+      expect(got.tile, what).toBeGreaterThanOrEqual(24);
+      // The keys are back for the next word.
+      await page.locator('#newGameBtn').click();
+      await expect(page.locator('#key-q')).toBeVisible();
+    }
+    await ctx.close();
+  }
+});
+
+// What to do is under the keys where there's room for it, and the tiles are as big as they'd be without it.
+test('Wordless says what to do under the keys where there\'s room, and never at the tiles\' cost', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+  const { ctx, page } = await openAt(browser, '/trophies.html', { width: 390, height: 844 }, 0);
+  await page.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('paused')) localStorage.removeItem(k); });
+  await page.route('**/api/themes*', r => r.fulfill({ json: [{ id: 'classic', label: 'Classic', emoji: '🔤', subject: 'word', accent: '#7dd3fc', bg: '#0f1115', font: 'sans-serif', words: ['plant'] }] }));
+  await openPage(page, '/wordless.html');
+  await page.locator('.difficulty-choice:nth-child(2)').click();
+  const seen = {};
+  for (const [width, height] of [[390, 844], [390, 760], [390, 700], [360, 640], [320, 568], [844, 390], [667, 375], [390, 932]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(200);
+    if (process.env.FIT_SHOTS) await page.screenshot({ path: `${process.env.FIT_SHOTS}/goal-${width}x${height}.png` });
+    const got = await page.evaluate(() => {
+      const goal = document.getElementById('goal'), g = goal.getBoundingClientRect(), tile = () => document.querySelector('.tile').getBoundingClientRect().width, was = tile(), keys = document.getElementById('keyboard').getBoundingClientRect();
+      goal.style.display = 'none';
+      const words = goal.textContent, wide = g.width > 0;
+      dispatchEvent(new Event('resize'));
+      return new Promise(done => setTimeout(() => { const without = tile(); goal.style.display = ''; done({ shown: wide, words, below: !wide || (g.top >= keys.bottom - 1 && g.bottom <= innerHeight + 1), same: was === without }); }, 100));
+    });
+    expect(got, `${width}×${height}`).toMatchObject({ words: 'Guess the word in 6 tries', below: true, same: true });
+    seen[`${width}×${height}`] = got.shown;
+  }
+  expect(seen).toMatchObject({ '390×844': true, '390×932': true, '360×640': false, '320×568': false });
+  await ctx.close();
+});
+
 const UPRIGHT_PHONES = SIZES.filter(s => s[2] && s[1].height > s[1].width && s[1].width < 600);
 
 // Whole on the screen above anything covering its bottom, and the thing in its middle is itself.

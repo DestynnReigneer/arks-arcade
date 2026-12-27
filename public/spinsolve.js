@@ -225,7 +225,9 @@
         const r = await roomCall('act', { kind: path.slice(1), nonce: S.nonce, ...body });
         S.seq = Math.max(S.seq, r.seq);
         S.ownMove = null;
-        setSnap(r.room);
+        // (Someone may have left since: the move is shown, and the game after it is the newest one.)
+        if (ArcadeLive.older(S.snap, r.room) && S.snap.game) r.state = S.snap.game;
+        else if (S.room && S.room.code === r.room.code) setSnap(r.room);
         return r;
       } catch (e) {
         // The answer got lost, but the move may have counted: then the room tells it, and it's shown like anyone's.
@@ -1482,6 +1484,7 @@
   // When someone else has become the host, everyone is told who. later: whoever asked says it (someone left, and the
   // two belong in one message). -> what there is to say, or ''.
   function setSnap(snap, later = false) {
+    if (ArcadeLive.older(S.snap, snap)) return '';
     S.snap = snap;
     const c = snap && snap.clock;
     S.clk = c ? { kind: c.kind, by: c.by, ends: c.left == null ? 0 : Date.now() + c.left } : null;
@@ -1727,7 +1730,7 @@
   // move arrives by itself (gotMove) and is shown as it happens, so this only has to
   // start the game, end it, and catch up after a gap (a device that slept through moves).
   function applySnap(snap) {
-    if (!S.room || !snap || snap.code !== S.room.code) return;
+    if (!S.room || !snap || snap.code !== S.room.code || ArcadeLive.older(S.snap, snap)) return;
     const was = S.snap;
     setSnap(snap);
     if (snap.phase === 'lobby') {

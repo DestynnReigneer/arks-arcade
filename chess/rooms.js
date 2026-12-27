@@ -27,6 +27,7 @@
 
 const crypto = require('node:crypto');
 const seats = require('../arcade/seats');
+const { stamp } = require('../arcade/news-order');
 const Chess = require('../public/chess-engine');
 const db = require('../db');
 const chat = require('../arcade/room-chat').create('chess');
@@ -318,6 +319,7 @@ function snapshot(r, viewerId) {
   const live = Chess.status(r.state);
   const hostP = r.players.find(p => p.id === r.hostId);
   return {
+    made: stamp(),
     code: r.code,
     phase: r.phase,
     host: !!me && me.id === r.hostId,

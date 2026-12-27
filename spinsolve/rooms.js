@@ -21,6 +21,7 @@ const clock = require('../arcade/room-clock');
 const live = require('../arcade/live-cap');
 const seats = require('../arcade/seats');
 const { makesRoom } = require('./make-room');
+const { stamp } = require('../arcade/news-order');
 
 const rooms = new Map();
 const MAX_ROOMS = 300;
@@ -593,7 +594,7 @@ function snapshot(r, viewerId) {
   const hostP = r.players.find(p => p.id === r.hostId);
   const g = r.phase === 'playing' ? gameOf(r) : null;
   return {
-    code: r.code, phase: r.phase, seq: r.seq,
+    made: stamp(), code: r.code, phase: r.phase, seq: r.seq,
     host: !!me && me.id === r.hostId, hostName: hostP ? hostP.name : '',
     settings: { ...r.settings },
     // seat: the player's place in the game's list of players (-1 in the lobby).

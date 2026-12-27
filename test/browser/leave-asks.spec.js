@@ -294,3 +294,28 @@ test('Back with a game\'s own question up is the safe answer, in a game and on a
   await page.evaluate(() => history.back());
   await page.waitForURL('**/trophies.html');
 });
+
+test('Back the moment a game ends under a question still only answers the question', async ({ page }) => {
+  await quietFonts(page);
+  await page.addInitScript(() => localStorage.setItem('arcade.profile', JSON.stringify({ guest: true, name: 'Guest 7', avatar: 'shiba:2' })));
+  await page.goto('/trophies.html');
+  await openPage(page, '/chess.html');
+  if (await page.locator('.tut-x').isVisible().catch(() => false)) await page.locator('.tut-x').click();
+  for (let i = 0; i < 3; i++) {
+    await page.locator('#goBtn').click();
+    await expect(page.locator('#resignBtn')).toBeVisible();
+    await page.waitForTimeout(500);
+    // The question is up, the game goes back to its setup page by itself, and Back comes right after its step is off.
+    await page.evaluate(() => {
+      window.said = null;
+      ArcadeBack.ask('Start over?', { yes: 'Start over', no: 'Keep it' }).then(ok => { window.said = ok; });
+      addEventListener('popstate', () => setTimeout(() => history.back(), 0), { once: true });
+      document.getElementById('quitBtn').click();
+    });
+    await expect.poll(() => page.evaluate(() => window.said)).toBe(false);
+    await expect(page.locator('.ab-confirm')).toHaveCount(0);
+    await expect(page.locator('#goBtn')).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe('/chess.html');
+    await page.waitForTimeout(500);
+  }
+});

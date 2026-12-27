@@ -64,6 +64,13 @@ test('leaving a game against the computer keeps it, and New asks before it goes'
   await expect(ask).toContainText('You have a paused game. Starting a new game will erase it.');
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(kept(page)).toBeVisible();
+  // The device's Back is Cancel too: the page stays, and nothing is erased.
+  await page.locator('#goBtn').click();
+  await expect(ask).toHaveCount(1);
+  await page.evaluate(() => history.back());
+  await expect(ask).toHaveCount(0);
+  await expect(kept(page)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/chess.html');
   await page.locator('#goBtn').click();
   await ask.getByRole('button', { name: 'Start a new game anyway' }).click();
   await expect(page.locator('#game')).toBeVisible();

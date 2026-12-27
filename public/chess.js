@@ -490,7 +490,9 @@
     show('setup');
   }
 
+  // (An answer to a tap can come after newer news, or after this page has left the room.)
   function applySnap(snap) {
+    if (!S.room || snap.code !== S.room.code || ArcadeLive.older(S.snap, snap)) return;
     const fresh = !S.snap || snap.moves.length < S.snap.moves.length;
     const prevLen = S.snap ? S.snap.moves.length : 0;
     // One new move since last time: find it in the old position so we know

@@ -465,6 +465,7 @@
   }
 
   function showGame(g) {
+    if (S.view && S.view.id === g.id && ArcadeLive.older(S.view, g)) return;
     const changedGame = !S.view || S.view.id !== g.id;
     if (changedGame) { S.pending.clear(); S.rack = []; S.rackSeat = null; S.selected = null; S.swapping = false; ArcadeEnd.clear(); }
     S.view = g;
@@ -965,7 +966,9 @@
     if (S.busy) return null;
     S.busy = true;
     try {
-      const r = await call(`/games/${S.view.id}/${kind}`, body);
+      const { id } = S.view;
+      const r = await call(`/games/${id}/${kind}`, body);
+      if (!S.view || S.view.id !== id) return null;   // (they've gone back to their games meanwhile)
       if (kind === 'play') S.pending.clear();
       S.swapping = false; S.swapPick.clear(); S.selected = null;
       if (r.game) showGame(r.game); else home();
@@ -997,7 +1000,7 @@
       try {
         const before = S.view;
         const next = await call(`/games/${before.id}`);
-        if (!S.view || S.view.id !== next.id) return;
+        if (!S.view || S.view.id !== next.id || ArcadeLive.older(S.view, next)) return;
         const moved = next.status !== before.status || (next.moves || []).length !== (before.moves || []).length || (next.players || []).length !== (before.players || []).length;
         if (!moved) return;
         showGame(next);

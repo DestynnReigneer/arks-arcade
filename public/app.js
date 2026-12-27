@@ -186,7 +186,7 @@
     root.style.setProperty('--font', theme.font);
     document.title = `Wordless — ${theme.label}`;
     titleEmojiEl.textContent = theme.emoji;
-    subtitleEl.textContent = `Guess the ${theme.subject} in 6 tries`;
+    subtitleEl.textContent = document.getElementById('goal').textContent = `Guess the ${theme.subject} in 6 tries`;
   }
 
   function setTheme(id) {
@@ -306,7 +306,7 @@
     const size = Math.floor(((wide ? board.clientWidth || available / 2 : available) - (cols - 1) * gap) / cols);
     // Tall enough for the hints and the keyboard too, so nothing scrolls away.
     const top = board.getBoundingClientRect().top + window.scrollY;
-    const keys = wide ? 0 : keyboardEl.offsetHeight || 170;
+    const keys = wide || document.documentElement.classList.contains('wl-nokeys') ? 0 : keyboardEl.offsetHeight || 170;
     const under = parseFloat(getComputedStyle(board).marginBottom) || 0;
     const tip = document.getElementById('hint'), line = tip.offsetHeight ? tip.offsetHeight + 24 : 0;   // (the line under the keyboard)
     const byHeight = Math.floor((seenHeight() - top - keys - under - line - 4 - (MAX_GUESSES - 1) * gap) / MAX_GUESSES);
@@ -327,11 +327,23 @@
       suggestThemeBtn.toggleAttribute('data-in-menu', short);
     }
     keyboardEl.style.removeProperty('--key-h');
-    if (wordLen) board.style.setProperty('--tile-size', computeTileSize(wordLen) + 'px');
-    // What a tall phone has left over goes to the keys.
-    if (!TV && wordLen && document.documentElement.classList.contains('wl-short') && !document.documentElement.classList.contains('wl-wide')) {
-      const spare = seenHeight() - 4 - (keyboardEl.getBoundingClientRect().bottom + window.scrollY);
-      if (spare >= 3) keyboardEl.style.setProperty('--key-h', Math.min(54, 40 + Math.floor(spare / 3)) + 'px');
+    const root = document.documentElement.classList;
+    root.remove('wl-nokeys', 'wl-wider', 'wl-goal');
+    if (wordLen) {
+      let size = computeTileSize(wordLen);
+      // (Under 24 pixels a finished board is hard to read, and its keys aren't needed anymore. Turned sideways it's the
+      // long words that are small, so the board gets a wider side.)
+      if (gameOver && size < 24 && root.contains('wl-short')) { root.add(root.contains('wl-wide') ? 'wl-wider' : 'wl-nokeys'); size = computeTileSize(wordLen); }
+      board.style.setProperty('--tile-size', size + 'px');
+      // (Turned sideways the keys are beside the board: they go when the hints and the last line push them off the screen.)
+      if (gameOver && root.contains('wl-wide') && keyboardEl.getBoundingClientRect().bottom + window.scrollY > seenHeight()) root.add('wl-nokeys');
+    }
+    // What a phone has left over goes to the line that says what to do, and then to the keys.
+    if (!TV && wordLen && root.contains('wl-short')) {
+      const left = () => seenHeight() - 4 - (keyboardEl.getBoundingClientRect().bottom + window.scrollY);
+      let spare = left();
+      if (spare >= 28 && !gameOver) { root.add('wl-goal'); spare = left() - 28; }
+      if (spare >= 3 && !root.contains('wl-wide')) keyboardEl.style.setProperty('--key-h', Math.min(54, 40 + Math.floor(spare / 3)) + 'px');
     }
   }
 

@@ -222,3 +222,22 @@ for (const how of ['the theme', 'the difficulty', 'New Game', 'the 🔞 themes']
     await expect(page.locator('.ew-card')).toBeHidden();
   });
 }
+
+test('in How hard?, only the difficulty that was chosen looks chosen', async ({ page, isMobile }) => {
+  await guest(page);
+  const choice = name => page.locator('.difficulty-choice', { hasText: name });
+  if (isMobile) await choice('Hard').tap(); else await choice('Hard').click();
+  await expect(page.locator('.board-row')).toHaveCount(6);
+  await page.locator('#difficultyBtn').click();
+  await expect(page.locator('#difficultyOverlay')).toBeVisible();
+  // A touch screen leaves the last thing tapped hovered, and How hard? comes up under that spot. (The browser is asked to
+  // hold a button there, because a test's tap doesn't stay the way a finger's does.)
+  const dev = await page.context().newCDPSession(page);
+  await dev.send('DOM.enable');
+  await dev.send('CSS.enable');
+  const { root } = await dev.send('DOM.getDocument');
+  const { nodeId } = await dev.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.difficulty-choice:first-child' });
+  await dev.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+  const marked = () => page.locator('.difficulty-choice').evaluateAll(els => { const c = els.map(e => getComputedStyle(e).borderColor); const on = getComputedStyle(document.querySelector('.difficulty-choice.current')).borderColor; return els.filter((e, i) => c[i] === on).map(e => e.querySelector('.d-name').textContent); });
+  expect(await marked()).toEqual(isMobile ? ['Hard'] : ['Easy', 'Hard']);
+});

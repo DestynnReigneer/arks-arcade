@@ -318,12 +318,14 @@ window.ArcadeBack = (() => {
   // The device's Back with a question up is its safe answer, never a way off the page. Back needs a step in the
   // browser's history to use up: in a game that's ours, and anywhere else (a game's menu, Wordless) the question adds one,
   // which goes again before the answer counts, so whatever the game does next starts from the page's own step.
+  // (paused.js has a card of its own, and uses this too: show() puts the card up and answers a promise.)
   const asked = [];   // the questions that are up, the newest last
   async function withStep(show) {
     const q = { card: null, step: false };
     asked.push(q);
-    // (A menu that's still closing has its own steps to take off first.)
-    const add = () => {
+    // (A menu that's still closing has its own steps to take off first. When it's the game's own step that goes,
+    // because the game ended under the question, this is called the moment it's off: the popstate below.)
+    const add = q.add = () => {
       if (q.step || (pushed && ours(history.state)) || skipPops || popupUp()) return;
       try { history.pushState({ ...plain(history.state), [ASK]: 1 }, ''); q.step = true; } catch { /* Back just leaves */ }
     };
@@ -350,7 +352,7 @@ window.ArcadeBack = (() => {
     return ok;
   }
   function answerNo() {
-    const q = asked[asked.length - 1], no = q && q.card && q.card.querySelector('[data-stay], .tv-btn');
+    const q = asked[asked.length - 1], no = q && q.card && q.card.querySelector('[data-stay], [data-a="cancel"], .tv-btn');
     for (const one of asked) one.step = false;
     if (no) no.click();
   }
@@ -458,7 +460,12 @@ window.ArcadeBack = (() => {
   }
 
   window.addEventListener('popstate', () => {
-    if (skipPops) { skipPops--; return; }
+    if (skipPops) {
+      skipPops--;
+      // (live.js cleans the address this step was at before the question's own goes on top of it.)
+      if (asked.length) { window.dispatchEvent(new Event('arcade:step')); asked[asked.length - 1].add(); }
+      return;
+    }
     // A question's own step, reached again with Forward after its answer: nothing is up, so off it goes.
     if (history.state && history.state[ASK]) { if (!asked.length) { skipPops++; history.back(); } return; }
     if (asked.some(q => q.step)) { answerNo(); return; }
@@ -515,7 +522,7 @@ window.ArcadeBack = (() => {
   // (The top bar's menu can have two, and takes its own off: waffle.js.)
   if (popupUp() && !history.state.arksMenu) { skipPops++; history.back(); }
 
-  return { setup, sync, back, ask, leave, LEAVE_QUESTION, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); },
+  return { setup, sync, back, ask, withStep, leave, LEAVE_QUESTION, losing: fn => { wouldLose = fn; }, get inside() { return !!cfg && !atMenu(); },
     // A game that would be lost is on the screen (`losing`). Wordless has no menu of its own to go back to, so it only says this.
     get wouldLose() { try { return !!wouldLose && !!wouldLose(); } catch { return false; } } };
 })();

@@ -17,6 +17,8 @@
 /* Keep room for the scrollbar from the start, so the page doesn't get
    narrower after the board has been sized to fit it. */
 html { scrollbar-gutter: stable; }
+/* (Hover styles are only for devices with a mouse, all the way down: on a touch screen they stay on whatever was tapped last,
+   so a difficulty tapped a moment ago looked chosen too.) */
 html, body {
   margin: 0;
   min-height: 100%;
@@ -70,7 +72,7 @@ header h1 span#titleSuffix { color: var(--accent); }
   font-size: 15px;
   cursor: pointer;
 }
-.icon-btn:hover { background: var(--key-hover); }
+@media (hover: hover) { .icon-btn:hover { background: var(--key-hover); } }
 #subtitle {
   font-size: 12px;
   opacity: 0.55;
@@ -104,9 +106,9 @@ header h1 span#titleSuffix { color: var(--accent); }
   font-size: 11px;
   cursor: pointer;
 }
-.small-btn:hover { background: var(--key-hover); }
+@media (hover: hover) { .small-btn:hover { background: var(--key-hover); } }
 .small-btn.danger { border-color: #7f3a3a; color: #f5a3a3; }
-.small-btn.danger:hover { background: #3a1e1e; }
+@media (hover: hover) { .small-btn.danger:hover { background: #3a1e1e; } }
 
 #statusBar {
   width: 100%;
@@ -138,7 +140,7 @@ header h1 span#titleSuffix { color: var(--accent); }
   cursor: pointer;
   white-space: nowrap;
 }
-.hint-btn:hover:not(:disabled) { background: rgba(167, 139, 250, 0.3); }
+@media (hover: hover) { .hint-btn:hover:not(:disabled) { background: rgba(167, 139, 250, 0.3); } }
 .hint-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 #newGameBtn {
@@ -153,7 +155,7 @@ header h1 span#titleSuffix { color: var(--accent); }
   cursor: pointer;
   margin-top: 12px;
 }
-#newGameBtn:hover { filter: brightness(1.1); }
+@media (hover: hover) { #newGameBtn:hover { filter: brightness(1.1); } }
 
 #board {
   display: grid;
@@ -227,7 +229,7 @@ header h1 span#titleSuffix { color: var(--accent); }
   cursor: pointer;
   transition: background 0.1s;
 }
-.key:hover { background: var(--key-hover); }
+@media (hover: hover) { .key:hover { background: var(--key-hover); } }
 .key.wide { max-width: 60px; font-size: 11px; }
 @media (max-width: 360px) {
   .key-row { gap: 4px; }
@@ -310,9 +312,9 @@ header h1 span#titleSuffix { color: var(--accent); }
   cursor: pointer;
 }
 #saveScoreBtn, .data-form button[type="submit"], .primary-btn { background: var(--accent); color: #06202b; }
-#saveScoreBtn:hover, .data-form button[type="submit"]:hover { filter: brightness(1.1); }
+@media (hover: hover) { #saveScoreBtn:hover, .data-form button[type="submit"]:hover { filter: brightness(1.1); } }
 .ghost-btn { background: transparent; border: 1px solid var(--tile-border) !important; color: var(--text); }
-.ghost-btn:hover { background: var(--key-hover); }
+@media (hover: hover) { .ghost-btn:hover { background: var(--key-hover); } }
 
 .lb-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 #leaderboardThemeFilter, #leaderboardDifficultyFilter {
@@ -340,7 +342,7 @@ header h1 span#titleSuffix { color: var(--accent); }
   border: 2px solid var(--tile-border); border-radius: 10px;
   padding: 12px 14px; cursor: pointer; font-family: inherit;
 }
-.difficulty-choice:hover { border-color: var(--accent); }
+@media (hover: hover) { .difficulty-choice:hover { border-color: var(--accent); } }
 .difficulty-choice.current { border-color: var(--accent); }
 .difficulty-choice .d-emoji { font-size: 24px; }
 .difficulty-choice .d-name { font-weight: 800; font-size: 15px; }
@@ -460,7 +462,7 @@ header h1 span#titleSuffix { color: var(--accent); }
    screen with the whole keyboard. Suggest a theme and How to play are in the menu. */
 html.wl-short body {
   display: grid; width: 100%; min-height: 0; justify-items: center; align-content: start; grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "bar bar" "head head" "title status" "hints hints" "said again" "board board" "keys keys";
+  grid-template-areas: "bar bar" "head head" "title status" "hints hints" "said again" "board board" "keys keys" "goal goal";
 }
 html.wl-short .ah-spacer { grid-area: bar; height: 60px; }
 html.wl-short header { grid-area: head; display: flex; align-items: center; gap: 5px; padding: 0 8px 4px; border: 0; }
@@ -486,6 +488,11 @@ html.wl-short #newGameBtn { grid-area: again; align-self: center; margin: 4px 8p
 html.wl-short #board { grid-area: board; gap: 3px; margin: 6px 0; }
 html.wl-short .board-row { gap: 3px; }
 html.wl-short .tile { border-width: 1px; font-size: calc(var(--tile-size) * 0.56); }
+/* A lost word on a short phone: the board gets the keys' room, as there's nothing left to type. */
+html.wl-short.wl-nokeys #keyboard { display: none; }
+/* What to do, under the keys, only when there's room to spare (app.js). */
+#goal { display: none; font-size: 13px; line-height: 18px; opacity: 0.6; text-align: center; }
+html.wl-goal #goal { display: block; grid-area: goal; padding: 4px 8px 6px; }
 html.wl-short #keyboard { grid-area: keys; padding: 0 4px 4px; }
 html.wl-short .key-row { gap: 4px; margin-bottom: 4px; }
 html.wl-short .key { height: var(--key-h, 40px); padding: 0; }
@@ -494,8 +501,9 @@ html.wl-short .key.wide { flex: 1.4; font-size: 10px; }
 html.wl-wide body {
   column-gap: 0;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-rows: repeat(6, auto) 1fr; width: min(1100px, 100%); padding: 0 16px;
-  grid-template-areas: "bar bar bar" "board head head" "board title status" "board hints hints" "board said again" "board keys keys" "board . .";
+  grid-template-areas: "bar bar bar" "board head head" "board title status" "board hints hints" "board said again" "board keys keys" "board goal goal";
 }
+html.wl-wide.wl-wider body { grid-template-columns: minmax(290px, 1fr) minmax(0, 1fr) auto; }
 html.wl-wide .ah-spacer { height: 72px; }
 html.wl-wide header { padding: 0 0 4px; }
 html.wl-wide header h1 { font-size: 17px; }
