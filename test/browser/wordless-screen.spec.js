@@ -414,3 +414,26 @@ test('the page takes letters again within two seconds of a guess\'s last letter 
   }), [word.length, other]);
   expect(waited).toBeLessThan(2000);
 });
+
+test('a suggestion that never gets an answer says to try again after 15 seconds, and keeps the text', async ({ page }) => {
+  let answers = false;
+  await page.route('**/api/theme-requests', r => { if (answers) return r.fulfill({ status: 201, json: { ok: true } }); });   // (nothing: it's never answered)
+  await guest(page);
+  await start(page);
+  await suggest(page);
+  await fillIdea(page, 'Space sharks', 'Comets', 'Milo');
+  await page.clock.install();
+  const send = page.locator('#themeRequestForm button[type="submit"]');
+  await send.click();
+  await expect(send).toBeDisabled();
+  await page.clock.runFor(14000);
+  await expect(send).toBeDisabled();
+  await expect(page.locator('#themeRequestError')).toHaveText('');
+  await page.clock.runFor(1500);
+  await expect(page.locator('#themeRequestError')).toHaveText('That didn\'t work. Try again in a moment.');
+  await expect(send).toBeEnabled();
+  expect(await boxes(page)).toEqual(['Space sharks', 'Comets', 'Milo']);
+  answers = true;
+  await send.click();
+  await expect(page.locator('#themeRequestThanks')).toBeVisible();
+});

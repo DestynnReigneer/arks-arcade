@@ -32,7 +32,9 @@ const router = express.Router();
 const limiter = (limit, windowMin = 10, message = 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.') =>
   rateLimit({ windowMs: windowMin * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false, message: { error: message } });
 // (statusLimit: the page only reads this, each time it opens and when someone else is picked.)
-const startLimit = limiter(120), statusLimit = limiter(600), wordLimit = limiter(3000), saveLimit = limiter(30), roomLimit = limiter(40, 10, 'Too many new games at once.');
+const startLimit = limiter(120), statusLimit = limiter(600), wordLimit = limiter(3000), saveLimit = limiter(30);
+// New games, joins and seats that move. (The browser tests share one address and one server, and make more than a family does.)
+const roomLimit = limiter(process.env.NODE_ENV === 'test' ? 600 : 40, 10, 'Too many new games at once.');
 const body = req => req.body || {};
 const wrap = fn => (req, res, next) => { try { res.json(fn(req)); } catch (e) { next(e); } };
 

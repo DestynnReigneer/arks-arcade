@@ -672,6 +672,32 @@ test('Back on the remote goes one screen back in Snake', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
+test('Back on the remote closes the question about a paused game, and the game is still there', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('snake.mode', 'wrap'));
+  // (This game is kept on this page's device only, so what another test left with the arcade for this TV can't mix in.)
+  await page.route('**/api/paused/snake*', r => r.fulfill({ json: { paused: null, gone: '', went: [], waiting: 0, kept: true, had: true } }));
+  const problems = await openTv(page, '/snake.html');
+  await press(page, '.tv-go');
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+  await page.goBack();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'held');
+  // (The game and which copy it is. Whether the arcade has its own copy yet changes by itself.)
+  const kept = () => page.evaluate(() => { const { state, detail, stamp } = JSON.parse(localStorage.getItem(`paused.snake.${ArcadePaused.owner()}`)) || {}; return { state, detail, stamp }; });
+  const was = await kept();
+  expect(was.state).toBeTruthy();
+  const card = page.locator('.tv-confirm');
+  await press(page, '#newBtn');
+  await expect(card).toContainText('You have a paused game. Starting a new game will erase it.');
+  await expect(card.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  // (The TV app's Back goes a page back.)
+  await page.evaluate(() => history.back());
+  await expect(card).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/snake.html');
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'held');
+  expect(await kept()).toEqual(was);
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('Chess\'s Start button ends above the TV\'s bar along the bottom once the highlight reaches it', async ({ page }) => {
   const problems = await openTv(page, '/chess.html');
   await arrowTo(page, '#goBtn');

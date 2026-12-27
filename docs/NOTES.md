@@ -7,6 +7,15 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## Four small leftovers (2026-12-27)
+
+- **A theme suggestion that never gets an answer** stops waiting after 15 seconds: the page says to try again, the text
+  stays and Send comes back on (`limit` in `apiPost`, `public/app.js`).
+- **Back on a TV closes the question about a paused game,** and there's a test for it now (`tv-games.spec.js`).
+- **`staying` in `test/browser/helpers.js`** looks again each time whether the page is leaving. It used to keep its first yes.
+- **Shuffle Scuffle's limit on new games and joins** is 40 in ten minutes, and 600 only with `NODE_ENV=test`, because the browser
+  tests share one address. `test/limits.test.js` tries the real one on its routes alone, and CI asks the image for the number.
+
 ## An older answer never replaces newer news (2026-12-26)
 
 - **Each picture of a room has a number** (`made`, from `arcade/news-order.js`): one higher than the last picture made of any
@@ -2089,7 +2098,20 @@ The maintainer asked for about three times as many maps and for a "layered appro
 - **Known and left:** Free Play's setup doesn't fit a short or sideways phone without scrolling (it didn't before
   either; Play stays on the screen). The covers don't move (the Ferris wheel and the sails are still pictures).
 
-## Last session (2026-12-03)
+## Last session (2026-12-27)
+
+**Finished** (merged and published)
+- **#284: Wordless fits every phone and the TV,** and the bar at the top of the games fits small phones.
+- **#285: an older answer never replaces newer news** in the games on several devices, Back answers every question, and
+  Wordless has the board beside the keys on a laptop.
+
+**In the middle of**
+- The four small leftovers in the section at the top of this file. This is the last of the small updates.
+
+**Next up**
+- The to-do list.
+
+## The session of 2026-12-03
 
 **Finished** (merged and published)
 - **#216: Dare Devil's game mode buttons match Uh-Oh: Part Deux,** its setup is two steps on a phone, and tests

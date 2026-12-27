@@ -157,3 +157,16 @@ test('a page nobody was signed in on never asks', async ({ page }) => {
   await page.waitForTimeout(300);
   expect(asked).toBe(0);
 });
+
+// (`staying` in helpers.js, which the tests here lean on: a page that has answered yes once can still be about to leave.)
+test('waiting for a page to stay looks again at one that has started to leave', async ({ page }) => {
+  await quietFonts(page);
+  await page.goto('/sudoku.html');
+  await staying(page);
+  const leaving = on => page.evaluate(l => { ArcadeProfile.arksId().leaving = l; }, on);
+  await leaving(true);
+  const stays = staying(page).then(() => 'stays');
+  expect(await Promise.race([stays, page.waitForTimeout(700).then(() => 'still waiting')])).toBe('still waiting');
+  await leaving(false);
+  expect(await stays).toBe('stays');
+});
