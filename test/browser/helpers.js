@@ -104,7 +104,15 @@ async function signOutTo(page, path) {
   await page.goto(path);
 }
 // The page has made its quick stops at the sign-in service and isn't about to leave for another one.
-const staying = page => page.waitForFunction(() => typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId().ready.then(id => !id.leaving));
+// (waitForFunction takes a promise as a yes, whatever it answers, so the answer is kept on the page and read from there.)
+const staying = page => page.waitForFunction(() => {
+  if (typeof ArcadeProfile === 'undefined') return false;
+  if (window.testStays === undefined) {
+    window.testStays = false;
+    ArcadeProfile.arksId().ready.then(id => { window.testStays = !id.leaving; });
+  }
+  return window.testStays;
+});
 // The menu, or the list in it, takes taps and clicks again (they wait half a second after one replaces the other).
 const settled = page => page.waitForFunction(() => !document.querySelector('.ah-menu.ah-settling'));
 
