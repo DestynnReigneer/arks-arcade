@@ -127,16 +127,19 @@
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Request failed');
     return res.json();
   }
-  // keepalive: it finishes even when the page closes.
-  async function apiPost(url, body, { keepalive = false } = {}) {
-    const res = await reach(url, {
-      method: 'POST', keepalive,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Request failed');
-    return data;
+  // keepalive: it finishes even when the page closes. limit: how long to wait for an answer, in milliseconds.
+  async function apiPost(url, body, { keepalive = false, limit = 0 } = {}) {
+    const stop = limit ? new AbortController() : null, timer = stop ? setTimeout(() => stop.abort(), limit) : 0;
+    try {
+      const res = await reach(url, {
+        method: 'POST', keepalive, ...(stop ? { signal: stop.signal } : {}),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    } finally { clearTimeout(timer); }
   }
   // ---- Adult themes ----
   // Hidden until unlocked with an adult's ARKS ID adult pass. Remembered for this browser tab only.
@@ -1083,7 +1086,7 @@
 
     sending = themeRequestBtn.disabled = true;
     try {
-      await apiPost('/api/theme-requests', { topic, note, requestedBy });
+      await apiPost('/api/theme-requests', { topic, note, requestedBy }, { limit: 15000 });
       if (typed() !== sent) return;   // (another idea was typed while this one was on its way: that one stays)
       themeRequestForm.classList.add('hidden');
       themeRequestThanks.classList.remove('hidden');

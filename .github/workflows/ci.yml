@@ -108,6 +108,9 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/profiles/test/signin)
           echo "the test-only sign-in answers: $code"
           [ "$code" = "404" ]
+          limit=$(curl -s -o /dev/null -D - -X POST http://localhost:3000/api/scuffle/rooms/ZZZZ/join | tr -d '\r' | sed -n 's/^ratelimit-limit: //Ip')
+          echo "new Shuffle Scuffle games and joins in ten minutes: $limit"
+          [ "$limit" = "40" ]
 
       # A fresh install's ./data is created by Docker as root. The entrypoint
       # must hand it to 1000:1000 and nothing may keep running as root.
