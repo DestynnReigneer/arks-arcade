@@ -1049,8 +1049,14 @@
   leaderboardDifficultyFilter.addEventListener('change', () => openLeaderboard(leaderboardThemeFilter.value));
 
   // ---- Suggest a theme (kid-facing request, no direct creation power) ----
-  // (What was typed stays until it's sent, however the card was closed.)
-  let sentTimer = 0;
+  // (What was typed stays until it's sent, however the card was closed. It's only for whoever typed it: the form is empty
+  // for the next person, and when the browser brings back a page someone left. autocomplete="off" on the form keeps the
+  // browser from filling it in again by itself.)
+  let sentTimer = 0, sending = false, typedBy = ArcadePaused.owner();
+  const themeRequestBtn = themeRequestForm.querySelector('button[type="submit"]');
+  const typed = () => JSON.stringify([requestTopicInput.value, requestNoteInput.value, requestByInput.value]);
+  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { const now = ArcadePaused.owner(); if (now !== typedBy) themeRequestForm.reset(); typedBy = now; });
+  window.addEventListener('pageshow', e => { if (e.persisted) themeRequestForm.reset(); });
   suggestThemeBtn.addEventListener('click', () => {
     clearTimeout(sentTimer);
     themeRequestForm.classList.remove('hidden');
@@ -1063,7 +1069,9 @@
 
   themeRequestForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (sending) return;
     themeRequestError.textContent = '';
+    const sent = typed();
     const topic = requestTopicInput.value.trim();
     const note = requestNoteInput.value.trim();
     const requestedBy = requestByInput.value.trim();
@@ -1073,15 +1081,17 @@
       return;
     }
 
+    sending = themeRequestBtn.disabled = true;
     try {
       await apiPost('/api/theme-requests', { topic, note, requestedBy });
+      if (typed() !== sent) return;   // (another idea was typed while this one was on its way: that one stays)
       themeRequestForm.classList.add('hidden');
       themeRequestThanks.classList.remove('hidden');
       themeRequestForm.reset();
       sentTimer = setTimeout(() => themeRequestOverlay.classList.add('hidden'), 1800);
     } catch (e) {
       themeRequestError.textContent = e.message;
-    }
+    } finally { sending = themeRequestBtn.disabled = false; }
   });
 
   // ---- Init ----

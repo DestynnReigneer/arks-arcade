@@ -5,7 +5,7 @@
 
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { quietFonts, openPage, wordlessGuess } = require('./helpers');
+const { quietFonts, openPage, wordlessGuess, staying } = require('./helpers');
 
 const shot = async (page, name) => { if (process.env.WORD_SHOTS) await page.screenshot({ path: path.join(process.env.WORD_SHOTS, `${test.info().project.name}-${name}.png`) }); };
 async function guest(page) {
@@ -314,4 +314,103 @@ test('with two fingers on the keys, each key goes back when its own finger lifts
   expect(await down()).toBe('m');
   await finger('pointercancel', 'm', 12);
   await expect.poll(down).toBe('');
+});
+
+const boxes = page => page.evaluate(() => ['requestTopicInput', 'requestNoteInput', 'requestByInput'].map(i => document.getElementById(i).value));
+const fillIdea = async (page, ...words) => { for (const [i, w] of words.entries()) await page.locator(['#requestTopicInput', '#requestNoteInput', '#requestByInput'][i]).fill(w); };
+const suggest = page => page.evaluate(() => document.getElementById('suggestThemeBtn').click());
+
+test('a half-typed suggestion is gone for the next person, after a sign-out and Back too', async ({ page, context }) => {
+  const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
+  await context.addCookies([{ name: 'fake_as', value: 'alex', url: `http://127.0.0.1:${PORT + 1}` }]);
+  await quietFonts(page);
+  await page.route('**/api/paused/wordless*', r => r.fulfill({ json: { paused: null, gone: '', went: [], waiting: 0, kept: true, had: true } }));
+  await page.goto('/auth/signin?return=/wordless.html');
+  await page.waitForFunction(() => typeof WordlessTest !== 'undefined' && !!ArcadeProfile.token() && document.querySelectorAll('#themeSelect option').length > 0);
+  await start(page);
+  await suggest(page);
+  await fillIdea(page, 'Space sharks', 'Comets', 'Milo');
+  await page.keyboard.press('Escape');
+  // The real button, and then Back from the page it lands on.
+  const out = page.waitForResponse(r => new URL(r.url()).pathname === '/auth/signout');
+  await page.evaluate(() => { ArcadeProfile.open(); });
+  await page.locator('.apf [data-out]').click();
+  await out;
+  await page.waitForURL(u => new URL(u).pathname === '/');
+  await staying(page);
+  await page.goBack();
+  await page.waitForURL(u => new URL(u).pathname === '/wordless.html');
+  await page.waitForFunction(() => typeof WordlessTest !== 'undefined' && document.querySelectorAll('#themeSelect option').length > 0);
+  await suggest(page);
+  await expect(page.locator('#themeRequestForm')).toBeVisible();
+  expect(await boxes(page)).toEqual(['', '', '']);
+});
+
+test('a half-typed suggestion goes when the person changes, and when the browser brings the page back', async ({ page }) => {
+  await guest(page);
+  await start(page);
+  await suggest(page);
+  await fillIdea(page, 'Space sharks', 'Comets', 'Milo');
+  await page.evaluate(() => { ArcadeProfile.set({ guest: true, name: 'Someone else', avatar: 'shiba:1' }); });
+  await expect.poll(() => boxes(page)).toEqual(['', '', '']);
+  await fillIdea(page, 'Volcanoes', 'Lava', 'Kim');
+  // (The page is loaded again then, profile.js: the form is empty before that, and after it.)
+  const loaded = page.waitForEvent('load');
+  expect(await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    return ['requestTopicInput', 'requestNoteInput', 'requestByInput'].map(i => document.getElementById(i).value);
+  })).toEqual(['', '', '']);
+  await loaded;
+  await page.waitForFunction(() => typeof WordlessTest !== 'undefined');
+  expect(await boxes(page)).toEqual(['', '', '']);
+});
+
+test('a slow Send goes out once, and leaves another idea typed meanwhile alone', async ({ page }) => {
+  let go, sent = 0;
+  const open = new Promise(r => { go = r; });
+  await page.route('**/api/theme-requests', async r => { sent++; await open; await r.fulfill({ status: 201, json: { ok: true } }); });
+  await guest(page);
+  await start(page);
+  await suggest(page);
+  await fillIdea(page, 'Space sharks', 'Comets', 'Milo');
+  const send = page.locator('#themeRequestForm button[type="submit"]');
+  await send.click();
+  await expect(send).toBeDisabled();
+  await page.locator('#requestTopicInput').press('Enter');
+  await page.keyboard.press('Escape');
+  await suggest(page);
+  await fillIdea(page, 'Volcanoes', 'Lava', 'Milo');
+  const back = page.waitForResponse('**/api/theme-requests');
+  go();
+  await back;
+  await expect(send).toBeEnabled();
+  expect(sent).toBe(1);
+  expect(await boxes(page)).toEqual(['Volcanoes', 'Lava', 'Milo']);
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#themeRequestForm')).toBeVisible();
+  // The second one goes the usual way.
+  await send.click();
+  await expect(page.locator('#themeRequestThanks')).toBeVisible();
+  expect(sent).toBe(2);
+  expect(await boxes(page)).toEqual(['', '', '']);
+});
+
+// (wordlessGuess in helpers.js keeps trying, so it wouldn't notice a page that takes letters again far too late.)
+test('the page takes letters again within two seconds of a guess\'s last letter turning', async ({ page }) => {
+  await guest(page);
+  await start(page);
+  const word = await answer(page), other = 'qxzjv'.split('').find(l => !word.includes(l));
+  await page.keyboard.type(other.repeat(word.length));
+  const waited = await page.evaluate(([n, letter]) => new Promise(done => {
+    const press = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const last = document.getElementById(`tile-0-${n - 1}`);
+    let turned = 0;
+    const look = setInterval(() => {
+      if (!turned) { if (last.classList.contains('absent')) turned = performance.now(); return; }
+      press(letter);
+      if (document.getElementById('tile-1-0').textContent || performance.now() - turned > 10000) { clearInterval(look); done(performance.now() - turned); }
+    }, 10);
+    press('Enter');
+  }), [word.length, other]);
+  expect(waited).toBeLessThan(2000);
 });

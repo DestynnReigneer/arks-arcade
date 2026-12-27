@@ -32,7 +32,9 @@ order they were clicked, and keep the rest pinned here.
   gets the phones' layout. The line about typing goes once the word is over. The board is as wide as its word and the keys
   start about 74 pixels after it, with the pair in the middle, so nothing moves as hints come up. Under 1200 wide what to
   do is under the keys, so the title and theme stay on one line.
-- **Escape** closes High scores and Suggest a theme. What was typed in a suggestion stays until it's sent.
+- **Escape** closes High scores and Suggest a theme. What was typed in a suggestion stays until it's sent, and
+  it's gone for the next person: the form has `autocomplete="off"`, because the browser fills it in again after a sign-out
+  and Back, and `app.js` empties it when the person changes. An idea typed while another is being sent stays.
 - **Browser tests that play Wordless** use `wordlessGuess` (`test/browser/helpers.js`): the page takes no letters while a
   guess is turning, and a fixed wait for that is too short on a slow computer.
 - **Chess in a room:** a piece that's picked up stays up through a chat message or a draw offer. It goes down when the
