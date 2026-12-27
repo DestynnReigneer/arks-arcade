@@ -275,6 +275,19 @@ test('Back with a game\'s own question up is the safe answer, in a game and on a
     await expect(page.locator('#resignBtn')).toBeVisible();
     await expect(page.locator('#goBtn')).toBeHidden();
   }
+  // The game goes to its setup page by itself with a question up (the host ended it): Back is still the answer.
+  await asked();
+  await page.evaluate(() => document.getElementById('quitBtn').click());
+  await expect(card).toHaveCount(1);
+  await expect(page.locator('#goBtn')).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.evaluate(() => history.back());
+  await expect(card).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/chess.html');
+  await page.waitForTimeout(500);
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#resignBtn')).toBeVisible();
+  await page.waitForTimeout(500);
   await page.evaluate(() => history.back());
   await expect(page.locator('#goBtn')).toBeVisible();
   await page.waitForTimeout(500);

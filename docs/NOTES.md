@@ -57,8 +57,12 @@ order they were clicked, and keep the rest pinned here.
   (`wl-wide`) the board is on the left and the keys, 36 tall, on the right. The bug button is in the menu on phones.
 - **Changing the theme or the difficulty, or hiding the 🔞 themes the word is from,** asks first once there's a guess or a hint.
 - **Back closes** High scores, Suggest a theme and How hard? over a word, and stays in Wordless.
-- **The device's Back with a question up is its safe answer** (Keep playing) in every game: `ArcadeBack.ask` in `topbar.js` adds
-  a step to the browser's history where the game has none, and takes it off again before the answer counts.
+- **The device's Back with a question up is its safe answer** (Keep playing) for every question that comes from
+  `ArcadeBack.ask` in `topbar.js`: it adds a step to the browser's history where the game has none, and takes it off again
+  before the answer counts. The game's own step still goes as soon as its first screen is up, question or not, because
+  `elsewhere` in `live.js` cleans the older address, the one that names the room, when that step goes. The question about
+  erasing a paused game is a card of its own (`askNew` in `paused.js`): Back there goes to the home page, and the paused
+  game is kept.
 - **Once a word is over** its last line is beside New Game (`wl-over`), so nothing covers the board.
 - **The Trophy Room says leaderboards,** never just boards, and one is "1 leaderboard". A game's name takes one line, and what doesn't fit
   beside it goes under it. Rambler's Season badges say how you get one when you have none.

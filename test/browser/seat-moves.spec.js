@@ -167,6 +167,20 @@ for (const G of GAMES) {
     await first.page.reload();
     await expect(card(first.page)).toContainText(MOVED);
     await expect(first.page.locator('.toast', { hasText: 'That game has ended.' })).toHaveCount(0);
+    // Taken back once more, and the device that lost it is reloaded with the card still up: the address it was opened with
+    // no longer names the room, so it doesn't take the seat again.
+    await first.page.waitForTimeout(600);
+    await card(first.page).getByRole('button', { name: 'Play here' }).click();
+    await expect(first.page.locator(G.going)).toBeVisible();
+    await expect(card(third.page)).toContainText(MOVED);
+    await third.page.waitForTimeout(600);
+    await third.page.reload();
+    await expect(third.page.locator('#setup, #setupScreen')).toBeVisible();
+    await third.page.waitForTimeout(800);
+    expect(new URL(third.page.url()).search).toBe('');
+    await expect(card(third.page)).toBeHidden();
+    await expect(first.page.locator(G.going)).toBeVisible();
+    await expect(card(first.page)).toBeHidden();
     // The other player never left, and only ever saw one of them.
     await expect(other.page.locator(G.going)).toBeVisible();
     expect(first.problems.filter(p => !/answer 403|status of 403/.test(p))).toEqual([]);

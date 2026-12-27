@@ -277,7 +277,8 @@ window.ArcadeBack = (() => {
     if (!menu && !pushed) {
       history.pushState({ ...plain(history.state), [MARK]: 1 }, '');
       pushed = true;
-    } else if (menu && pushed && !asking && !asked.length) {
+    } else if (menu && pushed && !asking) {
+      // (With a question up too: live.js cleans the older address when this step goes, and the question adds its own.)
       pushed = false;
       if (ours(history.state)) { skipPops++; history.back(); }
     }
