@@ -104,8 +104,32 @@ async function signOutTo(page, path) {
   await page.goto(path);
 }
 // The page has made its quick stops at the sign-in service and isn't about to leave for another one.
-const staying = page => page.waitForFunction(() => typeof ArcadeProfile !== 'undefined' && ArcadeProfile.arksId().ready.then(id => !id.leaving));
+// (waitForFunction takes a promise as a yes, whatever it answers, so the answer is kept on the page and read from there.)
+const staying = page => page.waitForFunction(() => {
+  if (typeof ArcadeProfile === 'undefined') return false;
+  if (window.testStays === undefined) {
+    window.testStays = false;
+    ArcadeProfile.arksId().ready.then(id => { window.testStays = !id.leaving; });
+  }
+  return window.testStays;
+});
 // The menu, or the list in it, takes taps and clicks again (they wait half a second after one replaces the other).
 const settled = page => page.waitForFunction(() => !document.querySelector('.ah-menu.ah-settling'));
 
-module.exports = { watchRules, signOutTo, staying, settled, PAGES, quietFonts, watchProblems, openPage, chooser, nextStep, firstStep };
+// One guess in Wordless, on row r (0 is the first). The page takes no letters while the guess before it is still turning,
+// and how long that is depends on the computer: so the first letter is pressed until it shows, and Enter only once
+// every letter is on the row. (Letters a hint gave, or that were right before, are there by themselves.)
+async function wordlessGuess(page, r, letters) {
+  const { expect } = require('@playwright/test');
+  const typed = page.locator(`#row-${r} .tile.filled:not(.hinted)`);
+  await expect(async () => {
+    if (!await typed.count()) await page.keyboard.press(letters[0]);
+    expect(await typed.count()).toBe(1);
+  }).toPass({ timeout: 20000, intervals: [50] });
+  await page.keyboard.type(letters.slice(1));
+  await expect(typed).toHaveCount(letters.length);
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`#row-${r} .tile:is(.correct, .present, .absent)`)).toHaveCount(await page.locator(`#row-${r} .tile`).count(), { timeout: 20000 });
+}
+
+module.exports = { wordlessGuess, watchRules, signOutTo, staying, settled, PAGES, quietFonts, watchProblems, openPage, chooser, nextStep, firstStep };

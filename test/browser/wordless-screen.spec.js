@@ -5,7 +5,7 @@
 
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { quietFonts, openPage } = require('./helpers');
+const { quietFonts, openPage, wordlessGuess, staying } = require('./helpers');
 
 const shot = async (page, name) => { if (process.env.WORD_SHOTS) await page.screenshot({ path: path.join(process.env.WORD_SHOTS, `${test.info().project.name}-${name}.png`) }); };
 async function guest(page) {
@@ -222,3 +222,195 @@ for (const how of ['the theme', 'the difficulty', 'New Game', 'the 🔞 themes']
     await expect(page.locator('.ew-card')).toBeHidden();
   });
 }
+
+test('in How hard?, only the difficulty that was chosen looks chosen', async ({ page, isMobile }) => {
+  await guest(page);
+  const choice = name => page.locator('.difficulty-choice', { hasText: name });
+  if (isMobile) await choice('Hard').tap(); else await choice('Hard').click();
+  await expect(page.locator('.board-row')).toHaveCount(6);
+  await page.locator('#difficultyBtn').click();
+  await expect(page.locator('#difficultyOverlay')).toBeVisible();
+  // A touch screen leaves the last thing tapped hovered, and How hard? comes up under that spot. (The browser is asked to
+  // hold a button there, because a test's tap doesn't stay the way a finger's does.)
+  const dev = await page.context().newCDPSession(page);
+  await dev.send('DOM.enable');
+  await dev.send('CSS.enable');
+  const { root } = await dev.send('DOM.getDocument');
+  const { nodeId } = await dev.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.difficulty-choice:first-child' });
+  await dev.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+  const marked = () => page.locator('.difficulty-choice').evaluateAll(els => { const c = els.map(e => getComputedStyle(e).borderColor); const on = getComputedStyle(document.querySelector('.difficulty-choice.current')).borderColor; return els.filter((e, i) => c[i] === on).map(e => e.querySelector('.d-name').textContent); });
+  expect(await marked()).toEqual(isMobile ? ['Hard'] : ['Easy', 'Hard']);
+});
+
+test('a key is lighter while it is held down, a colored one too', async ({ page }) => {
+  await guest(page);
+  await start(page);
+  const color = k => page.locator(`#key-${k}`).evaluate(e => getComputedStyle(e).backgroundColor);
+  const light = c => c.match(/[\d.]+/g).slice(0, 3).reduce((a, n) => a + Number(n), 0);
+  const word = await answer(page), other = 'qxzjv'.split('').find(l => !word.includes(l));
+  const press = async k => {
+    const was = await color(k);
+    const dev = await page.context().newCDPSession(page);
+    const at = await page.locator(`#key-${k}`).boundingBox(), touchPoints = [{ x: at.x + at.width / 2, y: at.y + at.height / 2 }];
+    // (A finger that's really down on a phone, the mouse's button on a laptop.)
+    if (test.info().project.name === 'phone') await dev.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+    else { await page.mouse.move(touchPoints[0].x, touchPoints[0].y); await page.mouse.down(); }
+    await expect.poll(async () => light(await color(k)), { message: `${k} held` }).toBeGreaterThan(light(was) + 60);
+    if (test.info().project.name === 'phone') await dev.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    else { await page.mouse.up(); await page.mouse.move(2, 2); }
+    await expect.poll(() => color(k), { message: `${k} let go` }).toBe(was);
+    await dev.detach();
+  };
+  await press(other);
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('#row-0 .filled')).toHaveCount(0);
+  await wordlessGuess(page, 0, word[0] + other.repeat(word.length - 1));
+  await expect(page.locator(`#key-${word[0]}`)).toHaveClass(/correct/);
+  await press(word[0]);
+});
+
+test('Escape closes High scores and Suggest a theme, and keeps what was typed until it is sent', async ({ page }) => {
+  await page.route('**/api/theme-requests', r => r.fulfill({ status: 201, json: { ok: true } }));
+  await guest(page);
+  await start(page);
+  const word = await answer(page);
+  const open = id => page.evaluate(i => document.getElementById(i).click(), id);   // (on a phone they're in the menu)
+  await open('leaderboardBtn');
+  await expect(page.locator('#leaderboardOverlay')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#leaderboardOverlay')).toBeHidden();
+  await open('suggestThemeBtn');
+  await page.locator('#requestTopicInput').fill('Space sha');
+  await page.locator('#requestNoteInput').fill('Comets');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#themeRequestOverlay')).toBeHidden();
+  expect(await answer(page)).toBe(word);
+  await open('suggestThemeBtn');
+  await expect(page.locator('#requestTopicInput')).toHaveValue('Space sha');
+  await expect(page.locator('#requestNoteInput')).toHaveValue('Comets');
+  // Sent, it starts empty the next time, and the thanks on its way out doesn't close the new one.
+  await page.locator('#themeRequestForm button[type="submit"]').click();
+  await expect(page.locator('#themeRequestThanks')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#themeRequestOverlay')).toBeHidden();
+  await open('suggestThemeBtn');
+  await expect(page.locator('#requestTopicInput')).toHaveValue('');
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#themeRequestForm')).toBeVisible();
+});
+
+test('with two fingers on the keys, each key goes back when its own finger lifts', async ({ page }) => {
+  await guest(page);
+  await start(page);
+  // (Two fingers' events, as the browser sends them: a test can't lift one finger of two.)
+  const finger = (type, k, pointerId) => page.evaluate(([t, key, id]) => { document.getElementById(`key-${key}`).dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', bubbles: true })); }, [type, k, pointerId]);
+  const down = () => page.evaluate(() => ['q', 'm'].filter(k => document.getElementById(`key-${k}`).classList.contains('down')).join(''));
+  await finger('pointerdown', 'q', 11);
+  await finger('pointerdown', 'm', 12);
+  expect(await down()).toBe('qm');
+  await finger('pointerup', 'q', 11);
+  await page.waitForTimeout(300);
+  expect(await down()).toBe('m');
+  await finger('pointercancel', 'm', 12);
+  await expect.poll(down).toBe('');
+});
+
+const boxes = page => page.evaluate(() => ['requestTopicInput', 'requestNoteInput', 'requestByInput'].map(i => document.getElementById(i).value));
+const fillIdea = async (page, ...words) => { for (const [i, w] of words.entries()) await page.locator(['#requestTopicInput', '#requestNoteInput', '#requestByInput'][i]).fill(w); };
+const suggest = page => page.evaluate(() => document.getElementById('suggestThemeBtn').click());
+
+test('a half-typed suggestion is gone for the next person, after a sign-out and Back too', async ({ page, context }) => {
+  const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
+  await context.addCookies([{ name: 'fake_as', value: 'alex', url: `http://127.0.0.1:${PORT + 1}` }]);
+  await quietFonts(page);
+  await page.route('**/api/paused/wordless*', r => r.fulfill({ json: { paused: null, gone: '', went: [], waiting: 0, kept: true, had: true } }));
+  await page.goto('/auth/signin?return=/wordless.html');
+  await page.waitForFunction(() => typeof WordlessTest !== 'undefined' && !!ArcadeProfile.token() && document.querySelectorAll('#themeSelect option').length > 0);
+  await start(page);
+  await suggest(page);
+  await fillIdea(page, 'Space sharks', 'Comets', 'Milo');
+  await page.keyboard.press('Escape');
+  // The real button, and then Back from the page it lands on.
+  const out = page.waitForResponse(r => new URL(r.url()).pathname === '/auth/signout');
+  await page.evaluate(() => { ArcadeProfile.open(); });
+  await page.locator('.apf [data-out]').click();
+  await out;
+  await page.waitForURL(u => new URL(u).pathname === '/');
+  await staying(page);
+  await page.goBack();
+  await page.waitForURL(u => new URL(u).pathname === '/wordless.html');
+  await page.waitForFunction(() => typeof WordlessTest !== 'undefined' && document.querySelectorAll('#themeSelect option').length > 0);
+  await suggest(page);
+  await expect(page.locator('#themeRequestForm')).toBeVisible();
+  expect(await boxes(page)).toEqual(['', '', '']);
+});
+
+test('a half-typed suggestion goes when the person changes, and when the browser brings the page back', async ({ page }) => {
+  await guest(page);
+  await start(page);
+  await suggest(page);
+  await fillIdea(page, 'Space sharks', 'Comets', 'Milo');
+  await page.evaluate(() => { ArcadeProfile.set({ guest: true, name: 'Someone else', avatar: 'shiba:1' }); });
+  await expect.poll(() => boxes(page)).toEqual(['', '', '']);
+  await fillIdea(page, 'Volcanoes', 'Lava', 'Kim');
+  // (The page is loaded again then, profile.js: the form is empty before that, and after it.)
+  const loaded = page.waitForEvent('load');
+  expect(await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    return ['requestTopicInput', 'requestNoteInput', 'requestByInput'].map(i => document.getElementById(i).value);
+  })).toEqual(['', '', '']);
+  await loaded;
+  await page.waitForFunction(() => typeof WordlessTest !== 'undefined');
+  expect(await boxes(page)).toEqual(['', '', '']);
+});
+
+test('a slow Send goes out once, and leaves another idea typed meanwhile alone', async ({ page }) => {
+  let go, sent = 0;
+  const open = new Promise(r => { go = r; });
+  await page.route('**/api/theme-requests', async r => { sent++; await open; await r.fulfill({ status: 201, json: { ok: true } }); });
+  await guest(page);
+  await start(page);
+  await suggest(page);
+  await fillIdea(page, 'Space sharks', 'Comets', 'Milo');
+  const send = page.locator('#themeRequestForm button[type="submit"]');
+  await send.click();
+  await expect(send).toBeDisabled();
+  await page.locator('#requestTopicInput').press('Enter');
+  await page.keyboard.press('Escape');
+  await suggest(page);
+  await fillIdea(page, 'Volcanoes', 'Lava', 'Milo');
+  const back = page.waitForResponse('**/api/theme-requests');
+  go();
+  await back;
+  await expect(send).toBeEnabled();
+  expect(sent).toBe(1);
+  expect(await boxes(page)).toEqual(['Volcanoes', 'Lava', 'Milo']);
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#themeRequestForm')).toBeVisible();
+  // The second one goes the usual way.
+  await send.click();
+  await expect(page.locator('#themeRequestThanks')).toBeVisible();
+  expect(sent).toBe(2);
+  expect(await boxes(page)).toEqual(['', '', '']);
+});
+
+// (wordlessGuess in helpers.js keeps trying, so it wouldn't notice a page that takes letters again far too late.)
+test('the page takes letters again within two seconds of a guess\'s last letter turning', async ({ page }) => {
+  await guest(page);
+  await start(page);
+  const word = await answer(page), other = 'qxzjv'.split('').find(l => !word.includes(l));
+  await page.keyboard.type(other.repeat(word.length));
+  const waited = await page.evaluate(([n, letter]) => new Promise(done => {
+    const press = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const last = document.getElementById(`tile-0-${n - 1}`);
+    let turned = 0;
+    const look = setInterval(() => {
+      if (!turned) { if (last.classList.contains('absent')) turned = performance.now(); return; }
+      press(letter);
+      if (document.getElementById('tile-1-0').textContent || performance.now() - turned > 10000) { clearInterval(look); done(performance.now() - turned); }
+    }, 10);
+    press('Enter');
+  }), [word.length, other]);
+  expect(waited).toBeLessThan(2000);
+});

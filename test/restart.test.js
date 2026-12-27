@@ -287,7 +287,7 @@ async function run({ base, root, restart }) {
   console.log('\n-- restart: Spin & Solve --');
   const srAfter = (await srLook(srGuest)).data;
   ok('a room on several devices comes back with its seats and its game, exactly as they were',
-    JSON.stringify({ ...srAfter, seats: 0, chat: 0, banter: 0 }) === JSON.stringify({ ...srBefore, seats: 0, chat: 0, banter: 0 }) && srAfter.seats.length === 2 && srAfter.seats.map(x => x.name).join() === 'Room Rae,Room Max',
+    JSON.stringify({ ...srAfter, made: 0, seats: 0, chat: 0, banter: 0 }) === JSON.stringify({ ...srBefore, made: 0, seats: 0, chat: 0, banter: 0 }) && srAfter.seats.length === 2 && srAfter.seats.map(x => x.name).join() === 'Room Rae,Room Max',
     JSON.stringify(srAfter).slice(0, 300));
   ok('…and whoever\'s turn it was plays on, while the other still can\'t',
     (await sr(`/${srHost.code}/act`, { ...srSeat(srHost), kind: 'spin' })).status === 409 && (await sr(`/${srHost.code}/act`, { ...srSeat(srGuest), kind: 'spin' })).status === 200);
@@ -413,12 +413,13 @@ async function run({ base, root, restart }) {
     (await api('/api/trivia/lobbies')).data.lobbies.some(l => l.code === ki.code && l.status === 'playing' && l.count === 2));
 
   console.log('\n-- restart: the card games --');
+  const same = (a, b) => JSON.stringify({ ...a, made: 0 }) === JSON.stringify({ ...b, made: 0 });   // (all but the picture's number)
   for (const [game, name] of [['partdeux', 'Uh-Oh: Part Deux'], ['daredevil', 'Dare Devil']]) {
     const c = cards[game];
     const afterHost = (await c.see(c.host)).data, afterPal = (await c.see(c.pal)).data;
     const afterLocal = (await api(c.at(`local/${c.local.id}`), 'GET', null, c.key));
     ok(`${name}: a room comes back exactly as it was for each player, hands, turn and chat`,
-      JSON.stringify(afterHost) === JSON.stringify(c.beforeHost) && JSON.stringify(afterPal) === JSON.stringify(c.beforePal),
+      same(afterHost, c.beforeHost) && same(afterPal, c.beforePal),
       JSON.stringify(afterHost).slice(0, 300));
     ok(`${name}: a game on one device comes back exactly as it was`, afterLocal.status === 200 && JSON.stringify(afterLocal.data) === JSON.stringify(c.beforeLocal),
       JSON.stringify(afterLocal.data).slice(0, 200));
@@ -551,8 +552,15 @@ async function run({ base, root, restart }) {
     }
     db.close();
   };
+  // The numbers that say which picture of a game is newer (arcade/news-order.js): one higher each time, and a new run
+  // after a restart, for rooms that were kept too. They aren't written down with the rooms.
+  const numbered = moved.filter(m => ['chess', 'spinsolve', 'partdeux'].includes(m.game));
+  const picture = async ({ game, now }) => (await api(`/api/${game}/rooms/${now.code}?playerId=${now.playerId}&token=${now.token}`)).data.made;
+  const lastRun = [];
+  for (const m of numbered) { const a = await picture(m), b = await picture(m); lastRun.push(b); ok(`${m.game}: each picture of a room has a higher number than the one before`, !!a && a.run === b.run && b.n > a.n, JSON.stringify([a, b])); }
   await wait(600);   // (a room is written down within a moment)
-  await restart({ whileDown: quiet });
+  await restart({ whileDown: () => { quiet(); const db = new DatabaseSync(path.join(root, 'data', 'test.db'), { timeout: 5000 }); ok('…and no room is kept with its numbers', !db.prepare('SELECT data FROM saved_rooms').all().some(x => /"made"/.test(x.data))); db.close(); } });
+  for (const [i, m] of numbered.entries()) { const a = await picture(m); ok(`${m.game}: a kept room is numbered from a new run after a restart`, !!a && a.run !== lastRun[i].run && a.n > 0, JSON.stringify([lastRun[i], a])); }
   for (const { game, hours, kims, at } of leftIn) {
     const view = await api(at(`?playerId=${kims.playerId}&token=${kims.token}`));
     if (hours === 25) { ok(`${game}: a game nobody touched for more than a day is gone`, view.status === 404, String(view.status)); continue; }

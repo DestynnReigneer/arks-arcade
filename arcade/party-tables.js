@@ -41,6 +41,7 @@ const oldKid = p => ('kid' in p ? !!p.kid : !p.adultSignin);
 const roomChat = require('./room-chat');
 const roomStore = require('./room-store');
 const makeAway = require('./away');
+const { stamp } = require('./news-order');
 
 const TTL_MS = 6 * 60 * 60 * 1000;
 const HEARTBEAT_MS = 25000;
@@ -521,7 +522,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const owner = p => (p.owner ? member(t, p.owner) : null);
     const host = member(t, t.hostId);
     return {
-      code: t.id, kind: 'room', level: t.level, drinking: t.drinking, options: t.options, deal: t.deal || 0,
+      made: stamp(), code: t.id, kind: 'room', level: t.level, drinking: t.drinking, options: t.options, deal: t.deal || 0,
       you: viewerId, youAreHost: t.hostId === viewerId,
       // screen: a TV hosts this room; isScreen: you're that TV. mine: the
       // players this phone plays for; as: whose hand this snapshot shows.

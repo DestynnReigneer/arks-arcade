@@ -151,6 +151,13 @@ for (const G of GAMES) {
     await card.getByRole('button', { name: 'Cancel' }).click();
     expect(await state(page)).toBe('held');
     expect(await kept(page)).toBe(1);
+    // The device's Back is Cancel too: the page stays, and nothing is erased.
+    await page.locator('#newBtn').click();
+    await expect(card).toHaveCount(1);
+    await page.evaluate(() => history.back());
+    await expect(card).toHaveCount(0);
+    expect(await state(page)).toBe('held');
+    expect(await kept(page)).toBe(1);
     // While the card is up the keyboard is the card's: P does nothing, and Enter on Cancel only closes it.
     await page.locator('#newBtn').click();
     await page.keyboard.press('p');

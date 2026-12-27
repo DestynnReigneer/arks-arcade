@@ -164,7 +164,12 @@ for (const G of GAMES) {
     await expect(third.page.locator(G.going)).toBeVisible();
     await expect(card(first.page)).toContainText(MOVED);
     await first.page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [`${G.key || G.game}.room`, old]);
+    // (The page takes a moment to come, so what the old one was still doing to the browser's history lands in the middle of
+    // the reload. It used to add the card's step then, and the page that came stepped off one too many: out of the arcade.)
+    const slow = async r => { const got = await r.fetch(); await new Promise(d => setTimeout(d, 250)); await r.fulfill({ response: got }); };
+    await first.page.route(`**/${G.game}.html*`, slow);
     await first.page.reload();
+    await first.page.unroute(`**/${G.game}.html*`, slow);
     await expect(card(first.page)).toContainText(MOVED);
     await expect(first.page.locator('.toast', { hasText: 'That game has ended.' })).toHaveCount(0);
     // Taken back once more, and the device that lost it is reloaded with the card still up: the address it was opened with

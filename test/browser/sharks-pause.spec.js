@@ -122,6 +122,13 @@ test('New game asks before a paused game is erased, with three answers', async (
   await expect(card).toBeHidden();
   expect(await state(page)).toBe('held');
   expect(await kept(page)).toBe(1);
+  // The device's Back is Cancel too: the page stays, and nothing is erased.
+  await page.locator('#newBtn').click();
+  await expect(card).toHaveCount(1);
+  await page.evaluate(() => history.back());
+  await expect(card).toHaveCount(0);
+  expect(await state(page)).toBe('held');
+  expect(await kept(page)).toBe(1);
 
   await page.locator('#newBtn').click();
   await page.keyboard.press('Escape');

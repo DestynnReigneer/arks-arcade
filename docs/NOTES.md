@@ -7,6 +7,41 @@ to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
 
+## An older answer never replaces newer news (2026-12-26)
+
+- **Each picture of a room has a number** (`made`, from `arcade/news-order.js`): one higher than the last picture made of any
+  game, and a new `run` when the arcade starts. `ArcadeLive.older` in `public/live.js` says whether a picture is older than the
+  one on the page, and the page ignores it then. Before, a host who picked a color just as someone joined could see an empty
+  seat and couldn't start.
+- **Chess, Dare Devil, Uh-Oh: Part Deux, Spin & Solve and Words with Family** show answers beside their live updates (or
+  their look every eight seconds), so they check it. Know-It-All, Shuffle Scuffle and Rambler only show their live updates, which
+  come in order. A new game that shows an answer has to check it too.
+- **The numbers aren't kept with the rooms.** Pictures from two runs are never compared, so a restart, and rooms kept by
+  an earlier version, need nothing. A page from before the update ignores the number.
+- **An answer that comes after the page left the room** is dropped, and so is a move's answer in Words with Family once
+  the page is back on its list.
+- **When a game ends under a question,** the question's own step goes into the browser's history the moment the game's is
+  off. It came up to a tenth of a second later, and a Back or a reload in between left the arcade. `arcade:step` lets
+  `live.js` clean the older address first.
+- **Wordless on phones:** a finished board has tiles of 24 pixels or more. Where it needs to, it takes the keys' room
+  (`wl-nokeys`), or a wider side when the phone is sideways (`wl-wider`). What to do is under the keys where there's room
+  (`#goal`), and never makes the tiles smaller. Hover styles are only for devices with a mouse, and a key is lighter
+  while it's held down (`.key.down`).
+- **Wordless on a laptop:** from 900 wide and under 1080 tall, the board is on one side and everything else on the other, like
+  on a TV (`wl-side`, set in `fitBoard`), so the tiles are big and nothing scrolls. A smaller window (under 1020 tall)
+  gets the phones' layout. The line about typing goes once the word is over. The board is as wide as its word and the keys
+  start about 74 pixels after it, with the pair in the middle, so nothing moves as hints come up. Under 1200 wide what to
+  do is under the keys, so the title and theme stay on one line.
+- **Escape** closes High scores and Suggest a theme. What was typed in a suggestion stays until it's sent, and
+  it's gone for the next person: the form has `autocomplete="off"`, because the browser fills it in again after a sign-out
+  and Back, and `app.js` empties it when the person changes. An idea typed while another is being sent stays.
+- **Browser tests that play Wordless** use `wordlessGuess` (`test/browser/helpers.js`): the page takes no letters while a
+  guess is turning, and a fixed wait for that is too short on a slow computer.
+- **Chess in a room:** a piece that's picked up stays up through a chat message or a draw offer. It goes down when the
+  position changes, when it isn't your turn, or when the game ends.
+- Tests: `older-answers.spec.js`, `leave-asks.spec.js`, `seat-moves.spec.js`, `fit.spec.js`, `wordless-screen.spec.js`
+  and `test/restart.test.js`.
+
 ## The home page's bar on phones, and a second tab (2026-12-26)
 
 - **The profile button is 36 pixels on every phone** (it used to shrink to nothing at 360 wide), and the logo is as big as the
@@ -61,8 +96,8 @@ order they were clicked, and keep the rest pinned here.
   `ArcadeBack.ask` in `topbar.js`: it adds a step to the browser's history where the game has none, and takes it off again
   before the answer counts. The game's own step still goes as soon as its first screen is up, question or not, because
   `elsewhere` in `live.js` cleans the older address, the one that names the room, when that step goes. The question about
-  erasing a paused game is a card of its own (`askNew` in `paused.js`): Back there goes to the home page, and the paused
-  game is kept.
+  erasing a paused game is a card of its own (`askNew` in `paused.js`), and Back is Cancel there: the page stays, and
+  nothing is erased.
 - **Once a word is over** its last line is beside New Game (`wl-over`), so nothing covers the board.
 - **The Trophy Room says leaderboards,** never just boards, and one is "1 leaderboard". A game's name takes one line, and what doesn't fit
   beside it goes under it. Rambler's Season badges say how you get one when you have none.

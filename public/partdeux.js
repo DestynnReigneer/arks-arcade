@@ -269,7 +269,9 @@
   const nameOf = id => ((G() && G().players.find(p => p.id === id)) || {}).name || '?';
   const myHand = () => (S.table.kind === 'room' ? G().hand : (G().hands && G().hands[S.viewer]) || []);
 
+  // (An answer to a tap can come after newer news, or after this page has left the room.)
   function applySnap(snap) {
+    if (snap.kind === 'room' && (!S.es || S.table.code !== snap.code || ArcadeLive.older(S.snap, snap))) return;
     const before = S.snap && S.snap.game ? `${S.snap.game.turn}|${S.snap.game.deckCount}|${S.snap.game.top && S.snap.game.top.id}` : null;
     // A new game starts with the device in nobody's hands. Whoever pressed "I'm ready" last in the game before
     // was still the one looking, so when a room's next game gave them the first turn, a device that holds two

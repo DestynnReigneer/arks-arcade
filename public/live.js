@@ -28,6 +28,7 @@
 //
 // And when someone is away from a game that's going (arcade/away.js):
 //
+//   ArcadeLive.older(shown, got)   an answer that came after newer news: every game that shows both checks this first.
 //   ArcadeLive.saved()   says where the game they just left with Back can be found.
 //   ArcadeLive.hostNews(code, { name, you, lost })   says who the host is now, when that changed.
 //   ArcadeLive.away()    the small Away beside a player's name.
@@ -120,14 +121,19 @@ window.ArcadeLive = (() => {
   async function elsewhere(game, code, enter, headers) {
     closeCards();
     // The room's name in the address would take the game back by itself on the next reload. The page
-    // can still step back to the address it was opened with (topbar.js), so that one is cleared too.
+    // can still step back to the address it was opened with (topbar.js), so that one is cleared too. (arcade:step
+    // comes first: right after it, the question below adds a step of its own, and the older address is out of reach.)
     forgetRoom();
     addEventListener('popstate', forgetRoom);
+    addEventListener('arcade:step', forgetRoom);
     if (!(await ArcadeBack.ask('This game was picked up somewhere else.', { yes: 'Play here', no: 'OK', settle: true }))) return;
     const seat = await mySeat(game, code, headers);
     if (seat) enter(seat);
     else say('This game isn\'t available.');
   }
 
-  return { retry, mySeat, wasMoved, elsewhere, closeCards, saved, hostNews, away, skipped, waitFor };
+  // Is this picture of a game older than the one on the page? (arcade/news-order.js has why, and how they're numbered.)
+  const older = (shown, got) => !!(shown && shown.made && got && got.made) && got.made.run === shown.made.run && got.made.n < shown.made.n;
+
+  return { retry, older, mySeat, wasMoved, elsewhere, closeCards, saved, hostNews, away, skipped, waitFor };
 })();

@@ -256,7 +256,9 @@
 
   const nameOf = id => ((G() && G().players.find(p => p.id === id)) || {}).name || '?';
 
+  // (An answer to a tap can come after newer news, or after this page has left the room.)
   function applySnap(snap) {
+    if (snap.kind === 'room' && (!S.es || S.table.code !== snap.code || ArcadeLive.older(S.snap, snap))) return;
     const before = S.snap && S.snap.game ? `${S.snap.game.turn}|${S.snap.game.left}|${S.snap.game.phase}` : null;
     S.snap = snap;
     document.documentElement.classList.toggle('adult-mode', levelInfo(snap.level).adult);

@@ -363,14 +363,16 @@ window.ArcadePaused = (() => {
     if (t && stamp) over(game, who, t, copies, run).catch(() => { /* gone from this device at least */ });
   }
 
+  // The device's Back with the card up is Cancel (topbar.js).
+  const withBack = show => (window.ArcadeBack ? window.ArcadeBack.withStep(show) : show());
   // Before a new game takes a paused one's place. On a TV, the TV's own card, which has two answers.
   function askNew() {
     const text = 'You have a paused game. Starting a new game will erase it.';
     const labels = { continue: 'Continue paused game', new: 'Start a new game anyway', cancel: 'Cancel' };
     if (window.ArcadeTV && window.ArcadeTV.on) {
-      return window.ArcadeTV.confirm(text, { yes: labels.new, no: labels.cancel }).then(ok => (ok ? 'new' : 'cancel'));
+      return withBack(() => window.ArcadeTV.confirm(text, { yes: labels.new, no: labels.cancel })).then(ok => (ok ? 'new' : 'cancel'));
     }
-    return new Promise(resolve => {
+    return withBack(() => new Promise(resolve => {
       const root = document.createElement('div');
       root.className = 'ab-confirm';
       root.setAttribute('role', 'dialog');
@@ -413,7 +415,7 @@ window.ArcadePaused = (() => {
       document.addEventListener('keydown', key, true);
       document.body.appendChild(root);
       root.querySelector('[data-a="continue"]').focus();
-    });
+    }));
   }
 
   // ---- for a game's page ------------------------------------------------------------------

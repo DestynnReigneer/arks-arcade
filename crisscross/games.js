@@ -16,6 +16,7 @@
 
 const crypto = require('node:crypto');
 const { sameSecret } = require('../arcade/security');
+const { stamp } = require('../arcade/news-order');
 const db = require('../db');
 const E = require('./engine');
 const bot = require('./bot');
@@ -374,7 +375,7 @@ function view(row, state, who) {
     return out;
   });
   const base = {
-    id: row.id, kind: row.kind, status: row.status, dictionary: state.dictionary, players: people,
+    made: stamp(), id: row.id, kind: row.kind, status: row.status, dictionary: state.dictionary, players: people,
     you: local ? null : you, host: !local && who.profile && row.host_profile === who.profile.id,
     updatedAt: row.updated_at, createdAt: row.created_at
   };

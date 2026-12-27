@@ -186,7 +186,7 @@
     root.style.setProperty('--font', theme.font);
     document.title = `Wordless — ${theme.label}`;
     titleEmojiEl.textContent = theme.emoji;
-    subtitleEl.textContent = `Guess the ${theme.subject} in 6 tries`;
+    subtitleEl.textContent = document.getElementById('goal').textContent = `Guess the ${theme.subject} in 6 tries`;
   }
 
   function setTheme(id) {
@@ -300,15 +300,17 @@
     // the board a few pixels wider than a phone screen.
     const available = Math.min(document.documentElement.clientWidth - 24, 600);
     const gap = parseFloat(getComputedStyle(board).rowGap) || 6;
-    // (Turned sideways, the board has the left side to itself.)
-    const wide = document.documentElement.classList.contains('wl-wide');
-    const most = !wide && document.documentElement.classList.contains('wl-short') ? 72 : 60;
-    const size = Math.floor(((wide ? board.clientWidth || available / 2 : available) - (cols - 1) * gap) / cols);
+    // (Turned sideways, and on a laptop, the board has the left side to itself.)
+    const has = c => document.documentElement.classList.contains(c), side = has('wl-side'), wide = has('wl-wide') || side;
+    const most = side || (!wide && has('wl-short')) ? 72 : 60;
+    // (On a laptop, half the room beside the keys, whatever the word: the board itself is only as wide as its tiles.)
+    const half = side ? (document.body.clientWidth - 72) / 2 : board.clientWidth || available / 2;
+    const size = Math.floor(((wide ? half : available) - (cols - 1) * gap) / cols);
     // Tall enough for the hints and the keyboard too, so nothing scrolls away.
     const top = board.getBoundingClientRect().top + window.scrollY;
-    const keys = wide ? 0 : keyboardEl.offsetHeight || 170;
+    const keys = wide || has('wl-nokeys') ? 0 : keyboardEl.offsetHeight || 170;
     const under = parseFloat(getComputedStyle(board).marginBottom) || 0;
-    const tip = document.getElementById('hint'), line = tip.offsetHeight ? tip.offsetHeight + 24 : 0;   // (the line under the keyboard)
+    const tip = document.getElementById('hint'), line = tip.offsetHeight && !side ? tip.offsetHeight + 24 : 0;   // (the line under the keyboard)
     const byHeight = Math.floor((seenHeight() - top - keys - under - line - 4 - (MAX_GUESSES - 1) * gap) / MAX_GUESSES);
     // Never wider than the screen: a 10-letter word on a small phone gets
     // smaller tiles rather than a page that scrolls sideways.
@@ -319,7 +321,13 @@
     // (A phone gets the title, the theme and the hints closer together (style.css), however tall it is: with the roomy
     // layout, an 844 tall one had tiles of 26 pixels once the hints were used, and a 640 tall one had 46.)
     if (!TV) {
-      const wide = window.innerWidth > window.innerHeight && seenHeight() < 600, short = wide || window.innerWidth <= 640;
+      const across = window.innerWidth > window.innerHeight, tall = seenHeight();
+      const wide = across && tall < 600;
+      // (A laptop's window has the width to put the board beside the keys, and not the height to put it above them:
+      // the tiles came out half their size. A small window without that width gets the phone's layout.)
+      const side = across && !wide && window.innerWidth >= 900 && tall < 1080;
+      const short = wide || window.innerWidth <= 640 || (!side && tall < 1020);
+      document.documentElement.classList.toggle('wl-side', side);
       document.documentElement.classList.toggle('wl-short', short);
       document.documentElement.classList.toggle('wl-wide', wide);
       // The last line stays once the word is over, so it goes beside New Game then, not over the board.
@@ -327,11 +335,23 @@
       suggestThemeBtn.toggleAttribute('data-in-menu', short);
     }
     keyboardEl.style.removeProperty('--key-h');
-    if (wordLen) board.style.setProperty('--tile-size', computeTileSize(wordLen) + 'px');
-    // What a tall phone has left over goes to the keys.
-    if (!TV && wordLen && document.documentElement.classList.contains('wl-short') && !document.documentElement.classList.contains('wl-wide')) {
-      const spare = seenHeight() - 4 - (keyboardEl.getBoundingClientRect().bottom + window.scrollY);
-      if (spare >= 3) keyboardEl.style.setProperty('--key-h', Math.min(54, 40 + Math.floor(spare / 3)) + 'px');
+    const root = document.documentElement.classList;
+    root.remove('wl-nokeys', 'wl-wider', 'wl-goal');
+    if (wordLen) {
+      let size = computeTileSize(wordLen);
+      // (Under 24 pixels a finished board is hard to read, and its keys aren't needed anymore. Turned sideways it's the
+      // long words that are small, so the board gets a wider side.)
+      if (gameOver && size < 24 && root.contains('wl-short')) { root.add(root.contains('wl-wide') ? 'wl-wider' : 'wl-nokeys'); size = computeTileSize(wordLen); }
+      board.style.setProperty('--tile-size', size + 'px');
+      // (Turned sideways the keys are beside the board: they go when the hints and the last line push them off the screen.)
+      if (gameOver && root.contains('wl-wide') && keyboardEl.getBoundingClientRect().bottom + window.scrollY > seenHeight()) root.add('wl-nokeys');
+    }
+    // What a phone has left over goes to the line that says what to do, and then to the keys.
+    if (!TV && wordLen && root.contains('wl-short')) {
+      const left = () => seenHeight() - 4 - (keyboardEl.getBoundingClientRect().bottom + window.scrollY);
+      let spare = left();
+      if (spare >= 28 && !gameOver) { root.add('wl-goal'); spare = left() - 28; }
+      if (spare >= 3 && !root.contains('wl-wide')) keyboardEl.style.setProperty('--key-h', Math.min(54, 40 + Math.floor(spare / 3)) + 'px');
     }
   }
 
@@ -810,6 +830,11 @@
 
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Escape closes High scores and Suggest a theme, like How to play. (On a TV it's Back, topbar.js.)
+    if (e.key === 'Escape' && !TV && !e.defaultPrevented && !e.isComposing && !document.querySelector('.ah-menu.open')) {
+      const card = [leaderboardOverlay, themeRequestOverlay].find(o => !o.classList.contains('hidden'));
+      if (card) { e.preventDefault(); card.classList.add('hidden'); return; }
+    }
     // On a TV, OK (Enter) presses whatever the highlight is on: a key on the
     // screen, or a button. The arrows belong to the highlight.
     if (TV && (e.key === 'Enter' || e.key.startsWith('Arrow')) && e.target.closest && e.target.closest('button, a, select')) return;
@@ -842,6 +867,18 @@
   // For the browser tests: how long the speed bonus has counted so far, and the word.
   if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0), answer: () => answer };
 
+  // A key is lighter while a finger or the mouse holds it down, and for a moment after the quickest tap (style.css).
+  keyboardEl.addEventListener('pointerdown', e => {
+    const key = e.target.closest('.key'), at = Date.now();
+    if (!key) return;
+    key.classList.add('down');
+    const up = lifted => {
+      if (lifted.pointerId !== e.pointerId) return;   // (another finger's)
+      for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, up);
+      setTimeout(() => key.classList.remove('down'), Math.max(0, 120 - (Date.now() - at)));
+    };
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, up);
+  });
   newGameBtn.addEventListener('click', newGame);
   hintBtn.addEventListener('click', useHint);
   difficultyBtn.addEventListener('click', async () => { if (await mayLose('difficulty')) openDifficulty(); });
@@ -1012,8 +1049,16 @@
   leaderboardDifficultyFilter.addEventListener('change', () => openLeaderboard(leaderboardThemeFilter.value));
 
   // ---- Suggest a theme (kid-facing request, no direct creation power) ----
+  // (What was typed stays until it's sent, however the card was closed. It's only for whoever typed it: the form is empty
+  // for the next person, and when the browser brings back a page someone left. autocomplete="off" on the form keeps the
+  // browser from filling it in again by itself.)
+  let sentTimer = 0, sending = false, typedBy = ArcadePaused.owner();
+  const themeRequestBtn = themeRequestForm.querySelector('button[type="submit"]');
+  const typed = () => JSON.stringify([requestTopicInput.value, requestNoteInput.value, requestByInput.value]);
+  if (typeof ArcadeProfile !== 'undefined') ArcadeProfile.onChange(() => { const now = ArcadePaused.owner(); if (now !== typedBy) themeRequestForm.reset(); typedBy = now; });
+  window.addEventListener('pageshow', e => { if (e.persisted) themeRequestForm.reset(); });
   suggestThemeBtn.addEventListener('click', () => {
-    themeRequestForm.reset();
+    clearTimeout(sentTimer);
     themeRequestForm.classList.remove('hidden');
     themeRequestThanks.classList.add('hidden');
     themeRequestError.textContent = '';
@@ -1024,7 +1069,9 @@
 
   themeRequestForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (sending) return;
     themeRequestError.textContent = '';
+    const sent = typed();
     const topic = requestTopicInput.value.trim();
     const note = requestNoteInput.value.trim();
     const requestedBy = requestByInput.value.trim();
@@ -1034,14 +1081,17 @@
       return;
     }
 
+    sending = themeRequestBtn.disabled = true;
     try {
       await apiPost('/api/theme-requests', { topic, note, requestedBy });
+      if (typed() !== sent) return;   // (another idea was typed while this one was on its way: that one stays)
       themeRequestForm.classList.add('hidden');
       themeRequestThanks.classList.remove('hidden');
-      setTimeout(() => themeRequestOverlay.classList.add('hidden'), 1800);
+      themeRequestForm.reset();
+      sentTimer = setTimeout(() => themeRequestOverlay.classList.add('hidden'), 1800);
     } catch (e) {
       themeRequestError.textContent = e.message;
-    }
+    } finally { sending = themeRequestBtn.disabled = false; }
   });
 
   // ---- Init ----
