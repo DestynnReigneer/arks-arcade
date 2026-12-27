@@ -184,3 +184,35 @@ for (const width of [320, 360, 390, 412]) {
     }
   });
 }
+
+// The bar on the games and the Trophy Room: the logos are as big as the buttons leave room for and in the middle, no
+// button is on another or under the logos, and ADMIN is inside its button. From 360 wide it's full size, as it was.
+for (const [width, height, wide] of [[320, 640, 25], [340, 640, 28], [360, 640, 32], [390, 844, 32], [641, 360, 34], [667, 375, 38], [700, 375, 44], [740, 360, 44], [844, 390, 44]]) {
+  test(`the games' bar at ${width} wide`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a phone\'s bar');
+    await quietFonts(page);
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => localStorage.setItem('arcade.profile', JSON.stringify({ guest: true, name: 'Guest 7', avatar: 'shiba:2' })));
+    await page.route('**/api/custom', r => r.fulfill({ json: { brand: { avatar: LOGO, wide: LOGO, square: LOGO }, sprites: [], coin: [], clips: [], images: [], surprise: 0 } }));
+    for (const at of ['/snake.html', '/wordless.html', '/trophies.html']) {
+      await openPage(page, at);
+      await expect(page.locator('.ah-brand .word.mist-stroke')).toBeVisible();
+      const look = () => page.evaluate(() => {
+        const box = s => { const e = document.querySelector(s); return e && e.getClientRects().length ? e.getBoundingClientRect() : null; };
+        const all = ['.ah-back', '.ah-trophy', '.ah-brand', '.ah-ib.help', '.ah-waffle', '.ah-lock'].map(box).filter(Boolean), logo = box('.ah-brand'), bar = box('.ah-bar');
+        const words = [...document.querySelectorAll('.ah-lock span, .ah-back span')].filter(e => e.getClientRects().length);
+        return { apart: all.every((b, i) => !i || b.left >= all[i - 1].right + 4), middle: Math.abs((logo.left + logo.right) / 2 - innerWidth / 2) < 2, inside: all[0].left >= bar.left && all.at(-1).right <= bar.right,
+          words: words.every(e => { const a = e.getBoundingClientRect(), b = e.parentElement.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right; }) };
+      });
+      const good = { apart: true, middle: true, inside: true, words: true };
+      await expect.poll(look, { message: at }).toEqual(good);
+      // (A computer with other fonts can draw the logo a pixel bigger or smaller.)
+      const tall = at === '/trophies.html' && width > 640 ? 44 : wide, off = tall === 44 || tall === 32 ? 0 : 1;
+      expect(Math.abs(await page.evaluate(() => Math.floor(document.querySelector('.ah-brand .wide').getBoundingClientRect().height)) - tall), `${at} logo`).toBeLessThanOrEqual(off);
+      if (process.env.HEADER_SHOTS) await page.screenshot({ path: `${process.env.HEADER_SHOTS}/games-${width}${at.replace(/\W/g, '-')}.png`, clip: { x: 0, y: 0, width, height: 76 } });
+      await page.evaluate(() => { document.body.style.minHeight = '3000px'; scrollTo(0, 300); });
+      await expect(page.locator('.ah')).toHaveClass(/docked/);
+      await expect.poll(look, { message: `${at} scrolled` }).toMatchObject(good);
+    }
+  });
+}

@@ -88,6 +88,8 @@
   const puzzleCategoryEl = document.getElementById('puzzleCategory');
   const hintListEl = document.getElementById('hintList');
   const leaderboardBtn = document.getElementById('leaderboardBtn');
+  const helpBtn = document.getElementById('helpBtn');
+  hintBtn.dataset.tvUp = newGameBtn.dataset.tvUp = '#helpBtn';
 
 
   const leaderboardOverlay = document.getElementById('leaderboardOverlay');
@@ -119,7 +121,7 @@
 
   // ---- API helpers ----
   // (With no connection the browser's own error is "Failed to fetch".)
-  const reach = (url, options) => fetch(url, options).catch(() => { throw new Error('That didn\'t work. Try again in a moment.'); });
+  const reach = (url, options) => fetch(url, options).catch(() => { throw Object.assign(new Error('That didn\'t work. Try again in a moment.'), { noAnswer: true }); });
   async function apiGet(url, headers) {
     const res = await reach(url, headers ? { headers } : undefined);
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Request failed');
@@ -214,6 +216,7 @@
 
   async function openAdult() {
     if (adult.on) {
+      if (currentTheme && currentTheme.adult && !(await mayLose('theme'))) return;
       setAdult(false);
       await refreshThemes();
       if (currentTheme && currentTheme.adult) { setTheme('classic'); newGame(); }
@@ -288,25 +291,48 @@
     newGame();
   }
 
+  // The height that can really be seen (waffle.js): a browser's row of tabs along the bottom isn't part of it.
+  const seenHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-h')) || window.innerHeight;
   function computeTileSize(cols) {
     // On a TV the board has a side of the screen to itself (style.css), and the rows are what limits it.
     if (TV) return Math.max(20, Math.min(76, Math.floor(((board.clientWidth || 560) - (cols - 1) * 6) / cols)));
     // clientWidth leaves out the scrollbar; innerWidth counts it, which made
     // the board a few pixels wider than a phone screen.
     const available = Math.min(document.documentElement.clientWidth - 24, 600);
-    const gap = 6;
-    const size = Math.floor((available - (cols - 1) * gap) / cols);
+    const gap = parseFloat(getComputedStyle(board).rowGap) || 6;
+    // (Turned sideways, the board has the left side to itself.)
+    const wide = document.documentElement.classList.contains('wl-wide');
+    const most = !wide && document.documentElement.classList.contains('wl-short') ? 72 : 60;
+    const size = Math.floor(((wide ? board.clientWidth || available / 2 : available) - (cols - 1) * gap) / cols);
     // Tall enough for the hints and the keyboard too, so nothing scrolls away.
     const top = board.getBoundingClientRect().top + window.scrollY;
-    const keys = keyboardEl.offsetHeight || 170;
-    const byHeight = Math.floor((window.innerHeight - top - keys - 24 - (MAX_GUESSES - 1) * gap) / MAX_GUESSES);
+    const keys = wide ? 0 : keyboardEl.offsetHeight || 170;
+    const under = parseFloat(getComputedStyle(board).marginBottom) || 0;
+    const tip = document.getElementById('hint'), line = tip.offsetHeight ? tip.offsetHeight + 24 : 0;   // (the line under the keyboard)
+    const byHeight = Math.floor((seenHeight() - top - keys - under - line - 4 - (MAX_GUESSES - 1) * gap) / MAX_GUESSES);
     // Never wider than the screen: a 10-letter word on a small phone gets
     // smaller tiles rather than a page that scrolls sideways.
-    return Math.min(size, Math.max(30, Math.min(60, size, byHeight)));
+    return Math.min(size, Math.max(16, Math.min(most, size, byHeight)));
   }
 
   function fitBoard() {
+    // (A phone gets the title, the theme and the hints closer together (style.css), however tall it is: with the roomy
+    // layout, an 844 tall one had tiles of 26 pixels once the hints were used, and a 640 tall one had 46.)
+    if (!TV) {
+      const wide = window.innerWidth > window.innerHeight && seenHeight() < 600, short = wide || window.innerWidth <= 640;
+      document.documentElement.classList.toggle('wl-short', short);
+      document.documentElement.classList.toggle('wl-wide', wide);
+      // The last line stays once the word is over, so it goes beside New Game then, not over the board.
+      document.documentElement.classList.toggle('wl-over', gameOver);
+      suggestThemeBtn.toggleAttribute('data-in-menu', short);
+    }
+    keyboardEl.style.removeProperty('--key-h');
     if (wordLen) board.style.setProperty('--tile-size', computeTileSize(wordLen) + 'px');
+    // What a tall phone has left over goes to the keys.
+    if (!TV && wordLen && document.documentElement.classList.contains('wl-short') && !document.documentElement.classList.contains('wl-wide')) {
+      const spare = seenHeight() - 4 - (keyboardEl.getBoundingClientRect().bottom + window.scrollY);
+      if (spare >= 3) keyboardEl.style.setProperty('--key-h', Math.min(54, 40 + Math.floor(spare / 3)) + 'px');
+    }
   }
 
   function buildBoard() {
@@ -328,7 +354,10 @@
     }
   }
 
-  window.addEventListener('resize', fitBoard);
+  // (A frame later, once waffle.js has said how tall the screen is now.)
+  const refit = () => requestAnimationFrame(fitBoard);
+  window.addEventListener('resize', refit);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', refit);
 
   function buildKeyboard() {
     keyboardEl.innerHTML = "";
@@ -341,6 +370,10 @@
         btn.textContent = k === 'back' ? '⌫' : (k === 'enter' ? 'Enter' : k);
         btn.id = `key-${k}`;
         if (k === 'q') btn.dataset.tvStart = '';   // (where the TV's highlight starts)
+        // On a TV, Up from the top row is Hint. Once the hints are used it's New Game, or How to play, which costs
+        // nothing by a slip. Down from there is the key it came from.
+        if (rowKeys === KEY_ROWS[0]) btn.dataset.tvUp = '#hintBtn,#newGameBtn,#helpBtn';
+        btn.addEventListener('focus', () => { for (const b of [hintBtn, newGameBtn, helpBtn]) b.dataset.tvDown = `#${btn.id}`; });
         btn.addEventListener('click', () => handleKey(k === 'back' ? 'Backspace' : (k === 'enter' ? 'Enter' : k)));
         row.appendChild(btn);
       });
@@ -357,6 +390,7 @@
   }
 
   function newGame() {
+    sendWin();   // (a word solved a moment ago, whose card hasn't come up yet)
     if (window.ArcadeStats) ArcadeStats.play();
     // A word on the TV counts as a game being played (adults' night keeps going).
     if (TV) ArcadeTV.played();
@@ -385,6 +419,13 @@
     loadPuzzle();
     updateHintUI();
   }
+  // Something that starts another word asks first when this one has a guess or a hint in it. -> true when it's fine.
+  async function mayLose(what) {
+    // A TV has to ask who solved the word, so it waits for the results, a second away.
+    if (TV && revealing && over()) return false;
+    if (!started()) return true;
+    return ArcadeBack.ask(`Change the ${what}? You'll lose this word.`, { yes: 'Change it' });
+  }
   // An empty board and keyboard for the word being played.
   function drawWord() {
     messageEl.textContent = "";
@@ -406,10 +447,12 @@
   let away = 0;         // how long the word had been played when the page went away, or 0
   let ended = null;     // once it's over: was it still this page's word?
   // The word that was just solved, until its score is on its way: { sent (the answer to come), mine (ended's answer) }.
-  // The letters take a second to turn before the card saves it, and a page that closes meanwhile sends it then. (Not on
+  // The letters take a second to turn before the card saves it, and a page that closes meanwhile, or starts another
+  // word, sends it then. (Not on
   // a TV, which has to ask who played: there the word is only over once the letters have turned, and a TV that's
   // turned off meanwhile has the word back, before its last guess.)
   let win = null;
+  let endRun = '';      // the id of the word that's over, so its score counts once however often it's sent
   const over = () => gameOver || guesses.length >= MAX_GUESSES || guesses[guesses.length - 1] === answer;
   const started = () => !!answer && !over() && (guesses.length > 0 || hintsUsed > 0);
   // (While a guess is turning over, its letters are still in guessSlots. The next row starts empty.)
@@ -433,17 +476,20 @@
   // The word is over, so no other page gets it from here on.
   function endWord(won) {
     ended = ArcadePaused.finish('wordless', mine);
+    endRun = run || ArcadePaused.newRun();
     run = '';
     if (!won || TV) return;
-    const it = win = { sent: null, mine: null };
+    // (The theme and the difficulty it was played in: changing them is one of the ways out of it.)
+    const it = win = { sent: null, mine: null, themeId: currentTheme.id, difficulty };
     ended.then(yes => { it.mine = yes; });
   }
   // (The arcade's answer can still be on its way, or have been cut off as the page closes, so the score names the page's
   // copies and the arcade decides.)
   function sendWin() {
-    const who = win && !win.sent && win.mine !== false && ended.here ? ArcadeEnd.boardWho() : null, r = who && resultOf(true);
+    const who = win && !win.sent && win.mine !== false && ended.here ? ArcadeEnd.boardWho() : null, r = who && { ...resultOf(true), themeId: win.themeId, difficulty: win.difficulty };
     if (!r || !(computeScoreClient(r) > 0)) return;
-    win.sent = apiPost('/api/leaderboard', { ...who, ...scoreOf(r), ...(ended.names ? { kept: ended.names } : {}) }, { keepalive: true });
+    win.body = { ...who, ...scoreOf(r), run: endRun, ...(ended.names ? { kept: ended.names } : {}) };
+    win.sent = apiPost('/api/leaderboard', win.body, { keepalive: true });
     win.sent.catch(() => { /* the card says so, if the page is still here */ });
   }
   function leaveWord() {
@@ -572,6 +618,7 @@
       puzzle.category.toLowerCase() === currentTheme.subject.toLowerCase();
     puzzleCategoryEl.textContent = same ? `${currentTheme.emoji} ${puzzle.category}` : base + (puzzle.category || 'Word');
     puzzleTitleEl.classList.remove('hidden');
+    fitBoard();
   }
 
   // Hints get stronger as you go: the meaning, then the sound, then letters.
@@ -797,10 +844,23 @@
 
   newGameBtn.addEventListener('click', newGame);
   hintBtn.addEventListener('click', useHint);
-  difficultyBtn.addEventListener('click', openDifficulty);
-  document.getElementById('helpBtn').addEventListener('click', () => window.wordlessTutorial.open());
+  difficultyBtn.addEventListener('click', async () => { if (await mayLose('difficulty')) openDifficulty(); });
+  helpBtn.addEventListener('click', () => window.wordlessTutorial.open());
   document.getElementById('adultBtn').addEventListener('click', openAdult);
-  themeSelect.addEventListener('change', (e) => { setTheme(e.target.value); newGame(); });
+  themeSelect.addEventListener('change', async () => {
+    const id = themeSelect.value;
+    // (The box says the theme being played until the answer.)
+    themeSelect.value = currentTheme.id;
+    if (!(await mayLose('theme'))) return;
+    setTheme(id);
+    newGame();
+  });
+
+  // Back closes what's open over the word (High scores, Suggest a theme, How hard?) and stays here. With nothing open
+  // it's the arcade, where the word waits in Continue.
+  const openOver = () => [leaderboardOverlay, themeRequestOverlay, started() ? difficultyOverlay : null].find(o => o && !o.classList.contains('hidden'));
+  const closeOver = () => { const o = openOver(); if (o) o.classList.add('hidden'); return !!o; };
+  ArcadeBack.setup({ atMenu: () => !openOver(), close: closeOver, back: closeOver });
 
   // ---- End of game: the shared end window (end-window.js) ----
   // A solved word saves by itself, under the profile or the guest's name (on a TV, whoever is
@@ -809,13 +869,14 @@
     gameOver = true;
     // (The word can have been picked up somewhere else since the last guess: then it, and its score, are there.)
     if (!ended) endWord(won);
-    const stillMine = ended, solved = win;
+    const stillMine = ended, solved = win, wordRun = endRun;
     lastResult = resultOf(won);
     lastResult.score = computeScoreClient(lastResult);
     const line = won ? "🎉 You got it! " + answer.toUpperCase() : "😔 Out of tries. The word was... " + answer.toUpperCase() + ".";
     showMessage(line, true);
     newGameBtn.style.display = "inline-block";
     updateHintUI();
+    fitBoard();
     const r = lastResult;
     const secs = Math.round(r.elapsedMs / 1000);
     ArcadeEnd.show({
@@ -827,8 +888,16 @@
         : ''),
       save: r.won && r.score > 0 ? async who => {
         if (!(solved && solved.sent) && !(await stillMine)) throw new Error('This game was picked up somewhere else.');
-        const post = () => apiPost('/api/leaderboard', { ...who, ...scoreOf(r) }, { keepalive: true });
-        const out = await (solved ? solved.sent = solved.sent || post() : post());
+        const post = () => apiPost('/api/leaderboard', { ...who, ...scoreOf(r), run: wordRun }, { keepalive: true });
+        const early = solved && solved.sent;
+        let out;
+        try { out = await (solved ? solved.sent = early || post() : post()); } catch (e) {
+          // Sent while the page was hidden, and never answered: once more now that someone's looking. The arcade knows
+          // the word by its id, so it still counts once if the first one got there after all.
+          if (!early || !e.noAnswer) throw e;
+          while (document.hidden) await new Promise(done => document.addEventListener('visibilitychange', done, { once: true }));
+          out = await apiPost('/api/leaderboard', solved.body, { keepalive: true });
+        }
         return { rank: out.rank, id: out.id, where: `on ${DIFFICULTIES[r.difficulty].label}` };
       } : null,
       noSave: 'Solve the word, like the wheel of... anyways, get on the board.',
@@ -906,8 +975,10 @@
       // A profile's score shows its avatar and name instead of initials.
       const who = div.querySelector('.lb-initials');
       if (row.profileName && typeof ArcadeProfile !== 'undefined') {
-        who.style.cssText = 'display:flex;align-items:center;gap:6px;white-space:nowrap;letter-spacing:0';
-        who.append(ArcadeProfile.avatarEl(row.profileAvatar, 22), row.profileName);
+        const name = document.createElement('span');
+        name.textContent = row.profileName;
+        who.classList.add('with-av');
+        who.append(ArcadeProfile.avatarEl(row.profileAvatar, 22), name);
       } else who.textContent = row.initials;
       if (row.id === highlightId) {
         div.style.outline = '2px solid var(--accent)';
@@ -982,6 +1053,7 @@
     const initial = themes.find(t => t.id === savedId) || themes.find(t => t.id === 'classic') || themes[0];
     setTheme(initial.id);
     difficultyLabel.textContent = DIFFICULTIES[difficulty].label;
+    fitBoard();
     // Ask before the first game; picking one starts it. First-timers see how
     // to play on top of it, and land on the difficulty question after.
     openDifficulty();

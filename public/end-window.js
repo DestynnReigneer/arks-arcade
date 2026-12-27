@@ -217,13 +217,17 @@ window.ArcadeEnd = (() => {
     if (view === 'scores') { view = 'main'; render(); focusStart(); } else close();
   }
 
-  // The ☰'s dot, its menu item (topbar.js asks `has`) and the TV's line along the bottom.
+  // The ☰'s dot, its menu item (topbar.js asks `has`) and the TV's line in the top bar.
   function sync() {
     const waiting = !!cfg && !view;
     const waffle = document.querySelector('.ah-waffle');
     if (waffle) waffle.classList.toggle('ew-dot', waiting && !tv());
-    hint.hidden = !(waiting && tv());
+    const side = tv() && document.querySelector('.ah .ah-side.r');
+    if (side && hint.parentNode !== side) side.prepend(hint);
+    hint.hidden = !(waiting && tv()) || !!(document.activeElement && document.activeElement.matches('[data-new-game]'));
   }
+
+  if (tv()) for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => setTimeout(sync, 0));
 
   function closeMenu() {
     const back = document.querySelector('.ah-menu-back.open');
@@ -485,6 +489,8 @@ window.ArcadeEnd = (() => {
       // (On a TV the highlight is always on some button, and the line along the bottom promises OK brings the
       // results back, so there it does wherever the highlight is.)
       if (onPage && !tv()) return;
+      // (A page's own button for another game does what it says.)
+      if (onPage && onPage.matches('[data-new-game]')) return;
       const reopen = e.key === 'Enter' || (e.key === ' ' && !tv());
       const steer = !tv() && (DIRS[e.key] || e.key === 'w' || e.key === 'W');
       if (!reopen && !steer) return;

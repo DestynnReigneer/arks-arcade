@@ -119,6 +119,10 @@ const ArcadeTV = (() => {
     const root = scope();
     const cur = document.activeElement;
     if (!cur || cur === document.body || !root.contains(cur) || !usable(cur)) return focusOn(startOf(root));
+    // A page can say where an arrow goes from one of its buttons, when the nearest thing isn't what anyone means:
+    // data-tv-up="#hintBtn,#helpBtn" is the first of those that can be pressed now (data-tv-down the same).
+    const named = (cur.dataset[dir === 'up' ? 'tvUp' : dir === 'down' ? 'tvDown' : ''] || '').split(',').filter(Boolean).map(s => root.querySelector(s)).find(e => e && usable(e));
+    if (named) return focusOn(named);
     const list = focusablesIn(root);
     const boxes = list.map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, e }; });
     const from = boxes.find(b => b.e === cur);

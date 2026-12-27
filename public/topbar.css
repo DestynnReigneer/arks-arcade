@@ -62,6 +62,13 @@
   .ah-brand .wide, .ah-brand .word { height: 32px; }
   .ah.docked .ah-brand .helm { width: 26px; height: 26px; }
   .ah.docked .ah-brand .wide, .ah.docked .ah-brand .word { height: 26px; }
+  /* A game page's logos are as big as the buttons on both sides leave room for, up to their full size (from 356 wide).
+     --lock-w is how wide they'd be then, a plain number (topbar.js measures it); 178px is everything else in the bar. */
+  .ah-fixed .ah-brand { --bit: calc((100vw - 178px) / var(--lock-w, 178)); gap: min(6px, calc(var(--bit) * 6)); }
+  .ah-fixed .ah-brand .helm { width: min(30px, calc(var(--bit) * 30)); height: min(30px, calc(var(--bit) * 30)); }
+  .ah-fixed .ah-brand .wide, .ah-fixed .ah-brand .word { height: min(32px, calc(var(--bit) * 32)); }
+  .ah-fixed.docked .ah-brand .helm { width: min(26px, calc(var(--bit) * 30)); height: min(26px, calc(var(--bit) * 30)); }
+  .ah-fixed.docked .ah-brand .wide, .ah-fixed.docked .ah-brand .word { height: min(26px, calc(var(--bit) * 32)); }
   .ah-plain { font-size: 18px; letter-spacing: 2px; }
   .ah-back span, .ah-lock span, .ah-ib.help { display: none; }
   .ah-back, .ah-ib, .ah-lock { height: 28px; min-width: 28px; }
@@ -69,6 +76,17 @@
   .ah-back svg, .ah-lock svg, .ah-ib svg { width: 17px; height: 17px; }
   /* A 44px tap area around each 28px button, as Apple asks. */
   .ah-back::after, .ah-ib::after, .ah-lock::after { content: ""; position: absolute; inset: -8px; }
+}
+/* A phone turned sideways: ? and the whole Admin button fit beside the logos, which take what's left. (A page with no ?
+   has room for all of it.) */
+@media (min-width: 641px) and (max-width: 727px) {
+  .ah-help .ah-bar { gap: 24px; }
+  .ah-help .ah-brand { --bit: calc((100vw - 448px) / var(--lock-w-wide, 248)); gap: min(10px, calc(var(--bit) * 10)); }
+  .ah-help .ah-brand .helm { width: min(40px, calc(var(--bit) * 40)); height: min(40px, calc(var(--bit) * 40)); }
+  .ah-help .ah-brand .wide, .ah-help .ah-brand .word { height: min(44px, calc(var(--bit) * 44)); }
+  .ah-help.docked .ah-brand { gap: 10px; }
+  .ah-help.docked .ah-brand .helm { width: min(30px, calc(var(--bit) * 40)); height: min(30px, calc(var(--bit) * 40)); }
+  .ah-help.docked .ah-brand .wide, .ah-help.docked .ah-brand .word { height: min(32px, calc(var(--bit) * 44)); }
 }
 @media (prefers-reduced-motion: reduce) { .ah-bar, .ah-brand .helm, .ah-brand .wide, .ah-brand .word { transition: none; } }
 

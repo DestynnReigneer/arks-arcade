@@ -232,3 +232,65 @@ for (const G of GAMES) {
     });
   }
 }
+
+// A question a game asks by itself (Resign, Start over): Back is its safe answer in the game and on its menu.
+test('Back with a game\'s own question up is the safe answer, in a game and on a menu', async ({ page, isMobile }) => {
+  test.setTimeout(120000);
+  await quietFonts(page);
+  await page.addInitScript(() => localStorage.setItem('arcade.profile', JSON.stringify({ guest: true, name: 'Guest 7', avatar: 'shiba:2' })));
+  await page.goto('/trophies.html');
+  await openPage(page, '/chess.html');
+  if (await page.locator('.tut-x').isVisible().catch(() => false)) await page.locator('.tut-x').click();
+  const card = page.locator('.ab-confirm');
+  // On the setup page nothing of the game's own is in the browser's history.
+  const asked = () => page.evaluate(() => { window.said = null; ArcadeBack.ask('Start over?', { yes: 'Start over', no: 'Keep it' }).then(ok => { window.said = ok; }); });
+  await asked();
+  await expect(card).toHaveCount(1);
+  await page.evaluate(() => history.back());
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.said)).toBe(false);
+  // Two at once: Back answers the one on top, then the other.
+  await asked();
+  await asked();
+  await expect(card).toHaveCount(2);
+  await page.evaluate(() => history.back());
+  await expect(card).toHaveCount(1);
+  await page.waitForTimeout(250);
+  await page.evaluate(() => history.back());
+  await expect(card).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/chess.html');
+  await asked();
+  await card.getByRole('button', { name: 'Start over' }).click();
+  await expect.poll(() => page.evaluate(() => window.said)).toBe(true);
+  // In a game: the game stays, and the Back after that is the setup page.
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#resignBtn')).toBeVisible();
+  await page.waitForTimeout(500);
+  for (let i = 0; i < 2; i++) {
+    await page.locator('#resignBtn').click();
+    await expect(card).toHaveCount(1);
+    await page.evaluate(() => history.back());
+    await expect(card).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await expect(page.locator('#resignBtn')).toBeVisible();
+    await expect(page.locator('#goBtn')).toBeHidden();
+  }
+  // The game goes to its setup page by itself with a question up (the host ended it): Back is still the answer.
+  await asked();
+  await page.evaluate(() => document.getElementById('quitBtn').click());
+  await expect(card).toHaveCount(1);
+  await expect(page.locator('#goBtn')).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.evaluate(() => history.back());
+  await expect(card).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/chess.html');
+  await page.waitForTimeout(500);
+  await page.locator('#goBtn').click();
+  await expect(page.locator('#resignBtn')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => history.back());
+  await expect(page.locator('#goBtn')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => history.back());
+  await page.waitForURL('**/trophies.html');
+});

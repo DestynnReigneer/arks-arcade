@@ -83,6 +83,8 @@ const GAMES = [
   { name: 'Shuffle Scuffle', path: '/scuffle.html', start: ['#goBtn'], board: null,
     need: ['.hud', '#guess', '#tiles', '#shuffleBtn', '#clearBtn', '#backBtn', '#enterBtn', '#goal', '#found', '#doneBtn'],
     setup: ['#modeSeg', '#dictSeg', '#goBtn'] },
+  // (Wordless's board of six rows is what gives way, so it can be a short strip; the sizes with hints are below.)
+  { name: 'Wordless', path: '/wordless.html', start: ['.difficulty-choice:nth-child(2)'], board: null, need: ['#puzzleTitle', '#hintBtn', '#board', '#keyboard'] },
   // The 3D cabinet games draw in software in the test browser, slowly, so they get triple time.
   { name: 'Big Swing', path: '/bigswing.html', start: ['.cab-go'], board: '#stage', need: ['#stage', '.cab-pad'], slow: true },
   // Two more cabinet games: Bucket Drop's score row is the longest, and the Racer has three big buttons.
@@ -299,6 +301,119 @@ function setupReport(page, need, covered) {
     if (document.documentElement.scrollWidth > vw + 1) out.push(`the page scrolls sideways (${document.documentElement.scrollWidth} wide)`);
     return out;
   }, { need, covered });
+}
+
+// Wordless down to the smallest phones, for the shortest and the longest words, with three hints used (the clue on two
+// lines): the category, the hints, all six rows and every key are on the screen, the keys as tall as a finger needs, and
+// the bug button is in the menu. FIT_SHOTS=<folder> keeps pictures.
+for (const [label, viewport, covered, keys = 40] of [['small phone with Chrome\'s tab row', { width: 360, height: 640 }, 136], ['the smallest phone', { width: 320, height: 568 }, 0], ['phone', { width: 390, height: 844 }, 0],
+  ['phone with the browser bars', { width: 412, height: 640 }, 0], ['phone turned sideways', { width: 844, height: 390 }, 0, 36], ['small phone turned sideways', { width: 667, height: 375 }, 0, 36]]) {
+  test(`Wordless with every hint used fits a ${label} (${viewport.width}×${viewport.height})`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    test.setTimeout(120000);
+    const { ctx, page } = await openAt(browser, '/trophies.html', viewport, covered);
+    let word = '';
+    await page.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('paused')) localStorage.removeItem(k); });
+    await page.route('**/api/themes*', r => r.fulfill({ json: [{ id: 'classic', label: 'Classic', emoji: '🔤', subject: 'word', accent: '#7dd3fc', bg: '#0f1115', font: 'sans-serif', words: [word] }] }));
+    await page.route('**/api/wordless/hints*', r => r.fulfill({ json: { category: 'Something at home', clue: 'You would look for one of these in the kitchen, or in the garden beside the shed', endsLike: 'banana' } }));
+    for (word of ['cat', 'plant', 'kitchen', 'strawberry']) {
+      await openPage(page, '/wordless.html');
+      await page.locator(`.difficulty-choice:nth-child(${[4, 6, 8, 10].findIndex(n => word.length <= n) + 1})`).click();
+      for (let i = 0; i < 3; i++) await page.locator('#hintBtn').click();
+      await expect(page.locator('#hintList li')).toHaveCount(3);
+      await page.waitForTimeout(400);
+      if (process.env.FIT_SHOTS) await page.screenshot({ path: `${process.env.FIT_SHOTS}/wordless-${viewport.width}x${viewport.height}-${word.length}.png` });
+      const got = await page.evaluate(cov => {
+        const box = e => { const r = e.getBoundingClientRect(); return { what: e.id || e.className, left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+        const all = [...document.querySelectorAll('#puzzleTitle, #hintBtn, #hintList li, .tile, .key')].map(box), bar = document.querySelector('.ah').getBoundingClientRect().bottom, bug = document.querySelector('.fb-corner');
+        const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        return { outside: all.filter(b => b.left < -1 || b.right > innerWidth + 1 || b.top < bar - 1 || b.bottom > innerHeight - cov + 1).map(b => `${b.what} ${Math.round(b.top)}-${Math.round(b.bottom)}`),
+          touching: all.filter((a, i) => all.some((b, k) => k > i && over(a, b))).map(b => b.what), sideways: document.documentElement.scrollWidth > innerWidth + 1,
+          key: Math.round(Math.min(...[...document.querySelectorAll('.key')].map(k => k.getBoundingClientRect().height))), tile: Math.min(...[...document.querySelectorAll('.tile')].map(k => k.getBoundingClientRect().height)),
+          bug: !!bug && getComputedStyle(bug).display !== 'none' };
+      }, covered);
+      expect(got, word).toMatchObject({ outside: [], touching: [], sideways: false, bug: false });
+      expect(got.key, word).toBeGreaterThanOrEqual(keys);
+      expect(got.tile, word).toBeGreaterThanOrEqual(18);
+    }
+    // What isn't on the screen is in the menu.
+    await page.locator('.ah-waffle').click();
+    await expect(page.locator('.ah-menu')).toContainText('Report a problem');
+    if (viewport.width <= 640 || viewport.height < 600) await expect(page.locator('.ah-menu')).toContainText('Suggest a theme or topic');
+    await ctx.close();
+  });
+}
+
+// A taller phone never has smaller tiles than a shorter one of the same width, with the hints used and without, and
+// everything is on the screen at every height.
+test('Wordless: the taller the phone, the bigger the tiles, or the same', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+  test.setTimeout(180000);
+  for (const width of [360, 390, 412]) {
+    const { ctx, page } = await openAt(browser, '/trophies.html', { width, height: 932 }, 0);
+    let word = '';
+    await page.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('paused')) localStorage.removeItem(k); });
+    await page.route('**/api/themes*', r => r.fulfill({ json: [{ id: 'classic', label: 'Classic', emoji: '🔤', subject: 'word', accent: '#7dd3fc', bg: '#0f1115', font: 'sans-serif', words: [word] }] }));
+    await page.route('**/api/wordless/hints*', r => r.fulfill({ json: { category: 'Something at home', clue: 'You would look for one of these in the kitchen, or in the garden beside the shed', endsLike: 'banana' } }));
+    for (word of ['cat', 'plant', 'strawberry']) {
+      await openPage(page, '/wordless.html');
+      await page.locator(`.difficulty-choice:nth-child(${[4, 6, 8, 10].findIndex(n => word.length <= n) + 1})`).click();
+      for (const hints of [0, 3]) {
+        for (let i = 0; i < hints; i++) await page.locator('#hintBtn').click();
+        let last = 0;
+        for (const height of [568, 600, 640, 667, 700, 740, 780, 799, 800, 820, 844, 860, 896, 915, 932]) {
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(120);
+          const got = await page.evaluate(() => ({ tile: document.querySelector('.tile').getBoundingClientRect().width, keys: Math.round(document.getElementById('keyboard').getBoundingClientRect().bottom) <= innerHeight + 1, sideways: document.documentElement.scrollWidth > innerWidth }));
+          const what = `${word} with ${hints} hints at ${width}×${height}`;
+          expect(got, what).toMatchObject({ keys: true, sideways: false });
+          expect(got.tile, what).toBeGreaterThanOrEqual(last);
+          if (word === 'plant' && height >= 640) expect(got.tile, what).toBeGreaterThanOrEqual(34);
+          last = got.tile;
+        }
+      }
+    }
+    await ctx.close();
+  }
+});
+
+// Once a word is over and its results are closed, the last line is beside New Game, and nothing is on the board.
+for (const [viewport, covered] of [[{ width: 360, height: 640 }, 136], [{ width: 320, height: 568 }, 0], [{ width: 390, height: 844 }, 0], [{ width: 844, height: 390 }, 0], [{ width: 667, height: 375 }, 0]]) {
+  test(`Wordless: a lost word's board has nothing on it at ${viewport.width}×${viewport.height - covered}`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them all.');
+    test.setTimeout(120000);
+    const { ctx, page } = await openAt(browser, '/trophies.html', viewport, covered);
+    let word = '';
+    await page.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('paused')) localStorage.removeItem(k); });
+    await page.route('**/api/themes*', r => r.fulfill({ json: [{ id: 'classic', label: 'Classic', emoji: '🔤', subject: 'word', accent: '#7dd3fc', bg: '#0f1115', font: 'sans-serif', words: [word] }] }));
+    for (word of ['plant', 'strawberry']) {
+      await openPage(page, '/wordless.html');
+      await page.locator(`.difficulty-choice:nth-child(${word.length > 8 ? 4 : 2})`).click();
+      for (let r = 0; r < 6; r++) {
+        for (let i = 0; i < word.length; i++) await page.keyboard.press('q');
+        await page.keyboard.press('Enter');
+        await expect(page.locator(`#row-${r} .absent`)).toHaveCount(word.length);
+        await page.waitForTimeout(500);
+      }
+      await expect(page.locator('.ew-card')).toBeVisible({ timeout: 10000 });
+      await page.evaluate(() => ArcadeEnd.close());
+      await page.waitForTimeout(300);
+      if (process.env.FIT_SHOTS) await page.screenshot({ path: `${process.env.FIT_SHOTS}/lost-${viewport.width}x${viewport.height}-${word.length}.png` });
+      await expect(page.locator('#message')).toContainText(word.toUpperCase());
+      const got = await page.evaluate(cov => {
+        const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom, box = e => e.getBoundingClientRect();
+        const said = box(document.getElementById('message')), again = box(document.getElementById('newGameBtn')), tiles = [...document.querySelectorAll('.tile')], keys = box(document.getElementById('keyboard'));
+        return { onTiles: tiles.filter(t => over(box(t), said) || over(box(t), again)).length, apart: !over(said, again), left: said.left >= 0, right: again.right <= innerWidth && again.width > 60,
+          covered: tiles.filter(t => { const b = box(t); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) !== t; }).length, keys: keys.bottom <= innerHeight - cov + 1, tile: box(tiles[0]).width >= 18 };
+      }, covered);
+      expect(got, word).toEqual({ onTiles: 0, apart: true, left: true, right: true, covered: 0, keys: true, tile: true });
+      // The next word's messages are over the top of the board again, for their moment only.
+      await page.locator('#newGameBtn').click();
+      await expect(page.locator('html')).not.toHaveClass(/wl-over/);
+      await expect(page.locator('#message')).toHaveText('');
+    }
+    await ctx.close();
+  });
 }
 
 const UPRIGHT_PHONES = SIZES.filter(s => s[2] && s[1].height > s[1].width && s[1].width < 600);

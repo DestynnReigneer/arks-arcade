@@ -39,5 +39,14 @@ P.keep(other, game, '{"v":1}', '', 'night0x', { replaces: [] });
 let last = 'night0x';
 for (let i = 1; i <= 25; i++) { P.drop(other, game, last); P.keep(other, game, '{"v":1}', '', `night${i}x`, { replaces: [last] }); last = `night${i}x`; }
 out.push(['the first copy of 25 still isn\'t taken back', P.keep(other, game, '{"v":1}', '', 'night0x', { replaces: [] }) === false && P.look(other, game).paused.stamp === last]);
+// A game that's over by its id: the version before looks for the plain id in the list, so it's there as well.
+P.keep(other, game, '{"v":1}', '', 'over1x', { replaces: [], run: 'runover1' });
+P.drop(other, game, 'over1x');
+const doneNow = () => JSON.parse(db.prepare('SELECT done FROM paused_games WHERE profile_id = ? AND game = ?').get(other, game).done);
+out.push(['the version before still knows a game that\'s over', doneNow().includes('runover1')]);
+out.push(['…and this one still knows which copy ended it', P.endedBy(other, game, ['over1x'], 'runover1') === true && P.endedBy(other, game, ['other9x'], 'runover1') === false]);
+// …and one the version before wrote down.
+db.prepare('UPDATE paused_games SET done = ? WHERE profile_id = ? AND game = ?').run(JSON.stringify(['runold1', ...doneNow()]), other, game);
+out.push(['a game the version before ended isn\'t taken back', P.keep(other, game, '{"v":1}', '', 'over2x', { replaces: [], run: 'runold1' }) === false]);
 clean();
 console.log(JSON.stringify(out));

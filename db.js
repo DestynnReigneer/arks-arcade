@@ -437,12 +437,20 @@ function computeScore({ won, guesses, hintsUsed, elapsedMs }) {
   return Math.max(0, Math.round(raw / 10) * 10);
 }
 
-function insertScore({ initials, themeId, won, guesses, hintsUsed, word, elapsedMs, difficulty = 'normal', profile = null }) {
+// run: the word's own id, when the page says it. One word is one score, however often it's sent (scoreOfRun).
+ensureColumn('scores', 'run', "TEXT NOT NULL DEFAULT ''");
+db.exec("CREATE INDEX IF NOT EXISTS scores_run ON scores (run) WHERE run != ''");
+function scoreOfRun(run, profileId = null) {
+  const r = db.prepare('SELECT id, score, difficulty FROM scores WHERE run = ? AND profile_id IS ?').get(run, profileId);
+  if (!r) return null;
+  return { id: r.id, score: r.score, rank: db.prepare('SELECT COUNT(*) AS c FROM scores WHERE score > ? AND difficulty = ?').get(r.score, r.difficulty).c + 1, difficulty: r.difficulty };
+}
+function insertScore({ initials, themeId, won, guesses, hintsUsed, word, elapsedMs, difficulty = 'normal', profile = null, run = '' }) {
   const theme = getTheme(themeId);
   const score = computeScore({ won, guesses, hintsUsed, elapsedMs });
   const info = db.prepare(`
-    INSERT INTO scores (initials, score, theme_id, theme_label, theme_emoji, won, guesses, hints_used, word, elapsed_ms, difficulty, profile_id, profile_name, profile_avatar)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO scores (initials, score, theme_id, theme_label, theme_emoji, won, guesses, hints_used, word, elapsed_ms, difficulty, profile_id, profile_name, profile_avatar, run)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     initials,
     score,
@@ -457,7 +465,8 @@ function insertScore({ initials, themeId, won, guesses, hintsUsed, word, elapsed
     difficulty,
     profile ? profile.id : null,
     profile ? profile.name : null,
-    profile ? profile.avatar : null
+    profile ? profile.avatar : null,
+    run
   );
   // Each difficulty is its own board, so rank within it.
   const rank = db.prepare('SELECT COUNT(*) AS c FROM scores WHERE score > ? AND difficulty = ?').get(score, difficulty).c + 1;
@@ -1110,6 +1119,7 @@ module.exports = {
   deleteTheme,
   computeScore,
   insertScore,
+  scoreOfRun,
   listLeaderboard,
   createThemeRequest,
   getThemeRequest,

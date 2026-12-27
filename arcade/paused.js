@@ -86,12 +86,13 @@ const known = game => typeof game === 'string' && Object.hasOwn(GAMES, game);
 const ASIDE_MAX = 3;
 // Every time a page is hidden and shown again uses one up, so there's room for a long evening of that.
 const WENT_MAX = 60;
-const DONE_MAX = 200;
+const DONE_MAX = 400;   // (two for each game)
 const rowOf = (profileId, game) => db.db.prepare('SELECT state, detail, stamp, gone, aside, went, run, far, done, updated_at FROM paused_games WHERE profile_id = ? AND game = ?').get(String(profileId), game);
 
 const texts = json => { try { const v = JSON.parse(json || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : []; } catch { return []; } };
 const doneOf = row => texts(row && row.done);
-// (One is 'run:stamp'. The first ones were only 'run'.)
+// (Each is there twice, as 'run' and as 'run:stamp': the version before only looks for the plain one, so it still knows
+// every game that's over if the arcade goes back to it.)
 const isRun = run => x => x === run || x.startsWith(`${run}:`);
 // The stamps of the copies that went. The version before this one writes only `gone`, so that one counts too.
 function wentOf(row) {
@@ -170,7 +171,7 @@ function drop(profileId, game, stamp = '') {
   if (!it) return false;
   // (The newest to go is first: it's the one the version before this reads.)
   const went = [it.stamp, ...wentOf(row).filter(x => x !== it.stamp)].slice(0, WENT_MAX);
-  const done = it.run ? [`${it.run}:${it.stamp}`, ...doneOf(row).filter(x => !isRun(it.run)(x))].slice(0, DONE_MAX) : doneOf(row);
+  const done = it.run ? [it.run, `${it.run}:${it.stamp}`, ...doneOf(row).filter(x => !isRun(it.run)(x))].slice(0, DONE_MAX) : doneOf(row);
   write(profileId, game, had.filter(x => x !== it), went, done);
   return true;
 }
@@ -186,8 +187,8 @@ function isGone(profileId, game, stamp, run = '') {
 function endedBy(profileId, game, stamps, run) {
   const row = rowOf(profileId, game), it = listOf(row).find(x => stamps.includes(x.stamp));
   if (it) return drop(profileId, game, it.stamp);
-  const was = doneOf(row).find(isRun(run));
-  if (was) return stamps.includes(was.slice(run.length + 1));
+  const was = doneOf(row).filter(isRun(run));
+  if (was.length) return stamps.some(s => was.includes(`${run}:${s}`));
   return !listOf(row).some(x => x.run === run) && !wentOf(row).includes(stamps[0]);
 }
 const areStamps = v => Array.isArray(v) && v.length > 0 && v.length <= REPLACES_MAX + 1 && v.every(s => typeof s === 'string' && STAMP.test(s));
@@ -249,4 +250,4 @@ router.delete('/:game', (req, res) => {
   res.json({ ok: true, had: drop(req.profile.id, req.params.game, stamp), gone });
 });
 
-module.exports = { router, GAMES, get, look, keep, drop, mine, endedBy, isKept };
+module.exports = { STAMP, router, GAMES, get, look, keep, drop, mine, endedBy, isKept };
