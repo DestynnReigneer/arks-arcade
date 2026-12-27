@@ -455,12 +455,12 @@ header h1 span#titleSuffix { color: var(--accent); }
 @media (max-width: 640px), (orientation: landscape) and (max-height: 600px) {
   html:not(.tv) .fb-corner { display: none; }
 }
-/* A short phone, or one whose browser bars cover part of it (app.js sets this from the height that can be seen): the
+/* A phone, upright or turned sideways (app.js sets this from the width and the height that can be seen): the
    title and the theme on one line, the category beside Hint, and the board takes what's left, so all of it is on the
    screen with the whole keyboard. Suggest a theme and How to play are in the menu. */
 html.wl-short body {
   display: grid; width: 100%; min-height: 0; justify-items: center; align-content: start; grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "bar bar" "head head" "title status" "hints hints" "again again" "board board" "keys keys";
+  grid-template-areas: "bar bar" "head head" "title status" "hints hints" "said again" "board board" "keys keys";
 }
 html.wl-short .ah-spacer { grid-area: bar; height: 60px; }
 html.wl-short header { grid-area: head; display: flex; align-items: center; gap: 5px; padding: 0 8px 4px; border: 0; }
@@ -478,21 +478,23 @@ html.wl-short #statusBar .hint-btn { grid-area: status; height: 30px; margin: 0 
 /* A message comes up over the top of the board for its moment, so nothing moves under a finger. */
 html.wl-short #message { grid-area: board; align-self: start; position: relative; z-index: 3; margin-top: 10px; max-width: calc(100% - 24px); min-height: 0; padding: 6px 12px; border-radius: 8px; background: var(--key-bg); }
 html.wl-short #message:empty { display: none; }
+/* The last one stays, so it's beside New Game and nothing covers the finished board. */
+html.wl-short.wl-over #message { grid-area: said; align-self: center; justify-self: stretch; margin: 4px 0 0 8px; max-width: none; padding: 4px 10px; font-size: 13px; line-height: 1.25; }
 html.wl-short #hintList { grid-area: hints; margin: 4px 8px 0; width: calc(100% - 16px); }
 html.wl-short #hintList li { margin-top: 2px; padding: 1px 8px; font-size: 12px; }
-html.wl-short #newGameBtn { grid-area: again; margin-top: 4px; padding: 7px 18px; }
+html.wl-short #newGameBtn { grid-area: again; align-self: center; margin: 4px 8px 0; padding: 7px 16px; }
 html.wl-short #board { grid-area: board; gap: 3px; margin: 6px 0; }
 html.wl-short .board-row { gap: 3px; }
 html.wl-short .tile { border-width: 1px; font-size: calc(var(--tile-size) * 0.56); }
 html.wl-short #keyboard { grid-area: keys; padding: 0 4px 4px; }
 html.wl-short .key-row { gap: 4px; margin-bottom: 4px; }
-html.wl-short .key { height: 40px; padding: 0; }
+html.wl-short .key { height: var(--key-h, 40px); padding: 0; }
 html.wl-short .key.wide { flex: 1.4; font-size: 10px; }
 /* Turned sideways: the board on the left, everything else on the right. */
 html.wl-wide body {
   column-gap: 0;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-rows: repeat(6, auto) 1fr; width: min(1100px, 100%); padding: 0 16px;
-  grid-template-areas: "bar bar bar" "board head head" "board title status" "board hints hints" "board again again" "board keys keys" "board . .";
+  grid-template-areas: "bar bar bar" "board head head" "board title status" "board hints hints" "board said again" "board keys keys" "board . .";
 }
 html.wl-wide .ah-spacer { height: 72px; }
 html.wl-wide header { padding: 0 0 4px; }

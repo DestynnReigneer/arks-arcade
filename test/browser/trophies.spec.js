@@ -141,3 +141,21 @@ test('a leaderboard\'s eight-digit score stays on one line on the narrowest phon
   });
   await expect.poll(lines).toBe(1);
 });
+
+test('what a card says about you is on its own line when it doesn\'t fit beside the game\'s name', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'The sizes are set here, so one project runs them.');
+  await page.addInitScript(() => localStorage.setItem('arcade.profile', JSON.stringify({ guest: true, name: 'Guest 7', avatar: 'shiba:2' })));
+  // (Signed in, every game says something. A guest's cards are asked to say the same.)
+  await page.route('**/api/trophies', async r => { const got = await r.fetch(), d = await got.json(); await r.fulfill({ response: got, json: { ...d, you: { id: 'x', name: 'Milo' }, shelf: { gold: 0, top3: 0, on: 0 } } }); });
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await openPage(page, '/trophies.html');
+    await expect(page.locator('.tr-game .mine').first()).toHaveText('not on the leaderboard yet');
+    const bad = await page.evaluate(() => [...document.querySelectorAll('.tr-game > header')].filter(h => {
+      const t = h.querySelector('h2'), m = h.querySelector('.mine').getBoundingClientRect(), r = document.createRange();
+      r.selectNodeContents(t);
+      return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size > 1 || m.right > h.getBoundingClientRect().right || t.scrollWidth > t.clientWidth + 1;
+    }).map(h => h.textContent));
+    expect(bad, `${width} wide`).toEqual([]);
+  }
+});

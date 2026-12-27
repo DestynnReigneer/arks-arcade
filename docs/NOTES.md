@@ -21,6 +21,9 @@ order they were clicked, and keep the rest pinned here.
 - **A word solved while a second tab opens keeps its score:** only one tab at a time tells the arcade that a paused game is over
   (`saying` in `public/paused.js`, a browser lock named after the copy).
   A browser that refuses the lock says it without one.
+- **The games' and the Trophy Room's bar does the same** (`topbar.css`, with `--lock-w` from `topbar.js`): full size from 356
+  wide, and smaller below that, so it's clear of the trophy and the menu button. Turned sideways, from 641 to 727 wide, it
+  makes room for the whole Admin button beside the ?.
 - Tests: `test/browser/home-header.spec.js` and "a second tab opens" in `pickup-once.spec.js`.
 
 ## Wordless on a TV, and the second its letters turn (2026-12-26)
@@ -30,13 +33,14 @@ order they were clicked, and keep the rest pinned here.
 - **Up from the top row of keys** is Hint, then New Game once the word is over, or How to play once the hints are used, so
   a slip never lands on the theme. Down is the key it came from (`data-tv-up` and `data-tv-down` in `public/tv.js`, for any page).
 - **After the results are closed,** OK on New Game starts one (`data-new-game`) and OK anywhere else brings the results back.
-  The line that says so is in the corner, beside the TV's name.
+  The line that says so is in the top bar, beside the ?. Along the bottom there's no place that every game leaves empty.
 - **A word is over when its last guess is in,** not once the letters have turned over, so a tab opened in that second doesn't
   take it (`endWord` in `public/app.js`). The card still comes after the letters.
-- **A page that closes in that second sends the score then** (`sendWin`), so it's always the score that's kept and never the
+- **A page that closes in that second, or starts another word, sends the score then** (`sendWin`), so it's always the score that's kept and never the
   word. That score names the page's copies (`kept`), and the arcade decides whose word it was and saves it
   in one go (`endedBy` in `arcade/paused.js`). A TV has to ask who played first, so there the word is only over once the
-  letters have turned: turned off before that, it has the word back, before its last guess.
+  letters have turned: turned off before that, it has the word back, before its last guess. Theme and difficulty do nothing
+  on a TV in that second.
 - **A score sent from a hidden page that got no answer** is sent once more when someone is back. Each score carries the
   word's id (`run`, a column in `scores`), so a word counts once however often it's sent.
 - **The list of finished words** has each one twice, plain and with the copy that ended it, because the version before only
@@ -47,13 +51,18 @@ order they were clicked, and keep the rest pinned here.
 ## Wordless on small phones, and asking before a word is lost (2026-12-26)
 
 - **The whole board and keyboard fit the height that can be seen** (`--app-h`), down to 320x568, for words from 3 to 10 letters
-  and with three hints used. Under 800 tall (`wl-short`, set in `fitBoard`) the title and the theme are on one line and
-  Suggest a theme and How to play are in the menu. The tiles get smaller before the keys, which stay 40 tall. Turned sideways
+  and with three hints used. Up to 640 wide (`wl-short`, set in `fitBoard`) the title and the theme are on one line and
+  Suggest a theme and How to play are in the menu, however tall the phone is, so a taller one never has smaller tiles. The
+  tiles get smaller before the keys, which are 40 tall, or up to 54 where there's room to spare. Turned sideways
   (`wl-wide`) the board is on the left and the keys, 36 tall, on the right. The bug button is in the menu on phones.
 - **Changing the theme or the difficulty, or hiding the 🔞 themes the word is from,** asks first once there's a guess or a hint.
 - **Back closes** High scores, Suggest a theme and How hard? over a word, and stays in Wordless.
-- **The Trophy Room says leaderboards,** never just boards, and one is "1 leaderboard".
-- Tests: `test/browser/wordless-screen.spec.js`, `fit.spec.js` and `trophies.spec.js`.
+- **The device's Back with a question up is its safe answer** (Keep playing) in every game: `ArcadeBack.ask` in `topbar.js` adds
+  a step to the browser's history where the game has none, and takes it off again before the answer counts.
+- **Once a word is over** its last line is beside New Game (`wl-over`), so nothing covers the board.
+- **The Trophy Room says leaderboards,** never just boards, and one is "1 leaderboard". A game's name takes one line, and what doesn't fit
+  beside it goes under it. Rambler's Season badges say how you get one when you have none.
+- Tests: `test/browser/wordless-screen.spec.js`, `leave-asks.spec.js`, `fit.spec.js`, `trophies.spec.js` and `rambler-profile.spec.js`.
 
 ## Six new easter eggs (2026-12-26)
 

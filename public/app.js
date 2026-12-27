@@ -302,6 +302,7 @@
     const gap = parseFloat(getComputedStyle(board).rowGap) || 6;
     // (Turned sideways, the board has the left side to itself.)
     const wide = document.documentElement.classList.contains('wl-wide');
+    const most = !wide && document.documentElement.classList.contains('wl-short') ? 72 : 60;
     const size = Math.floor(((wide ? board.clientWidth || available / 2 : available) - (cols - 1) * gap) / cols);
     // Tall enough for the hints and the keyboard too, so nothing scrolls away.
     const top = board.getBoundingClientRect().top + window.scrollY;
@@ -311,18 +312,27 @@
     const byHeight = Math.floor((seenHeight() - top - keys - under - line - 4 - (MAX_GUESSES - 1) * gap) / MAX_GUESSES);
     // Never wider than the screen: a 10-letter word on a small phone gets
     // smaller tiles rather than a page that scrolls sideways.
-    return Math.min(size, Math.max(16, Math.min(60, size, byHeight)));
+    return Math.min(size, Math.max(16, Math.min(most, size, byHeight)));
   }
 
   function fitBoard() {
-    // (A short phone gets the title, the theme and the hints closer together: style.css.)
+    // (A phone gets the title, the theme and the hints closer together (style.css), however tall it is: with the roomy
+    // layout, an 844 tall one had tiles of 26 pixels once the hints were used, and a 640 tall one had 46.)
     if (!TV) {
-      const wide = window.innerWidth > window.innerHeight && seenHeight() < 600, short = wide || (window.innerWidth <= 640 && seenHeight() < 800);
+      const wide = window.innerWidth > window.innerHeight && seenHeight() < 600, short = wide || window.innerWidth <= 640;
       document.documentElement.classList.toggle('wl-short', short);
       document.documentElement.classList.toggle('wl-wide', wide);
+      // The last line stays once the word is over, so it goes beside New Game then, not over the board.
+      document.documentElement.classList.toggle('wl-over', gameOver);
       suggestThemeBtn.toggleAttribute('data-in-menu', short);
     }
+    keyboardEl.style.removeProperty('--key-h');
     if (wordLen) board.style.setProperty('--tile-size', computeTileSize(wordLen) + 'px');
+    // What a tall phone has left over goes to the keys.
+    if (!TV && wordLen && document.documentElement.classList.contains('wl-short') && !document.documentElement.classList.contains('wl-wide')) {
+      const spare = seenHeight() - 4 - (keyboardEl.getBoundingClientRect().bottom + window.scrollY);
+      if (spare >= 3) keyboardEl.style.setProperty('--key-h', Math.min(54, 40 + Math.floor(spare / 3)) + 'px');
+    }
   }
 
   function buildBoard() {
@@ -380,6 +390,7 @@
   }
 
   function newGame() {
+    sendWin();   // (a word solved a moment ago, whose card hasn't come up yet)
     if (window.ArcadeStats) ArcadeStats.play();
     // A word on the TV counts as a game being played (adults' night keeps going).
     if (TV) ArcadeTV.played();
@@ -410,6 +421,8 @@
   }
   // Something that starts another word asks first when this one has a guess or a hint in it. -> true when it's fine.
   async function mayLose(what) {
+    // A TV has to ask who solved the word, so it waits for the results, a second away.
+    if (TV && revealing && over()) return false;
     if (!started()) return true;
     return ArcadeBack.ask(`Change the ${what}? You'll lose this word.`, { yes: 'Change it' });
   }
@@ -434,7 +447,8 @@
   let away = 0;         // how long the word had been played when the page went away, or 0
   let ended = null;     // once it's over: was it still this page's word?
   // The word that was just solved, until its score is on its way: { sent (the answer to come), mine (ended's answer) }.
-  // The letters take a second to turn before the card saves it, and a page that closes meanwhile sends it then. (Not on
+  // The letters take a second to turn before the card saves it, and a page that closes meanwhile, or starts another
+  // word, sends it then. (Not on
   // a TV, which has to ask who played: there the word is only over once the letters have turned, and a TV that's
   // turned off meanwhile has the word back, before its last guess.)
   let win = null;
@@ -465,13 +479,14 @@
     endRun = run || ArcadePaused.newRun();
     run = '';
     if (!won || TV) return;
-    const it = win = { sent: null, mine: null };
+    // (The theme and the difficulty it was played in: changing them is one of the ways out of it.)
+    const it = win = { sent: null, mine: null, themeId: currentTheme.id, difficulty };
     ended.then(yes => { it.mine = yes; });
   }
   // (The arcade's answer can still be on its way, or have been cut off as the page closes, so the score names the page's
   // copies and the arcade decides.)
   function sendWin() {
-    const who = win && !win.sent && win.mine !== false && ended.here ? ArcadeEnd.boardWho() : null, r = who && resultOf(true);
+    const who = win && !win.sent && win.mine !== false && ended.here ? ArcadeEnd.boardWho() : null, r = who && { ...resultOf(true), themeId: win.themeId, difficulty: win.difficulty };
     if (!r || !(computeScoreClient(r) > 0)) return;
     win.body = { ...who, ...scoreOf(r), run: endRun, ...(ended.names ? { kept: ended.names } : {}) };
     win.sent = apiPost('/api/leaderboard', win.body, { keepalive: true });

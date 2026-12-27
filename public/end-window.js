@@ -217,11 +217,13 @@ window.ArcadeEnd = (() => {
     if (view === 'scores') { view = 'main'; render(); focusStart(); } else close();
   }
 
-  // The ☰'s dot, its menu item (topbar.js asks `has`) and the TV's line along the bottom.
+  // The ☰'s dot, its menu item (topbar.js asks `has`) and the TV's line in the top bar.
   function sync() {
     const waiting = !!cfg && !view;
     const waffle = document.querySelector('.ah-waffle');
     if (waffle) waffle.classList.toggle('ew-dot', waiting && !tv());
+    const side = tv() && document.querySelector('.ah .ah-side.r');
+    if (side && hint.parentNode !== side) side.prepend(hint);
     hint.hidden = !(waiting && tv()) || !!(document.activeElement && document.activeElement.matches('[data-new-game]'));
   }
 

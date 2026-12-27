@@ -39,6 +39,7 @@ test('Rambler follows who is signed in, and shows a visitor nobody\'s profile', 
     await alex.locator('#profileBtn').click();
     await expect(alex.locator('#profileDetailOverlay')).toBeVisible();
     await expect(alex.locator('#pdTitle')).toHaveText('Alex');
+    await expect(alex.locator('#pdBadges')).toHaveText('You don\'t have any badges yet. If you\'re on a leaderboard when the season ends, your place there becomes a badge.');
     await expect(alex.locator('#pdEditBtn, #pdSwitchBtn, #newProfileOverlay')).toHaveCount(0);
     await alex.locator('#closeProfileDetailBtn').click();
     expect(problems, problems.join('\n')).toEqual([]);

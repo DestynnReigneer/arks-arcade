@@ -154,3 +154,71 @@ for (const got of [false, true]) {
     expect(await rows()).toBe(before + 1);
   });
 }
+
+// The page isn't left, the word and the theme are as they were, and the next Back leaves as it always did.
+test('Back with a question up is Keep playing, and the next Back still leaves', async ({ page }) => {
+  await page.goto('/trophies.html');
+  await guest(page);
+  await start(page);
+  await wrongGuess(page);
+  const word = await answer(page), card = page.locator('.ab-confirm'), theme = page.locator('#themeSelect');
+  const other = (await theme.locator('option').evaluateAll(o => o.map(x => x.value))).find(i => i !== 'classic');
+  for (const ask of [() => theme.selectOption(other), () => page.locator('#difficultyBtn').click(), () => theme.selectOption(other)]) {
+    await ask();
+    await expect(card).toHaveCount(1);
+    await page.evaluate(() => history.back());
+    await expect(card).toHaveCount(0);
+    await expect(page.locator('#difficultyOverlay')).toBeHidden();
+    await expect(theme).toHaveValue('classic');
+    expect(await answer(page)).toBe(word);
+    expect(new URL(page.url()).pathname).toBe('/wordless.html');
+  }
+  // Answered with its buttons, the question leaves no step of its own behind.
+  await theme.selectOption(other);
+  await card.getByRole('button', { name: 'Keep playing' }).click();
+  await expect(card).toHaveCount(0);
+  await theme.selectOption(other);
+  await card.getByRole('button', { name: 'Change it' }).click();
+  await expect(theme).toHaveValue(other);
+  await expect.poll(() => page.evaluate(() => (history.state || {}).arcadeAsk || 0)).toBe(0);
+  await page.evaluate(() => history.back());
+  await page.waitForURL('**/trophies.html');
+});
+
+// Every way to another word in the second the winning letters turn, or right after it: the score goes first.
+for (const how of ['the theme', 'the difficulty', 'New Game', 'the 🔞 themes']) {
+  test(`a word just solved keeps its score when ${how} starts another`, async ({ page, context }) => {
+    const sent = [];
+    await page.route('**/api/leaderboard', async r => { if (r.request().method() === 'POST') sent.push(r.request().postDataJSON()); await r.continue(); });
+    let adult = '';
+    if (how === 'the 🔞 themes') {
+      const PORT = Number(process.env.BROWSER_TEST_PORT || 3101);
+      await context.addCookies([{ name: 'fake_as', value: 'alex', url: `http://127.0.0.1:${PORT + 1}` }]);
+      await quietFonts(page);
+      await page.route('**/api/paused/wordless*', r => r.fulfill({ json: { paused: null, gone: '', went: [], waiting: 0, kept: true, had: true } }));
+      await page.goto('/auth/signin?return=/wordless.html');
+      await page.waitForFunction(() => typeof WordlessTest !== 'undefined' && !!ArcadeProfile.token() && document.querySelectorAll('#themeSelect option').length > 0);
+      await page.locator('#difficultyOverlay').waitFor();
+      await start(page);
+      await page.locator('#adultBtn').click();
+      await expect(page.locator('#adultBtn')).toHaveClass(/on/);
+      adult = await page.locator('#themeSelect optgroup[label*="Adult"] option').first().getAttribute('value');
+      await page.locator('#themeSelect').selectOption(adult);
+    } else { await guest(page); await start(page); }
+    const word = await answer(page);
+    await page.keyboard.type(word);
+    await page.keyboard.press('Enter');
+    if (how === 'the theme') await page.locator('#themeSelect').selectOption({ index: 1 });
+    else if (how === 'the difficulty') { await page.evaluate(() => document.getElementById('difficultyBtn').click()); await page.evaluate(() => document.querySelectorAll('.difficulty-choice')[2].click()); }
+    else if (how === 'New Game') await page.evaluate(() => new Promise(done => { const b = document.getElementById('newGameBtn'), go = () => (b.style.display === 'inline-block' ? (b.click(), done()) : setTimeout(go, 10)); go(); }));
+    else await page.locator('#adultBtn').click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ won: true, guesses: 1, word, themeId: adult || 'classic', difficulty: 'normal' });
+    await expect(page.locator('.tile.correct')).toHaveCount(0);
+    expect(await answer(page)).not.toBe('');
+    // Only once, and no results over the new word.
+    await page.waitForTimeout(2500);
+    expect(sent).toHaveLength(1);
+    await expect(page.locator('.ew-card')).toBeHidden();
+  });
+}

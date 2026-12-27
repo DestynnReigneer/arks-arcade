@@ -249,6 +249,24 @@ test('Wordless on a TV: a slip on the theme asks before the word is lost, and th
   await expect(card).toHaveCount(0);
   await expect(page.locator('#themeSelect')).toHaveValue('classic');
   await expect(page.locator('#row-0 .tile.absent, #row-0 .tile.correct, #row-0 .tile.present')).toHaveCount(10);
+  // Back on the remote (the TV app goes a page back) is Keep playing too.
+  await page.locator('#themeSelect').focus();
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(1);
+  await page.evaluate(() => history.back());
+  await expect(card).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/wordless.html');
+  await expect(page.locator('#row-0 .tile.absent, #row-0 .tile.correct, #row-0 .tile.present')).toHaveCount(10);
+  await context.close();
+});
+test('Wordless on a TV: a slip on the theme while the winning letters turn waits for the results', async ({ browser }) => {
+  const { context, page, type } = await wordlessOnTv(browser, ['plant']);
+  await type('plant');
+  await page.evaluate(() => { const s = document.getElementById('themeSelect'); s.value = [...s.options].at(-1).value; s.dispatchEvent(new Event('change')); });
+  await page.evaluate(() => document.getElementById('difficultyBtn').click());
+  await expect(page.locator('.ew-card')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.ew-card')).toContainText('PLANT');
+  await expect(page.locator('#difficultyOverlay')).toBeHidden();
   await context.close();
 });
 test('Wordless on a TV: with the results closed, New Game starts one and OK anywhere else brings them back', async ({ browser }) => {
@@ -278,6 +296,47 @@ test('Wordless on a TV: with the results closed, New Game starts one and OK anyw
   await expect(page.locator('.ew-card')).toBeHidden();
   await expect(page.locator('#newGameBtn')).toBeHidden();
   await expect(page.locator('.tile.correct')).toHaveCount(0);
+  await context.close();
+});
+
+// "Press OK to see your results" is in the top bar, so it's never on a board, a button or the TV's name, in any game.
+const PLAY = {
+  bigswing: ['.cab-go'], blocks: [], bricks: [], bucketdrop: ['.cab-go'], chess: ['#goBtn'], clueless: ['#coverBtn'], crisscross: ['#newTvBtn', '#localGo'],
+  daredevil: ['[data-mode="tvremote"]', '#goBtn'], dino: [], launcher: ['.cab-go'], partdeux: [], racer: ['.cab-go'], rambler: [], scuffle: [], sharks: [], snake: [],
+  spinsolve: ['#goBtn'], sudoku: ['#coverBtn'], towers: ['#playBtn'], train: ['.cab-go'], trivia: ['[data-mode="tvremote"]', '#goBtn', '#startBtn'], tumbler: [], wordless: ['.difficulty-choice:nth-child(2)']
+};
+test('with the results closed, the line about them is clear of every game\'s board, its buttons and the TV\'s name', async ({ browser }) => {
+  test.setTimeout(300000);
+  const { context, page } = await tvAt(browser, BIG);
+  const LOGO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 678 445"><path d="M0 0h678v445H0z"/></svg>');
+  await page.route('**/api/custom', r => r.fulfill({ json: { brand: { avatar: LOGO, wide: LOGO, square: LOGO }, sprites: [], coin: [], clips: [], images: [], surprise: 0 } }));
+  for (const [game, steps] of Object.entries(PLAY)) {
+    await page.goto(`/${game}.html`);
+    await expect(page.locator('#tvBar'), game).toBeVisible();
+    await expect(page.locator('.ah-brand .word.mist-stroke'), game).toBeVisible();
+    for (const step of steps) {
+      // (A word an earlier test left opens by itself, in place of How hard?)
+      if (game === 'wordless' && await page.locator('.board-row').first().waitFor({ timeout: 3000 }).then(() => true, () => false)) break;
+      await expect(page.locator(step).first(), `${game} ${step}`).toBeVisible();
+      await page.locator(step).first().evaluate(b => b.click());
+    }
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { ArcadeEnd.show({ title: 'The end', score: 1, noSave: '', again() {}, setup() {} }); ArcadeEnd.close(); });
+    for (const down of [0, 5000]) {
+      await page.evaluate(y => scrollTo(0, y), down);
+      await page.waitForTimeout(350);
+      if (process.env.SIZE_SHOTS) await page.screenshot({ path: `${process.env.SIZE_SHOTS}/closed-${game}${down ? '-down' : ''}.png` });
+      const got = await page.evaluate(() => {
+        const line = document.querySelector('.ew-tvhint'), a = line.getBoundingClientRect();
+        const over = e => { const b = e.getBoundingClientRect(); return b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; };
+        const onTop = [[a.left + 4, a.top + 8], [a.right - 4, a.bottom - 8], [(a.left + a.right) / 2, (a.top + a.bottom) / 2]].every(([x, y]) => document.elementFromPoint(x, y) === line);
+        return { shown: a.width > 100, onTop, safe: a.top >= 1080 * 0.045 && a.right <= 1920 * 0.95 && a.height < 60,
+          over: [...document.querySelectorAll('#tvBar, .ah-brand, .ah-ib, .ah-back')].filter(over).map(e => e.id || e.className),
+          under: [...document.querySelectorAll('.tv-stage, #board, .puzzle-board, .cc-cell, .tile')].filter(e => over(e) && scrollY === 0).map(e => e.id || e.className) };
+      });
+      expect(got, `${game}, ${down ? 'scrolled down' : 'at the top'}`).toEqual({ shown: true, onTop: true, safe: true, over: [], under: [] });
+    }
+  }
   await context.close();
 });
 

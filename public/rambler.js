@@ -891,7 +891,7 @@ async function openProfileDetail() {
   badgeHost.innerHTML = '';
   if (!badges.length) {
     badgeHost.innerHTML =
-      '<div class="note">None yet. Hold a slot on any board when a season ends and it becomes a badge.</div>';
+      '<div class="note">You don\'t have any badges yet. If you\'re on a leaderboard when the season ends, your place there becomes a badge.</div>';
   } else {
     for (const b of badges) {
       const el = document.createElement('div');

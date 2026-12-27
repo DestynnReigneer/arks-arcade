@@ -70,6 +70,7 @@
     document.querySelectorAll('header a[href="/"], #backToArcade').forEach(a => { a.hidden = true; a.style.display = 'none'; });
     const gameHelp = document.getElementById('helpBtn');
     if (gameHelp) help.addEventListener('click', () => gameHelp.click()); else help.hidden = true;
+    bar.classList.toggle('ah-help', !!gameHelp);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hookUp); else hookUp();
 
@@ -114,6 +115,11 @@
       t.setAttribute('y', (308.6 - m.actualBoundingBoxDescent * size / 1000).toFixed(1));
       const b = t.getBBox();
       word.setAttribute('viewBox', `${b.x} 0 ${b.width} 445`);
+      // How wide the helm, the logo and the name are together at full size, on a phone and wider: a narrow bar
+      // draws them smaller (topbar.css).
+      const wideAt = (helmPx, h, gap) => (helmPx + 2 * gap + h * (678 + b.width) / 445).toFixed(1);
+      box.style.setProperty('--lock-w', wideAt(30, 32, 6));
+      box.style.setProperty('--lock-w-wide', wideAt(40, 44, 10));
       // Once trimmed, the outline fills with the mist too.
       word.classList.add('mist-stroke');
       if (window.Mist) window.Mist.refresh();
@@ -236,7 +242,9 @@ window.ArcadeBack = (() => {
   // menu, the top bar's menu). While one of those is on top, our entry is left alone: pushing ours on top of it, or taking a step
   // back, would leave the two out of order, and its Back would then use up ours. The check every 400 ms catches
   // up once it has closed. Our own entry never carries their marks either.
-  const POPUPS = ['arcadePoints', 'tutOpen', 'qrBig', 'lpMenu', 'arksMenu'];
+  // (A question's own is the last: `ask` below.)
+  const ASK = 'arcadeAsk';
+  const POPUPS = ['arcadePoints', 'tutOpen', 'qrBig', 'lpMenu', 'arksMenu', ASK];
   const popupUp = () => { const s = history.state; return !!s && POPUPS.some(k => s[k]); };
   const plain = s => { const o = { ...(s || {}) }; for (const k of POPUPS) delete o[k]; return o; };
   const asks = () => !!cfg && (typeof cfg.asks === 'function' ? !!cfg.asks() : !!cfg.asks);
@@ -269,7 +277,7 @@ window.ArcadeBack = (() => {
     if (!menu && !pushed) {
       history.pushState({ ...plain(history.state), [MARK]: 1 }, '');
       pushed = true;
-    } else if (menu && pushed && !asking) {
+    } else if (menu && pushed && !asking && !asked.length) {
       pushed = false;
       if (ours(history.state)) { skipPops++; history.back(); }
     }
@@ -302,7 +310,51 @@ window.ArcadeBack = (() => {
   const TV_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Tab: 1, GoBack: 1, BrowserBack: 1 };
   // settle: the card comes up where a tap just was, so for half a second taps and clicks on it don't count (the
   // second tap of a double tap would answer it). A keyboard never waits.
-  function ask(text, { yes = 'Leave', no = 'Keep playing', settle = false } = {}) {
+  function ask(text, options) {
+    return withStep(() => card(text, options));
+  }
+
+  // The device's Back with a question up is its safe answer, never a way off the page. Back needs a step in the
+  // browser's history to use up: in a game that's ours, and anywhere else (a game's menu, Wordless) the question adds one,
+  // which goes again before the answer counts, so whatever the game does next starts from the page's own step.
+  const asked = [];   // the questions that are up, the newest last
+  async function withStep(show) {
+    const q = { card: null, step: false };
+    asked.push(q);
+    // (A menu that's still closing has its own steps to take off first.)
+    const add = () => {
+      if (q.step || (pushed && ours(history.state)) || skipPops || popupUp()) return;
+      try { history.pushState({ ...plain(history.state), [ASK]: 1 }, ''); q.step = true; } catch { /* Back just leaves */ }
+    };
+    const answer = show();
+    const all = document.querySelectorAll('.ab-confirm, .tv-confirm');
+    q.card = all[all.length - 1];
+    add();
+    const again = setInterval(add, 100);
+    let ok = false;
+    try { ok = await answer; } finally {
+      clearInterval(again);
+      asked.splice(asked.indexOf(q), 1);
+      if (q.step && history.state && history.state[ASK]) {
+        await new Promise(done => {
+          const go = () => { window.removeEventListener('popstate', go); clearTimeout(late); done(); };
+          const late = setTimeout(go, 500);
+          window.addEventListener('popstate', go);
+          skipPops++;
+          history.back();
+        });
+        sync();
+      }
+    }
+    return ok;
+  }
+  function answerNo() {
+    const q = asked[asked.length - 1], no = q && q.card && q.card.querySelector('[data-stay], .tv-btn');
+    for (const one of asked) one.step = false;
+    if (no) no.click();
+  }
+
+  function card(text, { yes = 'Leave', no = 'Keep playing', settle = false } = {}) {
     if (window.ArcadeTV && window.ArcadeTV.on) {
       // The TV's card moves its highlight with the arrows and OK (tv.js). Every other key stops here while the
       // card is up, so a controller's button can't reach the game under it.
@@ -406,6 +458,9 @@ window.ArcadeBack = (() => {
 
   window.addEventListener('popstate', () => {
     if (skipPops) { skipPops--; return; }
+    // A question's own step, reached again with Forward after its answer: nothing is up, so off it goes.
+    if (history.state && history.state[ASK]) { if (!asked.length) { skipPops++; history.back(); } return; }
+    if (asked.some(q => q.step)) { answerNo(); return; }
     if (!cfg || !pushed) return;
     // Back only closed something laid over the page (a hold menu, a big QR code) that
     // added its own step on top of ours: ours is still there, so the screen stays.
@@ -413,8 +468,8 @@ window.ArcadeBack = (() => {
     // Or it went from one of its own steps to another (a list inside the top bar's menu, back to the menu).
     if (popupUp()) return;
     pushed = false;
-    // A Back while the question is up just answers it "keep playing".
-    if (asking) { const stay = document.querySelector('.ab-confirm [data-stay], .tv-confirm .tv-btn'); if (stay) stay.click(); return; }
+    // A Back while a question is up just answers it "keep playing".
+    if (asked.length) { answerNo(); return; }
     stepBack();
   });
 
