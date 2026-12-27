@@ -25,7 +25,13 @@ order they were clicked, and keep the rest pinned here.
   `live.js` clean the older address first.
 - **Wordless on phones:** a finished board has tiles of 24 pixels or more. Where it needs to, it takes the keys' room
   (`wl-nokeys`), or a wider side when the phone is sideways (`wl-wider`). What to do is under the keys where there's room
-  (`#goal`), and never makes the tiles smaller. Hover styles are only for devices with a mouse.
+  (`#goal`), and never makes the tiles smaller. Hover styles are only for devices with a mouse, and a key is lighter
+  while it's held down (`.key.down`).
+- **Wordless on a laptop:** from 900 wide and under 1080 tall, the board is on one side and everything else on the other, like
+  on a TV (`wl-side`, set in `fitBoard`), so the tiles are big and nothing scrolls. A smaller window (under 1020 tall)
+  gets the phones' layout. The line about typing goes once the word is over.
+- **Chess in a room:** a piece that's picked up stays up through a chat message or a draw offer. It goes down when the
+  position changes, when it isn't your turn, or when the game ends.
 - Tests: `older-answers.spec.js`, `leave-asks.spec.js`, `seat-moves.spec.js`, `fit.spec.js`, `wordless-screen.spec.js`
   and `test/restart.test.js`.
 

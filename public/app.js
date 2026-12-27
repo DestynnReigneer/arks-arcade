@@ -300,15 +300,15 @@
     // the board a few pixels wider than a phone screen.
     const available = Math.min(document.documentElement.clientWidth - 24, 600);
     const gap = parseFloat(getComputedStyle(board).rowGap) || 6;
-    // (Turned sideways, the board has the left side to itself.)
-    const wide = document.documentElement.classList.contains('wl-wide');
-    const most = !wide && document.documentElement.classList.contains('wl-short') ? 72 : 60;
+    // (Turned sideways, and on a laptop, the board has the left side to itself.)
+    const has = c => document.documentElement.classList.contains(c), side = has('wl-side'), wide = has('wl-wide') || side;
+    const most = side || (!wide && has('wl-short')) ? 72 : 60;
     const size = Math.floor(((wide ? board.clientWidth || available / 2 : available) - (cols - 1) * gap) / cols);
     // Tall enough for the hints and the keyboard too, so nothing scrolls away.
     const top = board.getBoundingClientRect().top + window.scrollY;
-    const keys = wide || document.documentElement.classList.contains('wl-nokeys') ? 0 : keyboardEl.offsetHeight || 170;
+    const keys = wide || has('wl-nokeys') ? 0 : keyboardEl.offsetHeight || 170;
     const under = parseFloat(getComputedStyle(board).marginBottom) || 0;
-    const tip = document.getElementById('hint'), line = tip.offsetHeight ? tip.offsetHeight + 24 : 0;   // (the line under the keyboard)
+    const tip = document.getElementById('hint'), line = tip.offsetHeight && !side ? tip.offsetHeight + 24 : 0;   // (the line under the keyboard)
     const byHeight = Math.floor((seenHeight() - top - keys - under - line - 4 - (MAX_GUESSES - 1) * gap) / MAX_GUESSES);
     // Never wider than the screen: a 10-letter word on a small phone gets
     // smaller tiles rather than a page that scrolls sideways.
@@ -319,7 +319,13 @@
     // (A phone gets the title, the theme and the hints closer together (style.css), however tall it is: with the roomy
     // layout, an 844 tall one had tiles of 26 pixels once the hints were used, and a 640 tall one had 46.)
     if (!TV) {
-      const wide = window.innerWidth > window.innerHeight && seenHeight() < 600, short = wide || window.innerWidth <= 640;
+      const across = window.innerWidth > window.innerHeight, tall = seenHeight();
+      const wide = across && tall < 600;
+      // (A laptop's window has the width to put the board beside the keys, and not the height to put it above them:
+      // the tiles came out half their size. A small window without that width gets the phone's layout.)
+      const side = across && !wide && window.innerWidth >= 900 && tall < 1080;
+      const short = wide || window.innerWidth <= 640 || (!side && tall < 1020);
+      document.documentElement.classList.toggle('wl-side', side);
       document.documentElement.classList.toggle('wl-short', short);
       document.documentElement.classList.toggle('wl-wide', wide);
       // The last line stays once the word is over, so it goes beside New Game then, not over the board.
@@ -854,6 +860,17 @@
   // For the browser tests: how long the speed bonus has counted so far, and the word.
   if (navigator.webdriver) window.WordlessTest = { elapsed: () => (startTime ? Date.now() - startTime : 0), answer: () => answer };
 
+  // A key is lighter while a finger or the mouse holds it down, and for a moment after the quickest tap (style.css).
+  keyboardEl.addEventListener('pointerdown', e => {
+    const key = e.target.closest('.key'), at = Date.now();
+    if (!key) return;
+    key.classList.add('down');
+    const up = () => {
+      for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, up);
+      setTimeout(() => key.classList.remove('down'), Math.max(0, 120 - (Date.now() - at)));
+    };
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, up);
+  });
   newGameBtn.addEventListener('click', newGame);
   hintBtn.addEventListener('click', useHint);
   difficultyBtn.addEventListener('click', async () => { if (await mayLose('difficulty')) openDifficulty(); });

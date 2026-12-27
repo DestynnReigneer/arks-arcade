@@ -507,6 +507,8 @@
     }
     if (fresh) S.lastPlayed = null;
     if (played) S.lastPlayed = played;
+    // (A chat message, a draw offer or someone coming back changes nothing on the board: a piece that's picked up stays up.)
+    const samePosition = !!S.snap && S.snap.fen === snap.fen && S.snap.you === snap.you && !fresh;
     S.snap = snap;
     S.me = snap.you;
     S.state = E.fromFen(snap.fen);
@@ -521,7 +523,7 @@
     // A new game after a rematch: clear the results.
     if (!snap.ended && fresh) { S.overShown = null; ArcadeEnd.clear(); }
     $('drawOfferView').classList.toggle('hidden', !(snap.drawOffer && snap.drawOffer !== snap.you && !snap.ended));
-    clearPick();
+    if (!samePosition || snap.ended || S.state.turn !== S.me) clearPick();
     render();
     if (played) {
       moveSound(played);

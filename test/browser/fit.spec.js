@@ -486,6 +486,63 @@ test('Wordless says what to do under the keys where there\'s room, and never at 
   await ctx.close();
 });
 
+// A laptop's window: tiles of 30 or more and never smaller than they were before the phones' layouts came, with every row,
+// the whole keyboard and New Game in view and nothing to scroll. The three numbers are the tiles of a 5-letter word back
+// then: new, with three hints used, and over.
+const LAPTOPS = [[1280, 650, 30, 30, 30], [1280, 720, 32, 30, 30], [1280, 800, 45, 30, 30], [1366, 768, 40, 30, 30], [1440, 900, 60, 46, 38],
+  [768, 1024, 60, 60, 58], [1024, 768, 40, 30, 30], [1920, 950, 60, 54, 46], [1920, 1080, 60, 60, 60], [700, 620, 30, 30, 30], [900, 1000, 60, 60, 54]];
+for (const word of ['cat', 'plant', 'strawberry']) {
+  test(`Wordless fits a laptop's window with a word of ${word.length} letters, new, with every hint, won and lost`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'laptop', 'The sizes are set here, so one project runs them all.');
+    test.setTimeout(150000);
+    await page.addInitScript(() => {
+      localStorage.setItem('arcade.profile', JSON.stringify({ guest: true, name: 'Guest 7', avatar: 'shiba:2' }));
+      for (const k of Object.keys(localStorage)) if (k.startsWith('paused')) localStorage.removeItem(k);
+    });
+    await quietFonts(page);
+    await page.route('**/api/leaderboard', r => (r.request().method() === 'POST' ? r.fulfill({ json: { id: 1, rank: 1 } }) : r.continue()));
+    await page.route('**/api/themes*', r => r.fulfill({ json: [{ id: 'classic', label: 'Classic', emoji: '🔤', subject: 'word', accent: '#7dd3fc', bg: '#0f1115', font: 'sans-serif', words: [word] }] }));
+    await page.route('**/api/wordless/hints*', r => r.fulfill({ json: { category: 'Something at home', clue: 'You would look for one of these in the kitchen, or in the garden beside the shed', endsLike: 'banana' } }));
+    const look = async (when, k) => {
+      for (const [width, height, ...was] of LAPTOPS) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(150);
+        if (process.env.FIT_SHOTS) await page.screenshot({ path: `${process.env.FIT_SHOTS}/laptop-${width}x${height}-${word.length}-${when}.png` });
+        const got = await page.evaluate(over => {
+          const box = e => e.getBoundingClientRect(), whole = b => b.width > 0 && b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth;
+          const tiles = [...document.querySelectorAll('.tile')].map(box), keys = [...document.querySelectorAll('.key')].map(box), hints = [...document.querySelectorAll('#hintList li, #hintBtn, #puzzleTitle')].map(box);
+          const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+          return { tile: Math.round(tiles[0].width), board: tiles.every(whole), keys: keys.every(whole), again: !over || whole(box(document.getElementById('newGameBtn'))),
+            apart: [...keys, ...hints].every(k => tiles.every(t => apart(k, t))), scrolls: document.documentElement.scrollHeight > innerHeight + 1 || document.documentElement.scrollWidth > innerWidth };
+        }, k === 2);
+        const what = `${width}×${height}, ${when}`;
+        expect(got, what).toMatchObject({ board: true, keys: true, again: true, apart: true, scrolls: false });
+        expect(got.tile, what).toBeGreaterThanOrEqual(Math.min(was[k], word.length > 5 ? 40 : 60));
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+    };
+    for (const end of ['lost', 'won']) {
+      await openPage(page, '/wordless.html');
+      await page.locator(`.difficulty-choice:nth-child(${[4, 6, 8, 10].findIndex(n => word.length <= n) + 1})`).click();
+      if (end === 'lost') await look('new', 0);
+      for (let i = 0; i < 3; i++) await page.locator('#hintBtn').click();
+      await expect(page.locator('#hintList li')).toHaveCount(3);
+      if (end === 'lost') await look('hints', 1);
+      const open = await page.locator('#row-0 .tile').evaluateAll(els => els.map(e => !e.classList.contains('hinted')));
+      const typed = [...word].filter((_, i) => open[i]).map(c => (end === 'won' ? c : 'q')).join('');
+      for (let r = 0; r < (end === 'won' ? 1 : 6); r++) {
+        await page.keyboard.type(typed);
+        await page.keyboard.press('Enter');
+        await expect(page.locator(`#row-${r} :is(.correct, .absent, .present)`)).toHaveCount(word.length, { timeout: 8000 });
+        await page.waitForTimeout(400);
+      }
+      await expect(page.locator('.ew-card')).toBeVisible({ timeout: 10000 });
+      await page.evaluate(() => ArcadeEnd.close());
+      await look(end, 2);
+    }
+  });
+}
+
 const UPRIGHT_PHONES = SIZES.filter(s => s[2] && s[1].height > s[1].width && s[1].width < 600);
 
 // Whole on the screen above anything covering its bottom, and the thing in its middle is itself.

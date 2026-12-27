@@ -83,6 +83,43 @@ test('Chess: someone who joins as the host picks a color stays in, and a move is
   await milo.ctx.close();
 });
 
+test('Chess: a piece you picked up stays up through a chat message and a draw offer, and goes down when the board changes', async ({ page, browser }) => {
+  await guest(page, '/chess.html');
+  await page.locator('#modeSeg [data-mode="host"]').click();
+  await page.getByRole('button', { name: 'Create lobby' }).click();
+  await expect(page.locator('#lobby')).toBeVisible();
+  const milo = await other(browser, 'chess', await roomOf(page, 'chess.room'));
+  const colored = page.waitForResponse(/\/settings$/);
+  await page.locator('#lobbyColorSeg [data-color="w"]').click();
+  await colored;
+  await milo.post('ready', { ready: true });
+  await page.locator('#lobbyStart').click();
+  await expect(page.locator('#game')).toBeVisible();
+  const sq = s => page.locator(`.sq[aria-label="${s}"]`), up = page.locator('#board .sq.sel, #board .sq.picked');
+  await sq('e2').click();
+  await expect(up).toHaveCount(1);
+  await milo.post('chat', { text: 'Take your time' });
+  await expect(page.locator('#gameChat')).toContainText('Take your time');
+  await expect(up).toHaveCount(1);
+  await milo.post('act', { action: 'offer-draw' });
+  await expect(page.locator('#drawOfferView')).toBeVisible();
+  await page.locator('#drawDecline').click();
+  await expect(page.locator('#drawOfferView')).toBeHidden();
+  await page.waitForTimeout(300);
+  await expect(up).toHaveCount(1);
+  await sq('e4').click();
+  await expect(sq('e4').locator('.pc')).toHaveCount(1);
+  await expect(up).toHaveCount(0);
+  await milo.post('move', { from: 'e7', to: 'e5' });
+  await expect(sq('e5').locator('.pc')).toHaveCount(1);
+  // Over: nothing is left picked up.
+  await sq('d2').click();
+  await expect(up).toHaveCount(1);
+  await milo.post('act', { action: 'resign' });
+  await expect(up).toHaveCount(0);
+  await milo.ctx.close();
+});
+
 for (const G of [
   { game: 'daredevil', key: 'dd.room', name: 'Dare Devil', act: page => page.locator('#deckBtn').click({ force: true }), after: page => expect(page.locator('#dareCard')).toBeVisible() },
   { game: 'partdeux', key: 'pd.room', name: 'Uh-Oh: Part Deux', act: page => page.locator('#drawBtn').click(), after: async () => {} }

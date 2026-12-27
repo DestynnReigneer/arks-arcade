@@ -241,3 +241,32 @@ test('in How hard?, only the difficulty that was chosen looks chosen', async ({ 
   const marked = () => page.locator('.difficulty-choice').evaluateAll(els => { const c = els.map(e => getComputedStyle(e).borderColor); const on = getComputedStyle(document.querySelector('.difficulty-choice.current')).borderColor; return els.filter((e, i) => c[i] === on).map(e => e.querySelector('.d-name').textContent); });
   expect(await marked()).toEqual(isMobile ? ['Hard'] : ['Easy', 'Hard']);
 });
+
+test('a key is lighter while it is held down, a colored one too', async ({ page }) => {
+  await guest(page);
+  await start(page);
+  const color = k => page.locator(`#key-${k}`).evaluate(e => getComputedStyle(e).backgroundColor);
+  const light = c => c.match(/[\d.]+/g).slice(0, 3).reduce((a, n) => a + Number(n), 0);
+  const word = await answer(page), other = 'qxzjv'.split('').find(l => !word.includes(l));
+  const press = async k => {
+    const was = await color(k);
+    const dev = await page.context().newCDPSession(page);
+    const at = await page.locator(`#key-${k}`).boundingBox(), touchPoints = [{ x: at.x + at.width / 2, y: at.y + at.height / 2 }];
+    // (A finger that's really down on a phone, the mouse's button on a laptop.)
+    if (test.info().project.name === 'phone') await dev.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+    else { await page.mouse.move(touchPoints[0].x, touchPoints[0].y); await page.mouse.down(); }
+    await expect.poll(async () => light(await color(k)), { message: `${k} held` }).toBeGreaterThan(light(was) + 60);
+    if (test.info().project.name === 'phone') await dev.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    else { await page.mouse.up(); await page.mouse.move(2, 2); }
+    await expect.poll(() => color(k), { message: `${k} let go` }).toBe(was);
+    await dev.detach();
+  };
+  await press(other);
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type(word[0] + other.repeat(word.length - 1));
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`#key-${word[0]}`)).toHaveClass(/correct/);
+  await page.waitForTimeout(word.length * 250 + 400);
+  await press(word[0]);
+});

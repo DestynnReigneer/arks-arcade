@@ -237,6 +237,11 @@ header h1 span#titleSuffix { color: var(--accent); }
 .key.correct { background: var(--correct); color: #0b1a10; }
 .key.present { background: var(--present); color: #1a1400; }
 .key.absent { background: var(--absent); opacity: 0.5; }
+/* A key held down is lighter (app.js). On a touch screen it's the only sign of a tap. */
+.key.down { background: #666c79; transition: none; }
+.key.correct.down { background: #a5efc0; }
+.key.present.down { background: #fce58a; }
+.key.absent.down { opacity: 0.8; }
 
 #hint {
   font-size: 11px;
@@ -519,25 +524,38 @@ html.wl-wide .key.wide { max-width: 80px; }
 html.tv #tvHint { text-align: center; font-size: 13px; opacity: 0.7; margin: 6px 0 0; }
 html.tv .key { min-height: 46px; max-width: 41px; padding: 0; font-size: 18px; }
 html.tv .key.wide { max-width: 72px; font-size: 13px; }
-/* The board on one side and everything the remote uses on the other, so it's all on the screen at once: the
-   category, the hints, the six rows and the whole keyboard, above the TV's own bar. */
-html.tv body {
+/* The board on one side and everything else on the other, so it's all on the screen at once: the category, the hints,
+   the six rows and the whole keyboard, above the TV's own bar. A laptop is as short for its width as a TV, so it gets
+   the same (.wl-side, app.js), with a few sizes of its own at the end. */
+:is(html.tv, html.wl-side) body {
   display: grid; max-width: 1280px; width: 100%; column-gap: 32px; justify-items: center; align-content: start;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: auto auto auto auto auto auto auto auto 1fr;
   grid-template-areas: "bar bar" "head head" "board title" "board status" "board hints" "board again" "board keys" "board tip" "board .";
 }
-html.tv .ah-spacer { grid-area: bar; height: 60px; }
-html.tv header { grid-area: head; max-width: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 0 8px; }
-html.tv #headerTop { gap: 14px; }
-html.tv #subtitle { display: none; }
-html.tv #themeBar { margin: 0; flex-wrap: nowrap; }
-html.tv #themeSelect { max-width: 260px; }
-html.tv #board { grid-area: board; align-self: start; width: 100%; margin: 14px 0 0; padding: 0; align-content: start; }
-html.tv #puzzleTitle { grid-area: title; margin: 14px 0 0; }
-html.tv #statusBar { grid-area: status; margin-top: 10px; padding: 0; min-height: 34px; }
-html.tv #hintList { grid-area: hints; margin: 4px 0 0; width: 100%; }
-html.tv #newGameBtn { grid-area: again; margin-top: 8px; }
-html.tv #keyboard { grid-area: keys; margin-top: 14px; padding: 0; }
-html.tv .key-row { margin-bottom: 6px; }
+:is(html.tv, html.wl-side) .ah-spacer { grid-area: bar; height: 60px; }
+:is(html.tv, html.wl-side) header { grid-area: head; max-width: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 0 8px; }
+:is(html.tv, html.wl-side) #headerTop { gap: 14px; }
+:is(html.tv, html.wl-side) #subtitle { display: none; }
+:is(html.tv, html.wl-side) #themeBar { margin: 0; flex-wrap: nowrap; }
+:is(html.tv, html.wl-side) #themeSelect { max-width: 260px; }
+:is(html.tv, html.wl-side) #board { grid-area: board; align-self: start; width: 100%; margin: 14px 0 0; padding: 0; align-content: start; }
+:is(html.tv, html.wl-side) #puzzleTitle { grid-area: title; margin: 14px 0 0; }
+:is(html.tv, html.wl-side) #statusBar { grid-area: status; margin-top: 10px; padding: 0; min-height: 34px; }
+:is(html.tv, html.wl-side) #hintList { grid-area: hints; margin: 4px 0 0; width: 100%; }
+:is(html.tv, html.wl-side) #newGameBtn { grid-area: again; margin-top: 8px; }
+:is(html.tv, html.wl-side) #keyboard { grid-area: keys; margin-top: 14px; padding: 0; }
+:is(html.tv, html.wl-side) .key-row { margin-bottom: 6px; }
 html.tv #tvHint { grid-area: tip; }
+html.wl-side body { min-height: 0; padding: 0 20px; }
+html.wl-side .ah-spacer { height: 76px; }
+html.wl-side header { padding: 6px 0 8px; }
+html.wl-side #subtitle { display: block; margin: 0; }
+html.wl-side #themeBar { flex-wrap: wrap; justify-content: flex-end; }
+html.wl-side #board { margin-top: 12px; }
+html.wl-side #puzzleTitle { margin-top: 12px; }
+html.wl-side #hint { grid-area: tip; margin: 6px 0 0; }
+/* A narrow window on a laptop that's too short for the roomy layout has the phone's, no wider. */
+@media (min-width: 641px) { html.wl-short:not(.wl-wide) body { max-width: 640px; } }
+/* Once the word is over there's nothing to type. */
+html.wl-over #hint { display: none; }
