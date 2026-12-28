@@ -12,7 +12,7 @@ const none = { at: null, bytes: null, count: 0, late: false, error: null, copied
 const states = {
   good: { ...none, at: Date.now() - 10 * 24 * HOUR, bytes: 2240512, count: 14 },
   first: none,
-  late: { ...none, at: Date.now() - 3 * 24 * HOUR, bytes: 2240512, count: 14, late: true, error: 'The last backup didn\'t work: there isn\'t enough free space on the disk.' },
+  late: { ...none, at: Date.now() - 3 * 24 * HOUR, bytes: 2240512, count: 14, late: true, error: 'The latest try didn\'t work: there isn\'t enough free space on the disk.' },
   copy: { ...none, at: Date.now(), bytes: 2240512, count: 14, copiedAt: Date.now() - 3 * 24 * HOUR, copyLate: true }
 };
 
@@ -26,7 +26,7 @@ test('the admin page says when the last backup was made, in red when something i
   for (const [name, says, red] of [
     ['good', /^Last backup: \w{3} \d+, \d{4} at \d\d:\d\d \(2\.2 MB\)\.$/, false],
     ['first', /^The first backup is made about a minute after the arcade starts\.$/, false],
-    ['late', /more than two days ago\. The last backup didn't work: there isn't enough free space on the disk\. The arcade tries again every hour\.$/, true],
+    ['late', /more than two days ago\. The latest try didn't work: there isn't enough free space on the disk\. The arcade tries again every hour\.$/, true],
     ['copy', /^Last backup: today at .* Last copied off this server: .* so check the script that copies them\.$/, true]
   ]) {
     now = name;

@@ -160,7 +160,7 @@ function createBackups({ db, dbFile, dir, keep = KEEP, now = Date.now, log = msg
       try { moveOld(); } catch (e) { log(`Older backups couldn't be moved to ${OLD} (${e.message}).`); }
       return true;
     }).catch(e => {
-      const said = `The last backup didn't work: ${e.message}.`;
+      const said = `The latest try didn't work: ${e.message}.`;
       if (said !== error) log(`${said} The app tries again every hour.`);
       error = said;
       return false;
