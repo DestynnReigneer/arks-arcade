@@ -223,7 +223,7 @@ async function run({ base, root }) {
   for (let k = 0; k < 7; k++) cys.push(await api('/games', 'POST', { kind: 'online', seats: 2 }, Cy.h));
   ok('one person can have five lobbies waiting, and a sixth is refused with the reason',
     cysBefore === 0 && cys.slice(0, 5).every(r => r.status === 201) && cys[5].status === 429 && cys[6].status === 429 &&
-    cys[5].data.error === 'You already have 5 lobbies waiting for players. Call one off first.', JSON.stringify(cys.map(r => r.status)));
+    cys[5].data.error === 'You already have 5 lobbies waiting for players. Close one first.', JSON.stringify(cys.map(r => r.status)));
   ok('…so the lists never hold more than five of one person\'s',
     (await hosted()).filter(l => l.host === 'CC Cy').length === 5 && (await api('/api/lobby')).data.rooms.filter(r => r.game === 'crisscross' && r.host === 'CC Cy').length === 5);
   await api(`/games/${cys[0].data.id}/resign`, 'POST', {}, Cy.h);

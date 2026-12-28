@@ -443,7 +443,7 @@ const ArcadeProfile = (() => {
       n.textContent = cur.name;
       tile.appendChild(n);
       c.querySelector('.apf-grid').appendChild(tile);
-      c.querySelector('[data-who]').textContent = `You're signed in with ARKS ID as ${cur.name}. Your name, your avatar and how you show on the high-score boards are set on your ARKS ID account page.`;
+      c.querySelector('[data-who]').textContent = `You're signed in with ARKS ID as ${cur.name}. You can change your name, your avatar and how you show on the leaderboards on your ARKS ID account page.`;
       c.querySelector('[data-account]').href = me.accountUrl;
       c.querySelector('[data-account]').onclick = e => { e.preventDefault(); openAccount(); };
       c.querySelector('[data-out]').onclick = signOut;
@@ -564,7 +564,7 @@ const ArcadeProfile = (() => {
     body: JSON.stringify({ token: token(), ...body }) }).then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'That didn\'t work.'); return d; });
   async function showMyFeedback(view) {
     const c = card();
-    c.innerHTML = '<h2>My feedback</h2><p>What you sent with the little bug, and how far along it is. Fixed ones move to the Archive.</p>' +
+    c.innerHTML = '<h2>My feedback</h2><p>Here\'s everything you\'ve sent and where it stands. Fixed ones move to the Archive.</p>' +
       '<div class="apf-tabs"><button data-v="open">Open</button><button data-v="archive">Archive</button></div><div class="apf-msg"></div><div class="apf-fbl"></div>' +
       '<div class="apf-row"><button class="apf-btn" data-back>Back</button></div>';
     c.querySelectorAll('[data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.onclick = () => showMyFeedback(b.dataset.v); });
@@ -572,7 +572,7 @@ const ArcadeProfile = (() => {
     const list = c.querySelector('.apf-fbl');
     try {
       const { items } = await mineCall('', { view });
-      if (!items.length) list.innerHTML = '<div class="apf-sub">' + (view === 'archive' ? 'Nothing is fixed yet.' : 'You don\'t have any open feedback. Tap the little bug in the corner to send some.') + '</div>';
+      if (!items.length) list.innerHTML = '<div class="apf-sub">' + (view === 'archive' ? 'Nothing is fixed yet.' : 'You don\'t have any open feedback. Tap the bug to send some.') + '</div>';
       for (const f of items) {
         const b = document.createElement('button');
         b.className = 'apf-fb';
@@ -589,7 +589,7 @@ const ArcadeProfile = (() => {
     c.innerHTML = '<h2>Feedback #' + id + '</h2><p data-status></p><div class="apf-fbtext"></div><div class="apf-fbl" data-reps></div>' +
       '<textarea class="apf-ta" maxlength="5000" rows="3" placeholder="Reply to the admin"></textarea><div class="apf-msg"></div>' +
       '<div class="apf-row"><button class="apf-btn apf-main" data-send>Send reply</button></div>' +
-      '<div class="apf-row"><button class="apf-btn" data-edit>✏️ Edit what I wrote</button><button class="apf-btn" data-del>🗑️ Delete my copy</button></div>' +
+      '<div class="apf-row"><button class="apf-btn" data-edit>✏️ Edit</button><button class="apf-btn" data-del>🗑️ Delete my copy</button></div>' +
       '<div class="apf-row"><button class="apf-btn" data-back>Back</button></div>';
     c.querySelector('[data-back]').onclick = () => showMyFeedback(view);
     const msg = c.querySelector('.apf-msg'), ta = c.querySelector('.apf-ta');
@@ -611,12 +611,12 @@ const ArcadeProfile = (() => {
     const edit = c.querySelector('[data-edit]');
     if (['completed', 'canceled'].includes(t.status)) edit.remove();
     else edit.onclick = async () => {
-      if (edit.dataset.on !== '1') { edit.dataset.on = '1'; ta.value = t.message; ta.placeholder = 'What you wrote'; edit.textContent = '💾 Save what I wrote'; c.querySelector('[data-send]').hidden = true; return; }
+      if (edit.dataset.on !== '1') { edit.dataset.on = '1'; ta.value = t.message; ta.placeholder = 'What you wrote'; edit.textContent = '💾 Save'; c.querySelector('[data-send]').hidden = true; return; }
       try { await mineCall(`/${id}/edit`, { message: ta.value }); showMyThread(id, view); } catch (e) { msg.textContent = e.message; }
     };
     const del = c.querySelector('[data-del]');
     del.onclick = async () => {
-      if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Tap again to delete it for you'; return; }
+      if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Tap again to delete your copy'; return; }
       try { await mineCall(`/${id}/delete`); showMyFeedback(view); } catch (e) { msg.textContent = e.message; }
     };
   }
@@ -646,7 +646,7 @@ const ArcadeProfile = (() => {
     const back = Id.on || canClose() ? '<button class="apf-btn" data-back>Back</button>' : '';
     c.innerHTML = '<h2>Playing as a guest</h2><p>Type a name, or leave it blank to be "Guest" with a number. Then pick an avatar for fun.</p><input maxlength="16" placeholder="Your name (optional)"><label>Avatar</label><div data-av></div><div class="apf-msg"></div>' +
       '<div class="apf-row">' + back + '<button class="apf-btn apf-main" data-ok>Play</button></div>' +
-      (Id.on ? '<p class="apf-sub" data-join-note></p><div class="apf-row"><button class="apf-btn" data-join>✨ Make an account with these</button></div>' : '') +
+      (Id.on ? '<p class="apf-sub" data-join-note></p><div class="apf-row"><button class="apf-btn" data-join>✨ Make an account with this name and avatar</button></div>' : '') +
       // A guest who hosts can remove players too, so their list is here.
       (window.ArcadeRemoval && was && was.guest ? '<div class="apf-row"><button class="apf-btn" data-removed>🚪 Players you removed</button></div>' : '');
     if (c.querySelector('[data-removed]')) c.querySelector('[data-removed]').onclick = () => { close(get()); ArcadeRemoval.hosted(); };

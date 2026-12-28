@@ -76,7 +76,7 @@ const ArcadeKit = (() => {
   // shows the profile's name and avatar); a guest, the name they're playing
   // under. -> the fields to send with the save, or null for nobody (then the
   // score can't go on the board, and NO_NAME says why).
-  const NO_NAME = 'Sign in with ARKS ID to put your score on the board.';
+  const NO_NAME = 'Sign in with ARKS ID to put your score on the leaderboard.';
   // A TV is signed in as itself, not as whoever has the remote, so a score is
   // never saved under the TV's name: the end window asks who played (end-window.js).
   const onTvDevice = () => (typeof TvPlay !== 'undefined' && !!TvPlay.on) ||

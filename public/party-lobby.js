@@ -93,7 +93,7 @@ window.PartyLobby = (() => {
       current = l;
       q('h2').textContent = `${l.host}'s ${title} lobby`;
       q('[data-players]').textContent = `${l.players.join(', ')} · ${l.count} of ${l.max}`;
-      q('[data-how]').textContent = l.screen ? 'The table is on the TV, and your cards stay on your device.' : 'Each player on their own device; your cards stay on yours.';
+      q('[data-how]').textContent = l.screen ? 'The table is on the TV, and your cards stay on your device.' : 'Everyone plays on their own device, so only you can see your cards.';
       q('[data-status]').textContent = l.status === 'full' ? 'Full' : l.status === 'playing' ? 'This game already started, you can join when a new lobby opens or you can create your own.' : 'Waiting for players';
       q('[data-join]').disabled = l.status !== 'open';
       q('[data-guest]').classList.toggle('hidden', !!token());

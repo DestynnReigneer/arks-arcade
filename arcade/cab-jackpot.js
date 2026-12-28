@@ -56,7 +56,7 @@ function check(game, points) {
 const router = express.Router();
 const playedLimiter = rateLimit({
   windowMs: 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'Too many games at once. Take a breather.' }
+  message: { error: 'Too many games at once, wait a minute, then try again.' }
 });
 const known = (req, res, next) => (Object.hasOwn(JACKPOTS, req.params.game) ? next() : res.status(404).json({ error: 'That game has no jackpot.' }));
 router.get('/:game', known, (req, res) => res.json({ amount: state(req.params.game).amount }));

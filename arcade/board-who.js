@@ -25,7 +25,7 @@ const Avatars = require('../public/avatars');
 const INITIALS_RE = /^[A-Z0-9]{1,3}$/;
 // A guest's hidden id: letters and numbers the page made up, 16 to 40 of them.
 const GUEST_ID_RE = /^[A-Za-z0-9]{16,40}$/;
-const NO_NAME = 'Sign in with ARKS ID to put your score on the board.';
+const NO_NAME = 'Sign in with ARKS ID to put your score on the leaderboard.';
 // Invisible characters (zero-width spaces, direction marks) are dropped, so a name
 // can't pass for a profile's by hiding one in it.
 const cleanName = raw => String(raw || '').normalize('NFKC')

@@ -61,7 +61,7 @@ function buildDeck() {
 
 function createGame({ players, level = 'kids', drinking = false, rand }) {
   if (!Array.isArray(players) || players.length < 2) throw fail('Uh-Oh needs at least 2 players.');
-  if (players.length > 8) throw fail('Up to 8 players.');
+  if (players.length > 8) throw fail('Only 8 people can play at once.');
   const cards = buildDeck();
   const deck = shuffle(Object.keys(cards), rand);
   const game = {
@@ -185,8 +185,8 @@ function clearVulnerable(game) { game.vulnerable = null; }
 // Call "Uh-Oh!" before playing your second-to-last card.
 function callUhOh(game, pid) {
   const p = player(game, pid);
-  if (!p) throw fail('Not in this game.', 403);
-  if (p.hand.length > 2) throw fail('Only when you\'re about to have one card left.', 409);
+  if (!p) throw fail('You\'re not in this game.', 403);
+  if (p.hand.length > 2) throw fail('You can only say it when you\'re about to have one card left.', 409);
   game.calledUhOh = pid;
   if (game.vulnerable === pid) game.vulnerable = null;
   say(game, `${p.name}: "Uh-Oh!" 🚨`);
@@ -272,7 +272,7 @@ function play(game, pid, cardId, options = {}) {
 function draw(game, pid) {
   requireTurn(game, pid);
   const p = current(game);
-  if (game.drew) throw fail('You already drew. Play it or pass.', 409);
+  if (game.drew) throw fail('You already drew. Play that card, or keep it and end your turn.', 409);
   clearVulnerable(game);
   if (game.pendingDraw) {
     const n = game.pendingDraw;
@@ -302,7 +302,7 @@ function draw(game, pid) {
 // After drawing a playable card, keep it instead.
 function pass(game, pid) {
   requireTurn(game, pid);
-  if (!game.drew) throw fail('Draw first.', 409);
+  if (!game.drew) throw fail('Draw a card first.', 409);
   game.drew = null;
   say(game, `${current(game).name} kept it`);
   step(game);

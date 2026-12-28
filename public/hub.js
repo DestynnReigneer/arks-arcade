@@ -149,8 +149,8 @@
         const then = {
           fresh: 'You can start over once with a fresh clock.',
           carry: 'If you try again, the clock picks up where you left off.',
-          last: "This is your last scored try. After this, you can still play, but your time won't go on the board."
-        }[g.giveUp] || "It comes off your list, and today's time won't go on the board.";
+          last: "This is your last scored try. After this, you can still play, but your time won't go on the leaderboard."
+        }[g.giveUp] || "It comes off your list, and today's time won't go on the leaderboard.";
         return { icon: '🚪', label: "Give up today's puzzle", yes: 'Give up', ask: `Give up ${which}? ${then}` };
       }
       case 'close':

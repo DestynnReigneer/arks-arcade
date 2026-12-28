@@ -303,7 +303,7 @@
         const x = document.createElement('button');
         x.className = 'ghost seat-x';
         x.textContent = '✕';
-        x.title = `Take ${p.name} off`;
+        x.title = `Remove ${p.name}`;
         x.style.cssText = 'margin-left:10px;padding:2px 10px';
         x.onclick = () => api(`/rooms/${snap.code}/seats/remove`, { method: 'POST', body: { ...roomCreds(), seat: p.id } }).catch(e => toast(e.message));
         li.appendChild(x);

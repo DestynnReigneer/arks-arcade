@@ -224,7 +224,7 @@
       await refreshThemes();
       if (currentTheme && currentTheme.adult) { setTheme('classic'); newGame(); }
       else themeSelect.value = currentTheme.id;
-      showMessage('Adult themes hidden.');
+      showMessage('Adult themes are off.');
       return;
     }
     // On a TV: an adults' night, then the TV's adult pass goes where the PIN would.
@@ -234,7 +234,7 @@
       setAdult(true, pass);
       await refreshThemes();
       themeSelect.value = currentTheme.id;
-      showMessage(themes.some(t => t.adult) ? 'Adult themes unlocked. Pick one from the Theme menu.' : 'Unlocked, but no adult themes have been made yet.');
+      showMessage(themes.some(t => t.adult) ? 'Adult themes are on. Pick one from the Theme menu.' : 'There aren\'t any adult themes yet.');
       return;
     }
     // Nothing to type: the arcade asks for this device's adult pass, and a kid's or a
@@ -246,7 +246,7 @@
       setAdult(true, pass);
       await refreshThemes();
       themeSelect.value = currentTheme.id;
-      showMessage(themes.some(t => t.adult) ? 'Adult themes unlocked — pick one from the Theme menu. 😈' : 'Unlocked, but no adult themes have been made yet.');
+      showMessage(themes.some(t => t.adult) ? 'Adult themes are on. Pick one from the Theme menu. 😈' : 'There aren\'t any adult themes yet.');
     } catch (e) { showMessage(e.message); }
   }
 
@@ -948,7 +948,7 @@
           const rows = await apiGet(`/api/leaderboard?theme=${encodeURIComponent(theme)}&difficulty=${encodeURIComponent(r.difficulty)}&limit=20` + adultQuery('&'), adultHeaders());
           return rows.map(row => ({
             id: row.id, name: row.profileName || row.initials, avatar: row.profileAvatar, score: String(row.score),
-            detail: row.won ? `${row.themeEmoji} ${row.guesses}g · ${row.hintsUsed}h` : `${row.themeEmoji} DNF`
+            detail: row.won ? `${row.themeEmoji} ${row.guesses} guess${row.guesses === 1 ? '' : 'es'} · ${row.hintsUsed} hint${row.hintsUsed === 1 ? '' : 's'}` : `${row.themeEmoji} not solved`
           }));
         }
       },
@@ -995,7 +995,7 @@
     if (rows.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'lb-empty';
-      empty.textContent = "No scores yet — be the first!";
+      empty.textContent = "No scores yet. Be the first!";
       leaderboardList.appendChild(empty);
       return;
     }
@@ -1004,8 +1004,8 @@
       div.className = 'lb-row' + (i === 0 ? ' top1' : i === 1 ? ' top2' : i === 2 ? ' top3' : '');
       const level = (DIFFICULTIES[row.difficulty] || DIFFICULTIES.normal).label;
       const metaText = row.won
-        ? `${level} · ${row.themeEmoji} ${row.themeLabel} · ${row.guesses}g · ${row.hintsUsed}h`
-        : `${level} · ${row.themeEmoji} ${row.themeLabel} · DNF`;
+        ? `${level} · ${row.themeEmoji} ${row.themeLabel} · ${row.guesses} guess${row.guesses === 1 ? '' : 'es'} · ${row.hintsUsed} hint${row.hintsUsed === 1 ? '' : 's'}`
+        : `${level} · ${row.themeEmoji} ${row.themeLabel} · not solved`;
       div.innerHTML = `
         <div class="lb-rank">#${i + 1}</div>
         <div class="lb-initials"></div>

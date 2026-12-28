@@ -9,9 +9,9 @@
 
 const LEVELS = {
   kids:   { id: 'kids',   label: 'Family', emoji: '🧒', adult: false, blurb: 'Volcanoes, rainbows and cookie sharing. Fine for everyone.' },
-  cheeky: { id: 'cheeky', label: 'Cheeky', emoji: '🌶️', adult: true,  blurb: 'Innuendo and mild swearing. Date night.' },
+  cheeky: { id: 'cheeky', label: 'Cheeky', emoji: '🌶️', adult: true,  blurb: 'Innuendo and mild swearing, great for date night.' },
   spicy:  { id: 'spicy',  label: 'Spicy',  emoji: '🌶️🌶️', adult: true, blurb: 'Crude and rude, with plenty of swearing.' },
-  filthy: { id: 'filthy', label: 'Filthy', emoji: '🌶️🌶️🌶️', adult: true, blurb: 'No holds barred. Adults who know each other well.' }
+  filthy: { id: 'filthy', label: 'Filthy', emoji: '🌶️🌶️🌶️', adult: true, blurb: 'No holds barred. For adults who know each other well.' }
 };
 
 // [emoji, name, quip], by card kind

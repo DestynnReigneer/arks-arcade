@@ -20,7 +20,7 @@ const DIFFICULTIES = {
   easy: {
     id: 'easy',
     label: 'Easy',
-    blurb: 'Three-letter words count, roomy timer, richer boards',
+    blurb: 'Three-letter words count, you get more time, and there are more words to find',
     minLength: 3,
     minWords: { 16: 70, 25: 150 },
     durationBonus: 120,
@@ -30,7 +30,7 @@ const DIFFICULTIES = {
   normal: {
     id: 'normal',
     label: 'Normal',
-    blurb: 'The box rules',
+    blurb: 'The classic rules',
     minLength: null,          // fall back to the board's own minimum
     minWords: { 16: 35, 25: 80 },
     durationBonus: 0,
@@ -40,7 +40,7 @@ const DIFFICULTIES = {
   hard: {
     id: 'hard',
     label: 'Hard',
-    blurb: 'Four letters minimum, leaner boards, less time',
+    blurb: 'Words need at least four letters, you get less time, and there are fewer words to find',
     minLength: 4,
     minWords: { 16: 20, 25: 50 },
     durationBonus: -30,

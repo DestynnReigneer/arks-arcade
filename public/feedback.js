@@ -194,7 +194,7 @@
     veil.innerHTML = `
       <div class="fb-card" role="dialog" aria-modal="true" aria-labelledby="fbTitle">
         <h2 id="fbTitle">🐞 Tell us what happened</h2>
-        <p>It goes straight to whoever runs this arcade. A screenshot helps, and you can draw on it to point at the problem.</p>
+        <p>It goes straight to the admin. A screenshot helps, and you can draw on it to point at the problem.</p>
         <div class="fb-row" data-kinds></div>
         <label for="fbGamePick">Which game?</label>
         <select id="fbGamePick"><option value="">The whole arcade</option></select>
@@ -468,9 +468,9 @@
         })
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Sending did not work. Try again in a moment.');
+      if (!res.ok) throw new Error(data.error || 'That didn\'t send. Try again in a moment.');
       veil.querySelector('.fb-card').innerHTML =
-        '<h2>📡 Thanks! Message received.</h2><p>Whoever runs this arcade will see it and can answer you.</p><p data-note></p><div class="fb-row"><button type="button" data-done>Close</button></div>';
+        '<h2>📡 Thanks! Message received.</h2><p>The admin will see it and can write back to you.</p><p data-note></p><div class="fb-row"><button type="button" data-done>Close</button></div>';
       // The arcade had no room left for the picture: the note still arrived.
       const note = veil.querySelector('[data-note]');
       if (data.pictureDropped && data.note) note.textContent = data.note; else note.remove();

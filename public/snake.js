@@ -149,7 +149,7 @@
     shake = 14; flash = 1;
     Blip.noise(0.25, 0.16);
     Blip.tone([320, 70], 0.45, { type: 'sawtooth', volume: 0.07 });
-    const detail = `${g.apples} apple${g.apples === 1 ? '' : 's'}${g.golds ? ` + ${g.golds} golden` : ''} · ${E.MODES[mode]} · ${E.SPEEDS[speed].label}`;
+    const detail = `${g.apples} apple${g.apples === 1 ? '' : 's'}${g.golds ? ` + ${g.golds} golden star${g.golds === 1 ? '' : 's'}` : ''} · ${E.MODES[mode]} · ${E.SPEEDS[speed].label}`;
     shell.over({ score: g.score, board: mode, detail, title: g.won ? 'You filled the whole board! 🏆' : undefined, lost: 'Ouch! Your snake ran into something.', delay: 650 });
     hud();
   }
@@ -443,7 +443,7 @@
       emoji: '🕹️', title: 'Steering',
       html: `<table>
           <tr><td>📱 Touch screen</td><td>Swipe on the game, or use the arrow buttons under it.</td></tr>
-          <tr><td>⌨️ Keyboard</td><td><b>Arrow keys</b> or <b>WASD</b>. <b>P</b> pauses.</td></tr>
+          <tr><td>⌨️ Keyboard</td><td>Steer with the <b>arrow keys</b> or <b>WASD</b>. <b>P</b> pauses.</td></tr>
         </table>
         <div class="tut-tip">To turn around, make two quick turns, like ▼ then ◀.</div>`
     }

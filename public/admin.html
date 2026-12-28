@@ -410,7 +410,7 @@
 
     <div class="admin-section">
       <h2>🎬 Send a clip</h2>
-      <p class="admin-note">Clips are the GIFs, videos and sounds in the media/clips folder on your server (see docs/CUSTOM-MEDIA.md). Pick one and who gets it, and it pops up the next time their screen is open in the arcade, behind a "tap to open" card. Only profiles can get clips, not guests. If the server restarts before they see it, it's forgotten.</p>
+      <p class="admin-note">Pick a GIF, video or sound and who gets it, and it pops up the next time they have the arcade open. Only people with a profile can get clips, not guests. If the server restarts before they see it, you'll have to send it again. Clips come from the media/clips folder on your server (see docs/CUSTOM-MEDIA.md).</p>
       <div id="clipSend" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <select id="clipPick"></select>
         <select id="clipTo"></select>
@@ -421,8 +421,8 @@
 
     <div class="admin-section">
       <h2>🏠 Home page games</h2>
-      <p class="admin-note">When the box below is ticked, the home page puts the games each person plays most at the top, based on the last 90 days. Someone who hasn't picked a profile, or hasn't played much yet, sees what the whole family plays most. Games nobody has played follow the order you set here. Untick it to always use your order. You can also hide games you don't want showing; hidden games still work if someone has the link.</p>
-      <p class="admin-note">Working on a game? Turn it off. It stays on the home page, faded, with a "Pardon our dust, under construction" sign, and tapping it says the game is getting some work done. Anyone who opens its page from an old link sees the same sign and a button back to the arcade. Turn it on again when it's ready.</p>
+      <p class="admin-note">Turn on the box below and everyone sees the games they've played most in the last 90 days first. Guests and people who haven't played much see the whole family's favorites first, and games nobody has played follow your order. Turn it off and everyone gets your order. You can hide a game too, but it still opens for anyone who has its link.</p>
+      <p class="admin-note">Working on a game? Turn it off. It stays on the home page, faded, with a "Pardon our dust" sign, and nobody can play it until you turn it back on.</p>
       <div id="homeGames">Loading…</div>
       <div id="homeGamesMsg" class="admin-msg"></div>
     </div>
@@ -438,7 +438,7 @@
   <div id="gamesPanel" class="hidden">
     <div class="admin-section">
       <h2>📝 Game descriptions</h2>
-      <p class="admin-note">The line under each game's name on the home page. Change any of them and press Save, and everyone sees the new line the next time the home page opens. Clear a box to go back to the line the game came with. A new game shows up here by itself.</p>
+      <p class="admin-note">Change the line under each game's name on the home page. Clear a box to go back to the original.</p>
       <div id="gameBlurbs">Loading…</div>
     </div>
 
@@ -461,20 +461,20 @@
 
       <div class="field-row">
         <div>
-          <label for="intervalUnit">Reset</label>
+          <label for="intervalUnit">Seasons last</label>
           <select id="intervalUnit">
-            <option value="days">every N days</option>
-            <option value="weeks">every N weeks</option>
-            <option value="months">every N months</option>
-            <option value="manual">only when I say</option>
+            <option value="days">days</option>
+            <option value="weeks">weeks</option>
+            <option value="months">months</option>
+            <option value="manual">until I end them</option>
           </select>
         </div>
         <div>
-          <label for="intervalEvery">N</label>
+          <label for="intervalEvery">How many</label>
           <input type="number" id="intervalEvery" min="1" max="52" value="1">
         </div>
         <div>
-          <label for="warnDays">Warn (days)</label>
+          <label for="warnDays">Days of warning</label>
           <input type="number" id="warnDays" min="0" max="60" value="7">
         </div>
         <button class="small-btn" id="saveSchedule">Save schedule</button>
@@ -493,9 +493,8 @@
     <div class="admin-section">
       <h2>🎭 Theme packs</h2>
       <p class="note" style="font-size:12px;opacity:.7;line-height:1.6;margin:0 0 12px">
-        A pack adds its words to the dictionary so they score, flags them so
-        finding one is an event, and biases boards toward containing them.
-        Dress a season in one and the whole game wears it.
+        A pack adds its words to Rambler. They score double and show up more
+        often, and the whole game takes on the pack's look while it's in use.
       </p>
 
       <div class="field-row">
@@ -532,8 +531,7 @@
     <div class="admin-section">
       <h2>📖 Dictionary</h2>
       <p class="note" style="font-size:12px;opacity:.7;line-height:1.6;margin:0 0 12px">
-        Edits live in the database, not in the word files, so they survive a
-        <code>docker compose pull</code>.
+        Your changes stay when you update the arcade.
       </p>
       <div class="field-row">
         <div class="grow">
@@ -555,11 +553,11 @@
     </div>
 
     <div class="admin-section">
-      <h2>📋 Arcade boards</h2>
+      <h2>📋 Leaderboards</h2>
       <div class="board-tabs" id="boardTabs"></div>
       <div id="boardList"></div>
       <div class="field-row">
-        <button class="small-btn" id="clearBoardBtn">Clear this board</button>
+        <button class="small-btn" id="clearBoardBtn">Clear this leaderboard</button>
       </div>
       <div id="boardMsg" class="admin-msg"></div>
     </div>
@@ -578,8 +576,8 @@
     <div class="admin-section danger-zone">
       <h2>⚠️ End the season now</h2>
       <p class="note" style="font-size:12px;opacity:.7;line-height:1.6;margin:0 0 12px">
-        Freezes every board into badges, then clears all three. Streaks, coins,
-        milestones and personal bests are untouched — only the walls reset.
+        Everyone on a leaderboard gets a badge for their place, then all three
+        leaderboards start over. Streaks, coins, milestones and personal bests stay.
       </p>
       <button class="small-btn" id="endSeasonBtn">End season and start the next</button>
       <div id="endMsg" class="admin-msg"></div>
@@ -679,7 +677,7 @@
   <div id="cluelessPanel" class="hidden">
     <div class="admin-section">
       <h2>📰 Crossword clue packs</h2>
-      <p class="admin-note">Clueless Crosswords only builds its crosswords from words that have a clue. It comes with about a thousand clues written for it, and every pack you add here gives it more words to choose from, so the grids get more varied. The Mini only uses Family clues; the adults' crossword uses both kinds.</p>
+      <p class="admin-note">Clueless Crosswords only builds its crosswords from words that have a clue. It comes with about a thousand clues written for it, and every pack you add here gives it more words to choose from, so the grids get more varied. The Mini only uses Family clues, and the Big one uses both kinds.</p>
       <div class="admin-note" id="cluelessSummary">Loading…</div>
     </div>
 
@@ -726,15 +724,15 @@
 
   <div id="boardsPanel" class="hidden">
     <div class="admin-section">
-      <h2>🏆 Take a score off a board</h2>
-      <p class="admin-note">If someone puts a rude name on a board, or a score that clearly wasn't earned, you can take just that one score off here. Pick the game and its board, find the row, and tap Remove twice (the first tap asks, the second one does it). The score disappears from the board and from everyone's ranks straight away, but it isn't deleted: it moves to the list under the board, with when it was taken off and by whom, and Put back returns it exactly as it was. Rambler's boards have their own Remove buttons on the Rambler tab.</p>
+      <h2>🏆 Remove a score</h2>
+      <p class="admin-note">Did someone use a rude name or get a score they didn't earn? Pick the game and its leaderboard, then remove the score. It moves to the list at the bottom, where you can put it back. Rambler's leaderboards are only on the Rambler tab.</p>
       <div class="field-row" style="margin-top:0">
         <div>
           <label for="boardsGame">Game</label>
           <select id="boardsGame"></select>
         </div>
         <div>
-          <label for="boardsBoard">Board</label>
+          <label for="boardsBoard">Leaderboard</label>
           <select id="boardsBoard"></select>
         </div>
         <div id="boardsDayWrap">
@@ -744,7 +742,7 @@
       </div>
       <div id="boardsMsg" class="status-msg"></div>
       <div id="boardsList" style="margin-top:10px"></div>
-      <h2 style="margin-top:16px">Taken off this board</h2>
+      <h2 style="margin-top:16px">Removed from this leaderboard</h2>
       <div id="boardsRemoved"></div>
     </div>
   </div>
@@ -810,7 +808,6 @@
       </div>
       <label class="check-row"><input type="checkbox" id="newAdult"> 🔞 Adult theme: naughty words, not for kids</label>
       <p class="admin-note">Paste the prompt into any AI chatbot, then paste its answer below.</p>
-      <p style="font-size:12px; opacity:0.7; margin-top:0;">Paste the JSON a chatbot (or you, by hand) generated for a topic.</p>
       <textarea id="jsonInput" rows="6" placeholder='{"label":"Bluey","subject":"Bluey character","emoji":"🐶","accent":"#4fb8e8","bg":"#0d1a22","fontKey":"comic","words":["bluey","bingo","muffin","chili","bandit","socks"]}'></textarea>
       <button id="createFromJsonBtn" class="primary-btn" style="border:none;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;margin-top:8px;">Create Theme</button>
       <div id="jsonStatus" class="status-msg"></div>

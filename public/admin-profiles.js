@@ -56,7 +56,7 @@
               try { await api(`/${p.id}`, { method: 'PATCH', body: { name } }); load(); } catch (e) { alert(e.message); }
             }),
             btn('🗑 Remove', async () => {
-              if (!confirm(`Remove ${p.name}'s profile? Their old scores stay on the boards.`)) return;
+              if (!confirm(`Remove ${p.name}'s profile? Their old scores stay on the leaderboards.`)) return;
               await api(`/${p.id}`, { method: 'DELETE' });
               load();
             }, true)

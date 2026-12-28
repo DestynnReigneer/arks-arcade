@@ -15,7 +15,7 @@ const LEVELS = {
   kids: { id: 'kids', label: 'Family', emoji: '🧒', adult: false, blurb: 'Family-friendly puzzles for everyone.' },
   cheeky: { id: 'cheeky', label: 'Cheeky', emoji: '🌶️', adult: true, blurb: 'Innuendo and date-night giggles.' },
   spicy: { id: 'spicy', label: 'Spicy', emoji: '🌶️🌶️', adult: true, blurb: 'Crude, boozy, and lots of swearing.' },
-  filthy: { id: 'filthy', label: 'Filthy', emoji: '🌶️🌶️🌶️', adult: true, blurb: 'No holds barred. Adults who know each other well.' }
+  filthy: { id: 'filthy', label: 'Filthy', emoji: '🌶️🌶️🌶️', adult: true, blurb: 'No holds barred. For adults who know each other well.' }
 };
 // Only a level's own name counts: "constructor" and the like are on every object.
 const levelOf = id => (typeof id === 'string' && Object.hasOwn(LEVELS, id) ? id : 'kids');

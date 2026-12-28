@@ -81,7 +81,7 @@ async function api(path, { method = 'GET', body, headers: more } = {}) {
       signal: AbortSignal.timeout(15000)
     });
   } catch {
-    throw new Error('Could not reach the game server. Check it is running and try again.');
+    throw new Error('The arcade didn\'t answer. Check your connection, then try again.');
   }
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
@@ -571,12 +571,12 @@ function renderDailyCard() {
   if (played) {
     const rank = standings.findIndex(r => r.playerId === (S.player && S.player.id)) + 1;
     $('dcSub').textContent = standings.length > 1
-      ? `You scored ${d.yourResult.score} — ${rank === 1 ? 'top of the house' : `${ordinal(rank)} of ${standings.length}`}.`
+      ? `You scored ${d.yourResult.score}, and you're ${rank === 1 ? 'in 1st place' : `${ordinal(rank)} of ${standings.length}`}.`
       : `You scored ${d.yourResult.score}. Nobody else has played it yet.`;
     $('dcRight').textContent = '✓';
   } else {
     $('dcSub').textContent = standings.length
-      ? `${standings.length} ${standings.length === 1 ? 'person has' : 'people have'} played it. You haven't.`
+      ? `${standings.length} ${standings.length === 1 ? 'person has' : 'people have'} played today. Your turn!`
       : 'One board a day for the whole house, with four minutes on the clock.';
     $('dcRight').textContent = '›';
   }
@@ -618,7 +618,7 @@ function renderDaily() {
       label: 'day streak', lit: !!(S.player && S.player.streak > 1) },
     { value: String(standings.length),
       label: standings.length === 1 ? 'has played' : 'have played', lit: false },
-    { value: String(d.totalWords || 0), label: 'words on it', lit: false }
+    { value: String(d.totalWords || 0), label: 'words to find', lit: false }
   ];
   const host = $('dhStats');
   host.innerHTML = '';
@@ -641,10 +641,10 @@ function renderDaily() {
   const mins = Math.round((d.durationSec || 240) / 60);
   if (played) {
     $('dailyReplayNote').textContent =
-      `Your ${d.yourResult.score} is already filed and it is the one that counts. ` +
-      'Play it as many times as you like; nothing more is banked.';
+      `Your ${d.yourResult.score} is the score that counts today. ` +
+      'You can play it again as much as you want, just for fun.';
   } else {
-    $('dailyReplayNote').textContent = `${mins} minutes, one scoring go. Make it count.`;
+    $('dailyReplayNote').textContent = `You get ${mins} minutes and only one try that counts.`;
   }
 
   renderDailyStandings($('dailyStandings'), standings, { empty: false });
@@ -657,10 +657,10 @@ function dictionaryNote(standings) {
   if (!standings.length) return 'Nobody has played yet. Be first on the leaderboard.';
   const lists = new Set(standings.map(r => r.profile));
   if (lists.size > 1) {
-    return 'Same sixteen letters for everyone. The unfiltered list is the wider one, ' +
-      'so those scores had more to find — the tags say who played which.';
+    return 'Everyone gets the same letters, but the unfiltered list has more words to find. ' +
+      'The tag shows which list each person played.';
   }
-  return `${standings.length} ${standings.length === 1 ? 'go' : 'goes'} at the same sixteen letters.`;
+  return 'Everyone gets the same letters.';
 }
 
 // The daily screen says it once, under its heading (dictionaryNote), so its list stays empty.
@@ -695,7 +695,7 @@ function startDailyCountdown() {
     if (!el || !S.daily || !S.daily.resetsAt) return;
     const left = new Date(S.daily.resetsAt).getTime() - Date.now();
     if (left <= 0) {
-      el.textContent = 'A new board is waiting — reload';
+      el.textContent = 'There\'s a new board. Reload to play it.';
       return stopDailyCountdown();
     }
     const h = Math.floor(left / 3600000);
@@ -750,18 +750,18 @@ function showDailyResult(daily) {
 
   if (!S.player && !daily.you) {
     // A guest with no name isn't on the standings; there's nothing to say about them.
-    $('dailyResultHeading').textContent = 'Today’s board';
+    $('dailyResultHeading').textContent = 'Today’s scores';
     $('dailyResultSub').textContent = '';
   } else if (!daily.counted) {
-    $('dailyResultHeading').textContent = 'Today’s board';
+    $('dailyResultHeading').textContent = 'Today’s scores';
     $('dailyResultSub').textContent =
-      `You had already played today, so this one was for fun. Your ${you ? you.score : 0} still stands.`;
+      `You already played today, so this one was just for fun. Your score today is still ${you ? you.score : 0}.`;
   } else if (rank === 1 && standings.length > 1) {
-    $('dailyResultHeading').textContent = 'Top of the house';
+    $('dailyResultHeading').textContent = 'You’re in 1st place!';
     $('dailyResultSub').textContent =
-      `You beat ${standings.length - 1} other ${standings.length === 2 ? 'person' : 'people'} on the same sixteen letters.`;
+      `You beat ${standings.length - 1} other ${standings.length === 2 ? 'person' : 'people'}!`;
     Sound.kaching();
-    Fx.banner('TOP OF THE HOUSE', `${you.score} on today’s board`, { tone: 'gold', ms: 2100 });
+    Fx.banner('1ST PLACE TODAY!', `${plural(you.score, 'point')}`, { tone: 'gold', ms: 2100 });
     Fx.burst({ count: 130, coins: 18 });
   } else if (rank) {
     const above = standings[rank - 2];
@@ -769,9 +769,9 @@ function showDailyResult(daily) {
     $('dailyResultHeading').textContent = `${ordinal(rank)} of ${standings.length}`;
     $('dailyResultSub').textContent = above
       ? `${above.name} is ${gap} ${gap === 1 ? 'point' : 'points'} ahead.`
-      : 'First name on today’s board.';
+      : 'You’re the first one to play today.';
   } else {
-    $('dailyResultHeading').textContent = 'Today’s board';
+    $('dailyResultHeading').textContent = 'Today’s scores';
     $('dailyResultSub').textContent = '';
   }
 
@@ -1282,7 +1282,7 @@ async function buildLadder(done) {
         const top = target === board.length - 1;
         if (top) {
           Sound.fanfare();
-          Fx.banner('TOP OF THE BOARD', 'new best run', { tone: 'gold', ms: 2400 });
+          Fx.banner('1ST PLACE!', 'on the Marathon leaderboard', { tone: 'gold', ms: 2400 });
           Fx.burst({ count: 200, coins: 40 });
         } else {
           Sound.kaching();
@@ -1613,8 +1613,8 @@ function showResults(results) {
 
   $('missedPanel').classList.toggle('hidden', results.missed.length === 0);
   $('missedSub').textContent = results.profile === 'kids'
-    ? `${results.missedTotal} everyday words were sitting there. The best was ${results.bestPossible ? results.bestPossible.word : '—'}.`
-    : `${results.missedTotal} words went unfound, out of ${results.totalWords} on the board.`;
+    ? `Nobody found ${plural(results.missedTotal, 'everyday word')}. The best word on the board was ${results.bestPossible ? results.bestPossible.word : '—'}.`
+    : `Nobody found ${results.missedTotal} of the ${results.totalWords} words on the board.`;
   chips($('missedChips'), results.missed.map(m => ({ word: m.word, points: m.points, themed: m.themed, path: m.path })));
   showResultBoard(results);
 
@@ -1755,7 +1755,7 @@ function applyTheme(theme) {
   $('tbEmoji').textContent = theme.emoji || '\u2728';
   $('tbLabel').textContent = theme.label;
   $('tbBlurb').textContent = theme.blurb
-    || `${theme.wordCount} bonus words hiding on the boards \u2014 worth double.`;
+    || `${theme.wordCount} bonus words can show up, and each one scores double.`;
 }
 
 // Finding a theme word is meant to be an event, not a quiet five points.
@@ -1775,10 +1775,10 @@ function boardName(key) {
 function seasonStripText(season) {
   if (!season || !season.season) return '';
   const label = season.season.label;
-  if (season.daysLeft === null) return `${label} \u00B7 runs until it is ended`;
-  if (season.daysLeft === 0) return `${label} \u00B7 ends today \u2014 last chance`;
+  if (season.daysLeft === null) return `${label} \u00B7 no end date yet`;
+  if (season.daysLeft === 0) return `${label} \u00B7 ends today, last chance!`;
   if (season.closingSoon) {
-    return `${label} \u00B7 ${season.daysLeft} ${season.daysLeft === 1 ? 'day' : 'days'} left \u2014 boards clear after that`;
+    return `${label} \u00B7 ${season.daysLeft} ${season.daysLeft === 1 ? 'day' : 'days'} left, then the leaderboards start over`;
   }
   return `${label} \u00B7 ${season.daysLeft} days left`;
 }
@@ -1829,7 +1829,7 @@ function renderArcadeRows(host, entries, slots, { highlightScore = null } = {}) 
     } else who.textContent = e ? e.name || e.initials : '\u2014\u2014\u2014';
     row.querySelector('.d').textContent = e
       ? `${e.wordCount} words${e.bestWord ? ' \u00B7 ' + e.bestWord : ''}`
-      : 'free slot';
+      : 'open spot';
     row.querySelector('.s').textContent = e ? String(e.score) : '';
     host.appendChild(row);
   }
@@ -1838,28 +1838,28 @@ function renderArcadeRows(host, entries, slots, { highlightScore = null } = {}) 
 function arcadeVerdictText(a, score) {
   if (!a) return '';
   // Nothing found: no talk of points short of a board you can't get on with zero.
-  if (!a.makesBoard && score === 0) return 'Find a word to get on the board.';
+  if (!a.makesBoard && score === 0) return 'Find a word to get on the leaderboard.';
   if (a.makesBoard) {
     // The count is what is left *after* this score takes its slot.
     const freeAfter = Math.max(0, a.slots - a.filled - 1);
-    if (a.filled >= a.slots) return `Good enough for number ${a.rank}. Somebody is coming off.`;
+    if (a.filled >= a.slots) return `That's good for ${ordinal(a.rank)} place, and it knocks somebody off the leaderboard!`;
     return freeAfter
-      ? `Slot ${a.rank} of ${a.slots} is yours \u2014 ${freeAfter} still free.`
-      : `Slot ${a.rank} of ${a.slots} is yours \u2014 that fills the board.`;
+      ? `That's good for ${ordinal(a.rank)} place on the leaderboard.`
+      : `That's good for ${ordinal(a.rank)} place, and it takes the last open spot!`;
   }
-  return `Not this time \u2014 ${a.shortBy} more ${a.shortBy === 1 ? 'point' : 'points'} and you were on it.`;
+  return `You needed ${a.shortBy} more ${a.shortBy === 1 ? 'point' : 'points'} to make the leaderboard.`;
 }
 
 function showArcadePanel(a, score) {
   const panel = $('arcadePanel');
   if (!a) { panel.classList.add('hidden'); return; }
   panel.classList.remove('hidden');
-  $('arcadeHeading').textContent = a.makesBoard ? 'You made the board' : 'Arcade board';
+  $('arcadeHeading').textContent = a.makesBoard ? 'You made the leaderboard!' : 'Leaderboard';
   $('arcadeVerdict').textContent = arcadeVerdictText(a, score);
   renderArcadeRows($('arcadeBoardList'), a.entries || [], a.slots || 10, { highlightScore: null });
   if (a.makesBoard) {
     Sound.kaching();
-    Fx.banner('HIGH SCORE', `number ${a.rank}`, { tone: 'gold', ms: 2000 });
+    Fx.banner('HIGH SCORE!', `${ordinal(a.rank)} place`, { tone: 'gold', ms: 2000 });
     Fx.burst({ count: 140, coins: 22 });
   }
 }
@@ -1883,8 +1883,8 @@ async function loadLeaderboard() {
     segment($('lbBoardSeg'), data.boards.map(b => ({ label: b.label, value: b.key })),
       lbState.board, v => { lbState.board = v; loadLeaderboard(); });
     $('lbCaption').textContent = data.filled >= data.slots
-      ? `All ${data.slots} slots taken — beat number ${data.slots} to get on.`
-      : `${data.filled} of ${data.slots} slots taken.`;
+      ? `The leaderboard is full. Beat ${ordinal(data.slots)} place to get on it.`
+      : `${data.filled} of ${data.slots} spots are taken.`;
     renderArcadeRows(host, data.entries, data.slots);
   } catch (e) {
     host.innerHTML = '<div class="note"></div>';
@@ -1974,7 +1974,7 @@ function renderSetup() {
     S.difficulty, v => { S.difficulty = v; renderSetup(); });
 
   const diff = S.config.difficulties.find(d => d.id === S.difficulty);
-  $('difficultyNote').textContent = diff ? `${diff.blurb}. Hints cost ${diff.hintCost} coins.` : '';
+  $('difficultyNote').textContent = diff ? `${diff.blurb}. Each hint costs ${plural(diff.hintCost, 'coin')}.` : '';
 
   const profile = S.config.profiles.find(p => p.id === S.profile);
   $('profileNote').textContent = profile
@@ -2161,7 +2161,7 @@ function openHosted(l) {
   $('hostedTitle').textContent = `${l.host}'s Rambler lobby`;
   $('hPlayers').textContent = `${l.players.length ? l.players.join(', ') : 'Nobody yet'} · ${l.count} of ${l.max}`;
   $('hHow').textContent = `${hostedLine(l)}. ` + (l.screen ? 'The board is on the TV, and everyone traces words on their own device.'
-    : 'Each player on their own device, all on the same board.');
+    : 'Everyone plays the same board on their own device.');
   $('hStatus').textContent = l.status === 'full' ? 'Full' : l.status === 'playing' ? 'Playing a round' : l.between ? 'Between rounds' : 'Waiting for players';
   $('hLate').classList.toggle('hidden', l.status !== 'playing');
   $('hostedJoinBtn').textContent = l.status === 'playing' ? 'Join game in progress?' : 'Join lobby';
@@ -2245,7 +2245,7 @@ function refreshDailyCard() {
 
 // -------------------------------------------------------------- score entry
 
-const NO_BOARD_NAME = 'Sign in with ARKS ID to put your score on the board.';
+const NO_BOARD_NAME = 'Sign in with ARKS ID to put your score on the leaderboard.';
 
 // Who's playing on this device, for the board: the profile banking the score
 // (the server checks it), and the name and avatar a guest plays under.
@@ -2265,7 +2265,7 @@ function boardIdentity() {
 // pass-around game the round already knows each player's name.
 async function saveToBoard(results) {
   const target = scoreTarget();
-  if (!target || !results || results.boardSaved) throw new Error('This score is already on the board.');
+  if (!target || !results || results.boardSaved) throw new Error('This score is already on the leaderboard.');
   // In a pass-around game the winner may not be whoever owns this device, so
   // the score goes under the name they played under in the round.
   const shared = S.mode === 'turns';
@@ -2279,7 +2279,7 @@ async function saveToBoard(results) {
     : { boardId: S.boardId, playerId: target.playerId, mode: S.mode, durationSec: S.duration, ...who };
   const saved = await api('/leaderboard', { method: 'POST', body });
   results.boardSaved = true;
-  if (!saved.made) throw new Error(`Somebody beat you to it — ${saved.shortBy} short now.`);
+  if (!saved.made) throw new Error(`Somebody beat you to it. You need ${plural(saved.shortBy, 'more point')} now.`);
   Sound.fanfare();
   Fx.burst({ count: 120, coins: 18 });
   const bumped = (saved.evicted || [])[0];

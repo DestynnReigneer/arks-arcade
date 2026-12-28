@@ -234,7 +234,7 @@ function saveProgress(id, { letters, pencil, profileToken }, now = Date.now()) {
 // is a letter; anything else is an empty (or black) square.
 function readGrid(p, text) {
   const s = String(text || '').toUpperCase();
-  if (s.length !== p.size * p.size) throw fail('That grid does not look right.');
+  if (s.length !== p.size * p.size) throw fail('That grid doesn\'t look right.');
   return s.split('').map((ch, i) => (p.letters[i] === '#' || !/[A-Z]/.test(ch) ? '' : ch));
 }
 
@@ -331,7 +331,7 @@ function finish(id, grid, now = Date.now()) {
   if (whites.some(i => g[i] !== p.letters[i])) throw fail('Not quite: something in the grid isn\'t right yet. Keep looking!', 400, { solved: false });
   const played = playMs(run, now);
   const toFill = whites.length - revealedOf(run).length;
-  if (played < toFill * MIN_MS_PER_SQUARE) throw fail('That was faster than anyone can fill in a crossword, so it can\'t go on the board.', 400);
+  if (played < toFill * MIN_MS_PER_SQUARE) throw fail('That was faster than anyone can fill in a crossword, so it can\'t go on the leaderboard.', 400);
   const timeMs = played + run.penalty_ms;
   db.db.prepare('UPDATE clueless_runs SET finished_at = ?, time_ms = ? WHERE id = ?').run(now, timeMs, run.id);
   return { answers: p.letters, ...view(getRun(run.id), now) };
@@ -347,8 +347,8 @@ function clock(ms) {
 function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   const run = needRun(id);
   if (!run.finished_at) throw fail('Finish the puzzle first.', 409);
-  if (run.puzzle_key) throw fail('Free play crosswords don\'t go on the board, because everyone gets a different one. Today\'s puzzle is the one to race on.', 409);
-  if (run.saved) throw fail('This time is already on the board.', 409);
+  if (run.puzzle_key) throw fail('Only the daily challenge goes on the leaderboard, because everyone gets the same crossword.', 409);
+  if (run.saved) throw fail('This time is already on the leaderboard.', 409);
   if (run.unscored) throw fail('Just for fun, this try won\'t be scored', 409);
   // A time goes on the board as whoever played it: a profile's run only under that
   // profile, and a guest's run only under the guest's name. Otherwise a profile could
@@ -358,14 +358,14 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   const onTv = !!playedBy && !!profile && isTv(profile.id);
   if (onTv && run.profile_id && profile.id !== run.profile_id) throw fail('This puzzle belongs to a different profile.', 403);
   if (!onTv && profile && run.profile_id && profile.id !== run.profile_id) throw fail('This puzzle belongs to a different profile.', 403);
-  if (!onTv && profile && !run.profile_id) throw fail('This puzzle was played as a guest, so it goes on the board under the guest\'s name.', 403);
+  if (!onTv && profile && !run.profile_id) throw fail('This puzzle was played as a guest, so it goes on the leaderboard under the guest\'s name.', 403);
   const as = boardWho({ profile, name, avatar, initials, playedBy, guestId });
   const ini = as.initials;
   const who = as.key;
   const label = maker.LEVELS[run.level].label;
   // The puzzle is the same all day, so only the first finish counts.
   if (db.db.prepare('SELECT 1 FROM clueless_scores WHERE day = ? AND level = ? AND who = ?').get(run.day, run.level, who)) {
-    throw fail(`You already have a time on the ${label} board for this day. Only your first finish of the day counts, because the puzzle stays the same all day.`, 409);
+    throw fail(`You already have a time on the ${label} leaderboard for this crossword. Only your first finish counts.`, 409);
   }
   const reveals = revealedOf(run).length;
   const first = firstPlace('clueless', run.level);
@@ -383,8 +383,8 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
     comm.safePost({
       trophy: { game: 'Clueless Crosswords', profileId: profile ? profile.id : null, name: shout, score: clock(run.time_ms), board: label, lost: first && first.profileId, url: '/clueless.html' },
       kind: 'highscore', emoji: '📰', game: 'clueless',
-      title: `${shout} set the fastest Clueless Crosswords ${label} time ever`,
-      body: `${shout} solved the ${label} crossword in ${clock(run.time_ms)}, the quickest anyone has done it. Today's puzzle is waiting if you want a go.`
+      title: `${shout} set the fastest ${label} time ever in Clueless Crosswords`,
+      body: `${shout} solved the ${label} crossword in ${clock(run.time_ms)}, the fastest time ever. Think you can beat it?`
     });
   }
   return { id: scoreId, dayRank, allRank, timeMs: run.time_ms };
@@ -411,7 +411,7 @@ module.exports = function cluelessRoutes({ requireAdmin }) {
   const router = express.Router();
   const limiter = (limit, windowMin = 10) => rateLimit({
     windowMs: windowMin * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false,
-    message: { error: 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.' }
+    message: { error: 'Too many tries, wait a few minutes, then try again.' }
   });
   const startLimit = limiter(120), playLimit = limiter(1500), saveLimit = limiter(30);
   // Each free board is made on the spot (up to about half a second), so

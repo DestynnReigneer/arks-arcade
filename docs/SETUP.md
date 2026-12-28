@@ -133,12 +133,11 @@ streaks, and unfinished games follow you. Nobody can pick someone else's profile
 a profile only ever comes from signing in yourself, and that needs ARKS ID (next
 section).
 
-- **Without ARKS ID there are no profiles** (decided 2026-11-28). The arcade has
+- **Without ARKS ID there are no profiles.** The arcade has
   no way to tell people apart, so everyone plays as a guest. **Who's playing?**
   on the home page goes straight to the guest card: type a name (or leave it
   blank to get "Guest 1", "Guest 2"…) and pick an avatar. A guest's scores still
-  go on the boards under that name. There's no New profile, no list of profiles
-  to pick from, and Rambler has no profiles of its own either.
+  go on the leaderboards under that name.
 - **A device that had picked a profile before this change** keeps playing as a
   guest with the same name and avatar. Profiles and their scores stay in the
   database; nothing is deleted.
@@ -158,7 +157,7 @@ set, ARKS ID takes over everything about a person:
   in, their account is linked to the arcade profile with the same name, so
   their scores come along; with no match, a new profile is made. You can move a
   wrong link in **Admin → Arcade → Profiles**.
-- Names, avatars and "name or initials on the boards" are set in ARKS ID.
+- Names, avatars and how you show up on the leaderboards are set in ARKS ID.
   ARKS ID keeps a
   copy of the arcade's avatar collection, so someone can pick a Shiba or a toon
   there, and it shows here. Someone using one of ARKS ID's plain icons gets that
@@ -170,7 +169,7 @@ set, ARKS ID takes over everything about a person:
   ARKS ID and nothing needs changing in your proxy. Only people signed in with
   ARKS ID (and the admin) see the photos; a guest sees that person's icon.
 - **Who's playing?** also comes up on a game page opened straight from its
-  address or a bookmark, so nobody plays as no one.
+  address or a bookmark, so every game knows who's playing.
 - **Guests pick an avatar for fun.** **Make an account** sends them to ARKS ID's
   sign-up page with the name and avatar they played with already filled in.
 - **Adult levels follow the person's role**: a signed-in adult or admin opens
@@ -215,13 +214,13 @@ What's up to you:
   don't mount the Docker socket into it.
 - Copy the backups somewhere other than this server (section 9).
 
-## 9. Backups and restoring one
+## 9. Backup and restore
 
 Every night at 03:00 the arcade writes a complete copy of its database into
 `./data/backups/`, named with the date and time, like
 `arcade-2026-11-02-0300.db`. It does this while people play. The first one is
-made about a minute after the arcade starts, and a night the server was off is
-made up for when it's back.
+made about a minute after the arcade starts. If the server was off at 03:00, the
+arcade makes that night's backup once it's back on.
 
 - **The newest 14 stay there,** which is about two weeks. Older ones move to `./data/backups/.old/`.
   The arcade never deletes them, so empty that folder now and then.

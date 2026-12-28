@@ -148,7 +148,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
 
   const startLimiter = rateLimit({
     windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 600 : 60, standardHeaders: true, legacyHeaders: false,
-    message: { error: 'Lots of new games at once. Take a breather, then try again.' }
+    message: { error: 'Too many new games at once, wait a few minutes, then try again.' }
   });
   const moveLimiter = rateLimit({
     windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false,

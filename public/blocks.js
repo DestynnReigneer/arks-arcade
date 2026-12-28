@@ -56,7 +56,7 @@
     paintOptions();
     $('options').classList.remove('hidden');
     message('Ready?', mode === 'rush' ? `Score as much as you can in two minutes. ${TvPlay.on ? 'Press OK on Play to start.' : 'Tap to start.'}`
-      : TvPlay.on ? 'Pick a mode, then press OK on Play.' : 'Tap the well or press any key to start.');
+      : TvPlay.on ? 'Pick a mode, then press OK on Play.' : 'Tap the game or press any key to start.');
     hud();
   }
   function start() {
@@ -226,7 +226,7 @@
     held = null; down = null;
     if (g.timeUp) Blip.tune([[784, 0.1], [659, 0.1], [523, 0.25]], { type: 'square', volume: 0.05 });
     else { Blip.noise(0.3, 0.14); Blip.tone([300, 60], 0.5, { type: 'sawtooth', volume: 0.07 }); }
-    const detail = `${g.lines} line${g.lines === 1 ? '' : 's'} · level ${g.level}${g.tetrises ? ` · ${g.tetrises}× four lines` : ''}`;
+    const detail = `${g.lines} line${g.lines === 1 ? '' : 's'} · level ${g.level}${g.tetrises ? ` · ${g.tetrises} four-line clear${g.tetrises === 1 ? '' : 's'}` : ''}`;
     shell.over({ score: g.score, board: mode, detail, title: g.timeUp ? 'Time\'s up!' : undefined, lost: 'They all piled up to the top, can\'t have that!', delay: 500 });
   }
 

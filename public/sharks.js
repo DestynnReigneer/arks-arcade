@@ -1344,7 +1344,7 @@
       emoji: '🔨', title: 'Hammerheads',
       html: `<div class="sh-snug"><p>A purple <b>hammerhead</b> takes two hits. Sometimes it stops and spins open a whirlpool that drags your ship toward it. Keep steering away.</p>
         <p>Your shots bend around the whirlpool and hit sharks off to the side. If it drags you underneath, it spits every shot it swallowed back at you.</p>
-        <div class="tut-tip">Three hits on the hammerhead close the whirlpool. Your shots bounce off while the hammerhead's ring is white. Bent or swallowed shots never cost you your combo.</div></div>`
+        <div class="tut-tip">Three hits on the hammerhead close the whirlpool. While the ring around it is white, your shots bounce off. Shots the whirlpool bends or swallows don't break your combo.</div></div>`
     },
     {
       emoji: '🐟', title: 'The pilot fish',

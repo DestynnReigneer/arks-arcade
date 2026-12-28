@@ -108,7 +108,7 @@ Tone: ${TONE[level]} No slurs or hateful terms.`;
   async function createPack() {
     const status = $('triviaStatus');
     let parsed;
-    try { parsed = JSON.parse($('triviaJson').value); } catch { return say(status, 'Invalid JSON — check for missing commas/quotes.', false); }
+    try { parsed = JSON.parse($('triviaJson').value); } catch { return say(status, 'That isn\'t valid JSON. Check for missing commas or quotes.', false); }
     try {
       const r = await api('/packs', { method: 'POST', body: { ...parsed, level: $('triviaLevel').value, requestId: state.requestId || undefined } });
       const skipped = r.skipped.length ? ` Skipped ${r.skipped.length}: ${r.skipped.slice(0, 3).map(s => `${s.question} (${s.reason})`).join('; ')}${r.skipped.length > 3 ? '…' : ''}` : '';

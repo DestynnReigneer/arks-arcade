@@ -303,7 +303,7 @@ function authenticate(room, id, suppliedToken) {
   const key = typeof id === 'string' ? id : '';
   const player = room.players.get(key) || (room.screen && room.screen.id === key ? room.screen : null);
   // (Someone who left the game comes back to their seat through seatFor.)
-  seats.check(player && !player.left ? player : null, suppliedToken, 'Not a member of this room.');
+  seats.check(player && !player.left ? player : null, suppliedToken, 'You\'re not in this game.');
   away.seen(player);
   return player;
 }
@@ -376,7 +376,7 @@ function joinRoom(code, name, kid = false, person = null, dev = null) {
   const mine = seatOf(room, person);
   if (mine) return sitDown(room, mine, kid, dev);
   if (room.players.size >= MAX_PLAYERS) {
-    throw fail(`Room is full (${MAX_PLAYERS} players).`, 409);
+    throw fail(`That game is full (${MAX_PLAYERS} players).`, 409);
   }
   const player = addPlayer(room, name);
   player.kid = !!kid;

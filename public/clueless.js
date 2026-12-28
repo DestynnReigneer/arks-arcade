@@ -392,13 +392,13 @@
     }
     if (ticket !== opening) return;
     if (md === 'free') {
-      cover(`Free play: ${LABEL[lv]}`, 'A random crossword at this level, just for fun. Free play times don\'t go on the board, because everyone gets a different one. Once it\'s up, <b>New crossword</b> picks another one until you type your first letter.', 'Start', begin, { html: true });
+      cover(`Free play: ${LABEL[lv]}`, 'You get a random crossword at this level, just for fun. Your time won\'t go on the leaderboard, because everyone gets a different one.', 'Start', begin, { html: true });
       return;
     }
     const blurb = lv === 'mini'
       ? 'A quick 5 by 5 crossword with family-friendly clues. Everyone gets the same one today, so you can race each other.'
       : 'A bigger 7 by 7 crossword with trickier clues. Everyone gets the same one today, so you can race each other.';
-    cover(`📅 Daily challenge: ${DAILY_LABEL[lv]}`, `${blurb} It stays the same all day; for a different one, pick Free play. The clock starts when you tap Start, and you can pause it whenever you need to.`, 'Start', begin);
+    cover(`📅 Daily challenge: ${DAILY_LABEL[lv]}`, `${blurb} The clock starts when you tap Start. Want a different one? Pick Free play.`, 'Start', begin);
   }
 
   // Free play's New board: drop the crossword you haven't touched yet and
@@ -505,8 +505,8 @@
       }
       const what = scope === 'puzzle' ? 'the puzzle' : scope === 'word' ? 'this word' : 'this square';
       toast(r.wrong.length
-        ? `${r.wrong.length} letter${r.wrong.length === 1 ? ' is' : 's are'} wrong in ${what}, marked in red with a slash. That added ${secs(r.cost)}.`
-        : `Everything filled in so far in ${what} is right. That added ${secs(r.cost)}.`, 3500);
+        ? `${scope === 'square' ? 'That letter is wrong' : `${r.wrong.length} letter${r.wrong.length === 1 ? ' is' : 's are'} wrong in ${what}`}, marked in red with a slash. That added ${secs(r.cost)}.`
+        : `${scope !== 'square' ? `Everything you've filled in so far in ${what} is right` : letters[sel] ? 'That letter is right' : 'There\'s no letter in that square yet'}. That added ${secs(r.cost)}.`, 3500);
       if (r.wrong.length) Blip.tone(180, 0.12, { type: 'square', volume: 0.04 });
     } catch (e) { toast(e.message); }
     busy = false;
@@ -598,14 +598,14 @@
     ArcadeEnd.show({
       title: `${free ? 'Free play ' : ''}${LABEL[lv]} solved! 🎉`,
       score: clock(run.timeMs),
-      detail: help ? `${clock(run.timeMs - run.penaltyMs)} solving, plus ${clock(run.penaltyMs)} for help (${help}).` : 'No help used. That\'s a clean solve!',
+      detail: help ? `You solved it in ${clock(run.timeMs - run.penaltyMs)}, and help added ${clock(run.penaltyMs)} (${help}).` : 'No help used. That\'s a clean solve!',
       save: run.saved || free || run.unscored ? null : async who => {
         const r = await api(`/api/clueless/run/${id}/save`, who);
         if (run && run.runId === id) run.saved = true;
         return { rank: r.dayRank, where: `in ${LABEL[lv]} for today`, id: r.id };
       },
-      noSave: run.saved ? 'Your time is on the board.'
-        : free ? 'Free play times don\'t go on the board, because everyone gets a different crossword. The daily challenge is the one to race on.'
+      noSave: run.saved ? 'Your time is on the leaderboard.'
+        : free ? 'Only the daily challenge goes on the leaderboard, because everyone gets the same crossword.'
         : "Just for fun, this try won't be scored",
       scores: timesBoard(lv),
       // Free play goes again with a new crossword; the daily one is once a day, so the other level is the way on.
@@ -764,8 +764,8 @@
       emoji: '📰', title: 'A crossword a day',
       html: `<p>Every day there are two small crosswords, and they're the <b>same for everyone</b>, so the family can race each other. New ones arrive at midnight.</p>
         <table>
-          <tr><td>👪 Mini</td><td>5 by 5, with easy clues that kids can solve too.</td></tr>
-          <tr><td>🧠 Big</td><td>7 by 7, with longer words and some trickier clues.</td></tr>
+          <tr><td>👪 Mini</td><td>A 5 by 5 crossword with easy clues that kids can solve too.</td></tr>
+          <tr><td>🧠 Big</td><td>A 7 by 7 crossword with longer words and some trickier clues.</td></tr>
         </table>
         <p>Want more? <b>🎲 Free play</b> gives you a different one every time. Those times don't go on the leaderboard.</p>`
     },

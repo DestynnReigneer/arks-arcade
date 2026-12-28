@@ -184,8 +184,8 @@ module.exports = function profileRoutes({ requireAdmin }) {
       // Keeping the avatar you have is always fine, even an ARKS ID photo,
       // which isn't one of the avatars you can pick here.
       if (avatar !== now.avatar && !Avatars.valid(avatar)) throw fail('Pick one of the avatars.');
-      if (arksMode && avatar !== now.avatar) throw fail('Your avatar is picked on your ARKS ID account page on this arcade.', 403);
-      if (arksMode && (body.boardShow !== undefined || body.initials !== undefined)) throw fail('Name or initials on the boards is chosen in ARKS ID on this arcade.', 403);
+      if (arksMode && avatar !== now.avatar) throw fail('Change your avatar on your ARKS ID account page.', 403);
+      if (arksMode && (body.boardShow !== undefined || body.initials !== undefined)) throw fail('Change how you show on the leaderboards on your ARKS ID account page.', 403);
       const show = body.boardShow === undefined ? now.board_show : body.boardShow === 'initials' ? 'initials' : 'name';
       let initials = body.initials === undefined ? now.initials : String(body.initials || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (initials && !INITIALS_RE.test(initials)) throw fail('Initials are 1 to 3 letters or numbers.');

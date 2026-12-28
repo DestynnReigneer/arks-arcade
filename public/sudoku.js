@@ -264,7 +264,7 @@
       }
     }
     cover(`Today's ${LABEL[lv]} puzzle`,
-      `Everyone gets the same ${LABEL[lv]} puzzle today. The clock starts when you ${TvPlay.on ? 'press OK on' : 'tap'} Start, and you can pause it whenever you need to.`, 'Start', begin);
+      `Everyone gets the same ${LABEL[lv]} puzzle today. The clock starts when you ${TvPlay.on ? 'press OK on' : 'tap'} Start.`, 'Start', begin);
   }
 
   const NOT_HERE = 'Your puzzle didn\'t load. Check your connection, then try again.';
@@ -366,7 +366,7 @@
       took(r);
       for (const k of Object.keys(marks)) if (marks[k] === 'wrong') delete marks[k];
       for (const i of r.wrong) marks[i] = 'wrong';
-      toast(r.wrong.length ? `${r.wrong.length} number${r.wrong.length === 1 ? ' is' : 's are'} wrong. They're marked in red with a little ✕.`
+      toast(r.wrong.length ? `${r.wrong.length} number${r.wrong.length === 1 ? ' is' : 's are'} wrong. ${r.wrong.length === 1 ? 'It\'s' : 'They\'re'} marked in red with a little ✕.`
         : 'Everything you\'ve filled in so far is right. Nice!', 3500);
     } catch (e) { toast(e.message); }
     busy = false;
@@ -384,7 +384,7 @@
       grid[r.index] = r.value; notes[r.index] = 0; marks[r.index] = 'hinted';
       for (const p of PEERS[r.index]) notes[p] &= ~(1 << r.value);
       sel = r.index;
-      toast(r.fixing ? `That square should be a ${r.value}. It's fixed now.` : `Here's a ${r.value} for you.`);
+      toast(r.fixing ? `That square should be ${r.value === 8 ? 'an' : 'a'} ${r.value}. It's fixed now.` : `Here's ${r.value === 8 ? 'an' : 'a'} ${r.value} for you.`);
     } catch (e) { toast(e.message); }
     busy = false;
     changed();
@@ -430,7 +430,7 @@
   function helpLine(r) {
     const bits = [];
     if (r.hints) bits.push(`${r.hints} hint${r.hints === 1 ? '' : 's'}`);
-    if (r.checks) bits.push(`${r.checks} board check${r.checks === 1 ? '' : 's'}`);
+    if (r.checks) bits.push(`${r.checks} check${r.checks === 1 ? '' : 's'}`);
     if (r.mistakes) bits.push(`${r.mistakes} mistake${r.mistakes === 1 ? '' : 's'} shown`);
     return bits.length ? bits.join(', ') : '';
   }
@@ -443,13 +443,13 @@
     ArcadeEnd.show({
       title: `${LABEL[lv]} puzzle solved! 🎉`,
       score: clock(run.timeMs),
-      detail: help ? `${clock(run.timeMs - run.penaltyMs)} solving, plus ${clock(run.penaltyMs)} for help (${help}).` : 'No help used. That\'s a clean solve!',
+      detail: help ? `You solved it in ${clock(run.timeMs - run.penaltyMs)}, and help added ${clock(run.penaltyMs)} (${help}).` : 'No help used. That\'s a clean solve!',
       save: run.saved || run.unscored ? null : async who => {
         const r = await api(`/api/sudoku/run/${id}/save`, who);
         if (run && run.runId === id) run.saved = true;
         return { rank: r.dayRank, where: `in ${LABEL[lv]} for today`, id: r.id };
       },
-      noSave: run.saved ? 'Your time is on the board.' : "Just for fun, this try won't be scored",
+      noSave: run.saved ? 'Your time is on the leaderboard.' : "Just for fun, this try won't be scored",
       scores: timesBoard(lv),
       // One puzzle a level each day, so there's no Play again: the next level is the way on.
       extra: { label: 'Try another level', run: () => {
@@ -604,10 +604,10 @@
       emoji: '📅', title: 'One puzzle a day',
       html: `<p>Every level gets a new puzzle at midnight, and it's the <b>same puzzle for everyone</b>, so the family can race each other.</p>
         <table>
-          <tr><td>👪 Family</td><td>Lots of numbers to start with. Great for kids.</td></tr>
-          <tr><td>🙂 Easy</td><td>Fewer numbers to start with.</td></tr>
-          <tr><td>🤔 Medium</td><td>You'll need pencil marks to find pairs that rule out other numbers.</td></tr>
-          <tr><td>🔥 Hard</td><td>Even pairs aren't enough. Expect to think hard and use plenty of notes.</td></tr>
+          <tr><td>👪 Family</td><td>Starts with lots of numbers already filled in, so it's great for kids.</td></tr>
+          <tr><td>🙂 Easy</td><td>Starts with fewer numbers filled in.</td></tr>
+          <tr><td>🤔 Medium</td><td>You'll need pencil marks to solve this one.</td></tr>
+          <tr><td>🔥 Hard</td><td>This is the toughest one. You'll need plenty of pencil marks.</td></tr>
         </table>`
     },
     {

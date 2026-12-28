@@ -160,12 +160,12 @@
   // run has really been going by the server's clock (plus a little slack).
   // Anything a real player couldn't have sent is refused rather than scored.
   function replay(seed, taps, { maxMs = Infinity } = {}) {
-    if (!Array.isArray(taps)) throw fail('The taps did not come through right.');
-    if (taps.length > RULES.MAX_TAPS) throw fail('That is more taps than a run can have.');
+    if (!Array.isArray(taps)) throw fail('The taps didn\'t come through right.');
+    if (taps.length > RULES.MAX_TAPS) throw fail('That\'s more taps than a run can have.');
     const s = create(seed);
     let prev = -Infinity;
     for (const t of taps) {
-      if (!Number.isInteger(t) || t < 0) throw fail('The taps did not come through right.');
+      if (!Number.isInteger(t) || t < 0) throw fail('The taps didn\'t come through right.');
       if (t < prev + RULES.MIN_TAP_GAP_MS) throw fail('Those taps are closer together than anyone can tap.');
       if (t > maxMs) throw fail('Those taps go on longer than the run did.');
       prev = t;

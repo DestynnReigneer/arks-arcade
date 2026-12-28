@@ -60,7 +60,7 @@
     const btn = el.querySelector('button');
     if (removed) {
       btn.textContent = 'Put back';
-      btn.onclick = () => act(`/${$('boardsGame').value}/${r.id}/restore`, `${who}'s score is back on the board.`);
+      btn.onclick = () => act(`/${$('boardsGame').value}/${r.id}/restore`, `${who}'s score is back on the leaderboard.`);
     } else {
       btn.textContent = 'Remove';
       btn.className = 'danger';
@@ -73,7 +73,7 @@
           return;
         }
         disarm();
-        act(`/${$('boardsGame').value}/${r.id}/remove`, `${who}'s score is off the board. It's in the list below if you want it back.`);
+        act(`/${$('boardsGame').value}/${r.id}/remove`, `${who}'s score is off the leaderboard. It's in the list below if you want it back.`);
       };
     }
     return el;
@@ -106,10 +106,10 @@
       const r = await api(`/${g.id}?${q}`);
       list.innerHTML = '';
       gone.innerHTML = '';
-      if (!r.rows.length) list.innerHTML = '<p class="admin-note">There are no scores on this board yet.</p>';
+      if (!r.rows.length) list.innerHTML = '<p class="admin-note">There are no scores on this leaderboard yet.</p>';
       for (const x of r.rows) list.appendChild(row(x, r.unit, false));
-      if (r.rows.length >= 100) list.insertAdjacentHTML('beforeend', '<p class="admin-note">This shows the best 100. Pick a day to see the rest of that day\'s scores.</p>');
-      if (!r.removed.length) gone.innerHTML = '<p class="admin-note">Nothing has been taken off this board.</p>';
+      if (r.rows.length >= 100) list.insertAdjacentHTML('beforeend', '<p class="admin-note">This only shows the top 100. Pick a day to see the rest of that day\'s scores.</p>');
+      if (!r.removed.length) gone.innerHTML = '<p class="admin-note">Nothing has been removed from this leaderboard.</p>';
       for (const x of r.removed) gone.appendChild(row(x, r.unit, true));
     } catch (e) { list.textContent = ''; say(e.message, false); }
   }

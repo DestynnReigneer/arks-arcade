@@ -188,7 +188,8 @@ function createBackups({ db, dbFile, dir, keep = KEEP, now = Date.now, log = msg
     if (!on) return false;
     const last = newest();
     if (last && last.at >= lastDue(now())) return false;
-    if (error && triedAt !== null && now() - triedAt < RETRY_MS) return false;
+    // (Either way from now, in case the clock was ahead for that try.)
+    if (error && triedAt !== null && Math.abs(now() - triedAt) < RETRY_MS) return false;
     return run();
   }
 

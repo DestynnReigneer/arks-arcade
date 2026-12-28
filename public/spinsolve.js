@@ -367,7 +367,7 @@
     requestAnimationFrame(() => Host.home());
     if (st.phase === 'roundover') {
       const lost = solo() && S.strikes >= MAX_STRIKES;
-      return showRound(lost ? '😵' : '🎉', lost ? 'Three strikes!' : `${p.name} solved it!`, lost ? 'This round banks nothing.' : '', 0);
+      return showRound(lost ? '😵' : '🎉', lost ? 'Three strikes!' : `${p.name} solved it!`, lost ? 'You don\'t get any money for this round.' : '', 0);
     }
     if (st.phase === 'letter' && typeof st.wedge === 'number') {
       // The wheel had already stopped: the letter is still owed, with a full clock.
@@ -1334,7 +1334,7 @@
     render();
     Host.pose('oops', 2000);
     Host.talk('Three strikes! Here\'s the answer.');
-    showRound('😵', 'Three strikes!', 'This round banks nothing.');
+    showRound('😵', 'Three strikes!', 'You don\'t get any money for this round.');
   }
 
   function showRound(emoji, title, hint, delay = 700) {
@@ -1386,7 +1386,7 @@
         const headers = { ...pinHeaders(), ...(who.profileToken ? { 'X-Profile-Token': who.profileToken } : {}) };
         const r = await api(`/api/spinsolve/run/${run}/save`, { name: who.name, avatar: who.avatar, playedBy: who.playedBy }, headers);
         forgetRun();
-        return { rank: r.rank, id: r.id, where: board === 'adult' ? 'on the Adult board' : 'on the board' };
+        return { rank: r.rank, id: r.id, where: board === 'adult' ? 'on the Adult leaderboard' : 'on the leaderboard' };
       } : null,
       noSave: solo() ? 'Guess the... what\'s that say?? Huh.. So yeah, Guess the puzzle and get on the board.' : '',
       scores: {
@@ -1934,7 +1934,7 @@
     },
     {
       emoji: '⏱️', title: 'The timer and the puzzles',
-      html: `<p><b>Turn timer:</b> choose 30 to 90 seconds, or Off, before you start. It only runs when you owe a letter or an answer. If you run out of time, your turn ends.</p>
+      html: `<p><b>Turn timer:</b> choose 30 to 90 seconds, or Off, before you start. It only runs while you're picking a letter or typing your answer. If you run out of time, your turn ends.</p>
         <p><b>Puzzles:</b> play them all, or pick one theme pack. <b>Family</b> is for everyone. <b>Cheeky</b>, <b>Spicy</b> and <b>Filthy</b> are for adults.</p>
         <p><b>Sound off?</b> Everything you'd hear also shows on the screen.</p>`
     }

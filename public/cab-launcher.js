@@ -17,25 +17,25 @@
   function zone(front) { return front.concat(ZONE); }
   function without(gates, from, to) { return gates.filter(function (g) { return g[0] < from || g[0] > to; }); }
   var LEVELS = [
-    { name: 'The Classic', note: 'The jackpot is near the far end, like the real machine.', gates: FAR },
+    { name: 'The Classic', note: 'The jackpot is near the far end of the lane.', gates: FAR },
     { name: 'Middle Ground', note: 'The jackpot moved to the middle of the lane.', gates: MID },
     { name: 'Short Stop', note: 'The jackpot is close, so go easy on the pull.', gates: SHORT },
     { name: 'The Ramp', note: 'A ramp before the jackpot eats your speed.', ramp: [12.3, 15.3, 0.7], gates: RAMPFAR },
     { name: 'Headwind', note: 'A fan at the far end blows down the lane, and it gusts. Watch the fan and launch when it slows.', wind: [8, 2.4], gates: FAR },
     { name: 'Middle Beads', note: 'Bead curtains hang in front of a middle jackpot.', beads: [6.65, 8.75], gates: MID },
     { name: 'Middle Ramp', note: 'A ramp sits right in front of a middle jackpot.', ramp: [6.2, 9.2, 0.55], gates: without(MID, 6, 9.4) },
-    { name: 'Middle Potholes', note: 'Potholes on the way to a middle jackpot. Roll over one too slowly and the ball drops in.', holes: [4.55, 6.65, 8.75], gates: MID },
-    { name: 'Far Potholes', note: 'Potholes all the way up to the far jackpot.', holes: [7.6, 12.4, 17.2], gates: FAR },
+    { name: 'Middle Potholes', note: 'There are potholes on the way to a middle jackpot. Roll over one too slowly and the ball drops in.', holes: [4.55, 6.65, 8.75], gates: MID },
+    { name: 'Far Potholes', note: 'There are potholes all the way up to the far jackpot.', holes: [7.6, 12.4, 17.2], gates: FAR },
     { name: 'Goldilocks', note: 'The jackpot slides between the middle and the far end, and stops where it is when you launch.', zone: GOLD, gates: zone([[3.5, 5], [6, 10], [8.5, 15], [10.4, 20]]) },
-    { name: 'Goldilocks Ramp', note: 'The sliding jackpot, with a ramp to climb first.', zone: GOLD, ramp: [5.4, 8.2, 0.55], gates: zone([[3.5, 5], [9.4, 15], [10.4, 20]]) },
-    { name: 'Goldilocks Potholes', note: 'The sliding jackpot, with potholes on the way.', zone: GOLD, holes: [7.3, 9.45], gates: zone([[3.5, 5], [6, 10], [8.5, 15], [10.4, 20]]) },
-    { name: 'Goldilocks Beads', note: 'The sliding jackpot, behind two bead curtains.', zone: GOLD, beads: [7.25, 9.45], gates: zone([[3.5, 5], [6, 10], [8.5, 15], [10.4, 20]]) },
+    { name: 'Goldilocks Ramp', note: 'The jackpot slides, and there\'s a ramp to climb first.', zone: GOLD, ramp: [5.4, 8.2, 0.55], gates: zone([[3.5, 5], [9.4, 15], [10.4, 20]]) },
+    { name: 'Goldilocks Potholes', note: 'The jackpot slides, and there are potholes on the way.', zone: GOLD, holes: [7.3, 9.45], gates: zone([[3.5, 5], [6, 10], [8.5, 15], [10.4, 20]]) },
+    { name: 'Goldilocks Beads', note: 'The jackpot slides behind two bead curtains.', zone: GOLD, beads: [7.25, 9.45], gates: zone([[3.5, 5], [6, 10], [8.5, 15], [10.4, 20]]) },
     { name: 'Middle Headwind', note: 'The fan is back, blowing at a middle jackpot.', wind: [5, 2.0], gates: MID },
-    { name: 'Ramp and Potholes', note: 'Potholes before and after the ramp.', ramp: [12.3, 15.3, 0.7], holes: [7.6, 17.1], gates: RAMPFAR },
-    { name: 'Beads in the Wind', note: 'A bead curtain and the fan, with the jackpot at the far end.', beads: [14.8], wind: [10, 1.6], gates: FAR },
-    { name: 'Short Stop Potholes', note: 'The close jackpot, with potholes right in front of it.', holes: [3.25, 4.7], gates: SHORT },
-    { name: 'Goldilocks Ramp and Potholes', note: 'The sliding jackpot, a ramp and a pothole.', zone: GOLD, ramp: [5.4, 8.2, 0.55], holes: [9.9], gates: zone([[3.5, 5], [9.4, 15], [10.4, 20]]) },
-    { name: 'Goldilocks Storm', note: 'The sliding jackpot, a bead curtain and the fan.', zone: GOLD, beads: [7.25], wind: [9, 1.5], gates: zone([[3.5, 5], [6, 10], [8.5, 15], [10.4, 20]]) },
+    { name: 'Ramp and Potholes', note: 'There are potholes before and after the ramp.', ramp: [12.3, 15.3, 0.7], holes: [7.6, 17.1], gates: RAMPFAR },
+    { name: 'Beads in the Wind', note: 'The jackpot is at the far end, a bead curtain is in the way and the fan blows at you.', beads: [14.8], wind: [10, 1.6], gates: FAR },
+    { name: 'Short Stop Potholes', note: 'The jackpot is close, with potholes right in front of it.', holes: [3.25, 4.7], gates: SHORT },
+    { name: 'Goldilocks Ramp and Potholes', note: 'The jackpot slides, and a ramp and a pothole are in the way.', zone: GOLD, ramp: [5.4, 8.2, 0.55], holes: [9.9], gates: zone([[3.5, 5], [9.4, 15], [10.4, 20]]) },
+    { name: 'Goldilocks Storm', note: 'The jackpot slides, a bead curtain is in the way and the fan blows at you.', zone: GOLD, beads: [7.25], wind: [9, 1.5], gates: zone([[3.5, 5], [6, 10], [8.5, 15], [10.4, 20]]) },
     { name: 'The Gauntlet', note: 'Everything at once: the sliding jackpot, a ramp, beads and a pothole. Clear it and you start over at The Classic.', zone: GOLD, ramp: [4.2, 6.9, 0.5], beads: [8.0], holes: [9.9], gates: zone([[3.2, 5], [7.4, 10], [8.9, 15], [10.4, 20]]) }
   ];
   var BALLS = 8, REFILL2 = 4, SET2 = 5, RAMP_G = 16, HOLE_V = 3, HOLE_COST = 1.0, BACK_G = 6;
@@ -340,8 +340,8 @@
         var to = this.lvIndex + 1; if (to >= LEVELS.length) { to = 0; this.lapped = true; }
         var refill = this.lapped || to >= SET2 ? REFILL2 : BALLS;
         this.levelUp = false; this.level++; this.ups++; this.left = refill; this.buildLevel(to); this.jackpot = JACK0; this.jackTex.redraw();
-        var msg = this.lv.name + '. ' + this.lv.note + ' Balls refilled to ' + refill + '.';
-        if (to === SET2 && !this.lapped) msg = 'The second set starts here, and a Super Bonus only refills half your balls from now on. ' + msg;
+        var msg = this.lv.name + '. ' + this.lv.note + ' You have ' + refill + ' balls.';
+        if (to === SET2 && !this.lapped) msg = 'From here on, a Super Bonus only refills half your balls. ' + msg;
         CAB.call('LEVEL ' + this.level, 'good', msg, 4); S.fx.lap(); this.st = 'ready';
       } else if (this.left <= 0) { this.st = 'done'; this.over = true; this.result = 'Reached level ' + this.level + ' with ' + this.score + ' points.'; CAB.call('GAME OVER', 'good', this.score + ' points', 2.4); }
       else this.st = 'ready';

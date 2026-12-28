@@ -45,7 +45,7 @@ ${tone}`;
     try {
       const s = await api('/summary');
       limits = s;
-      $('cluelessSummary').textContent = `Built-in family clues: ${s.starter.toLocaleString('en-US')} words. From packs: ${s.kids.toLocaleString('en-US')} words with Family clues and ${s.grownup.toLocaleString('en-US')} with Adult clues.`;
+      $('cluelessSummary').textContent = `Built-in family clues: ${s.starter.toLocaleString('en-US')} words. From packs: ${s.kids.toLocaleString('en-US')} words with Family clues and ${s.grownup.toLocaleString('en-US')} with Tricky clues.`;
     } catch (e) { $('cluelessSummary').textContent = e.message; }
   }
 

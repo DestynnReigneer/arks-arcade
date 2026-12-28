@@ -81,7 +81,7 @@ function parsePaste(text) {
   const pairs = [];
   if (/^[[{]/.test(raw)) {
     let data;
-    try { data = JSON.parse(raw); } catch { return { pairs, error: 'That looks like JSON but it doesn\'t read as JSON. Check for a missing comma or quote, or paste the WORD: clue lines instead.' }; }
+    try { data = JSON.parse(raw); } catch { return { pairs, error: 'That looks like JSON, but there\'s a mistake in it. Check for a missing comma or quote, or paste the WORD: clue lines instead.' }; }
     if (Array.isArray(data)) for (const e of data) pairs.push([e && e.word, e && e.clue]);
     else if (data && typeof data === 'object') for (const [w, c] of Object.entries(data)) pairs.push([w, c]);
     return { pairs };

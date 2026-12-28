@@ -202,7 +202,7 @@
       } else if (ev === 'over') {
         state = 'over';
         Blip.noise(0.3, 0.15);
-        shell.over({ score: g.score, board: 'classic', detail: `Reached level ${g.level + 1} (${E.levelName(g.level)}) · ${g.cleared} cleared`, lost: 'That ball flew past you!', delay: 600 });
+        shell.over({ score: g.score, board: 'classic', detail: `Reached level ${g.level + 1} (${E.levelName(g.level)})`, lost: 'That ball flew past you!', delay: 600 });
       } else if (ev === 'cleared') {
         state = 'cleared';
         Blip.tune([[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.25]], { type: 'square', volume: 0.06 });
@@ -507,11 +507,11 @@
       html: `<p>Plain bricks break in one hit. Outlined ones take two, gray metal takes three, and <b>gold</b> never breaks, so you don't have to clear it.</p>
         <p>Bricks with a ★ (and sometimes others) drop a power-up. Catch it with the paddle.</p>
         <table>
-          <tr><td>↔ Wide</td><td>A bigger paddle</td></tr>
-          <tr><td>⁂ Three balls</td><td>Every ball splits in three</td></tr>
-          <tr><td>🐢 Slow</td><td>The ball slows down</td></tr>
+          <tr><td>↔ Wide</td><td>Makes your paddle bigger</td></tr>
+          <tr><td>⁂ Three balls</td><td>Splits every ball into three</td></tr>
+          <tr><td>🐢 Slow</td><td>Slows the ball down</td></tr>
           <tr><td>🔥 Fireball</td><td>Smashes straight through bricks</td></tr>
-          <tr><td>♥ Life</td><td>One more life</td></tr>
+          <tr><td>♥ Life</td><td>Gives you one more life</td></tr>
         </table>`
     }
   ]);

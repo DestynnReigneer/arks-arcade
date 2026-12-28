@@ -413,10 +413,9 @@
     lastTick = null;
     groundKey = '';
     const m = E.MAPS[mapId];
-    const two = g.map.kind === 'fork' ? 'The road splits!' : g.map.kind === 'two' ? 'Two ways in!' : '';
     banner = thawed ? null : run
       ? { text: stepName(run.step), sub: levelName(level), t: 3.5 }
-      : { text: m.label, sub: `${levelName(level)} · ${two || 'Build a tower and the waves will come.'}`, t: 3 };
+      : { text: m.label, sub: levelName(level), t: 3 };
     shell.hideOver();
     document.body.dataset.state = state;
     btnKey = nextKey = barKey = '';
@@ -2264,15 +2263,15 @@
     {
       emoji: '🗺️', title: 'Campaign and Free Play',
       html: `<p>Each <b>Campaign</b> starts at level 1 and goes through its six maps, from Easy to Hard. Win a level to go on to the next, your score carries on; each map starts with its own gold and lives, but no towers. Your Campaign score saves after every level, so it's kept even if you stop partway.</p>
-        <p><b>Free Play</b> lets you pick any map and how hard it is. Easy gives you more lives, Hard tougher monsters and fewer lives. Hard is worth twice the points of Easy, and each map has its own leaderboard.</p>`
+        <p><b>Free Play</b> lets you pick any map and the difficulty. Easy gives you more lives. Hard gives you fewer, and the monsters are tougher. Hard is worth twice the points of Easy, and each map has its own leaderboard.</p>`
     },
     {
       emoji: '🏹', title: 'Towers',
       html: `<table>
-          <tr><td>🏹 Archer</td><td>Cheap and quick. Hits flyers.</td></tr>
+          <tr><td>🏹 Archer</td><td>Costs little, shoots fast and can hit 🦇 bats.</td></tr>
           <tr><td>💣 Cannon</td><td>Blasts a whole group, but can't hit 🦇 bats.</td></tr>
           <tr><td>❄️ Frost</td><td>Slows everything nearby. Great next to a bend.</td></tr>
-          <tr><td>⚡ Tesla</td><td>Lightning that jumps from monster to monster.</td></tr>
+          <tr><td>⚡ Tesla</td><td>Shoots lightning that jumps from monster to monster.</td></tr>
         </table>
         <p>Every tower is in the row under the wave button, lit up in gold once you have the gold for it. Pick an empty square and then a tower, or pick a tower first and then one of the squares that light up. Tap a tower on the map to <b>upgrade</b> it (twice) or <b>sell</b> it.</p>
         <div class="tut-tip">⛰️ Hills, rooftops and mesas are <b>higher ground</b>: a tower up top reaches farther.</div>`
@@ -2294,7 +2293,7 @@
       emoji: '⏱️', title: 'Waves come on their own',
       html: `<p>Wave 1 comes ${E.FIRST_BREAK} seconds after your first tower. After each wave you get a ${E.BREAK}-second break to build, then the next one starts by itself.</p>
         <p>Ready sooner? <b>Call the next wave now</b> for bonus gold: the earlier, the more. <b>+</b> speeds things up, and you can see what's coming next under the button.</p>
-        <div class="tut-tip">Watch out for <b>🛡️ knights</b> (tough armor: big hits work best) and the <b>👹 ogre</b> every 5th wave.</div>`
+        <div class="tut-tip"><b>🛡️ Knights</b> wear tough armor, so big hits work best on them. Watch out for the <b>👹 ogre</b> every 5th wave.</div>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => help.open());

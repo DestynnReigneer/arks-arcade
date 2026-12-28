@@ -166,7 +166,7 @@
     const leader = top ? `${top.name} leads with ${show(top.value, b.unit)}` : empty;
     name.append(el('small', '', leader));
     const r = view.you;
-    const rank = el('span', 'tr-rank' + (r && r.rank <= 3 ? ` r${r.rank}` : ''), r ? `You #${r.rank}` : 'Nothing to see here...');
+    const rank = el('span', 'tr-rank' + (r && r.rank <= 3 ? ` r${r.rank}` : ''), r ? `You're #${r.rank}` : 'Nothing to see here...');
     btn.append(name, rank, el('span', 'tr-caret', '▸'));
     const isOpen = open.has(key);
     btn.setAttribute('aria-expanded', String(isOpen));

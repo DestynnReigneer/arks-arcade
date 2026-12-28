@@ -186,7 +186,7 @@ function saveProgress(id, { grid, notes, marks, profileToken }, now = Date.now()
   if (run.finished_at) return { saved: false };
   const g = readGrid(grid).join('');
   const n = Array.isArray(notes) ? notes : [];
-  if (n.length && (n.length !== 81 || n.some(v => !Number.isInteger(v) || v < 0 || v > 1022))) throw fail('Those pencil marks do not look right.');
+  if (n.length && (n.length !== 81 || n.some(v => !Number.isInteger(v) || v < 0 || v > 1022))) throw fail('Those pencil marks don\'t look right.');
   const m = {};
   for (const [k, v] of Object.entries(marks && typeof marks === 'object' ? marks : {})) {
     const i = Number(k);
@@ -202,7 +202,7 @@ function saveProgress(id, { grid, notes, marks, profileToken }, now = Date.now()
 // dot) for an empty square.
 function readGrid(text, { full = false } = {}) {
   const s = String(text || '').replace(/\./g, '0');
-  if (!/^[0-9]{81}$/.test(s)) throw fail('That board does not look right.');
+  if (!/^[0-9]{81}$/.test(s)) throw fail('That board doesn\'t look right.');
   const g = s.split('').map(Number);
   if (full && g.includes(0)) throw fail('Fill every square first.');
   return g;
@@ -229,7 +229,7 @@ function cell(id, index, value, now = Date.now()) {
   const run = needRun(id);
   playing(run);
   const i = Number(index), v = Number(value);
-  if (!Number.isInteger(i) || i < 0 || i > 80 || !Number.isInteger(v) || v < 1 || v > 9) throw fail('That square does not look right.');
+  if (!Number.isInteger(i) || i < 0 || i > 80 || !Number.isInteger(v) || v < 1 || v > 9) throw fail('That square doesn\'t look right.');
   const p = puzzleFor(run.day, run.level);
   if (p.puzzle[i] !== '0') return { right: true, ...view(run, now) };
   const right = Number(p.solution[i]) === v;
@@ -264,7 +264,7 @@ function finish(id, grid, now = Date.now()) {
   if (g.join('') !== p.solution) throw fail('Not quite: something on the board isn\'t right yet. Keep looking!', 400, { solved: false });
   const played = playMs(run, now);
   const toFill = 81 - p.clues - run.hints;
-  if (played < toFill * MIN_MS_PER_SQUARE) throw fail('That was faster than anyone can fill in a puzzle, so it can\'t go on the board.', 400);
+  if (played < toFill * MIN_MS_PER_SQUARE) throw fail('That was faster than anyone can fill in a puzzle, so it can\'t go on the leaderboard.', 400);
   const timeMs = played + run.penalty_ms;
   db.db.prepare('UPDATE sudoku_runs SET finished_at = ?, time_ms = ? WHERE id = ?').run(now, timeMs, run.id);
   return view(getRun(run.id), now);
@@ -275,7 +275,7 @@ function finish(id, grid, now = Date.now()) {
 function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   const run = needRun(id);
   if (!run.finished_at) throw fail('Finish the puzzle first.', 409);
-  if (run.saved) throw fail('This time is already on the board.', 409);
+  if (run.saved) throw fail('This time is already on the leaderboard.', 409);
   if (run.unscored) throw fail('Just for fun, this try won\'t be scored', 409);
   // A time goes on the board as whoever played it: a profile's run only under that
   // profile, and a guest's run only under the guest's name (or, on a TV, the initials
@@ -286,7 +286,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   const onTv = !!playedBy && !!profile && isTv(profile.id);
   if (onTv && run.profile_id && profile.id !== run.profile_id) throw fail('This puzzle belongs to a different profile.', 403);
   if (!onTv && profile && run.profile_id && profile.id !== run.profile_id) throw fail('This puzzle belongs to a different profile.', 403);
-  if (!onTv && profile && !run.profile_id) throw fail('This puzzle was played as a guest, so it goes on the board under the guest\'s name.', 403);
+  if (!onTv && profile && !run.profile_id) throw fail('This puzzle was played as a guest, so it goes on the leaderboard under the guest\'s name.', 403);
   const as = boardWho({ profile, name, avatar, initials, playedBy, guestId });
   const ini = as.initials;
   const who = as.key;
@@ -294,7 +294,7 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   // The puzzle is the same all day, so only the first finish counts: a second
   // go, already knowing the answer, would always be faster.
   if (db.db.prepare('SELECT 1 FROM sudoku_scores WHERE day = ? AND level = ? AND who = ?').get(run.day, run.level, who)) {
-    throw fail(`You already have a time on the ${label} board for this day. Only your first finish of the day counts, because the puzzle stays the same all day.`, 409);
+    throw fail(`You already have a time on the ${label} leaderboard for this puzzle. Only your first finish counts.`, 409);
   }
   const first = firstPlace('sudoku', run.level);
   const info = db.db.prepare(`INSERT INTO sudoku_scores (day, level, who, initials, profile_id, profile_name, profile_avatar, time_ms, hints, checks, mistakes)
@@ -311,8 +311,8 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
     comm.safePost({
       trophy: { game: 'Sudoku', profileId: profile ? profile.id : null, name: shout, score: clock(run.time_ms), board: label, lost: first && first.profileId, url: '/sudoku.html' },
       kind: 'highscore', emoji: '🧩', game: 'sudoku',
-      title: `${shout} set the fastest Sudoku ${label} time ever`,
-      body: `${shout} solved a ${label} Sudoku in ${clock(run.time_ms)}, the quickest anyone has done it. Today's puzzle is waiting if you want a go.`
+      title: `${shout} set the fastest ${label} Sudoku time ever`,
+      body: `${shout} solved a ${label} Sudoku in ${clock(run.time_ms)}, the fastest time ever. Think you can beat it?`
     });
   }
   return { id: scoreId, dayRank, allRank, timeMs: run.time_ms };
@@ -348,7 +348,7 @@ function board({ level, scope = 'day', day, limit = 20 }) {
 const router = express.Router();
 const limiter = (limit, windowMin = 10) => rateLimit({
   windowMs: windowMin * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.' }
+  message: { error: 'Too many tries, wait a few minutes, then try again.' }
 });
 const startLimit = limiter(120), playLimit = limiter(1500), saveLimit = limiter(30);
 const body = req => req.body || {};

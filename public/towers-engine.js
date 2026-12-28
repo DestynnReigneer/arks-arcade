@@ -298,7 +298,7 @@
     },
     mine: {
       label: 'Tunnel Mountain', theme: 'mine', kind: 'one', waves: 25, gold: 210, hp: 0.9,
-      blurb: 'The road climbs to the mountain, goes through a tunnel and comes back down. Nothing reaches a monster inside the tunnel, so be ready where they come out. The ledges beside the tunnel are higher ground.',
+      blurb: 'The road climbs to the mountain, goes through a tunnel and comes back down. Nothing can reach monsters inside the tunnel, so be ready when they come out. The ledges beside the tunnel are higher ground.',
       routes: [[[-1, 7], [5, 7], [5, 2], [12, 2], [12, 7], [18, 7]]],
       tunnel: [[7, 2], [8, 2], [9, 2], [10, 2]],
       ground: [

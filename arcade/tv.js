@@ -148,7 +148,7 @@ function createTv({ arks, now = Date.now }) {
       try { r = await client.tvCall('/api/tv/unlock', me.sessionId); } catch { return res.status(502).json({ error: 'ARKS ID didn\'t answer. Try again in a moment.' }); }
       const d = r.data || {};
       if (r.status !== 200 || !/^[A-Z]{6}$/.test(String(d.userCode || '')) || !sameSite(d.unlockUrl, client.url)) {
-        return res.status(502).json({ error: 'ARKS ID couldn\'t make an unlock code just now. Try again in a moment.' });
+        return res.status(502).json({ error: 'ARKS ID couldn\'t make a QR code just now. Try again in a moment.' });
       }
       const adultMode = arks.noteAdultMode(me.account.user_id, d.adultMode);
       res.json({

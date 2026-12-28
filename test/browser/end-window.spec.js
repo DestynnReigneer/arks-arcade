@@ -199,7 +199,7 @@ test('Brick Breaker: the end window, with Back to setup', async ({ page }) => {
   // Paused, then the run ends the way the game ends it.
   await page.keyboard.press('p');
   await page.evaluate(() => window.ShellTest.over({ score: 140, board: 'classic', detail: 'Reached level 1' }));
-  await checkCard(page, { saved: new RegExp(`Saved as ${guest} · #\\d+ on the board`) });
+  await checkCard(page, { saved: new RegExp(`Saved as ${guest} · #\\d+ on the leaderboard`) });
   // (The game opened this card a moment ago; Enter only counts once it has been up a moment.)
   await page.keyboard.press('Escape');
   await page.locator('.ah-waffle').click();
@@ -224,7 +224,7 @@ test('Space Sharks: a game that is played ends in the window', async ({ page }) 
     g.bullets.push({ x: g.player.x, y: E.SHIP_Y, vx: 0, vy: 1 });
   });
   await expect(page.locator('body')).toHaveAttribute('data-state', 'over', { timeout: 10000 });
-  await checkCard(page, { saved: new RegExp(`Saved as ${guest} · #\\d+ on the board`) });
+  await checkCard(page, { saved: new RegExp(`Saved as ${guest} · #\\d+ on the leaderboard`) });
   await expect(card(page)).toContainText(/Cleared 0 stages and took out \d+ sharks?\. \d+% of your shots hit\./);
   expect(problems, problems.join('\n')).toEqual([]);
 });
@@ -336,7 +336,7 @@ test('Tumbler Rumble: a lock\'s words, the plain line for no pops, and today\'s 
   }).toPass({ timeout: 10000 });
   await expect(card(page)).toBeVisible({ timeout: 20000 });
   await expect(card(page).locator('.ew-title')).toHaveText('Locked out before you even started!');
-  await expect(card(page).locator('.ew-saved')).toHaveText('Pop one lock to get on the board.');
+  await expect(card(page).locator('.ew-saved')).toHaveText('Pop one lock to get on the leaderboard.');
   await expect(page.locator('body')).not.toContainText(/\bpins?\b/i);
   // Play again (Enter, once the card has been up a moment), then pop one lock and let the next one slip:
   // saved by itself for today.
@@ -689,7 +689,7 @@ test('Rambler solo: the round\'s results stay on the page under the window', asy
   await page.locator('#doneBtn').click();
   await expect(card(page)).toBeVisible({ timeout: 15000 });
   await expect(page.locator('#resultsScreen')).toBeVisible();
-  await checkCard(page, { plain: 'Find a word to get on the board.' });
+  await checkCard(page, { plain: 'Find a word to get on the leaderboard.' });
   await card(page).getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('#standings')).toBeVisible();
   await page.goBack();

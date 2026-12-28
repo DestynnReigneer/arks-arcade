@@ -111,7 +111,7 @@ Tone: ${LEVEL_TONE[level]} No slurs or hateful terms.`;
     const status = $('spinStatus');
     let parsed;
     try { parsed = JSON.parse($('spinJson').value); } catch {
-      return say(status, 'Invalid JSON — check for missing commas/quotes.', false);
+      return say(status, 'That isn\'t valid JSON. Check for missing commas or quotes.', false);
     }
     try {
       const r = await api('/packs', {

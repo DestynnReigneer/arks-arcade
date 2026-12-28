@@ -118,5 +118,5 @@ test('a guest with no name is told to sign in, and isn\'t asked for initials', a
   await runDino(page);
 
   expect(await shownBoxes(page)).toBe(0);
-  await expect(page.locator('.ew-card .ew-saved')).toHaveText('Sign in with ARKS ID to put your score on the board.');
+  await expect(page.locator('.ew-card .ew-saved')).toHaveText('Sign in with ARKS ID to put your score on the leaderboard.');
 });

@@ -122,7 +122,7 @@
       for (var i = 0; i < 3; i++) { x.fillStyle = i < (this.outs || 0) ? '#ff4d6d' : '#2a2a35'; x.beginPath(); x.arc(340 + i * 60, 160, 22, 0, 7); x.fill(); x.fillStyle = i < (this.strikes || 0) ? '#ffd23f' : '#2a2a35'; x.beginPath(); x.arc(580 + i * 60, 160, 22, 0, 7); x.fill(); }
       var on = this.on || [0, 0, 0], bx = 880, by = 150;
       [[bx + 55, by], [bx, by - 55], [bx - 55, by]].forEach(function (p, i) { x.save(); x.translate(p[0], p[1]); x.rotate(Math.PI / 4); x.fillStyle = on[i] ? '#ffd23f' : '#2a2a35'; x.fillRect(-20, -20, 40, 40); x.restore(); });
-      x.font = '700 28px Orbitron, sans-serif'; x.fillStyle = '#9fa4c4'; x.fillText(this.mph ? 'PITCH ' + this.mph + ' MPH' : 'BIG SWING', 400, 262); x.fillText('FIRST TO 10 RUNS WINS BIG', 760, 262);
+      x.font = '700 28px Orbitron, sans-serif'; x.fillStyle = '#9fa4c4'; x.fillText(this.mph ? 'PITCH ' + this.mph + ' MPH' : 'BIG SWING', 400, 262); x.fillText('SCORE 10 RUNS TO WIN BIG', 760, 262);
     },
     redraw: function () { if (this.boardTex) this.boardTex.redraw(); },
     reshuffle: function () { var t = CAB.shuffle(POOL.slice()); this.slots.forEach(function (sl, i) { sl.t = t[i]; var d = KINDS[t[i]]; sl.lb.set(d[0], d[1], d[2]); }); },

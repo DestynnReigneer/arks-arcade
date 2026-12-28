@@ -20,7 +20,7 @@ window.ramblerTutorial = Tutorial.create('rambler', [
   },
   {
     emoji: '💡', title: 'Coins and hints',
-    html: `<p>Pick a <b>profile</b> to earn <b>coins</b>, streaks and badges as you play.</p>
+    html: `<p>Sign in with <b>ARKS ID</b> to earn <b>coins</b>, streaks and badges as you play.</p>
       <p><b>Hint</b> spends coins to show you a word that's on the grid.</p>`
   }
 ]);

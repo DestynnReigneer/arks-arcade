@@ -554,7 +554,7 @@
       ctx.fillText('G A M E   O V E R', W / 2, 54);
       ctx.font = 'bold 12px ui-monospace, Menlo, Consolas, monospace';
       ctx.fillStyle = dim;
-      ctx.fillText(TvPlay.on ? 'PRESS OK ON RUN AGAIN' : 'TAP TO RUN AGAIN', W / 2, 84);
+      ctx.fillText(TvPlay.on ? 'PRESS OK ON PLAY AGAIN' : 'TAP TO RUN AGAIN', W / 2, 84);
     }
   }
 

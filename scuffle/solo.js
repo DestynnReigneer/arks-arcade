@@ -215,7 +215,7 @@ function start({ mode, dictionary, rounds, seconds, profileToken }, now = Date.n
       const g = games.get(had.game_id);
       // Picked up again: a clock left waiting (the page closed with the chart open) carries on.
       if (g) { g.touched = now; return hold(g.id, false, now); }
-      throw fail(`You've already played today's ${LIST_NAME[dict]} daily. Come back tomorrow for a new one; free play is open any time.`, 409);
+      throw fail(`You've already played today's ${LIST_NAME[dict]} daily. Come back tomorrow for a new one, or choose Free play.`, 409);
     }
   }
   const g = {
@@ -322,16 +322,16 @@ function stop(id, now = Date.now()) {
 function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
   const g = need(id);
   settle(g);
-  if (g.mode !== 'daily') throw fail('Only the daily set goes on the board.', 400);
+  if (g.mode !== 'daily') throw fail('Only the daily goes on the leaderboard.', 400);
   if (!g.finished) throw fail('Finish every round first.', 409);
-  if (g.saved) throw fail('This score is already on the board.', 409);
+  if (g.saved) throw fail('This score is already on the leaderboard.', 409);
   // Signed in, the profile; a guest, their name; a TV, the person picked on its end card.
   const as = boardWho({ profileToken, name, avatar, initials, playedBy, guestId });
   const { profile } = as;
   const ini = as.initials;
   const who = as.key;
   if (db.db.prepare('SELECT 1 FROM scuffle_scores WHERE day = ? AND dictionary = ? AND who = ?').get(g.day, g.dictionary, who)) {
-    throw fail(`You already have a score on today's ${LIST_NAME[g.dictionary]} board. Only your first go counts, because the letters stay the same all day.`, 409);
+    throw fail(`You already have a score on today's ${LIST_NAME[g.dictionary]} leaderboard. Only your first try counts.`, 409);
   }
   // Counted from what the server recorded for each round.
   let words = 0, fulls = 0, best = '';
@@ -358,8 +358,8 @@ function save(id, { initials, name, avatar, profileToken, playedBy, guestId }) {
     comm.safePost({
       trophy: { game: 'Shuffle Scuffle', profileId: profile ? profile.id : null, name: shout, score: comm.many(g.total, 'point'), board: `${LIST_NAME[g.dictionary]} words, all time`, lost: first && first.profileId, url: '/scuffle.html' },
       kind: 'highscore', emoji: '🔀', game: 'scuffle',
-      title: `${shout} set the best Shuffle Scuffle ${LIST_NAME[g.dictionary]} daily score ever`,
-      body: `${shout} scored ${g.total.toLocaleString('en-US')} on the ${LIST_NAME[g.dictionary]} daily set, the highest anyone has managed. Today's letters are waiting if you want a go.`
+      title: `${shout} took 1st place on the Shuffle Scuffle ${LIST_NAME[g.dictionary]} daily`,
+      body: `${shout} just set the top score on the ${LIST_NAME[g.dictionary]} daily with ${comm.many(g.total, 'point')}. Think you can beat it?`
     });
   }
   keep(g);
