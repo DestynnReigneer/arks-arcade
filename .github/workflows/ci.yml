@@ -129,6 +129,16 @@ jobs:
               owners=$(docker exec arcade2 sh -c 'stat -c %u /proc/1 /proc/$(pgrep -x node)' | sort -u | xargs)
               echo "process owners: $owners"
               [ "$owners" = "1000" ] || { echo "nothing may run as root"; exit 1; }
+              # The first nightly backup comes a minute after the start.
+              for j in $(seq 1 50); do
+                made=$(sudo find "$RUNNER_TEMP/data/backups" -name 'arcade-*.db' 2>/dev/null | head -1)
+                [ -n "$made" ] && break
+                sleep 2
+              done
+              [ -n "$made" ] || { echo "no backup was made"; docker logs arcade2; exit 1; }
+              about=$(sudo stat -c '%u:%g %a' "$made")
+              echo "$(basename "$made"): $about"
+              [ "$about" = "1000:1000 600" ] || exit 1
               exit 0
             fi
             [ "$status" = "unhealthy" ] && break

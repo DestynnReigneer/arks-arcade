@@ -1,12 +1,13 @@
 {
-  "kit": "909261b06ec8 (2026-12-26)",
+  "kit": "3fe69016ee4c (2026-12-28)",
   "files": {
     "kit/version.js": "e56d4939ea224ba25bf93bc6de6f4ba544b4c5431249ce2e543c3ce909214ad4",
+    "kit/backup.js": "9bf50454fb0879efc485d08309a69414c78104ad3912b56d84565f4cc999c6e1",
     "kit/burst-limit.js": "388fe82828c68bec3b60e4c20ba46aed6e2d2d76cbeee46fede2972c7608d717",
     "kit/security.js": "e5ade43328734bd04e77b7eb59fdd17ec75f15b4b5db0775c3ccaacfc95df65c",
     "kit/feedback.js": "6b7d7d7b75d95b6c5e1776bd5520dca03dad8b304add078018c6e8e11890bb58",
     "kit/feedback-relay.js": "ad37d2812839af50a797aa9367994fb9a984ba3f13f56ac09004bba4ce73bcc9",
-    "kit/status-report.js": "76b6f00e0dbaa5d71ffb64b896f99ad0a3d434d5064b13b649390c9703d00bd4",
+    "kit/status-report.js": "bfd77b29b889bc0a105b5cce0b071824e00b42d6e6f08b3c709f1112dce10ca6",
     "kit/switches.js": "623c0c04b38c7b692b5d1d2622f1657af5231b71758c028f8129ec284aa43ecb",
     "kit/bell-server.js": "385d1e1944aa519cc23a7ff7c3792be1aefd14e466a191b1f53b348c41b1cec1",
     "public/dock.js": "e09372930c4157b3cc2d40a4a3e890f7c50440e1abbfe19e4f0b904ee1f7edc5",

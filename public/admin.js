@@ -305,6 +305,38 @@ ${theme.words.join(', ')}`;
     }
   }
 
+  // Under it: when the last nightly backup was made, in red when it's been too long.
+  const sizeOf = n => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+  function dayAndTime(ms) {
+    const d = new Date(ms);
+    const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const daysAgo = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86400000);
+    if (daysAgo === 0) return `today at ${time}`;
+    if (daysAgo === 1) return `yesterday at ${time}`;
+    return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at ${time}`;
+  }
+  function backupWords(b) {
+    const said = [];
+    if (b.at) said.push(`Last backup: ${dayAndTime(b.at)} (${sizeOf(b.bytes)}).`);
+    if (b.late) said.push(b.at ? 'That\'s more than two days ago.' : 'There\'s no backup yet.');
+    else if (!b.at && !b.error) said.push('The first backup is made about a minute after the arcade starts.');
+    if (b.error) said.push(`${b.error} The arcade tries again every hour.`);
+    if (b.copiedAt) said.push(`Last copied off this server: ${dayAndTime(b.copiedAt)}.`);
+    if (b.copyLate) said.push('That\'s more than two days ago, so check the script that copies them.');
+    return said.join(' ');
+  }
+  async function loadBackup() {
+    const line = document.getElementById('backupLine');
+    if (!line) return;
+    try {
+      const b = await apiGet('/api/admin/backup');
+      line.textContent = backupWords(b);
+      line.classList.toggle('late', !!(b.late || b.error || b.copyLate));
+    } catch (e) {
+      line.textContent = '';
+    }
+  }
+
   // ---- the way in (2026-11-11, the same in every ARKS app) ----
   // Signed in with an ARKS ID admin account: straight in, and the button in the
   // side menu is Exit (back to the arcade). Anyone else: the not-the-admin card,
@@ -320,7 +352,7 @@ ${theme.words.join(', ')}`;
     lockScreen.classList.add('hidden');
     adminContent.classList.remove('hidden');
     lockBtn.textContent = ways.signedIn ? '↩ Exit to the arcade' : '🔒 Lock admin panel';
-    await Promise.all([loadRequests(), loadThemes(), loadVersion()]);
+    await Promise.all([loadRequests(), loadThemes(), loadVersion(), loadBackup()]);
   }
 
   async function showNope() {

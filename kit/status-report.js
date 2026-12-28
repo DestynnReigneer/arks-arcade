@@ -18,11 +18,12 @@
 // app secret and its tests' pretend ARKS ID all stay in the app. ARKS ID uses
 // collectStatus() for its own numbers and never reports to itself.
 //
-// collectStatus({ dbFile })
+// collectStatus({ dbFile, backup })
 //   -> { version, commit, built, node, dbBytes, diskFreeBytes, diskTotalBytes, uptimeSec }
-//   Any number it can't work out is null.
+//   Any number it can't work out is null. With `backup` (the status function
+//   of kit/backup.js) there's a `backup` too, saying how the nightly ones go.
 //
-// createStatusReporter({ call, dbFile, now, log })
+// createStatusReporter({ call, dbFile, backup, now, log })
 //   call    async (path, body) -> { status, data }, where path is '/status' or
 //           '/event' (what comes after /api/app). It throws when ARKS ID can't
 //           be reached.
@@ -62,7 +63,7 @@ function disk(dbFile) {
   }
 }
 
-function collectStatus({ dbFile } = {}) {
+function collectStatus({ dbFile, backup = null } = {}) {
   const v = version();
   const d = disk(dbFile);
   return {
@@ -73,11 +74,12 @@ function collectStatus({ dbFile } = {}) {
     dbBytes: dbBytes(dbFile),
     diskFreeBytes: d.free,
     diskTotalBytes: d.total,
-    uptimeSec: Math.round(process.uptime())
+    uptimeSec: Math.round(process.uptime()),
+    ...(backup ? { backup: backup() } : {})
   };
 }
 
-function createStatusReporter({ call, dbFile, now = Date.now, log = msg => console.warn(msg) }) {
+function createStatusReporter({ call, dbFile, backup = null, now = Date.now, log = msg => console.warn(msg) }) {
   const waiting = [];
   let told = '';
   // One line in the log when something changes, not one every five minutes.
@@ -98,7 +100,7 @@ function createStatusReporter({ call, dbFile, now = Date.now, log = msg => conso
   async function report() {
     await sendEvents();
     let r;
-    try { r = await call('/status', collectStatus({ dbFile })); } catch (err) {
+    try { r = await call('/status', collectStatus({ dbFile, backup })); } catch (err) {
       say(`The status report couldn't reach ARKS ID (${err.message}). It will try again in a few minutes.`);
       return false;
     }

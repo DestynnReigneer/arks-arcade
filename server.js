@@ -89,6 +89,11 @@ adminSession.useNotify(text => { notifyText(text).catch(() => {}); });
 // Which build is running, for the line at the bottom of the admin page.
 const { version } = require('./kit/version');
 app.get('/api/admin/version', requireAdmin, (req, res) => res.json(version()));
+// A copy of the database every night at 3, into data/backups (kit/backup.js),
+// and when the last one was made, for the line under that.
+const backups = require('./kit/backup').createBackups({ db: require('./db').db, dbFile: require('./db').db.location() });
+if (process.env.NODE_ENV !== 'test') backups.start();
+app.get('/api/admin/backup', requireAdmin, (req, res) => res.json(backups.status()));
 
 // ---- Optional: signing in through ARKS ID (arcade/arksid.js) ----
 // Off unless ARKS_ID_URL and ARKS_ID_SECRET are set. With it on, profiles,
@@ -110,10 +115,11 @@ if (arks) {
   const relay = require('./kit/feedback-relay').createRelay({ db: require('./db').db, call: (method, p, body) => arks.client.appFeedback(method, p, body) });
   relay.start();
   // Every five minutes, tell ARKS ID which build is running, how long it has
-  // been up, the database size and the free disk space, for the status page
+  // been up, the database size, the free disk space and how the nightly
+  // backups are going, for the status page
   // in its admin console (kit/status-report.js).
   const dbFile = require('./db').db.location();
-  require('./kit/status-report').createStatusReporter({ dbFile, call: (p, body) => arks.client.appReport(p, body) }).start();
+  require('./kit/status-report').createStatusReporter({ dbFile, backup: backups.status, call: (p, body) => arks.client.appReport(p, body) }).start();
   comm.setInbox({ relay, current: arks.current, url: arks.client.url });
   // Game switches and the banner from ARKS ID's admin console
   // (arcade/switches.js): the list of games goes now, and again when it changes.

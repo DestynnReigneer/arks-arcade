@@ -63,6 +63,7 @@ const SUITES = [
   ['trophies', require('./trophies.test.js')],
   ['cabinet', require('./cabinet.test.js')],
   ['housekeeping', require('./housekeeping.test.js')],
+  ['backup', require('./backup.test.js')],
   ['boards', require('./boards.test.js')],
   ['tv', require('./tv.test.js')],
   ['tv-idle', require('./tv-idle.test.js')],
