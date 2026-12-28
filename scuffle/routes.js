@@ -29,7 +29,7 @@ function nextMidnight(now = new Date()) {
 }
 
 const router = express.Router();
-const limiter = (limit, windowMin = 10, message = 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.') =>
+const limiter = (limit, windowMin = 10, message = 'Too many tries, wait a few minutes, then try again.') =>
   rateLimit({ windowMs: windowMin * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false, message: { error: message } });
 // (statusLimit: the page only reads this, each time it opens and when someone else is picked.)
 const startLimit = limiter(120), statusLimit = limiter(600), wordLimit = limiter(3000), saveLimit = limiter(30);

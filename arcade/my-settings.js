@@ -64,7 +64,7 @@ function set(profileId, name, value, at = Date.now()) {
 const router = express.Router();
 const limit = rateLimit({
   windowMs: 10 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.' }
+  message: { error: 'Too many tries, wait a few minutes, then try again.' }
 });
 
 router.use('/:name', limit, (req, res, next) => {

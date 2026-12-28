@@ -109,7 +109,7 @@ test('holding a Continue row asks before leaving the game, then takes it off', a
   // Giving up today's Sudoku.
   await items.nth(1).click({ button: 'right' });
   await card.getByRole('menuitem', { name: /Give up today's puzzle/ }).click();
-  await expect(card).toContainText("Give up today's Easy Challenge? It comes off your list, and today's time won't go on the board.");
+  await expect(card).toContainText("Give up today's Easy Challenge? It comes off your list, and today's time won't go on the leaderboard.");
   await card.getByRole('button', { name: 'Give up', exact: true }).click();
   await expect(items).toHaveCount(1);
   expect(sent).toEqual({ game: 'sudoku', ref: 'easy' });

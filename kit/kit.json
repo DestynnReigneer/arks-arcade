@@ -1,9 +1,9 @@
 {
-  "kit": "8d9ec588e53a (2026-12-28)",
+  "kit": "7423b91c7710 (2026-12-28)",
   "files": {
     "kit/version.js": "e56d4939ea224ba25bf93bc6de6f4ba544b4c5431249ce2e543c3ce909214ad4",
-    "kit/backup.js": "10170751aef17a25ef51fc042ed979a0b2bedb6c390a37c773262540f170821f",
-    "kit/burst-limit.js": "388fe82828c68bec3b60e4c20ba46aed6e2d2d76cbeee46fede2972c7608d717",
+    "kit/backup.js": "4d393cd4e33bab0ad84ed7127b341e87ead1cd1007b290491b8297fb8d70032f",
+    "kit/burst-limit.js": "12fa2e8eb91f3f9c33e601083735cc8eab84c710ae3906f7b285da5c0e54e9f9",
     "kit/security.js": "e5ade43328734bd04e77b7eb59fdd17ec75f15b4b5db0775c3ccaacfc95df65c",
     "kit/feedback.js": "6b7d7d7b75d95b6c5e1776bd5520dca03dad8b304add078018c6e8e11890bb58",
     "kit/feedback-relay.js": "ad37d2812839af50a797aa9367994fb9a984ba3f13f56ac09004bba4ce73bcc9",
@@ -17,7 +17,7 @@
     "public/banner.css": "e52eb331dae9332c2866b8c7807685c399dcec9551d93b2f4b8e5b9e5960dd51",
     "public/longpress.js": "2d8079357e0c88dc9ed348710f6b482851df922c2cbf2f51bb352f48e5280307",
     "public/longpress.css": "088de1d7e1953f12d460f14e17ffa0b33b1194c1f92f44a0ebb4ad2b8e5eb0bc",
-    "public/waffle.js": "df2de638d342c17fe3679dabe9b65a60a7f37177bdf322ddddab796e9d4b383e",
+    "public/waffle.js": "a57d79af9c604c2a1a0f7a6f81ecd577baf06231569c0317235258337936a1c5",
     "public/waffle.css": "da98ba91eb7c07156b1a1dc68ff2363141212cb3d00d0dc258f22ac3fd72699e",
     "public/bell.js": "34c7bd4451be5b469a0c378cff56fa3453ec0e84fcd7d5618f9908e03d8197c3",
     "public/bell.css": "740a2bf23705883906bdc0acabc4c594451e570f19749652c90a0f7d58cfa69f",

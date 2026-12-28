@@ -86,12 +86,12 @@
       $('feedbackTabs').before(box);
     }
     box.innerHTML = '<p></p><p data-waiting></p><a target="_blank" rel="noopener">Open ARKS ID\'s admin console</a><p class="fb-inbox-sub"></p>';
-    box.querySelector('p').textContent = 'Feedback now lives in ARKS ID\'s admin console. When someone taps the little bug here, their note goes there, next to the notes from your other apps, and you answer it there. Your reply reaches them under My feedback here in the arcade.';
+    box.querySelector('p').textContent = 'New feedback goes to ARKS ID\'s admin console, and that\'s where you answer it. They see your reply under My feedback in the arcade.';
     const waiting = box.querySelector('[data-waiting]');
     if (inbox.waiting) waiting.textContent = `${inbox.waiting} ${inbox.waiting === 1 ? 'note is' : 'notes are'} waiting to go to ARKS ID because it couldn't be reached. The arcade tries again every minute, so you don't need to do anything.`;
     else waiting.remove();
     box.querySelector('a').href = inbox.url;
-    box.querySelector('.fb-inbox-sub').textContent = 'Below are the notes that came in before. They stay so you can still read them, with their screenshots and details, and you can still keep a note to self on each one, but they can\'t be answered, moved or deleted anymore.';
+    box.querySelector('.fb-inbox-sub').textContent = 'This is the older feedback. You can only read it and add a note to self.';
   }
 
   function renderFeedbackTabs(statuses, items) {
@@ -514,7 +514,7 @@
         body: JSON.stringify({ clip: $('clipPick').value, to: $('clipTo').value })
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'That did not work.');
+      if (!r.ok) throw new Error(d.error || 'That didn\'t work. Try again in a moment.');
       say($('clipMsg'), d.sent === 1 ? 'Sent. It plays the next time their screen is open.' : `Sent to ${d.sent} people. It plays the next time each of their screens is open.`);
     } catch (e) { say($('clipMsg'), e.message, false); }
   }
@@ -571,7 +571,7 @@
     if (home.arksId) {
       const note = document.createElement('p');
       note.className = 'admin-msg';
-      note.textContent = 'Games can also be turned on and off on the Switches page in ARKS ID\'s admin console, for everyone, for a role or for one person. A game set there follows ARKS ID. Every other game follows the buttons here.';
+      note.textContent = 'You can also turn games on and off on the Switches page in ARKS ID\'s admin console, for everyone, for a role or for one person. If you set a game there, the button here won\'t change it.';
       box.appendChild(note);
     }
   }
@@ -619,7 +619,7 @@
       row.style.flexWrap = 'wrap';   // the picture buttons go under the name on a phone
       const n = document.createElement('span'); n.textContent = `Car ${i + 1}`; n.style.minWidth = '48px';
       const name = document.createElement('input'); name.maxLength = 12; name.value = c.name; name.className = 'train-name'; name.setAttribute('aria-label', `Car ${i + 1}'s name`);
-      const kind = document.createElement('select'); kind.className = 'train-kind'; kind.setAttribute('aria-label', `How hard car ${i + 1} is`);
+      const kind = document.createElement('select'); kind.className = 'train-kind'; kind.setAttribute('aria-label', `Car ${i + 1}'s difficulty`);
       CAR_KINDS.forEach(([v, label]) => { const o = document.createElement('option'); o.value = v; o.textContent = label; o.selected = v === c.kind; kind.appendChild(o); });
       // What's in the car's circle on the station's light board: its 8-Bit character, or a picture in its place.
       const who = document.createElement('select'); who.className = 'train-character'; who.setAttribute('aria-label', `Car ${i + 1}'s character`);
@@ -710,7 +710,7 @@
         count.textContent = `${ta.value.length}/${max}`;
         const changed = ta.value.trim() !== g.original;
         orig.hidden = !changed;
-        orig.textContent = `It came with: ${g.original}`;
+        orig.textContent = `Original: ${g.original}`;
       };
       ta.addEventListener('input', show);
       show();

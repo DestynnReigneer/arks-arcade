@@ -148,7 +148,7 @@ ${theme.words.join(', ')}`;
         try {
           parsed = JSON.parse(box.querySelector('textarea').value);
         } catch (err) {
-          statusEl.textContent = 'Invalid JSON — check for missing commas/quotes.';
+          statusEl.textContent = 'That isn\'t valid JSON. Check for missing commas or quotes.';
           statusEl.className = 'status-msg error';
           return;
         }
@@ -220,7 +220,7 @@ ${theme.words.join(', ')}`;
     panel.querySelector('[data-act="save"]').addEventListener('click', async () => {
       let clues;
       try { clues = JSON.parse(panel.querySelector('textarea').value); } catch {
-        status.textContent = 'Invalid JSON — check for missing commas/quotes.';
+        status.textContent = 'That isn\'t valid JSON. Check for missing commas or quotes.';
         status.className = 'status-msg error';
         return;
       }
@@ -258,7 +258,7 @@ ${theme.words.join(', ')}`;
     try {
       parsed = JSON.parse(jsonInput.value);
     } catch (e) {
-      jsonStatus.textContent = 'Invalid JSON — check for missing commas/quotes.';
+      jsonStatus.textContent = 'That isn\'t valid JSON. Check for missing commas or quotes.';
       jsonStatus.className = 'status-msg error';
       return;
     }

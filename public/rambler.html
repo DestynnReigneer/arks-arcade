@@ -106,7 +106,7 @@
         <span class="emoji">🙂</span>
         <span class="body">
           <span class="name">Solo</span>
-          <span class="desc">Just you and the clock. Beat your own best.</span>
+          <span class="desc">Play by yourself against the clock and beat your best score.</span>
         </span>
       </button>
       <div class="mode-label no-tv"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1.3em;height:1.3em;vertical-align:-0.28em;margin-right:4px"><rect x="10" y="4" width="12" height="24" rx="2.5"/><path d="M14.5 24h3"/></svg>Multiplayer-Shared device</div>
@@ -114,7 +114,7 @@
         <span class="emoji">🤝</span>
         <span class="body">
           <span class="name">Pass &amp; Play</span>
-          <span class="desc">One device, 2–8 players. Same board each turn, hand it on when your time is up.</span>
+          <span class="desc">2 to 8 players share one device. Everyone gets the same board, so pass it when your time is up.</span>
         </span>
       </button>
     </div>
@@ -187,7 +187,7 @@
   <div class="note" id="dailyReplayNote" style="text-align:center;margin-top:10px"></div>
 
   <div class="panel" style="margin-top:24px">
-    <h3>Today in this house</h3>
+    <h3>Today's scores</h3>
     <div class="sub" id="dailyBoardSub"></div>
     <div id="dailyStandings"></div>
   </div>
@@ -205,14 +205,14 @@
       <img class="join-qr hidden" id="joinQr" width="150" height="150" alt="QR code to join"
            style="width:150px;height:150px;background:#fff;padding:6px;border-radius:10px;margin:10px auto 2px;display:block">
       <div style="font-size:12px;opacity:0.75;text-align:center">Scan to join</div>
-      <div style="font-size:12px;opacity:0.75;text-align:center">On other devices: Rambler → List Hosted Games.</div>
+      <div style="font-size:12px;opacity:0.75;text-align:center">Or open Rambler on your device and choose List Hosted Games.</div>
     </div>
   </div>
   <div class="code-hint" id="lobbyHow"></div>
   <div class="msg" id="lobbyNotice"></div>
 
   <div class="field">
-    <label>In the room</label>
+    <label>Players</label>
     <div class="roster" id="lobbyRoster"></div>
   </div>
 
@@ -234,7 +234,7 @@
     <div id="lobbyChat"></div>
   </div>
 
-  <button id="leaveRoomBtn" class="ghost-btn" style="width:100%;margin-top:14px">Leave room</button>
+  <button id="leaveRoomBtn" class="ghost-btn" style="width:100%;margin-top:14px">Leave lobby</button>
 </section>
 
 <!-- ============ PASS-THE-PHONE GATE ============ -->
@@ -375,7 +375,7 @@
 
       <div class="panel hidden" id="canceledPanel">
         <h3>Canceled</h3>
-        <div class="sub">More than one of you found these, so they score nothing for anybody. That's the rule that makes obscure words worth hunting.</div>
+        <div class="sub">More than one of you found these, so nobody gets points for them.</div>
         <div class="chips" id="canceledChips"></div>
       </div>
     </div>
@@ -390,13 +390,13 @@
   </div>
 
   <div class="panel hidden" id="dailyResultPanel">
-    <h3 id="dailyResultHeading">Today's board</h3>
+    <h3 id="dailyResultHeading">Today's scores</h3>
     <div class="sub" id="dailyResultSub"></div>
     <div id="dailyResultStandings"></div>
   </div>
 
   <div class="panel hidden" id="arcadePanel">
-    <h3 id="arcadeHeading">Arcade board</h3>
+    <h3 id="arcadeHeading">Leaderboard</h3>
     <div class="sub" id="arcadeVerdict"></div>
     <div id="arcadeBoardList"></div>
   </div>

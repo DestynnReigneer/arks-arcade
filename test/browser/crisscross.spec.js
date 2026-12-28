@@ -192,7 +192,7 @@ test('Words with Family: Multiplayer-Shared device and Against the computer set 
   // Against the computer: your name and the computer, up to three computer players.
   await page.locator('#newBotBtn').click();
   await expect(page.locator('#localTitle')).toHaveText('Against the computer');
-  await expect(page.locator('#localHint')).toHaveText('Play a computer on this device. Add up to three computer players.');
+  await expect(page.locator('#localHint')).toHaveText('You can play against up to three computer players.');
   await expect(page.locator('#localPlayers input')).toHaveCount(1);
   await expect(page.locator('#localPlayers input')).toHaveAttribute('placeholder', 'Your name');
   await expect(page.locator('#localPlayers .cc-bot')).toHaveCount(1);

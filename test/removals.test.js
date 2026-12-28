@@ -549,7 +549,7 @@ async function run({ base }) {
     const big = sized(1900), five = [PNG, PNG, PNG, PNG, PNG];
     s = await join();
     let r = await remove(s, { pictures: [...five, PNG] });
-    ok('a sixth screenshot with one removal is refused', r.status === 400 && r.data.error === 'Up to 5 screenshots go with one removal.', JSON.stringify(r.data));
+    ok('a sixth screenshot with one removal is refused', r.status === 400 && r.data.error === 'You can only add up to 5 screenshots.', JSON.stringify(r.data));
     r = await remove(s, { pictures: [sized(2100)] });
     ok('a screenshot over 2 MB is refused', r.status === 413 && r.data.error === 'That screenshot is too big to send. Try a smaller one.', JSON.stringify(r.data));
     r = await remove(s, { pictures: ['data:image/png;base64,aGVsbG8='] });

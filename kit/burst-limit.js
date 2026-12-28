@@ -54,7 +54,7 @@ function howLong(waitSeconds, { hours = false } = {}) {
 
 // The message for someone who hit the limit.
 function waitMessage(waitSeconds) {
-  return `That's a lot of feedback in a short time. Try again in ${howLong(waitSeconds, { hours: true })}.`;
+  return `Too many notes in a row. Wait ${howLong(waitSeconds, { hours: true })}, then try again.`;
 }
 
 // The message for someone who isn't signed in and sent GUEST_MAX this hour.
@@ -62,7 +62,7 @@ function waitMessage(waitSeconds) {
 //   without: how the sentence starts, like "Without signing in"
 //   instead: what lets them send more, like "sign in to send more"
 function guestWaitMessage(waitSeconds, { without = 'Without signing in', instead = 'sign in to send more' } = {}) {
-  return `${without}, one device can send ${GUEST_MAX} notes an hour, and this one has sent them all. ` +
+  return `${without}, you can only send ${GUEST_MAX} notes an hour, and this device has sent them all. ` +
     `Try again in ${howLong(waitSeconds)}, or ${instead}.`;
 }
 

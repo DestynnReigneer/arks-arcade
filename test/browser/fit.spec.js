@@ -1674,7 +1674,7 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
     }
     expect(bad, bad.join('\n')).toEqual([]);
     // Every word is still there.
-    expect(cells.map(c => c.text).join(' | ')).toBe('🙂 Solo | Just you. Go for the 🏆 leaderboard. | 📱 Multiplayer-Shared device | Take turns, and everyone gets their own questions. | '
+    expect(cells.map(c => c.text).join(' | ')).toBe('🙂 Solo | Play by yourself and go for the 🏆 leaderboard. | 📱 Multiplayer-Shared device | Take turns, and everyone gets their own questions. | '
       + '📱📱 Create a game lobby | Players use their own devices. The quickest to answer correctly receives the highest score. Join from 🔎 List Hosted Games.');
     await ctx.close();
   });
@@ -1945,7 +1945,7 @@ test("Space Sharks' How to play: every page's Back and Next are on a 360x640 scr
   await ctx.close();
 });
 
-for (const [name, says] of [['The pilot fish', 'needs a while to chew'], ['Hammerheads', "Your shots bounce off while the hammerhead's ring is white"]]) test(`Space Sharks' How to play page about ${name} fits a 320x568 screen without scrolling`, async ({ browser }, info) => {
+for (const [name, says] of [['The pilot fish', 'needs a while to chew'], ['Hammerheads', "While the ring around it is white, your shots bounce off"]]) test(`Space Sharks' How to play page about ${name} fits a 320x568 screen without scrolling`, async ({ browser }, info) => {
   test.skip(info.project.name !== 'phone', 'The size is set here, so one project runs it.');
   const { ctx, page } = await openAt(browser, '/sharks.html', { width: 320, height: 568 }, 0);
   await page.evaluate(() => document.getElementById('helpBtn').click());

@@ -118,7 +118,7 @@ async function run({ base, root }) {
   const badInitials = await api('/leaderboard', 'POST', { boardId, playerId: 'p0', initials: 'TOOLONG' });
   ok('bad initials are refused', badInitials.status === 400);
   ok('a score with no name and no profile is refused, and says to sign in',
-    (await api('/leaderboard', 'POST', { boardId, playerId: 'p0', mode: 'solo' })).data.error === 'Sign in with ARKS ID to put your score on the board.');
+    (await api('/leaderboard', 'POST', { boardId, playerId: 'p0', mode: 'solo' })).data.error === 'Sign in with ARKS ID to put your score on the leaderboard.');
   const named = await api('/leaderboard', 'POST', { boardId, playerId: 'p0', mode: 'solo', name: 'Guest 12', avatar: 'shiba:1' });
   ok('a guest\'s score goes on the board under their name', named.status === 201 &&
     (await api('/arcade?board=4')).data.entries.some(e => e.name === 'Guest 12' && e.avatar === 'shiba:1' && e.initials === 'GUE'));
@@ -798,7 +798,7 @@ async function run({ base, root }) {
   ok('a guest\'s Wordless score goes on the board under their name',
     wlGuest.status === 201 && (await wl('/leaderboard?difficulty=hard')).data.some(r => r.profileName === 'Kiddo' && r.profileAvatar === 'shiba:4'));
   ok('…and one with no name at all says to sign in',
-    (await wl('/leaderboard', 'POST', { themeId: 'classic', won: true, guesses: 3, hintsUsed: 0, word: 'dog', elapsedMs: 6000 })).data.error === 'Sign in with ARKS ID to put your score on the board.');
+    (await wl('/leaderboard', 'POST', { themeId: 'classic', won: true, guesses: 3, hintsUsed: 0, word: 'dog', elapsedMs: 6000 })).data.error === 'Sign in with ARKS ID to put your score on the leaderboard.');
 
   ok('the arcade name endpoint answers', typeof (await wl('/arcade-info')).data.name === 'string');
   ok('without a sign-in service there is no banner', (await wl('/banner')).data.banner === null);
@@ -989,7 +989,7 @@ async function run({ base, root }) {
     (await wl('/scores/dino?board=run&limit=100')).data.some(r => r.profileName === 'A really very lo'));
   const nobody = await wl('/scores/dino', 'POST', { score: 5, board: 'run' });
   ok('with no name, no profile and no initials, the score stays off the board and says to sign in',
-    nobody.status === 400 && nobody.data.error === 'Sign in with ARKS ID to put your score on the board.', JSON.stringify(nobody.data));
+    nobody.status === 400 && nobody.data.error === 'Sign in with ARKS ID to put your score on the leaderboard.', JSON.stringify(nobody.data));
   ok('…and a blank name counts as no name', (await wl('/scores/dino', 'POST', { name: '   ', score: 5, board: 'run' })).status === 400);
   ok('a guest\'s new #1 is announced under their name',
     (await wl('/scores/chess', 'POST', { name: 'Robin', score: 4999, board: 'easy' })).data.rank === 1 &&

@@ -287,7 +287,7 @@ function cleanAnswers(body = {}) {
   if (!note) throw fail('Add a note for the admin first.');
   // Up to five screenshots (a page from before sends one, as `picture`).
   const sent = Array.isArray(body.pictures) ? body.pictures : body.picture ? [body.picture] : [];
-  if (sent.length > PICTURES_EACH) throw fail(`Up to ${PICTURES_EACH} screenshots go with one removal.`);
+  if (sent.length > PICTURES_EACH) throw fail(`You can only add up to ${PICTURES_EACH} screenshots.`);
   return { reason: reason.id, other, note, pictures: sent.map(readPicture) };
 }
 

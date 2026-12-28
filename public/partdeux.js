@@ -348,7 +348,7 @@
         const x = document.createElement('button');
         x.className = 'ghost seat-x';
         x.textContent = '✕';
-        x.title = `Take ${p.name} off`;
+        x.title = `Remove ${p.name}`;
         x.style.cssText = 'margin-left:10px;padding:2px 10px';
         x.onclick = () => api(`/rooms/${snap.code}/seats/remove`, { method: 'POST', body: { ...roomCreds(), seat: p.id } }).catch(e => toast(e.message));
         li.appendChild(x);
@@ -763,8 +763,8 @@
           <tr><td>⇄ Reverse</td><td>Turn order flips. Beep, beep!</td></tr>
           <tr><td>✋ Nope</td><td>Bounce a +2 or +4 on to the next player.</td></tr>
           <tr><td>🎁 Gift</td><td>Give one of your cards to any player.</td></tr>
-          <tr><td>★ Wild</td><td>Play on anything and pick the color.</td></tr>
-          <tr><td>+4 Wild</td><td>A Wild, and the next player draws 4 and misses a turn.</td></tr>
+          <tr><td>★ Wild</td><td>Play it on anything and pick the color.</td></tr>
+          <tr><td>+4 Wild</td><td>Play it on anything and pick the color. The next player draws 4 and misses a turn.</td></tr>
         </table>
         <div class="tut-tip">Tap a card you can't play to see what it does.</div>`
     },

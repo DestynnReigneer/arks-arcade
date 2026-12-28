@@ -128,9 +128,9 @@ const rankIn = (sql, ...args) => db.db.prepare(sql).get(...args).c + 1;
 function save(id, { initials, name, avatar, profileToken, playedBy } = {}) {
   const run = needRun(id);
   if (!run.finished_at) throw fail('Finish the run first.', 409);
-  if (run.saved) throw fail('This score is already on the board.', 409);
-  if (run.rules !== RULES_VERSION) throw fail('That run was played under the old rules, so it can\'t go on the new board.', 409);
-  if (!run.score) throw fail('Pop at least one lock to get a score on the board.');
+  if (run.saved) throw fail('This score is already on the leaderboard.', 409);
+  if (run.rules !== RULES_VERSION) throw fail('That run was played under the old rules, so it can\'t go on the new leaderboard.', 409);
+  if (!run.score) throw fail('Pop at least one lock to get on the leaderboard.');
   // Signed in, the profile; a guest, their name; a TV, the person picked on its end card.
   const as = boardWho({ profileToken, name, avatar, initials, playedBy });
   const { profile } = as;
@@ -180,7 +180,7 @@ function board({ scope = 'day', day, limit = 20 } = {}) {
 const router = express.Router();
 const limiter = (limit, windowMin = 10) => rateLimit({
   windowMs: windowMin * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'That\'s a lot of runs in a short time. Take a breather and try again in a few minutes.' }
+  message: { error: 'Too many runs, wait a few minutes, then try again.' }
 });
 const startLimit = limiter(300), finishLimit = limiter(300), saveLimit = limiter(60);
 const body = req => req.body || {};

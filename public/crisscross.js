@@ -196,7 +196,7 @@
     $('mineTitle').textContent = mine && mine.yourTurn ? `Your turn in ${mine.yourTurn} game${mine.yourTurn === 1 ? '' : 's'}` : 'Your games';
     // Before a profile's games have loaded, say nothing rather than "No Games Running".
     $('mineHint').textContent = online.length || local.length
-      ? 'Tap a game to open it. Games you\'re waiting on update by themselves.'
+      ? 'Tap a game to open it.'
       : p && !mine ? '' : 'No Games Running... join or start a game.';
     const list = $('mineList');
     list.innerHTML = '';
@@ -337,7 +337,7 @@
     S.localMode = mode;
     const bot = mode === 'bot';
     $('localTitle').textContent = bot ? 'Against the computer' : 'Who\'s playing?';
-    $('localHint').textContent = bot ? 'Play a computer on this device. Add up to three computer players.' : SHARED_HINT;
+    $('localHint').textContent = bot ? 'You can play against up to three computer players.' : SHARED_HINT;
     $('addPerson').classList.toggle('hidden', bot);
     $('addBot').classList.toggle('hidden', mode === 'shared');
     $('addBot').textContent = bot ? '🤖 Add another computer player' : '🤖 Add the computer';
@@ -390,7 +390,7 @@
         row.appendChild(input);
       }
       const x = document.createElement('button');
-      x.className = 'ghost'; x.textContent = '✕'; x.title = 'Take this player out';
+      x.className = 'ghost'; x.textContent = '✕'; x.title = 'Remove this player';
       // Against the computer, you stay and so does one computer player (no ✕ on either); otherwise at least two
       // players stay.
       x.disabled = S.localMode !== 'bot' && S.localPlayers.length <= 2;
@@ -507,7 +507,7 @@
       list.appendChild(li);
     }
     $('startNow').classList.toggle('hidden', !g.host || g.players.length < 2);
-    $('waitLeave').textContent = g.host ? 'Call the game off' : 'Leave';
+    $('waitLeave').textContent = g.host ? 'Close lobby' : 'Leave';
   }
 
   // Keeps your tiles in the order you arranged them when the game updates.
@@ -651,7 +651,7 @@
     const g = S.view;
     const list = $('moveList');
     list.replaceChildren();
-    if (!g.moves.length) { list.innerHTML = '<li class="empty">Nothing yet. The first word has to cover the ★ in the middle.</li>'; return; }
+    if (!g.moves.length) { list.innerHTML = '<li class="empty">Nobody has played a word yet. The first one has to cover the ★ in the middle.</li>'; return; }
     for (const m of [...g.moves].reverse()) {
       const li = document.createElement('li');
       const who = document.createElement('span');
@@ -1053,7 +1053,7 @@
     try { showGame((await call(`/games/${S.view.id}/start`, {})).game); } catch (e) { toast(e.message); }
   };
   $('waitLeave').onclick = async () => {
-    if (!(await ask(S.view.host ? 'Call this game off? Everyone who joined will lose it.' : 'Leave this game?', { yes: S.view.host ? 'Call it off' : 'Leave' }))) return;
+    if (!(await ask(S.view.host ? 'Close this lobby? The game ends for everyone who joined.' : 'Leave this game?', { yes: S.view.host ? 'Close' : 'Leave' }))) return;
     await act('resign');
   };
   $('backBtn').onclick = home;

@@ -185,7 +185,7 @@ const router = express.Router();
 const saveLimiter = rateLimit({
   // the test suite saves many scores from one address, so it gets more (never in production)
   windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 300 : 30, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'Too many scores at once. Take a breather.' }
+  message: { error: 'Too many scores at once, wait a few minutes, then try again.' }
 });
 
 router.get('/:game', (req, res, next) => {

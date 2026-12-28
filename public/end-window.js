@@ -43,7 +43,7 @@ window.ArcadeEnd = (() => {
   const root = document.documentElement;
   const tv = () => root.classList.contains('tv');
   const P = () => (typeof ArcadeProfile !== 'undefined' ? ArcadeProfile : null);
-  const NO_NAME = 'Sign in with ARKS ID to put your score on the board.';
+  const NO_NAME = 'Sign in with ARKS ID to put your score on the leaderboard.';
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const button = (cls, text, fn) => { const b = el('button', 'ew-btn ' + cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
 
@@ -308,7 +308,7 @@ window.ArcadeEnd = (() => {
     const s = el('div', 'ew-saved');
     if (save.state === 'saved') {
       s.appendChild(avatar(save.avatar, 18));
-      const where = save.where || 'on the board';
+      const where = save.where || 'on the leaderboard';
       s.appendChild(el('span', '', save.text || `Saved as ${save.name || 'Guest'}${save.rank ? ` · #${save.rank} ${where}` : ''}`));
       return s;
     }

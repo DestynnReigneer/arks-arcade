@@ -190,7 +190,7 @@ function createOnline({ host, seats, openSeats, dictionary }, now = Date.now()) 
   // A game in progress is only seen by its players, but a waiting lobby is listed for
   // everyone, in the game and on the home page. So those get a much smaller share.
   const waiting = db.db.prepare("SELECT COUNT(*) AS n FROM crisscross_games WHERE kind = 'online' AND status = 'waiting' AND host_profile = ?").get(host.id).n;
-  if (waiting >= MAX_WAITING_PER_HOST) throw fail(`You already have ${waiting} lobbies waiting for players. Call one off first.`, 429);
+  if (waiting >= MAX_WAITING_PER_HOST) throw fail(`You already have ${waiting} lobbies waiting for players. Close one first.`, 429);
   const players = [{ name: host.name, profileId: host.id }];
   const id = newId();
   const code = crypto.randomBytes(9).toString('base64url');

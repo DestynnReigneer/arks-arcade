@@ -56,8 +56,8 @@
     { name: 'Wrong Way', note: 'The train runs the other way around the track.', reverse: true },
     { name: 'Compact Cars', note: 'Every car is a size smaller.', small: 0.72 },
     { name: 'Lights Out', note: 'The station goes dark. Only the cars and the board glow.', dark: true },
-    { name: 'Express Tunnel', note: 'The fast train, through the tunnel.', speed: 1.3, tunnel: true },
-    { name: 'Grand Central', note: 'Rush-hour surprises, the tunnel, and the cars swap places. Clear it and you start over at Opening Day.', wave: 0.35, tunnel: true, shuffle: true }
+    { name: 'Express Tunnel', note: 'The fast train goes through the tunnel.', speed: 1.3, tunnel: true },
+    { name: 'Grand Central', note: 'The train changes speed without warning, the tunnel hides the cars, and they swap places. Clear it and you start over at Opening Day.', wave: 0.35, tunnel: true, shuffle: true }
   ];
 
   // The bots' lines. Written for teenagers and adults: roasts, slapstick, no baby jokes.
@@ -444,7 +444,7 @@
       this.carObjs.forEach(function (c) { c.lit = false; c.glow = 0; });
       this.setLevel(n); this.level = lvlNo; this.ups++; this.bonus = false; this.left = 15; this.signBulbs.mode = 'chase';
       if (!this.ballSt) this.reload();
-      CAB.call('LEVEL ' + lvlNo, 'good', this.lv.name + '. ' + this.lv.note + ' 15 new balls.', 4); S.fx.lap();
+      CAB.call('LEVEL ' + lvlNo, 'good', this.lv.name + '. ' + this.lv.note + ' You have 15 new balls.', 4); S.fx.lap();
     },
     finish: function () {
       this.over = true; var lit = this.carObjs.filter(function (c) { return c.lit; }).length;

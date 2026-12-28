@@ -253,7 +253,7 @@
   function popButton() {
     let label = 'START', state = 'start';
     if (mode === 'starting') { label = '…'; state = 'wait'; }
-    else if (mode === 'paused') label = 'GO ON';
+    else if (mode === 'paused') label = 'RESUME';
     else if (mode === 'resuming') { label = String(Math.max(1, Math.ceil((resumeAt - now()) / 1000))); state = 'wait'; }
     else if (mode === 'playing') {
       const c = countAt(gameTime());
@@ -267,7 +267,7 @@
     b.textContent = label;
     b.dataset.state = state;
     b.disabled = state === 'wait';
-    b.setAttribute('aria-label', state === 'live' ? 'Pop' : state === 'wait' ? `Wait (${label})` : label === 'GO ON' ? 'Carry on' : 'Start');
+    b.setAttribute('aria-label', state === 'live' ? 'Pop' : state === 'wait' ? `Wait (${label})` : label === 'RESUME' ? 'Resume' : 'Start');
   }
 
   // A quick glow around the lock, so every sound has something to see too.
@@ -393,7 +393,7 @@
     if (mode !== 'playing') return;
     mode = 'paused';
     pausedAt = now();
-    msg('Paused', `${TvPlay.on ? 'Press OK' : 'Tap the lock'} when you're ready. You'll get a short countdown before it turns again.`);
+    msg('Paused', `${TvPlay.on ? 'Press OK' : 'Tap the dial'} when you're ready.`);
   }
   function resume() {
     if (mode !== 'paused') return;
@@ -464,20 +464,20 @@
     ArcadeEnd.show({
       title: !r.score ? 'Locked out before you even started!' : anyOf(local.endedBy === 'slip' ? SLOW : WRONG),
       score: r.score,
-      detail: !r.score ? 'You didn\'t pop any locks this time.' : `You popped ${plural(r.score, 'lock')} in a row and made it to wave ${r.wave}, with ${plural(r.bullseyes, 'perfect pop')}` +
+      detail: !r.score ? 'You didn\'t pop any locks this time.' : `You popped ${plural(r.score, 'lock')} in a row and made it to wave ${r.wave}${r.bullseyes ? `, with ${plural(r.bullseyes, 'perfect pop')}` : ''}` +
         (r.bestStreak > 1 ? ` and a best streak of ${r.bestStreak} perfect pops in a row.` : '.'),
       save: saveable ? async who => {
         const out = await api(`/api/tumbler/run/${runId}/save`, who);
         result.saved = true;
         if (window.Fx && (out.dayRank === 1 || out.allRank === 1)) {
-          Fx.banner(out.allRank === 1 ? 'BEST SCORE EVER' : 'TOP OF TODAY', plural(out.score, 'pop'), { ms: 2400 });
+          Fx.banner(out.allRank === 1 ? 'BEST SCORE EVER' : 'BEST SCORE TODAY', plural(out.score, 'pop'), { ms: 2400 });
           Fx.burst({ count: 200, coins: 40 });
           Blip.tune([[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.1], [1319, 0.3]], { type: 'square', volume: 0.06 });
         }
         return { rank: out.dayRank, where: 'for today', id: out.id };
       } : null,
-      noSave: error || !result ? `The arcade couldn't check this run, so it can't go on the board. (${error || 'No answer.'})`
-        : 'Pop one lock to get on the board.',
+      noSave: error || !result ? `The arcade couldn't check this run, so it can't go on the leaderboard. (${error || 'It didn\'t answer.'})`
+        : 'Pop one lock to get on the leaderboard.',
       scores: {
         tabs: [{ id: 'day', label: 'Today' }, { id: 'all', label: 'Overall' }], tab: 'day',
         load: async which => ArcadeEnd.boardRows((await api(`/api/tumbler/board?scope=${which}&limit=20`)).map(x => ({ ...x, detail: `wave ${x.wave}` })))
@@ -504,7 +504,7 @@
       box.appendChild(b);
     }
     $('scoreNote').textContent = which === 'day'
-      ? 'Today\'s best runs. A fresh board starts every night at midnight, and every run you save counts.'
+      ? 'Today\'s best runs. The leaderboard starts over every night at midnight.'
       : 'The best runs from every day so far.';
     $('scores').classList.remove('hidden');
     const list = $('scoreList');
@@ -598,9 +598,9 @@
       emoji: '👆', title: 'How to tap',
       html: `<table>
           <tr><td>📱 Touch screen</td><td>Tap anywhere on the dial, or the big <b>POP!</b> button under it.</td></tr>
-          <tr><td>⌨️ Keyboard</td><td><b>Space</b> or <b>Enter</b>.</td></tr>
-          <tr><td>🎮 Controller</td><td><b>A</b>, <b>X</b>, <b>R1</b> or the right trigger. <b>Start</b> pauses.</td></tr>
-          <tr><td>📺 TV</td><td>The remote's <b>OK</b> button.</td></tr>
+          <tr><td>⌨️ Keyboard</td><td>Press <b>Space</b> or <b>Enter</b>.</td></tr>
+          <tr><td>🎮 Controller</td><td>Press <b>A</b>, <b>X</b>, <b>R1</b> or the right trigger. <b>Start</b> pauses.</td></tr>
+          <tr><td>📺 TV</td><td>Press <b>OK</b> on the remote.</td></tr>
         </table>`
     },
     {
@@ -626,7 +626,7 @@
     effects.length = 0;
     ArcadeEnd.clear();
     document.body.dataset.state = 'ready';
-    msg(TvPlay.on ? 'Ready?' : 'Tap to play', TvPlay.on ? 'Press OK on Play to start.' : 'Tap anywhere on the lock, or press Space, to start.');
+    msg(TvPlay.on ? 'Ready?' : 'Tap to play', TvPlay.on ? 'Press OK on Play to start.' : 'Tap anywhere on the dial, or press Space, to start.');
   }
 
   // Back: a run (or its results) goes back to the start, and from there to the arcade. A run can't be paused

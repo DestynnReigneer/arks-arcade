@@ -249,7 +249,7 @@
     $('detailsTitle').textContent = `${l.host}'s Know-It-All lobby`;
     $('dPlayers').textContent = `${l.players.join(', ')} · ${l.count} of ${l.max}`;
     $('dHow').textContent = l.screen ? 'The questions are on the TV. Everyone answers on their own device at the same time.'
-      : 'Each player on their own device. Everyone answers at the same time, and faster right answers score more.';
+      : 'Everyone answers on their own device at the same time, and faster right answers score more.';
     $('dStatus').textContent = l.status === 'full' ? 'Full' : l.question ? `Playing, question ${l.question.index} of ${l.question.total}` : 'Waiting for players';
     $('dLate').classList.toggle('hidden', !l.question);
     $('joinBtn').textContent = l.question ? 'Join game in progress?' : 'Join lobby';
@@ -494,7 +494,7 @@
         const n = snap.players.filter(p => p.answered).length;
         const seat = turn && snap.players.find(p => p.id === turn.id);
         $('qStatus').textContent = turn ? `${turn.name} is answering${seat && seat.on && seat.on !== 'screen' ? ` on ${seat.on}'s device` : ''}…`
-          : `📱 Answer on devices! (${n}/${asked} locked in)`;
+          : `📱 Answer on your device! (${n}/${asked} locked in)`;
       }
       const total = snap.settings.seconds * 1000;
       runTimer(snap.endsAt - S.skew, total, () => {});
@@ -563,7 +563,7 @@
         const x = document.createElement('button');
         x.className = 'ghost seat-x';
         x.textContent = '✕';
-        x.title = `Take ${p.name} off`;
+        x.title = `Remove ${p.name}`;
         x.style.cssText = 'margin-left:10px;padding:2px 10px';
         x.onclick = () => roomPost('seats/remove', { seat: p.id });
         li.appendChild(x);
@@ -743,7 +743,7 @@
       detail: solo && g ? `${g.questions.length} questions on ${levelInfo(S.level).label} level${g.settings.difficulty !== 'mixed' ? ', ' + g.settings.difficulty : ''}` : solo ? detail : standings.map(p => `${p.name} ${p.score.toLocaleString('en-US')}`).join(' · '),
       save: canSave ? async who => {
         const r = await ArcadeKit.saveScore('trivia', { ...who, score, board, detail });
-        return { rank: r.rank, id: r.id, where: board === 'adult' ? 'on the Adult board' : 'on the board' };
+        return { rank: r.rank, id: r.id, where: board === 'adult' ? 'on the Adult leaderboard' : 'on the leaderboard' };
       } : null,
       noSave: solo ? 'Show some brain power and get on the board.' : '',
       scores: ArcadeEnd.sharedBoard('trivia', { solo: 'Family', adult: 'Adult' }, board),
@@ -786,12 +786,12 @@
     {
       emoji: '🧠', title: 'The goal',
       html: `<p>Answer multiple-choice questions. Harder questions are worth more, and so is answering <b>fast</b>.</p>
-        <p>Most points at the end knows it all.</p>`
+        <p>Whoever has the most points at the end knows it all.</p>`
     },
     {
       emoji: '🎮', title: 'Ways to play',
       html: `<table class="tut-stack">
-          <tr><td>🙂 Solo</td><td>Just you. Go for the 🏆 leaderboard.</td></tr>
+          <tr><td>🙂 Solo</td><td>Play by yourself and go for the 🏆 leaderboard.</td></tr>
           <tr><td>📱 Multiplayer-Shared device</td><td>Take turns, and everyone gets their own questions.</td></tr>
           <tr><td>📱📱 Create a game lobby</td><td>Players use their own devices. The quickest to answer correctly receives the highest score. Join from 🔎 List Hosted Games.</td></tr>
         </table>`

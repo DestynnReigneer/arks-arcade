@@ -40,7 +40,7 @@ function adultGate(req, dictionary, profile) {
 const router = express.Router();
 const limiter = (limit, windowMin = 10) => rateLimit({
   windowMs: windowMin * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.' }
+  message: { error: 'Too many tries, wait a few minutes, then try again.' }
 });
 // The test suite starts many games from one address, so it gets more room (never in production).
 const readLimit = limiter(3000), moveLimit = limiter(600), newLimit = limiter(process.env.NODE_ENV === 'test' ? 200 : 40);

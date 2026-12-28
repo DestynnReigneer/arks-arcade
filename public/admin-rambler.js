@@ -49,7 +49,7 @@
        <div class="muted" style="font-size:12.5px;opacity:.7"></div>`;
     $('seasonBox').querySelector('b').textContent = s.label;
     $('seasonBox').querySelector('.pill').textContent =
-      status.daysLeft === null ? 'no end set'
+      status.daysLeft === null ? 'no end date'
         : status.daysLeft === 0 ? 'ends today'
           : `${status.daysLeft} ${status.daysLeft === 1 ? 'day' : 'days'} left`;
     $('seasonBox').querySelector('.muted').textContent =
@@ -75,7 +75,7 @@
   function renderHallOfFame(past) {
     const host = $('hallOfFame');
     if (!past.length) {
-      host.innerHTML = '<div class="muted" style="font-size:12.5px;opacity:.6">No seasons have finished yet. The first one to close lands here.</div>';
+      host.innerHTML = '<div class="muted" style="font-size:12.5px;opacity:.6">No seasons have finished yet. When one does, it shows up here.</div>';
       return;
     }
     host.innerHTML = '';
@@ -87,7 +87,7 @@
       const chips = winners.length
         ? winners.map(w =>
           `<span class="badge-chip gold">${boardLabel(w.boardKey)} · ${w.initials} · ${w.score}</span>`).join('')
-        : '<span class="muted">nobody made a board</span>';
+        : '<span class="muted">nobody made the leaderboard</span>';
       row.innerHTML =
         `<div class="grow"><b></b><div class="muted"></div></div>
          <div style="flex-basis:100%;margin-top:6px">${chips}</div>`;
@@ -117,7 +117,7 @@
       const host = $('boardList');
       host.innerHTML = '';
       if (!board.entries.length) {
-        host.innerHTML = '<div class="muted" style="font-size:12.5px;opacity:.6">This board is empty.</div>';
+        host.innerHTML = '<div class="muted" style="font-size:12.5px;opacity:.6">There are no scores on this leaderboard yet.</div>';
         return;
       }
       board.entries.forEach((e, i) => {
@@ -160,7 +160,7 @@
       const none = document.createElement('div');
       none.className = 'row';
       none.innerHTML =
-        `<div class="grow"><b>No theme</b><div class="muted">Plain dictionary, no bonus words</div></div>
+        `<div class="grow"><b>No theme</b><div class="muted">Every word scores its normal points</div></div>
          <button></button>`;
       const noneBtn = none.querySelector('button');
       noneBtn.textContent = data.activeId ? 'Use this' : 'In use';
@@ -233,7 +233,7 @@
       } catch {
         // Clipboard is blocked in some contexts; give them the text anyway.
         $('packJson').value = r.prompt;
-        say($('packMsg'), 'Copy blocked — the prompt is in the box below. Cut it, use it, then paste the answer back.', false);
+        say($('packMsg'), 'I couldn\'t copy the prompt, so it\'s in the box below. Copy it from there, then paste the answer over it.', false);
       }
     } catch (e) { say($('packMsg'), e.message, false); }
   }
@@ -248,7 +248,7 @@
         ? `Its words turn up on about ${reach.percent}% of boards.`
         : reach.verdict === 'thin'
           ? `Careful: its words only turn up on about ${reach.percent}% of boards. More short words would help.`
-          : `These words will almost never appear (about ${reach.percent}% of boards) \u2014 they are too long. Ask for 3-5 letter words.`;
+          : `These words will almost never appear (about ${reach.percent}% of boards) because they're too long. Ask for words with 3 to 5 letters.`;
       say($('packMsg'),
         `Added ${r.theme.label}: ${r.theme.wordCount} words${r.skipped ? `, ${r.skipped} skipped` : ''}. ${verdict}`,
         reach.verdict !== 'poor');
@@ -266,7 +266,7 @@
       const host = $('dictList2');
       host.innerHTML = '';
       if (!data.edits.length) {
-        host.innerHTML = '<div class="muted" style="font-size:12.5px;opacity:.6">No edits. The word files are being used as they ship.</div>';
+        host.innerHTML = '<div class="muted" style="font-size:12.5px;opacity:.6">You haven\'t changed any words yet.</div>';
         return;
       }
       const labels = Object.fromEntries(data.lists.map(l => [l.key, l.label]));
@@ -281,7 +281,7 @@
         row.querySelector('button').onclick = async () => {
           try {
             await api('/dictionary', { method: 'DELETE', body: { word: e.word, list: e.list } });
-            say($('dictMsg'), `${e.word} reverted.`);
+            say($('dictMsg'), `I undid the change to ${e.word}.`);
             loadDictionary();
           } catch (err) { say($('dictMsg'), err.message, false); }
         };
@@ -326,7 +326,7 @@
         row.children[0].textContent = p.avatar;
         row.querySelector('b').textContent = p.name;
         row.querySelector('.muted').textContent =
-          `${p.games} rounds · ${p.coins} coins · ${p.streak}d streak · ${p.badges} badges · ${p.milestones} milestones`;
+          `${p.games} rounds · ${p.coins} coins · ${p.streak}-day streak · ${p.badges} badges · ${p.milestones} milestones`;
 
         row.querySelector('[data-act="coins"]').onclick = async () => {
           try {
@@ -416,20 +416,20 @@
     $('dictWord').addEventListener('keydown', e => { if (e.key === 'Enter') addWord(); });
 
     $('clearBoardBtn').onclick = async () => {
-      if (!confirm(`Clear the ${boardLabel(state.boardKey)} board? Nobody gets a badge for it.`)) return;
+      if (!confirm(`Clear the ${boardLabel(state.boardKey)} leaderboard? Nobody gets a badge for it.`)) return;
       try {
         const r = await api(`/arcade/${state.boardKey}/clear`, { method: 'POST', body: { confirm: true } });
-        say($('boardMsg'), `Cleared ${r.removed} entries.`);
+        say($('boardMsg'), `Cleared ${r.removed} score${r.removed === 1 ? '' : 's'}.`);
         loadBoards();
       } catch (e) { say($('boardMsg'), e.message, false); }
     };
 
     $('endSeasonBtn').onclick = async () => {
       const label = state.status ? state.status.season.label : 'this season';
-      if (!confirm(`End ${label}? Every board is frozen into badges and then cleared.`)) return;
+      if (!confirm(`End ${label}? Everyone on a leaderboard gets a badge, then the leaderboards start over.`)) return;
       try {
         const r = await api('/seasons/end', { method: 'POST', body: { confirm: true } });
-        say($('endMsg'), `${r.ended.label} closed — ${r.minted} badges awarded. ${r.next.label} has begun.`);
+        say($('endMsg'), `${r.ended.label} is over, and ${r.minted} badge${r.minted === 1 ? ' was' : 's were'} given out. ${r.next.label} just started.`);
         refreshAll();
       } catch (e) { say($('endMsg'), e.message, false); }
     };

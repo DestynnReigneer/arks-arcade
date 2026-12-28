@@ -92,15 +92,15 @@
 
   // ---- setup ---------------------------------------------------------------------------
   const HINTS = {
-    daily: 'Today\'s letters are the same for everyone: four rounds of 75 seconds. Your first go of the day can go on the 🏆 board.',
-    free: 'New letters every time, as many games as you like. Free play scores don\'t go on the board.',
+    daily: 'Everyone gets the same letters today, in four rounds of 75 seconds. Only your first try goes on the 🏆 leaderboard.',
+    free: 'You get new letters every time, and you can play as much as you want. Free play scores don\'t go on the leaderboard.',
     host: 'Everyone plays on their own device at the same time. Your lobby will show in List Hosted Games and on the Arcade\'s home page once created.',
     join: 'Tap a lobby to see who\'s in it and join.',
     tvphones: 'The TV shows the letters, the clock and how many words everyone has found. Everyone scans the code on the TV with their own phone and races on the same letters at the same time.'
   };
   if (TV) {
-    HINTS.daily = 'Today\'s letters, the same for everyone: four rounds of 75 seconds. Use the arrows to move along the tiles and OK to pick a letter. Your first go of the day can go on the 🏆 board.';
-    HINTS.free = 'New letters every time, played with the remote: the arrows move along the tiles and OK picks a letter. Free play scores don\'t go on the board.';
+    HINTS.daily = 'Everyone gets the same letters today, in four rounds of 75 seconds. Move along the tiles with the arrows and press OK to pick a letter. Only your first try goes on the 🏆 leaderboard.';
+    HINTS.free = 'You get new letters every time. Move along the tiles with the arrows and press OK to pick a letter. Free play scores don\'t go on the leaderboard.';
   }
 
   function seg(box, items, current, onPick) {
@@ -124,7 +124,7 @@
     $('dailyTip').textContent = done ? `You've played today's ${LIST[S.dict]} daily. Come back tomorrow for a new one.` : '';
     for (const b of $('modeSeg').querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode));
     $('modeHint').textContent = S.mode === 'daily'
-      ? `${HINTS.daily} The ${LIST[S.dict]} daily has its own letters and its own board; ${S.dict === 'adult' ? 'family words' : 'the unfiltered list'} has a separate one.`
+      ? `${HINTS.daily} Family words and unfiltered words each have their own daily and their own leaderboard.`
       : HINTS[S.mode];
     $('hostSetup').classList.toggle('hidden', S.mode !== 'host');
     $('joinSetup').classList.toggle('hidden', S.mode !== 'join');
@@ -260,7 +260,7 @@
     $('detailsTitle').textContent = `${l.host}'s Shuffle Scuffle lobby`;
     $('dPlayers').textContent = `${l.players.length ? l.players.join(', ') : 'Nobody yet'} · ${l.count} of ${l.max}`;
     $('dHow').textContent = `${settingsLine(l)}. ` + (l.screen ? 'The letters are on the TV, and everyone plays on their own device.'
-      : 'Each player on their own device, all racing on the same letters.');
+      : 'Everyone plays on their own device and races on the same letters.');
     $('dStatus').textContent = l.status === 'full' ? 'Full' : l.round ? `Playing, round ${l.round.index} of ${l.round.total}` : 'Waiting for players';
     $('dLate').classList.toggle('hidden', !l.round);
     $('joinBtn').textContent = l.round ? 'Join game in progress?' : 'Join lobby';
@@ -373,10 +373,10 @@
         const r = await api(`/api/scuffle/solo/${id}/save`, who);
         st.saved = true;
         // Celebrations are real: the banner only says #1 when the board says so.
-        if (r.dayRank === 1 && window.Fx) { Fx.banner(r.allRank === 1 ? 'BEST EVER!' : 'TOP OF TODAY!', 'You\'re in 1st place', { ms: 2200 }); Fx.burst({ count: 200, coins: 30 }); }
+        if (r.dayRank === 1 && window.Fx) { Fx.banner(r.allRank === 1 ? 'BEST EVER!' : 'BEST SCORE TODAY!', 'You\'re in 1st place', { ms: 2200 }); Fx.burst({ count: 200, coins: 30 }); }
         return { rank: r.dayRank, where: 'for today', id: r.id };
       } : null,
-      noSave: daily ? 'Your score is on today\'s board.' : 'Free play scores don\'t go on the board. Try the daily letters for that.',
+      noSave: daily ? 'Your score is on today\'s leaderboard.' : 'Free play scores don\'t go on the leaderboard. Play the daily for that.',
       scores: dailyBoard(st.dictionary),
       // The daily letters are once a day, so only free play goes again.
       again: daily ? null : () => { S.mode = 'free'; go(); },
@@ -405,8 +405,8 @@
     for (const b of $('scoreScope').children) b.setAttribute('aria-pressed', String(b.dataset.scope === scope));
     for (const b of $('scoreDict').children) b.setAttribute('aria-pressed', String(b.dataset.dict === scoreDict));
     $('scoreNote').textContent = scope === 'day'
-      ? `Everyone gets the same ${LIST[scoreDict]} letters today. Only your first go counts, and new letters arrive at midnight.`
-      : `The best ${LIST[scoreDict]} daily scores from every day so far. Before November 2026 there was one daily for both lists; those scores are on the board of the list they were played with.`;
+      ? `Everyone gets the same ${LIST[scoreDict]} letters today. Only your first try counts, and you get new letters at midnight.`
+      : `The best ${LIST[scoreDict]} daily scores from every day so far.`;
     $('scores').classList.remove('hidden');
     const list = $('scoreList');
     list.innerHTML = '<li class="empty">Loading…</li>';
@@ -1050,7 +1050,7 @@
     {
       emoji: '⏱️', title: 'Rounds and the clock',
       html: `<p>When the clock runs out, you see the full word and every word you missed. The next round has new letters.</p>
-        <p>Done early? Tap the button under your words. When you're playing with others, the round ends early once everyone is done.</p>`
+        <p>Done early? Tap <b>I'm done with this round</b>. When you're playing with others, the round ends early once everyone is done.</p>`
     }
   ]);
 

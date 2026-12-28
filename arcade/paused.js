@@ -205,7 +205,7 @@ const router = express.Router();
 // (The browser tests are every device in one house at once.)
 const limit = rateLimit({
   windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 6000 : 600, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.' }
+  message: { error: 'Too many tries, wait a few minutes, then try again.' }
 });
 
 // Everything here is for the person asking, and for a game that can be paused.

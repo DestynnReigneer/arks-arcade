@@ -359,7 +359,7 @@ const ArcadeTV = (() => {
         if (u.adultMode) { setMode(u.adultMode); finish(true); return; }
         const ui = codeCard(o, {
           title: '🔞 Adults\' night',
-          line: 'An adult scans this with their own phone and approves it there to unlock adult levels on this TV. It goes back to family by itself after 30 minutes without a game, or at 04:00.',
+          line: 'Scan this with an adult\'s phone and approve it there to turn on adult levels on this TV. They turn off after 30 minutes without a game, or at 04:00.',
           code: u.userCode, qr: u.qr, enterUrl: u.enterUrl
         });
         ui.status.textContent = 'Waiting for an adult\'s phone…';

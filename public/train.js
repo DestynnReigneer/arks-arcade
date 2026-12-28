@@ -66,8 +66,8 @@
     },
     {
       emoji: '💡', title: 'Light all 8 cars',
-      html: `<p>Landing in a car lights it up on the light board at the station. The shorter the car, the more points you get.</p>
-        <p>Light all eight for <b>All Aboard</b>. You get a big bonus, 15 new balls and the next level. The game ends when you're out of balls.</p>`
+      html: `<p>Land a ball in a car and its name lights up on the station. The shorter the car, the more points you get.</p>
+        <p>Light all eight for <b>All Aboard</b>. You get a big bonus and 15 new balls, and you move up to the next level. The game ends when you're out of balls.</p>`
     }
   ]);
   $('helpBtn').addEventListener('click', () => { frame.pause(); help.open(); });

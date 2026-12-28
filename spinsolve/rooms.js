@@ -459,8 +459,8 @@ function act(code, playerId, token, body = {}) {
   const kind = String(body.kind || '');
   if (!Object.hasOwn(MOVES, kind)) throw fail('That isn\'t a move in this game.');
   const seat = seatIndex(r, p);
-  if (seat < 0 || g.out.includes(seat)) throw fail('You are not in this game.', 403);
-  if (kind !== 'next' && g.cur !== seat) throw fail('It is not your turn.', 409);
+  if (seat < 0 || g.out.includes(seat)) throw fail('You\'re not in this game.', 403);
+  if (kind !== 'next' && g.cur !== seat) throw fail('It\'s not your turn.', 409);
   const by = kind === 'next' ? seat : g.cur;
   const result = MOVES[kind](g, body);
   // The others see what a wrong try was, starred out like the chat in a family game. A muted player's isn't passed on.

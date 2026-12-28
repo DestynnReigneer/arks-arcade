@@ -385,7 +385,7 @@ function start(code, playerId, token) {
   const r = room(code);
   const p = authenticate(r, playerId, token);
   if (p.id !== r.hostId) throw fail('Only the host can start.', 403);
-  if (r.phase !== 'lobby' && r.phase !== 'over') throw fail('Already playing.', 409);
+  if (r.phase !== 'lobby' && r.phase !== 'over') throw fail('The game has already started.', 409);
   // (Whoever left the game before this one has nothing to come back to.)
   const gone = new Set(away.gone(r).map(x => x.id));
   r.players = r.players.filter(x => !gone.has(x.id) && !gone.has(x.owner));
@@ -447,7 +447,7 @@ function startClock(r) {
 function ready(code, playerId, token) {
   const r = room(code);
   const device = authenticate(r, playerId, token);
-  if (r.phase !== 'ready') throw fail('Not waiting for anyone right now.', 409);
+  if (r.phase !== 'ready') throw fail('That question already started.', 409);
   const turn = r.players.find(x => x.id === r.turnId);
   if (device.id !== r.hostId && !controls(device, turn)) throw fail('It\'s not your turn.', 403);
   startClock(r);
@@ -457,7 +457,7 @@ function ready(code, playerId, token) {
 function answer(code, playerId, token, choice, seat) {
   const r = room(code);
   const device = authenticate(r, playerId, token);
-  if (r.phase !== 'question') throw fail('Not taking answers right now.', 409);
+  if (r.phase !== 'question') throw fail('It\'s too late to answer that one.', 409);
   const p = seat ? r.players.find(x => x.id === seat) : device;
   if (!controls(device, p)) throw fail('You can only answer for the players on your device.', 403);
   if (turns(r) && p.id !== r.turnId) throw fail('It\'s not your turn.', 409);

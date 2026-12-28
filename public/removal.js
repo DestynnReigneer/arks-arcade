@@ -310,7 +310,7 @@ window.ArcadeRemoval = (() => {
         pictures.forEach((src, i) => {
           const one = make('span', 'arm-thumb');
           const img = make('img'); img.src = src; img.alt = `Screenshot ${i + 1} of ${pictures.length}`;
-          const off = btn('✕'); off.setAttribute('aria-label', `Take screenshot ${i + 1} off`);
+          const off = btn('✕'); off.setAttribute('aria-label', `Remove screenshot ${i + 1}`);
           off.onclick = () => { pictures.splice(i, 1); drawShots(); (pictures.length ? more : shotBtn).focus(); };
           one.append(img, off);
           thumbs.append(one);
@@ -325,7 +325,7 @@ window.ArcadeRemoval = (() => {
         file.value = '';
         say('');
         for (const f of chosen) {
-          if (pictures.length >= maxPictures()) { say(`Up to ${maxPictures()} screenshots go with one removal.`); break; }
+          if (pictures.length >= maxPictures()) { say(`You can only add up to ${maxPictures()} screenshots.`); break; }
           try { pictures.push(await shrink(f)); } catch (e) { say(e.message); }
         }
         drawShots();

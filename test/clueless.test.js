@@ -266,7 +266,7 @@ async function run({ base, root }) {
   const fDone = await api(`/run/${f1.data.runId}/finish`, 'POST', { grid: f1Ans });
   ok('a free crossword can be finished', fDone.status === 200 && fDone.data.finished && fDone.data.free);
   const fSave = await api(`/run/${f1.data.runId}/save`, 'POST', { initials: 'FRE' });
-  ok('…but its time doesn\'t go on the board', fSave.status === 409 && /Free play/.test(fSave.data.error));
+  ok('…but its time doesn\'t go on the board', fSave.status === 409 && /Only the daily challenge/.test(fSave.data.error));
   const fBig = await api('/start', 'POST', { level: 'big', free: true });
   ok('free play works for the adults\' crossword too', fBig.status === 200 && fBig.data.free && fBig.data.puzzle.size === 7);
 

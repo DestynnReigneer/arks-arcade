@@ -384,9 +384,9 @@ function move(code, playerId, token, wanted) {
   const p = authenticate(r, playerId, token);
   playing(r);
   if (r.ended) throw fail('This game is over.', 409);
-  if (r.state.turn !== p.color) throw fail('It is not your turn.', 409);
+  if (r.state.turn !== p.color) throw fail('It\'s not your turn.', 409);
   const played = Chess.play(r.state, wanted || {});
-  if (!played) throw fail('That move is not allowed.', 400);
+  if (!played) throw fail('You can\'t make that move.', 400);
   r.moves.push(played.san);
   r.lastMove = { from: played.from, to: played.to };
   r.drawOffer = null;

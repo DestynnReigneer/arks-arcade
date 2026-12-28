@@ -50,14 +50,14 @@
     <h2>How spicy?</h2>
     <div class="levels" id="levelList"></div>
     <div id="adultOptions" class="hidden">
-      <label class="toggle"><input type="checkbox" id="drinkingOpt"> 🍺 <b>Drinking</b>: wrong answers drink, streaks give drinks</label>
+      <label class="toggle"><input type="checkbox" id="drinkingOpt"> 🍺 <b>Drinking</b>: drink when you're wrong, and hand out drinks on a streak</label>
       <label class="toggle"><input type="checkbox" id="couplesOpt"> 💋 <b>Couples dares</b>: miss one, do a dare</label>
     </div>
   </div>
 
   <div class="panel step-full" data-step="2">
-    <h2>What about?</h2>
-    <p class="hint">Pick genres, or leave them all off for a mix of everything.</p>
+    <h2>Genres</h2>
+    <p class="hint">Pick as many as you want, or none for a mix of everything.</p>
     <div class="chips" id="genreChips"></div>
     <label style="margin-top:12px">Or play one question pack
       <select id="packSelect"></select>
@@ -101,7 +101,7 @@
       <button data-mode="tvpass" aria-pressed="false" class="tv-only">🔁 Pass one device around</button>
       <button data-mode="tvremote" aria-pressed="false" class="tv-only">🎮 Play with the remote</button>
     </div>
-    <div id="soloSetup"><p class="hint">Just you. Score high to get on the 🏆 board.</p></div>
+    <div id="soloSetup"><p class="hint">Play by yourself and score high to get on the 🏆 leaderboard.</p></div>
     <div id="localSetup" class="hidden">
       <p class="hint">Take turns: each player gets their own questions.</p>
       <div id="nameList"></div>
@@ -136,7 +136,7 @@
     <img class="join-qr hidden" id="joinQr" width="150" height="150" alt="QR code to join"
          style="width:150px;height:150px;background:#fff;padding:6px;border-radius:10px;margin:10px auto 2px;display:block">
     <div style="font-size:12px;opacity:0.75;text-align:center">Scan to join</div>
-    <div class="hint">On other devices: Know-It-All → List Hosted Games.</div>
+    <div class="hint">Or open Know-It-All on your device and choose List Hosted Games.</div>
     </div>
     <div class="hint" id="lobbyLevel"></div>
     <p class="hint" id="lobbyHow"></p>

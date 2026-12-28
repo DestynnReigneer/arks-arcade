@@ -419,7 +419,7 @@
       $('lobbyStart').textContent = !full ? 'Waiting on players to join...' : !snap.allReady ? 'Waiting on players to be ready...' : 'Players Ready, Start Game!';
     } else {
       const theirs = snap.settings.color === 'random' ? null : COLOR_WORDS[other(snap.settings.color)];
-      $('lobbySettings').textContent = `${theirs ? `You play ${theirs}.` : 'Your color is picked at random when the game starts.'} Each player on their own device. No clock.`;
+      $('lobbySettings').textContent = `${theirs ? `You play ${theirs}.` : 'Your color is picked at random when the game starts.'} Everyone plays on their own device. There's no clock.`;
       const me = snap.seats.find(x => x.you);
       const ready = !!(me && me.ready);
       $('readyHint').classList.toggle('hidden', ready);
@@ -948,17 +948,17 @@
     {
       emoji: '♛', title: 'King, queen and rook',
       html: `<table>
-          <tr><td>♚ King</td><td>One square in any direction.</td></tr>
-          <tr><td>♛ Queen</td><td>As far as she likes in a straight line or diagonal. The strongest piece.</td></tr>
-          <tr><td>♜ Rook</td><td>As far as it likes up, down or sideways.</td></tr>
+          <tr><td>♚ King</td><td>Moves one square in any direction.</td></tr>
+          <tr><td>♛ Queen</td><td>Moves as far as she likes, straight or diagonally. She's your strongest piece.</td></tr>
+          <tr><td>♜ Rook</td><td>Moves as far as it likes up, down or sideways.</td></tr>
         </table>`
     },
     {
       emoji: '♞', title: 'Bishop, knight and pawn',
       html: `<table>
-          <tr><td>♝ Bishop</td><td>As far as it likes on a diagonal.</td></tr>
-          <tr><td>♞ Knight</td><td>An L shape, two squares one way, then one to the side. It's the only piece that can jump over others.</td></tr>
-          <tr><td>♟ Pawn</td><td>Forward one square (two on its first move). It takes pieces one square diagonally forward.</td></tr>
+          <tr><td>♝ Bishop</td><td>Moves as far as it likes diagonally.</td></tr>
+          <tr><td>♞ Knight</td><td>Moves in an L shape, two squares one way, then one to the side. It's the only piece that can jump over others.</td></tr>
+          <tr><td>♟ Pawn</td><td>Moves forward one square (or two on its first move). It takes pieces one square diagonally forward.</td></tr>
         </table>`
     },
     {
@@ -970,7 +970,7 @@
     {
       emoji: '✨', title: 'Special moves',
       html: `<table>
-          <tr><td>🏰 Castling</td><td>The king slides two squares toward a rook and the rook hops over it. Only if neither has moved, nothing is between them, and the king stays out of check the whole way.</td></tr>
+          <tr><td>🏰 Castling</td><td>The king slides two squares toward a rook and the rook hops over it. You can only do it if neither has moved, nothing is between them, and the king stays out of check the whole way.</td></tr>
           <tr><td>👑 Promotion</td><td>A pawn that reaches the far side becomes a queen (or a rook, bishop or knight).</td></tr>
           <tr><td>🥷 En passant</td><td>If a pawn jumps two squares to land beside yours, you can take it as if it moved one, but only right away.</td></tr>
         </table>

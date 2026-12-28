@@ -213,7 +213,7 @@ function page({ profile }) {
 const router = express.Router();
 const limit = rateLimit({
   windowMs: 10 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'That\'s a lot of taps in a short time. Take a breather and try again in a few minutes.' }
+  message: { error: 'Too many tries, wait a few minutes, then try again.' }
 });
 
 router.get('/', limit, (req, res, next) => {

@@ -139,7 +139,7 @@ router.post('/themes', (req, res, next) => {
       comm.safePost({
         kind: 'theme', emoji: created.emoji || '🎭', game: 'rambler',
         title: `New Rambler theme pack: ${created.label}`,
-        body: `${created.label} has been added to Rambler. When it's the active pack, its words score bonus points.`
+        body: `${created.label} is a new theme pack for Rambler. When it's on, its words score double.`
       });
     }
     res.status(201).json({

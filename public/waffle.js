@@ -383,7 +383,7 @@ window.ArksWaffle = (() => {
   function fullScreen() {
     if (!document.fullscreenEnabled) return null;
     const on = !!document.fullscreenElement;
-    return { key: 'full', icon: on ? 'unfull' : 'full', label: on ? 'Leave full screen' : 'Full screen',
+    return { key: 'full', icon: on ? 'unfull' : 'full', label: on ? 'Exit full screen' : 'Full screen',
       run: () => (on ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) };
   }
 
