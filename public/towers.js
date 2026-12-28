@@ -413,9 +413,10 @@
     lastTick = null;
     groundKey = '';
     const m = E.MAPS[mapId];
+    const roads = m.kind === 'fork' ? ' · The road splits!' : m.kind === 'two' ? ' · Two ways in!' : '';
     banner = thawed ? null : run
       ? { text: stepName(run.step), sub: levelName(level), t: 3.5 }
-      : { text: m.label, sub: levelName(level), t: 3 };
+      : { text: m.label, sub: levelName(level) + roads, t: 3 };
     shell.hideOver();
     document.body.dataset.state = state;
     btnKey = nextKey = barKey = '';

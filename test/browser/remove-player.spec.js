@@ -238,7 +238,7 @@ test('several screenshots go with a removal, and the admin can delete one, or th
   await expect(card.locator('.arm-thumb'), 'five at most').toHaveCount(5);
   await expect(plus, 'the + goes at five').toBeHidden();
   // Six were picked at once: the card says why one didn't go in.
-  await expect(card.locator('.arm-err')).toHaveText('Up to 5 screenshots go with one removal.');
+  await expect(card.locator('.arm-err')).toHaveText('You can only add up to 5 screenshots.');
   await expect(card).toContainText('Sam can see the chat log and your screenshots, but not your note.');
   // Five on the narrowest phone: every ✕ is a finger's size and none sits on a neighbor.
   const size = host.viewportSize();
@@ -259,8 +259,8 @@ test('several screenshots go with a removal, and the admin can delete one, or th
   }
   expect(await host.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'nothing runs off the side').toBe(true);
   await host.setViewportSize(size);
-  await card.getByRole('button', { name: 'Take screenshot 2 off' }).click();
-  await card.getByRole('button', { name: 'Take screenshot 4 off' }).click();
+  await card.getByRole('button', { name: 'Remove screenshot 2' }).click();
+  await card.getByRole('button', { name: 'Remove screenshot 4' }).click();
   await expect(card.locator('.arm-thumb')).toHaveCount(3);
   await expect(plus).toBeVisible();
   await card.getByRole('radio', { name: 'Swearing' }).click();
