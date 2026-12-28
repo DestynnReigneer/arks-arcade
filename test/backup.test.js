@@ -80,13 +80,13 @@ async function run({ base }) {
       fs.mkdirSync(t.folder);
       fs.writeFileSync(path.join(t.folder, 'game-notes.txt'), 'mine');
       fs.writeFileSync(path.join(t.folder, 'game-2-2026-10-01-0300.db'), 'another database');
-      fs.writeFileSync(path.join(t.folder, 'game-2026-10-31-0300.db.part'), 'half');
+      for (const end of ['', '-journal', '-wal', '-shm']) fs.writeFileSync(path.join(t.folder, 'game-2026-10-31-0300.db.part' + end), 'half');
       for (let i = 0; i < 5; i++) { await t.b.run(); t.at += 24 * HOUR; }
       const mine = t.files().filter(f => /^game-2026/.test(f));
       ok('the newest three stay', mine.join() === 'game-2026-11-04-1400.db,game-2026-11-05-1400.db,game-2026-11-06-1400.db', mine.join());
       ok('…the older two are in .old', t.files('.old').join() === 'game-2026-11-02-1400.db,game-2026-11-03-1400.db', t.files('.old').join());
       ok('…other files are left alone', t.files().includes('game-notes.txt') && t.files().includes('game-2-2026-10-01-0300.db'));
-      ok('…and half a copy from a stop in the middle is gone', !t.files().some(f => f.endsWith('.part')));
+      ok('…and half a copy from a stop in the middle is gone', !t.files().some(f => f.includes('.part')));
     }
 
     console.log('\n-- when it doesn\'t work --');
@@ -115,6 +115,34 @@ async function run({ base }) {
       ok('a database in memory has no backups', await m.run() === false && m.status().late === false);
     }
 
+    console.log('\n-- a clock that was ahead --');
+    {
+      const t = setUp('clock', { keep: 3 });
+      const today = t.at;
+      t.at = new Date(2031, 0, 1, 12).getTime();
+      await t.b.run();
+      t.at = today;
+      ok('a backup from the future doesn\'t count', t.b.status().at === null && t.b.status().count === 0);
+      let made = 0;
+      for (let i = 0; i < 5; i++) { if (await t.b.tick()) made++; t.at += 24 * HOUR; }
+      ok('…so there\'s still one every night', made === 5 && !t.b.status().late, String(made));
+      ok('…and it doesn\'t take a place from a real one', t.files().length === 4 && t.files('.old').length === 2, t.files().join());
+      fs.writeFileSync(path.join(t.folder, 'copied'), '');
+      fs.utimesSync(path.join(t.folder, 'copied'), new Date(2031, 0, 1), new Date(2031, 0, 1));
+      ok('a copy from the future is never all well', t.b.status().copyLate === true);
+    }
+
+    console.log('\n-- a copy that doesn\'t finish --');
+    {
+      const t = setUp('stuck');
+      const going = t.b.run();
+      ok('nothing is said at first', t.b.status().error === null);
+      t.at += 31 * 60000;
+      ok('after half an hour it says so', /still isn't done/.test(t.b.status().error || ''));
+      await going;
+      ok('…and no more once it\'s done', t.b.status().error === null);
+    }
+
     console.log('\n-- copied somewhere else --');
     {
       const t = setUp('copied');
@@ -126,6 +154,13 @@ async function run({ base }) {
       ok('the copied file says when', t.b.status().copiedAt === t.at && !t.b.status().copyLate);
       t.at += 49 * HOUR;
       ok('…and two days later that\'s late', t.b.status().copyLate === true);
+    }
+
+    console.log('\n-- the restore steps in docs/SETUP.md --');
+    {
+      // Setting the database aside has to use a new folder each time, or restoring twice loses the first one.
+      const guide = fs.readFileSync(path.join(__dirname, '..', 'docs', 'SETUP.md'), 'utf8');
+      ok('each time gets its own folder', /aside="data\/before-restore-\$\(date \+%F-%H%M%S\)"/.test(guide) && /mv data\/arcade\.db\* "\$aside"\//.test(guide));
     }
 
     console.log('\n-- the admin page\'s route --');

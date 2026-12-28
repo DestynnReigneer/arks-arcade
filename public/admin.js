@@ -318,11 +318,11 @@ ${theme.words.join(', ')}`;
   function backupWords(b) {
     const said = [];
     if (b.at) said.push(`Last backup: ${dayAndTime(b.at)} (${sizeOf(b.bytes)}).`);
-    if (b.late) said.push(b.at ? 'That\'s more than two days ago.' : 'There\'s no backup yet.');
-    else if (!b.at && !b.error) said.push('The first backup is made about a minute after the arcade starts.');
+    if (b.late) said.push(b.at ? 'That\'s more than two days ago.' : 'There\'s no backup yet, and there should be one by now.' + (b.error ? '' : ' The arcade\'s log on the server may say why.'));
+    else if (!b.at && !b.error) said.push('The first backup is made about a minute after the arcade starts. Reload this page to see it.');
     if (b.error) said.push(`${b.error} The arcade tries again every hour.`);
     if (b.copiedAt) said.push(`Last copied off this server: ${dayAndTime(b.copiedAt)}.`);
-    if (b.copyLate) said.push('That\'s more than two days ago, so check the script that copies them.');
+    if (b.copyLate) said.push('That\'s too long ago, so check the script on your server that copies the backups.');
     return said.join(' ');
   }
   async function loadBackup() {
@@ -331,7 +331,11 @@ ${theme.words.join(', ')}`;
     try {
       const b = await apiGet('/api/admin/backup');
       line.textContent = backupWords(b);
-      line.classList.toggle('late', !!(b.late || b.error || b.copyLate));
+      const wrong = !!(b.late || b.error || b.copyLate);
+      line.classList.toggle('late', wrong);
+      // At the top when something's wrong, because nobody scrolls down to look for it.
+      if (wrong) document.getElementById('adminContent').prepend(line);
+      else document.getElementById('versionLine').after(line);
     } catch (e) {
       line.textContent = '';
     }

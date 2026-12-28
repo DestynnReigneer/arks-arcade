@@ -28,7 +28,7 @@
 //     at        when the last good backup was made, or null
 //     late      true when that's more than two days ago, or when there has
 //               been none and the app has been running for an hour
-//     error     a plain sentence when the last try failed, or null
+//     error     a plain sentence when the last try failed or is stuck, or null
 //     copiedAt  when the folder was last copied somewhere else, or null
 //     copyLate  true when that's more than two days ago (never when it's null)
 
@@ -43,6 +43,8 @@ const KEEP = 14;
 const LATE_MS = 48 * HOUR;
 const LOOK_EVERY_MS = 60 * 1000;
 const RETRY_MS = HOUR;                // after a failed try
+const STUCK_MS = HOUR / 2;            // a copy that's still going after this says so
+const AHEAD_MS = 24 * HOUR;           // a file dated further ahead than this has a wrong date
 const SPARE_BYTES = 200 * 1024 * 1024; // always left free on the disk
 const OLD = '.old';
 
@@ -89,6 +91,13 @@ function freeOn(dir) {
   return s.bavail * s.bsize;
 }
 
+// What went wrong, in words, with the server's own words after them.
+function why(e) {
+  if (e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'EROFS') return `the app isn't allowed to write in its data folder (${e.message})`;
+  if (e.code === 'ENOSPC') return 'the disk is full';
+  return e.message;
+}
+
 function createBackups({ db, dbFile, dir, keep = KEEP, now = Date.now, log = msg => console.log(msg), freeBytes = freeOn }) {
   const on = !!dbFile && dbFile !== ':memory:';
   const folder = dir || (on ? path.join(path.dirname(path.resolve(dbFile)), 'backups') : null);
@@ -107,18 +116,23 @@ function createBackups({ db, dbFile, dir, keep = KEEP, now = Date.now, log = msg
     try { names = fs.readdirSync(folder); } catch { return []; }
     return names.filter(ours).sort().reverse();
   }
-  function newest() {
+  // The ones that count. A backup made while the server's clock was ahead has
+  // a date that's still to come. It stays where it is, but if it counted as
+  // the newest, no backup would be made until that day.
+  function dated() {
+    const out = [];
     for (const f of list()) {
       try {
         const s = fs.statSync(path.join(folder, f));
-        return { at: s.mtimeMs, bytes: s.size };
-      } catch { /* moved a moment ago: the next one */ }
+        if (s.mtimeMs <= now() + AHEAD_MS) out.push({ f, at: s.mtimeMs, bytes: s.size });
+      } catch { /* moved a moment ago */ }
     }
-    return null;
+    return out;
   }
+  const newest = () => dated()[0] || null;
 
   function moveOld() {
-    const old = list().slice(keep);
+    const old = dated().slice(keep).map(b => b.f);
     if (!old.length) return;
     fs.mkdirSync(path.join(folder, OLD), { recursive: true });
     for (const f of old) fs.renameSync(path.join(folder, f), path.join(folder, OLD, f));
@@ -134,7 +148,8 @@ function createBackups({ db, dbFile, dir, keep = KEEP, now = Date.now, log = msg
     const part = to + '.part';
     // Half a copy, left by a stop in the middle, is no use to anyone.
     for (const f of fs.readdirSync(folder)) {
-      if (f.endsWith('.part') && ours(f.slice(0, -5))) fs.rmSync(path.join(folder, f), { force: true });
+      const half = /^(.*)\.part(-journal|-wal|-shm)?$/.exec(f);
+      if (half && ours(half[1])) fs.rmSync(path.join(folder, f), { force: true });
     }
     try {
       await sqlite.backup(db, part);
@@ -160,7 +175,7 @@ function createBackups({ db, dbFile, dir, keep = KEEP, now = Date.now, log = msg
       try { moveOld(); } catch (e) { log(`Older backups couldn't be moved to ${OLD} (${e.message}).`); }
       return true;
     }).catch(e => {
-      const said = `The latest try didn't work: ${e.message}.`;
+      const said = `The latest try didn't work: ${why(e)}.`;
       if (said !== error) log(`${said} The app tries again every hour.`);
       error = said;
       return false;
@@ -192,11 +207,12 @@ function createBackups({ db, dbFile, dir, keep = KEEP, now = Date.now, log = msg
     return {
       at: last ? Math.round(last.at) : null,
       bytes: last ? last.bytes : null,
-      count: list().length,
+      count: dated().length,
       late: on && (last ? now() - last.at > LATE_MS : now() - started > HOUR),
-      error,
+      error: running && now() - triedAt > STUCK_MS ? 'The backup that started a while ago still isn\'t done.' : error,
       copiedAt: copiedAt === null ? null : Math.round(copiedAt),
-      copyLate: copiedAt !== null && now() - copiedAt > LATE_MS
+      // (A time still to come is wrong too, so it can't say all is well.)
+      copyLate: copiedAt !== null && (now() - copiedAt > LATE_MS || copiedAt > now() + AHEAD_MS)
     };
   }
 

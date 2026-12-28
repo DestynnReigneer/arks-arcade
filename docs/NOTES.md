@@ -13,7 +13,8 @@ order they were clicked, and keep the rest pinned here.
   14 there and moves older ones to `data/backups/.old/`. The first is made a minute after the start, and a missed night is made up for.
 - **The copy goes through the arcade's own database connection** (SQLite's online backup). The arcade's database isn't in WAL mode,
   so a copy made with `VACUUM INTO` from a second connection would make a move played at that moment fail to save.
-- **The bottom of the admin page** says when the last one was made (`GET /api/admin/backup`), in red when something's wrong.
+- **The bottom of the admin page** says when the last one was made (`GET /api/admin/backup`), in red and at
+  the top when something's wrong.
 - **Off with `NODE_ENV=test`.** `test/backup.test.js` tries it on databases of its own, and CI checks that the image makes one.
 - Restoring one is section 9 of `docs/SETUP.md`.
 
