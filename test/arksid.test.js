@@ -107,11 +107,11 @@ async function run({ base, root, fake, admin: ADMIN }) {
 
   console.log('\n-- a guest makes an account --');
   const guestPhone = browser();
-  const su = await guestPhone.call('/auth/signup', { method: 'POST', body: { name: 'Zed', avatar: 'shiba:4', return: '/chess.html' } });
+  const su = await guestPhone.call('/auth/signup', { method: 'POST', body: { name: 'Zed Q', avatar: 'shiba:4', return: '/chess.html' } });
   const to = new URL(su.data.url);
   const handed = fake.prefills.get(to.searchParams.get('prefill')) || {};
-  ok('it goes to the sign-in service with a prefill token, not the name', to.pathname === '/signin' && /^[A-Za-z0-9_-]{20,}$/.test(to.searchParams.get('prefill') || '') && !su.data.url.includes('Zed'));
-  ok('…and the name and avatar were handed over', handed.name === 'Zed' && handed.art === 'shiba:4');
+  ok('it goes to the sign-in service with a prefill token, not the name', to.pathname === '/signin' && /^[A-Za-z0-9_-]{20,}$/.test(to.searchParams.get('prefill') || '') && !/Zed( |\+|%20)Q/.test(su.data.url));   // (a space, which the random token never has)
+  ok('…and the name and avatar were handed over', handed.name === 'Zed Q' && handed.art === 'shiba:4');
   const odd = await guestPhone.call('/auth/signup', { method: 'POST', body: { name: '', avatar: 'arks:cat:teal' } });
   ok('nothing to hand over: the plain sign-up page', !new URL(odd.data.url).searchParams.get('prefill'));
 

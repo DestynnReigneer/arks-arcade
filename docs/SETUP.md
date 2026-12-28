@@ -34,7 +34,7 @@ docker compose ps  # STATUS should say "healthy" after about 20 seconds
 Open `http://<server-ip>:3000` (or the `HOST_PORT` you set in `.env`, if
 something else on the host already uses 3000). Everything the arcade saves (scores,
 profiles, themes, packs) lives in `./data/arcade.db` next to the compose
-file. Back that one file up and you've backed up the arcade.
+file. The arcade backs it up every night (section 9).
 
 To update later: `docker compose pull && docker compose up -d`.
 
@@ -213,9 +213,75 @@ What's up to you:
   password travels with every admin request.
 - If it shares a Docker host with other services, give it its own network and
   don't mount the Docker socket into it.
-- Back up `./data/arcade.db`.
+- Copy the backups somewhere other than this server (section 9).
 
-## 9. Troubleshooting
+## 9. Backups and restoring one
+
+Every night at 03:00 the arcade writes a complete copy of its database into
+`./data/backups/`, named with the date and time, like
+`arcade-2026-11-02-0300.db`. It does this while people play. The first one is
+made about a minute after the arcade starts, and a night the server was off is
+made up for when it's back.
+
+- **The newest 14 stay there,** which is about two weeks. Older ones move to `./data/backups/.old/`.
+  The arcade never deletes them, so empty that folder now and then.
+- **The bottom of the admin page** says when the last backup was made. The line
+  turns red and moves to the top when that's more than two days ago, or when a backup didn't work.
+- **Copy them to another computer or a cloud drive too.** They're on the same
+  disk as the arcade, so they're lost with it if the disk dies. If you use a
+  script for that, copy only the files that end in `.db`, skip `.old`, and have it run
+  `touch data/backups/copied` at the end. The admin page then shows when they
+  were last copied, and turns red if that stops.
+- **Pictures** people send with feedback are in `./data/feedback/`, not in the
+  database, so copy that folder as well.
+
+To restore a backup:
+
+1. On the server, go to the arcade's folder (the one with
+   `docker-compose.yml`) and stop the arcade:
+
+   ```bash
+   cd ~/arks-arcade     # or wherever you put it
+   docker compose stop
+   ```
+
+2. Set the current database aside, in a folder of its own. Don't delete it, in
+   case you want it back:
+
+   ```bash
+   aside="data/before-restore-$(date +%F-%H%M%S)"
+   mkdir -p "$aside"
+   mv data/arcade.db* "$aside"/
+   ```
+
+3. See which backups there are. The older ones are in `.old`:
+
+   ```bash
+   ls data/backups data/backups/.old
+   ```
+
+4. Copy the one you want into place. Change the date and time in this line to
+   the backup you picked:
+
+   ```bash
+   cp data/backups/arcade-2026-11-02-0300.db data/arcade.db
+   ```
+
+5. Start the arcade and check that the scores look right:
+
+   ```bash
+   docker compose up -d
+   ```
+
+Anything that happened after that backup was made isn't in it. If it says
+"Permission denied" in step 2 or 4, put `sudo` in front of that command: only
+the user the arcade runs as (`PUID` in `.env`) can read the backups.
+
+To try another backup, do the same steps again. To go back to what you had, do
+steps 1 and 2, copy the files from the `before-restore` folder you want into
+`data`, and start the arcade.
+
+## 10. Troubleshooting
 
 - **Rooms or the Lobbies list don't update live** → the proxy is buffering.
   Add the Advanced snippet from step 4 and turn on Websockets Support.
