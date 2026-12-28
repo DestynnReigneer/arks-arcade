@@ -823,6 +823,7 @@ test('a pop-up message clears Chrome\'s tab row', async ({ browser }, info) => {
   test.skip(info.project.name !== 'phone', 'The size is set here.');
   const { ctx, page } = await openAt(browser, '/sudoku.html', { width: 412, height: 860 }, 136);
   await page.locator('#coverBtn').click();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');   // (Undo does nothing until the puzzle is there)
   await page.locator('#undoBtn').click();   // nothing to undo yet, so it says so
   const toast = page.locator('.toast').first();
   await expect(toast).toBeVisible();
