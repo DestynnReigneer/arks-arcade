@@ -175,9 +175,9 @@ test('right after the last boss, a page that closes has the win saved, and one t
   await expect.poll(() => rowsOf(page, name), { timeout: 15000 }).toEqual([total]);
 });
 
-test('nothing covers the ship, and the row above the game holds a score in the millions', async ({ browser }, info) => {
-  test.skip(info.project.name !== 'laptop', 'The sizes are set here.');
-  for (const [width, height, hasTouch] of [[1280, 800, false], [1024, 768, false], [1366, 768, false], [320, 568, true], [390, 844, true], [844, 390, true]]) {
+for (const [width, height, hasTouch] of [[1280, 800, false], [1024, 768, false], [1366, 768, false], [320, 568, true], [390, 844, true], [844, 390, true]]) {
+  test(`${width}x${height}: nothing covers the ship, and the row above the game holds a score in the millions`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'laptop', 'The sizes are set here.');
     const context = await browser.newContext({ viewport: { width, height }, hasTouch, isMobile: hasTouch });
     const page = await context.newPage();
     await open(page);
@@ -195,8 +195,8 @@ test('nothing covers the ship, and the row above the game holds a score in the m
     });
     expect(bad, `${width}x${height}`).toEqual([]);
     await context.close();
-  }
-});
+  });
+}
 
 test('leaving for another page in the middle of a crash still saves the score', async ({ page }) => {
   const { name } = await open(page);

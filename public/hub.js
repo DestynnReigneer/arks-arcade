@@ -368,7 +368,16 @@
       card.classList.toggle('hidden', homeGames.hidden.includes(id));
       closeGame(card, id, (homeGames.closed || []).includes(id));
     }
+    loneCard();
   }
+  // On a TV the games are three to a row, and Know-It-All takes two places. A card that ends up alone in the last row is as
+  // wide as the row (tv.css), so Down from any game above it lands on it.
+  function loneCard() {
+    const cards = [...document.querySelectorAll('.games > .game')], shown = cards.filter(c => !c.classList.contains('hidden'));
+    const places = shown.length + (shown.some(c => c.classList.contains('trivia')) ? 1 : 0), last = shown.filter(c => !c.classList.contains('trivia')).pop();
+    for (const c of cards) c.classList.toggle('alone', places % 3 === 1 && places > 1 && c === last);
+  }
+  loneCard();
   // A game the admin turned off keeps its spot, faded, with the sign on it.
   // Tapping it explains instead of opening a half-working game.
   function closeGame(card, id, closed) {

@@ -49,7 +49,7 @@ const GAMES = [
   { name: 'Block Drop', path: '/blocks.html', start: [], board: '#canvas', need: ['#canvas'], touch: ['#pad'] },
   { name: 'Brick Breaker', path: '/bricks.html', start: [], board: '#canvas', need: ['#canvas'] },
   { name: 'Space Sharks', path: '/sharks.html', start: [], board: '#canvas', need: ['#canvas'] },
-  { name: 'Corpo Run', path: '/corporun.html', start: ['[data-a="play"]'], board: '#crStage', need: ['#crStage', '#crScore', '#crShield', '#crPause'], touch: ['#crArms', '#crJoy'] },
+  { name: 'Corpo Run', path: '/corporun.html', start: ['[data-a="play"]'], board: '#crStage', need: ['#crStage', '#crScore', '#crShield', '#crPause'], touch: ['#crArms', '#crJoy'], slow: true },
   { name: 'Tower Defense', path: '/towers.html', start: ['#playBtn', '#waveBtn'], board: '#canvas', cell: { cols: 'map', min: 22 }, need: ['#stage', '#waveBtn', '#buildRow'],
     setup: ['#modeSeg', '#campaignList', '#playBtn'] },
   { name: 'Words with Family', path: '/crisscross.html', start: ['#newBotBtn', { fill: '#localPlayers input', text: 'Tester' }, '#localGo'], board: '#board', need: ['#board', '#rack', '#playBtn'] },

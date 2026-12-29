@@ -25,6 +25,8 @@ Twenty levels over a 3D city, each with a boss of its own. The rules are in the 
   after the last boss the ending. So nothing can start that level over with its creds, and one run stays one row. A copy that was kept
   while a score was on its way is kept again once the row is known (`saveRun`).
 - **`GameShell`'s end card** takes `saveWith`, `again`, `againLabel`, `setup` and `setupLabel` for one ending now.
+- **The home page on a TV:** a game alone in the last row takes the whole row (`loneCard` in `hub.js`), so Down from the games above
+  reaches it. With 24 games there is one.
 - **On a slow device** the city is drawn with fewer pixels (`cq`), and the game itself stays sharp.
 - Tests: `test/browser/corporun.spec.js`, the TV in `tv-games.spec.js`, `points.test.js`, `boards.test.js` and `my-settings.test.js`.
 - **Not checked:** a real phone, a Shield, and how the music sounds.
