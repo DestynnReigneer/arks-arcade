@@ -85,6 +85,10 @@ test('Back keeps the game, Continue counts down, and a reload picks up the same 
   await page.goBack();
   expect(await at(page)).toBe('held');
   await expect(page.locator('#crUi')).toContainText(/Paused on level 1 with ₵ [\d,]+\./);
+  // The level waits for as long as it takes.
+  const waits = await page.evaluate(() => CorpoTest.time());
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => CorpoTest.time())).toBe(waits);
   await click(page, 'continue');
   await expect(page.locator('.paused-count')).toBeVisible();
   const still = await page.evaluate(() => [CorpoTest.time(), CorpoTest.boss().hp]);
@@ -192,6 +196,14 @@ test('nothing covers the ship, and the row above the game holds a score in the m
     expect(bad, `${width}x${height}`).toEqual([]);
     await context.close();
   }
+});
+
+test('leaving for another page in the middle of a crash still saves the score', async ({ page }) => {
+  const { name } = await open(page);
+  await play(page);
+  await page.evaluate(() => { CorpoTest.run().score = 7777; CorpoTest.crash(); });
+  await openPage(page, '/');
+  await expect.poll(() => rowsOf(page, name), { timeout: 15000 }).toEqual([7777]);
 });
 
 test('what can\'t be a game is refused', async ({ page }) => {

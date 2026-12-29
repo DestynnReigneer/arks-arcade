@@ -62,9 +62,9 @@ const ArcadeKit = (() => {
   // A request the arcade never answered (no connection) says so in the arcade's words. The browser's own error is
   // "Failed to fetch".
   const reach = (path, options) => fetch(path, options).catch(() => { throw new Error('That didn\'t work. Try again in a moment.'); });
-  async function api(path, body, headers = {}) {
+  async function api(path, body, headers = {}, more = {}) {
     const res = await reach(path, body === undefined ? { headers } : {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body)
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), ...more
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { data, status: res.status });
@@ -128,7 +128,8 @@ const ArcadeKit = (() => {
   // A signed-in profile gets the credit (the server checks its token), and a
   // guest's score goes under their name. On a TV the entry carries the TV's own
   // token and who played (playedBy), from the end window.
-  const saveScore = (game, entry) => api(`/api/scores/${game}`, { ...(boardWho() || {}), ...entry });
+  // (more: { keepalive: true } from a page that's going away, so the browser sends it all the same.)
+  const saveScore = (game, entry, more) => api(`/api/scores/${game}`, { ...(boardWho() || {}), ...entry }, {}, more);
 
   // A Start button that's on the page before its game has arrived (a slow connection, a quick remote). A press that
   // early is kept, and ready() presses the button again once the game is here. A clock may start with it, so the

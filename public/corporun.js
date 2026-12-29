@@ -133,7 +133,7 @@
 
   // ----- one step of time -----
   function step(dt) {
-    T += dt; if (stopT > 0) { stopT -= dt; dt *= .12; } if (slow > 0) { slow -= dt; dt *= .3; } lvT += dt;
+    T += dt; if (stopT > 0) { stopT -= dt; dt *= .12; } if (slow > 0) { slow -= dt; dt *= .3; } if (mode !== 'title') lvT += dt;   // (a paused game waits behind the title)
     City.step(dt, mode === 'title' ? 260 : boss && !boss.dying ? 430 : 620 + 160 * K());
     if (banner && (banner.t += dt) > banner.d) banner = null; shake = Math.max(0, shake - dt * 42); flash = Math.max(0, flash - dt * 1.9);
     if (mode === 'title') return; stepShip(dt); stepShots(dt);
@@ -354,10 +354,13 @@
   const money = n => '₵ ' + Math.round(n).toLocaleString('en-US');
   const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   const detail = r => `Level ${r.level}, ${many(r.bosses, 'boss', 'bosses')}${r.half ? ', half damage' : ''}`;
+  // leaving: the page is going away, so the browser is asked to send the score all the same.
+  let leaving = false;
   function saveRun(r, who) {
+    const last = leaving;
     const as = who ? JSON.stringify(who) : ArcadePaused.owner(), score = r.score, line = detail(r);
     const same = () => r.saved && r.saved.as === as;
-    const send = () => ArcadeKit.saveScore('corporun', { ...(who || {}), score, board: 'creds', detail: line, ...(same() ? { run: { id: r.saved.id, key: r.saved.key } } : {}) });
+    const send = () => ArcadeKit.saveScore('corporun', { ...(who || {}), score, board: 'creds', detail: line, ...(same() ? { run: { id: r.saved.id, key: r.saved.key } } : {}) }, last ? { keepalive: true } : {});
     r.saving = (r.saving || Promise.resolve()).catch(() => {}).then(async () => {
       if (same() && r.saved.score >= score) return r.saved;
       let res;
@@ -565,7 +568,11 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) { calm(); leave(); } });
   window.addEventListener('pagehide', () => leave());
   // (Someone who leaves in the middle of a crash gets the end card, and the score, right away.)
-  function leave() { if (mode === 'dying') finish(false); else pause(); }
+  function leave() {
+    leaving = true;
+    if (mode === 'dying') { if (!ArcadeKit.onTvDevice() && ArcadeKit.boardWho() && run.score > 0) saveRun(run).catch(() => {}); finish(false); } else pause();
+    leaving = false;
+  }
 
   // The top bar's menu, the leaderboard or a question is over the game.
   const showing = el => !!el && el.getClientRects().length > 0;
