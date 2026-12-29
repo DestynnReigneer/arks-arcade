@@ -40,7 +40,7 @@
   function buildWaves(n) {
     const r = seeded(n * 6151 + 3), L = LEVELS[n - 1], ev = [], k = K(), R = (a, b) => a + r() * (b - a); let t = 1.6;
     const at = (dt, f) => ev.push({ t: t + dt, f }); const has = x => L.foes.includes(x);
-    const squad = (type, cnt, side) => { // Galaga: swoop in on a curve, take a place in the formation, then peel off and dive
+    const squad = (type, cnt, side) => { // They swoop in on a curve, take a place in the formation, then peel off and dive
       const cols = Math.min(cnt, Math.max(4, Math.floor(W / 95))), rowY = R(110, 200), looping = r() < .5;
       for (let i = 0; i < cnt; i++) at(i * .13, () => { const c = i % cols, rw = Math.floor(i / cols), n2 = Math.min(cols, cnt - rw * cols); spawn(type, side < 0 ? -40 : W + 40, 0, { plan: 'squad', side, looping, sx: W / 2 + (c - (n2 - 1) / 2) * Math.min(86, (W - 90) / cols), sy: rowY + rw * 66, wait: 2.1 + i * .3 + rnd(.4), laps: n > 6 ? 2 : 1 }); }); };
     const vee = (type, cnt) => { const cxx = R(.28, .72); for (let i = 0; i < cnt; i++) { const o = i - (cnt - 1) / 2; at(Math.abs(o) * .16, () => spawn(type, clamp(W * cxx + o * 62, 26, W - 26), -40, { plan: 'weave', vy: 215 + 70 * k, amp: 34, ph: 0 })); } };
@@ -72,7 +72,7 @@
     const old = P; P = newShip(); P.gun = Math.max(gunCap(n) - 1, old && !fresh && !old.dead ? Math.min(old.gun, gunCap(n)) : 1);
     if (old && !fresh && !old.dead) { P.wing = old.wing; P.emp = Math.max(2, old.emp); P.lance = old.lance; P.salvo = old.salvo; }
     foes = []; shots = []; es = []; beams = []; drops = []; bits = []; texts = []; rings = []; drains = []; boss = null; slow = 0; lvT = 0; waveI = 0; run.lk = 0; run.ls = 0; run.modAt = 7; run.scoreAt = run.score;
-    City.load(n, stageW / S / 2 + 60); waves = buildWaves(n); run.ls = 0; mode = 'play'; banner = { a: LEVELS[n - 1].tag, b: 'L' + String(n).padStart(2, '0') + ' · ' + LEVELS[n - 1].name, t: 0, d: 2.5 }; Snd.song(n);
+    City.load(n, stageW / S / 2 + 60); waves = buildWaves(n); run.ls = 0; mode = 'play'; banner = { a: LEVELS[n - 1].tag, b: 'LEVEL ' + n + ' · ' + LEVELS[n - 1].name, t: 0, d: 2.5 }; Snd.song(n);
   }
 
   // ----- hurting and dying -----
@@ -120,7 +120,7 @@
   function charge(n) { const a = Math.floor(P.lance), b = Math.floor(P.salvo); P.lance = Math.min(2, P.lance + n / 8); P.salvo = Math.min(2, P.salvo + n / 10); if (Math.floor(P.lance + .001) > a || Math.floor(P.salvo + .001) > b) Snd.play('ready'); }
   function hitFoe(f, d) { f.hp -= d; f.hit = .06; if (f.hp <= 0) kill(f); }
   function hitBoss(d) { if (!boss || boss.t < boss.enter || boss.dying) return; boss.hp -= d; boss.hit = .05; run.bd = (run.bd || 0) + d; if (run.bd > 95) { run.bd = 0; charge(1); dropCreds(boss.x + rnd(-60, 60), boss.y + 30, 2); P.empT += .4; }
-    if (!boss.low && boss.hp < boss.max / 2) { boss.low = true; dropMod(boss.x, boss.y + 40); say(boss.x, boss.y + 90, 'IT IS ANGRY NOW', RED, 1); shakeIt(14); es = es.filter(e => { spark(e.x, e.y, rnd(TAU), 90, e.art === 'orbg' ? GOLD : PINK, .3); return false; }); }
+    if (!boss.low && boss.hp < boss.max / 2) { boss.low = true; dropMod(boss.x, boss.y + 40); say(boss.x, boss.y + 90, 'NOW IT\'S MAD!', RED, 1); shakeIt(14); es = es.filter(e => { spark(e.x, e.y, rnd(TAU), 90, e.art === 'orbg' ? GOLD : PINK, .3); return false; }); }
     if (boss.hp <= 0) { boss.dying = .001; boss.hp = 0; slow = .9; beams = []; for (const e of es) dropCreds(e.x, e.y, 1); es = []; foes.forEach(f => kill(f, true)); Snd.play('big'); Snd.stop(); } }
 
   // ----- specials -----
@@ -242,7 +242,7 @@
       if (!P.dead && q < reach && d.life > .28) { const v = mode === 'clear' ? 1250 : 520 + (1 - q / reach) * 700; d.vx = lerp(d.vx, dx / q * v, Math.min(1, dt * 11)); d.vy = lerp(d.vy, dy / q * v, Math.min(1, dt * 11)); } else { d.vx *= 1 - 2 * dt; d.vy = lerp(d.vy, d.k === 'm' ? 95 : 140, Math.min(1, dt * 2)); }
       d.x = clamp(d.x + d.vx * dt, 14, W - 14); d.y += d.vy * dt; if (!P.dead && q < (d.k === 'm' ? 52 : 42)) { take(d); d.dead = 1; } if (d.y > H + 40) d.dead = 1; } drops = drops.filter(d => !d.dead);
   }
-  function levelDone() { run.save = run.score; unlock(level + 1); Snd.play('clear'); banner = { a: 'BOSS DOWN', b: 'LEVEL ' + level + ' CLEAR', t: 0, d: 2.6 }; }
+  function levelDone() { run.save = run.score; unlock(level + 1); saveQuietly(); Snd.play('clear'); banner = { a: 'BOSS DOWN', b: 'LEVEL ' + level + ' CLEAR', t: 0, d: 2.6 }; }
 
   // ---------- bosses: how each one moves and attacks ----------
   // An attack gets (boss, seconds into it, dt, k) where k goes from 0 at level 1 to 1 at level 20.
@@ -280,7 +280,9 @@
   function put(s, x, y, a = 0, k = 1, hit, sx = 1) { cx.save(); cx.translate(x, y); if (a) cx.rotate(a); cx.scale(k * sx, k); cx.drawImage(s.c, -s.w / 2, -s.h / 2, s.w, s.h); if (hit > 0) { cx.globalAlpha = hit > 1 ? .8 : s.w > 140 ? .1 + .12 * (T * 14 % 1 < .5) : .55; cx.drawImage(s.f, -s.w / 2, -s.h / 2, s.w, s.h); } cx.restore(); }
   function light(x, y, r, c, al = 1) { cx.globalAlpha = al; cx.drawImage(glow(c), x - r, y - r, r * 2, r * 2); cx.globalAlpha = 1; }
   const FD = '"Orbitron","Oxanium",sans-serif', FB = '"Rajdhani","Bahnschrift",sans-serif';
-  function txt(s, x, y, size, c, o = {}) { if (TvPlay.on && size < 24) size *= 1.5; cx.font = `${o.w || 800} ${size}px ${o.f || FD}`; cx.textAlign = o.al || 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(8,4,16,.85)'; cx.lineWidth = size * .2; cx.strokeText(s, x, y); cx.fillStyle = c; cx.fillText(s, x, y); }
+  // (A small screen draws the field small, so a label is never under 10 pixels tall on it.)
+  const label = size => Math.max(size * (TvPlay.on ? 1.5 : 1), 10 / S);
+  function txt(s, x, y, size, c, o = {}) { cx.font = `${o.w || 800} ${size}px ${o.f || FD}`; cx.textAlign = o.al || 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(8,4,16,.85)'; cx.lineWidth = size * .2; cx.strokeText(s, x, y); cx.fillStyle = c; cx.fillText(s, x, y); }
   function fit(s, size, max, w = 900) { cx.font = `${w} ${size}px ${FD}`; const m = cx.measureText(s).width; return m > max ? size * max / m : size; }
 
   function draw(dpr) {
@@ -292,7 +294,7 @@
     if (LEVELS[level - 1].rain) { cx.strokeStyle = 'rgba(170,215,255,.2)'; cx.lineWidth = 1.3; cx.beginPath(); for (let i = 0; i < 70; i++) { const v = 1100 + i % 7 * 120, y = (i * 137.5 + T * v) % (H + 80) - 60, x = V0 + (i * 97.3 % (V1 - V0)) + y * .1; cx.moveTo(x, y); cx.lineTo(x + 5, y + 38); } cx.stroke(); }
     if (mode === 'title') { const y = H * .87 + Math.sin(T * 1.3) * 12, x = W / 2 + Math.sin(T * .6) * W * .26; if (!UI.quiet) ship(x, y, Math.cos(T * .6) * .5, 1.25, true); return; }
     // things on the floor of the fight: drops, then ships, then shots
-    for (const d of drops) { const s = ART[d.art]; if (d.k === 'm') { cx.globalCompositeOperation = 'lighter'; light(d.x, d.y, 52 + Math.sin(d.t * 7) * 7, MOD[d.m][1], .5); cx.globalCompositeOperation = 'source-over'; put(s, d.x, d.y, Math.sin(d.t * 2) * .12, 1); txt({ gun: 'POWER', fast: 'RAPID', wing: 'WINGMEN', shield: 'SHIELD', hull: 'HULL' }[d.m], d.x, d.y + 38, 11, '#fff'); } else put(s, d.x, d.y, d.a, 1, 0, .35 + .65 * Math.abs(Math.cos(d.t * 4))); }
+    for (const d of drops) { const s = ART[d.art]; if (d.k === 'm') { cx.globalCompositeOperation = 'lighter'; light(d.x, d.y, 52 + Math.sin(d.t * 7) * 7, MOD[d.m][1], .5); cx.globalCompositeOperation = 'source-over'; put(s, d.x, d.y, Math.sin(d.t * 2) * .12, 1); txt({ gun: 'POWER', fast: 'RAPID', wing: 'WINGMEN', shield: 'SHIELD', hull: 'HULL' }[d.m], d.x, d.y + 30 + label(11) * .7, label(11), '#fff'); } else put(s, d.x, d.y, d.a, 1, 0, .35 + .65 * Math.abs(Math.cos(d.t * 4))); }
     for (const f of foes) { const s = ART[f.type]; if (f.type === 'gnat' || f.type === 'kite') { cx.globalCompositeOperation = 'lighter'; light(f.x + Math.sin(f.a) * 20, f.y - Math.cos(f.a) * 20, 17, f.type === 'gnat' ? PINK : TEAL, .75); cx.globalCompositeOperation = 'source-over'; } put(s, f.x, f.y, f.a, 1, f.hit); if (f.stun > 0) zap(f.x, f.y, f.r); if (f.max > 12 && f.hp < f.max) { cx.fillStyle = 'rgba(8,4,16,.8)'; cx.fillRect(f.x - 27, f.y - f.r - 18, 54, 6); cx.fillStyle = PINK; cx.fillRect(f.x - 26, f.y - f.r - 17, 52 * f.hp / f.max, 4); } }
     if (boss) drawBoss();
     for (const b of beams) drawBeam(b);
@@ -307,7 +309,7 @@
     for (const b of bits) { const q = 1 - b.t / b.d; if (b.k === 1) light(b.x, b.y, b.r * (.65 + .5 * (1 - q)), b.c, q * .85); if (b.k === 0) { cx.globalAlpha = q; cx.strokeStyle = b.c; cx.lineWidth = b.w; cx.beginPath(); cx.moveTo(b.x, b.y); cx.lineTo(b.x - b.vx * .045, b.y - b.vy * .045); cx.stroke(); } }
     for (const r of rings) { const u = r.t / r.d; cx.globalAlpha = 1 - u; cx.strokeStyle = r.c; cx.lineWidth = r.w * (1 - u) + .5; cx.beginPath(); cx.arc(r.x, r.y, r.r * (1 - (1 - u) ** 3), 0, TAU); cx.stroke(); }
     cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.lineCap = 'butt';
-    for (const t of texts) { cx.globalAlpha = clamp(3 - t.t * (t.big ? 2.3 : 4), 0, 1); txt(t.s, t.x, t.y, t.big ? 20 : 16, t.c); } cx.globalAlpha = 1;
+    for (const t of texts) { cx.globalAlpha = clamp(3 - t.t * (t.big ? 2.3 : 4), 0, 1); txt(t.s, t.x, t.y, label(t.big ? 20 : 16), t.c); } cx.globalAlpha = 1;
     if (flash > .01) { cx.globalAlpha = Math.min(.6, flash); cx.fillStyle = flashC; cx.fillRect(V0, -40, V1 - V0, H + 80); cx.globalAlpha = 1; }
     if (!P.dead && P.sh <= 0 && mode === 'play') { const l = cx.createRadialGradient(W / 2, H / 2, H * .36, W / 2, H / 2, H * .75); l.addColorStop(0, 'transparent'); l.addColorStop(1, `rgba(255,30,70,${.3 + .16 * Math.sin(T * 9)})`); cx.fillStyle = l; cx.fillRect(V0, -40, V1 - V0, H + 80); }
     if (boss && boss.t > 1.4) bossBar(); if (banner) drawBanner();
@@ -332,11 +334,11 @@
   function drawBeam(b) {
     const L = 1500, on = b.t > b.tele; cx.save(); cx.translate(b.x, b.y); cx.rotate(b.a); if (!on) { const u = b.t / b.tele; cx.fillStyle = `rgba(255,36,90,${.1 + .16 * u})`; cx.fillRect(0, -b.w / 2, L, b.w); cx.fillStyle = `rgba(255,120,150,${.5 + .5 * Math.sin(T * 40)})`; cx.fillRect(0, -1, L, 2); }
     else { const q = Math.min(1, (b.t - b.tele) * 14, (b.tele + b.life - b.t) * 9), w = b.w * q * (1 + Math.sin(T * 60) * .08); cx.globalCompositeOperation = 'lighter'; for (const [m, c, a] of [[2.3, '#ff1f5e', .32], [1.15, '#ff2f6e', .85], [.45, '#fff', 1]]) { cx.globalAlpha = a; cx.fillStyle = c; cx.fillRect(0, -w * m / 2, L, w * m); } } cx.restore(); }
-  function bossBar() { const w = Math.min(W - 40, 520), x = (W - w) / 2, y = 16; txt(boss.def.name.toUpperCase(), W / 2, y + 26, fit(boss.def.name, 15, w), '#fff', { w: 700 }); cx.fillStyle = 'rgba(8,4,16,.82)'; cx.fillRect(x, y, w, 11); const q = boss.hp / boss.max, l = cx.createLinearGradient(x, 0, x + w, 0); l.addColorStop(0, GOLD); l.addColorStop(.5, PINK); l.addColorStop(1, VIO); cx.fillStyle = l; cx.fillRect(x + 2, y + 2, (w - 4) * q, 7); cx.fillStyle = INK; cx.fillRect(W / 2 - 1, y, 2, 11); cx.strokeStyle = 'rgba(255,255,255,.35)'; cx.lineWidth = 1; cx.strokeRect(x, y, w, 11); }
+  function bossBar() { const w = Math.min(W - 40, 520), x = (W - w) / 2, y = 16; const z = fit(boss.def.name, label(15), w); txt(boss.def.name.toUpperCase(), W / 2, y + 15 + z * .75, z, '#fff', { w: 700 }); cx.fillStyle = 'rgba(8,4,16,.82)'; cx.fillRect(x, y, w, 11); const q = boss.hp / boss.max, l = cx.createLinearGradient(x, 0, x + w, 0); l.addColorStop(0, GOLD); l.addColorStop(.5, PINK); l.addColorStop(1, VIO); cx.fillStyle = l; cx.fillRect(x + 2, y + 2, (w - 4) * q, 7); cx.fillStyle = INK; cx.fillRect(W / 2 - 1, y, 2, 11); cx.strokeStyle = 'rgba(255,255,255,.35)'; cx.lineWidth = 1; cx.strokeRect(x, y, w, 11); }
   function drawBanner() {
-    const b = banner, inn = clamp(b.t * 5, 0, 1), out = clamp((b.d - b.t) * 4, 0, 1), a = inn * out, y = H * .37, hh = b.warn ? 74 : 54, c = b.warn ? RED : TEAL, V0 = -OX / S, V1 = W + OX / S; cx.globalAlpha = a; cx.fillStyle = b.warn ? 'rgba(48,2,16,.8)' : 'rgba(10,5,22,.78)'; cx.fillRect(V0, y - hh * inn, V1 - V0, hh * 2 * inn);
+    const b = banner, inn = clamp(b.t * 5, 0, 1), out = clamp((b.d - b.t) * 4, 0, 1), a = inn * out, y = H * .37, hh = b.warn ? 74 : 54, c = b.warn ? RED : TEAL, V0 = -OX / S, V1 = W + OX / S; cx.save(); const big = clamp(label(15) / 15, 1, 2); cx.translate(W / 2, y); cx.scale(big, big); cx.translate(-W / 2, -y); cx.globalAlpha = a; cx.fillStyle = b.warn ? 'rgba(48,2,16,.8)' : 'rgba(10,5,22,.78)'; cx.fillRect(V0, y - hh * inn, V1 - V0, hh * 2 * inn);
     for (const s of [-1, 1]) { cx.fillStyle = c; cx.fillRect(V0, y + s * hh * inn - 1.5, V1 - V0, 3); if (b.warn) { cx.fillStyle = 'rgba(255,36,71,.6)'; for (let x = V0 - 40 + (T * 60 % 32); x < V1; x += 32) { cx.beginPath(); const q = y + s * (hh * inn - 9); cx.moveTo(x, q - 5); cx.lineTo(x + 15, q - 5); cx.lineTo(x + 9, q + 5); cx.lineTo(x - 6, q + 5); cx.fill(); } } }
-    const g = b.t < .3 ? rnd(-9, 9) : 0, z = fit(b.b, 42, W - 44); txt(b.a, W / 2, y - (b.warn ? 38 : 25), 15, b.warn ? '#ff8aa0' : PINK, { w: 700 }); if (g) { cx.globalAlpha = a * .7; txt(b.b, W / 2 + g, y + (b.warn ? -3 : 9), z, TEAL, { w: 900 }); txt(b.b, W / 2 - g, y + (b.warn ? -3 : 9), z, PINK, { w: 900 }); cx.globalAlpha = a; } txt(b.b, W / 2, y + (b.warn ? -3 : 9), z, '#fff', { w: 900 }); if (b.c) txt(b.c, W / 2, y + 37, 22, '#ffd6de', { f: FB, w: 600 }); cx.globalAlpha = 1;
+    const g = b.t < .3 ? rnd(-9, 9) : 0, z = fit(b.b, 42, (W - 44) / big); txt(b.a, W / 2, y - (b.warn ? 38 : 25), 15, b.warn ? '#ff8aa0' : PINK, { w: 700 }); if (g) { cx.globalAlpha = a * .7; txt(b.b, W / 2 + g, y + (b.warn ? -3 : 9), z, TEAL, { w: 900 }); txt(b.b, W / 2 - g, y + (b.warn ? -3 : 9), z, PINK, { w: 900 }); cx.globalAlpha = a; } txt(b.b, W / 2, y + (b.warn ? -3 : 9), z, '#fff', { w: 900 }); if (b.c) txt(b.c, W / 2, y + 37, 22, '#ffd6de', { f: FB, w: 600 }); cx.restore(); cx.globalAlpha = 1;
   }
 
   // ---------- how far each person got ----------
@@ -351,7 +353,7 @@
   // arcade/scores.js), so trying a level again never fills the leaderboard with the same run.
   const money = n => '₵ ' + Math.round(n).toLocaleString('en-US');
   const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
-  const detail = r => `Level ${r.level}, ${many(r.bosses, 'boss', 'bosses')} beaten${r.half ? ', half damage' : ''}`;
+  const detail = r => `Level ${r.level}, ${many(r.bosses, 'boss', 'bosses')}${r.half ? ', half damage' : ''}`;
   function saveRun(r, who) {
     const as = who ? JSON.stringify(who) : ArcadePaused.owner(), score = r.score, line = detail(r);
     const same = () => r.saved && r.saved.as === as;
@@ -362,6 +364,8 @@
       // (A row that's gone, because the scores were cleared, is saved again as a new one.)
       try { res = await send(); } catch (e) { if (e.status !== 404 || !same()) throw e; r.saved = null; res = await send(); }
       r.saved = { as, id: res.id, key: res.runKey || r.saved.key, score, rank: res.rank };
+      // A kept copy made while this was on its way doesn't know the row yet, so it's kept again.
+      if (r === run && (holding || mode === 'paused' || UI.open === 'clear')) paused.keep();
       return r.saved;
     });
     return r.saving;
@@ -371,7 +375,6 @@
   const app = $('crApp'), ui = $('crUi'), stage = $('crStage');
   const TV = TvPlay.on;
   const touch = () => app.classList.contains('touch');
-  let was = 'play';       // what a paused game goes back to
   let counting = null;    // the 3, 2, 1 before a paused game moves again
   let holding = false;    // a paused game waits behind the title
   // ready | held | playing | counting | paused | over
@@ -394,18 +397,19 @@
       if (!holding) { boss = null; if (this.bg !== open) { level = this.bg = open; City.load(open, stageW / S / 2 + 60); } }
       const go = holding
         ? `<p class="held">${esc(pausedLine())}.</p><button class="btn go" id="continueBtn" data-a="continue">CONTINUE</button><button class="btn" id="newBtn" data-a="new">NEW GAME</button>${paused.more() ? `<p class="held">${esc(ArcadePaused.MORE)}</p>` : ''}`
-        : `<p>Fly a stolen corpo racer through 20 levels of a very bad city. Every level has its own boss.</p><button class="btn go" data-a="play">${open > 1 ? 'PLAY LEVEL ' + open : 'PLAY'}</button><button class="btn" data-a="levels">LEVELS</button>`;
+        : `<p>Fly a stolen corpo ship over a very bad city and shoot everything in your way. There are 20 levels, and each one has its own boss.</p><button class="btn go" data-a="play">${open > 1 ? 'PLAY LEVEL ' + open : 'PLAY'}</button><button class="btn" data-a="levels">LEVELS</button>`;
       this.show('title', `<div class="card title"><div class="logo" role="heading" aria-level="2"><span>CORPO</span><span>RUN</span></div>${go}<div class="row"><button class="btn" data-a="scores">LEADERBOARD</button><button class="btn" data-a="how">HOW TO PLAY</button></div></div>`, false);
     },
     levels() {
       this.quiet = true; const open = openLevel();
-      this.show('levels', `<div class="card wide"><div><h2>LEVELS</h2><p class="sub">${open < 20 ? `You've unlocked ${open} of 20. Beat a boss to unlock the next level.` : 'All 20 levels are unlocked.'}</p></div><div class="scroll"><div class="levels">${LEVELS.map((l, i) => `<button class="lv" style="--n:${l.pal[0]}" data-a="start" data-n="${i + 1}" ${i + 1 > open ? 'disabled' : ''}>${i + 1 > open ? '🔒 ' : ''}${String(i + 1).padStart(2, '0')} ${l.name}<small>Boss: ${esc(BOSS[i + 1].name)}</small></button>`).join('')}</div></div><button class="btn" data-a="title">BACK</button></div>`);
+      this.show('levels', `<div class="card wide"><div><h2>LEVELS</h2><p class="sub">${open < 20 ? `You've unlocked ${open} of 20. Beat a boss to unlock the next level.` : 'All 20 levels are unlocked.'}</p></div><div class="scroll"><div class="levels">${LEVELS.map((l, i) => `<button class="lv" style="--n:${l.pal[0]}" data-a="start" data-n="${i + 1}" ${i + 1 > open ? (TV ? 'aria-disabled="true"' : 'disabled') : ''}>${i + 1 > open ? '🔒 ' : ''}${String(i + 1).padStart(2, '0')} ${l.name}<small>Boss: ${esc(BOSS[i + 1].name)}</small></button>`).join('')}</div></div><button class="btn" data-a="title">BACK</button></div>`);
     },
     tog(k, l) { return `<button class="btn" data-a="tog" data-k="${k}" aria-pressed="${opt[k]}">${l}: ${opt[k] ? 'ON' : 'OFF'}</button>`; },
-    menu() { this.show('pause', `<div class="card"><h2>PAUSED</h2><button class="btn go" data-a="resume">RESUME</button><button class="btn" data-a="restart">RESTART LEVEL ${level}</button><div class="row">${this.tog('shake', 'SCREEN SHAKE')}${this.tog('assist', 'HALF DAMAGE')}</div></div>`); },
+    menu() { this.show('pause', `<div class="card"><h2>PAUSED</h2><button class="btn go" data-a="resume">RESUME</button><button class="btn" data-a="restart">RESTART LEVEL ${level}</button><div class="row">${this.tog('shake', 'SCREEN SHAKE')}${this.tog('assist', 'TAKE HALF DAMAGE')}</div></div>`); },
     clear() {
       settle(); const clean = P.hits === 0; if (level === 20) { finish(true); return; }
-      this.show('clear', `<div class="card gold"><div><h2>LEVEL ${level} CLEAR</h2><p class="sub">You beat ${esc(BOSS[level].name)}. Next up is ${LEVELS[level].name}.${clean ? ` You took no hits, so you earned an extra ${money(PAY.clean)}.` : ''}</p></div><dl class="stats"><div><dt>Creds this run</dt><dd class="gold">${money(run.score)}</dd></div><div><dt>Enemies destroyed this level</dt><dd>${run.lk}</dd></div><div><dt>Hits taken this level</dt><dd>${P.hits}</dd></div></dl><button class="btn go" data-a="next">NEXT LEVEL</button><button class="btn" data-a="end">END THE GAME HERE</button></div>`);
+      this.show('clear', `<div class="card gold"><div><h2>LEVEL ${level} CLEAR</h2><p class="sub">You beat the ${esc(BOSS[level].name)}.${clean ? ` You took no hits, so you earned an extra ${money(PAY.clean)}.` : ''} Next up is ${LEVELS[level].name}.</p></div><dl class="stats"><div><dt>Creds this run</dt><dd class="gold">${money(run.score)}</dd></div><div><dt>Enemies destroyed this level</dt><dd>${run.lk}</dd></div><div><dt>Hits taken this level</dt><dd>${P.hits}</dd></div></dl><button class="btn go" data-a="next">NEXT LEVEL</button><button class="btn" data-a="end">END THE GAME HERE</button></div>`);
+      paused.keep();
     },
     act(a, el) {
       Blip.unlock(); Snd.start(); Snd.play('tap'); const n = +el.dataset.n;
@@ -424,7 +428,7 @@
       if (a === 'tog') { const k = el.dataset.k; opt[k] = !opt[k]; remember(k, opt[k]); this.menu(); ui.querySelector(`[data-k=${k}]`).focus(); }
     }
   };
-  ui.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) UI.act(b.dataset.a, b); });
+  ui.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') UI.act(b.dataset.a, b); });
 
   const shell = GameShell.create({ game: 'corporun', boards: { creds: 'Creds' }, format: money });
 
@@ -435,7 +439,12 @@
   // A boss is beaten: the level's creds are safe, whatever happens on the next one.
   function settle() {
     if (run.paid) return;
-    run.paid = true; if (P.hits === 0) run.score += PAY.clean; run.save = run.score;
+    run.paid = true; if (P.hits === 0) run.score += PAY.clean;
+    // (Creds still on their way to the ship are the run's too.)
+    for (const d of drops) if (d.k === 'c' && !d.dead) gain(PAY.creds[d.v]);
+    drops = []; run.save = run.score; saveQuietly();
+  }
+  function saveQuietly() {
     // (On a TV nobody has said who's playing yet, so its scores are saved on the end card.)
     if (!ArcadeKit.onTvDevice() && ArcadeKit.boardWho()) saveRun(run).catch(() => { /* the end card saves it again */ });
   }
@@ -443,16 +452,16 @@
   function finish(won) {
     mode = 'over'; UI.close(); paintPause(); Snd.stop();
     const r = run, n = level, b = boss, beat = won || r.paid;
-    const line = won ? `You beat ${BOSS[20].name}, and all 20 levels are done.` : r.paid ? `You stopped after beating ${BOSS[n].name} on level ${n}.`
-      : b ? `${b.def.name} had ${Math.max(1, Math.ceil(b.hp / b.max * 100))}% health left.`
-        : `You made it ${Math.min(99, Math.round(waveI / Math.max(1, waves.length) * 100))}% of the way to the boss, ${BOSS[n].name}.`;
-    const already = r.saved && r.saved.score > r.score ? ` This run's best, ${money(r.saved.score)}, is already on the leaderboard.` : '';
+    const line = won ? `You beat the ${BOSS[20].name}, the last of the 20 bosses.` : r.paid ? `You stopped after beating the ${BOSS[n].name} on level ${n}.`
+      : b ? `The ${b.def.name} had ${Math.max(1, Math.ceil(b.hp / b.max * 100))}% health left.`
+        : `You made it ${Math.min(99, Math.round(waveI / Math.max(1, waves.length) * 100))}% of the way to the boss, the ${BOSS[n].name}.`;
+    const already = r.saved && r.saved.score > r.score ? ` Your best score this run, ${money(r.saved.score)}, is already on the leaderboard.` : '';
     shell.over({
       score: r.score, board: 'creds', detail: detail(r), cardDetail: line + already, title: won ? 'You beat the whole city! 🎉' : undefined, lost: beat ? 'Nice flying!' : 'You crashed!',
       saveWith: who => saveRun(r, ArcadeKit.onTvDevice() ? who : null),
       again: () => { if (beat) { newGame(won ? 1 : openLevel()); return; } paused.began(); fly(n); },
-      againLabel: beat ? undefined : `▶ Try level ${n} again`,
-      setup: () => { holding = false; UI.title(); }, setupLabel: '⚙️ Back to the title'
+      againLabel: beat ? `▶ Play level ${won ? 1 : openLevel()}` : `▶ Try level ${n} again`,
+      setup: () => { holding = false; UI.title(); }, setupLabel: '⚙️ Back to the title screen'
     });
   }
 
@@ -460,24 +469,25 @@
   // Back, Pause, a hidden page and a closed one all keep the game (paused.js). What's kept is the level, how far into it
   // the ship is, the ship, the boss's health and the run. The enemies and shots on the screen aren't, so a game that's
   // opened again after a reload starts from a clear sky.
-  const pausedLine = () => { const next = mode === 'clear' || mode === 'paused' && was === 'clear'; return `Paused on level ${next ? Math.min(20, level + 1) : level} with ${money(run.score)}`; };
+  const pausedLine = () => { const next = mode === 'clear'; return `Paused on level ${next ? Math.min(20, level + 1) : level} with ${money(run.score)}`; };
   const SHIP = ['sh', 'hull', 'gun', 'fast', 'wing', 'emp', 'empT', 'lance', 'salvo', 'hits'], RUN = ['start', 'score', 'save', 'mult', 'best', 'bosses', 'kills', 'lk', 'modAt', 'half', 'saved'];
   const some = (o, keys) => Object.fromEntries(keys.map(k => [k, o[k] === undefined ? null : o[k]]));
   function freeze() {
-    const next = mode === 'clear' || mode === 'paused' && was === 'clear'; if (next) settle();
-    return { v: 1, level: next ? level + 1 : level, t: next ? 0 : lvT, boss: !next && boss ? Math.max(1, boss.hp) : 0, low: !next && !!(boss && boss.low), ship: some(P, SHIP), run: some(run, RUN) };
+    const next = mode === 'clear'; if (next) settle();
+    return { v: 1, level: next ? level + 1 : level, t: next ? 0 : Math.min(600, lvT), boss: !next && boss ? Math.max(1, boss.hp) : 0, low: !next && !!(boss && boss.low), ship: some(P, SHIP), run: some(run, RUN) };
   }
   const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   // What's read back comes from storage, so all of it is checked. False when it can't be a game.
-  function load(d) {
+  // same: it's the run this page is playing already, and a score of it could be on its way to the leaderboard.
+  function load(d, same = false) {
     if (!d || typeof d !== 'object' || d.v !== 1 || !whole(d.level, 1, 20) || !num(d.t, 0, 600) || !num(d.boss, 0, bossHP(d.level)) || typeof d.low !== 'boolean') return false;
     const s = d.ship, r = d.run;
     if (!s || !r || typeof s !== 'object' || typeof r !== 'object') return false;
     if (!num(s.sh, 0, 100) || !whole(s.hull, 1, HULL) || !whole(s.gun, 1, 5) || !num(s.fast, -1e6, 10) || !num(s.wing, -1e6, 25) || !whole(s.emp, 0, 3) || !num(s.empT, 0, 20) || !num(s.lance, 0, 2) || !num(s.salvo, 0, 2) || !whole(s.hits, 0, 1e5)) return false;
     if (!whole(r.start, 1, d.level) || !whole(r.score, 0, MAX_SCORE) || !whole(r.save || 0, 0, r.score) || !whole(r.mult, 1, PAY.maxMult) || !whole(r.best, 1, PAY.maxMult) || !whole(r.bosses, 0, 1000) || !whole(r.kills, 0, 1e6) || !whole(r.lk, 0, 1e5) || !whole(r.modAt, 0, 1e6)) return false;
     const v = r.saved, saved = v && typeof v === 'object' && whole(v.id, 1, Number.MAX_SAFE_INTEGER) && typeof v.key === 'string' && typeof v.as === 'string' && whole(v.score, 1, MAX_SCORE) ? { id: v.id, key: v.key, as: v.as, score: v.score, rank: v.rank } : null;
-    run = { ...newRun(r.start), ...some(r, RUN), save: r.save || 0, half: !!r.half, saved }; run.level = d.level;
+    run = Object.assign(same ? run : newRun(r.start), some(r, RUN), { save: r.save || 0, half: !!r.half, saved }); run.level = d.level;
     P = null; startLevel(d.level, false);
     // The start of a level is the ship flying in, as always. Partway through one, it's already there.
     for (const k of SHIP) P[k] = s[k]; P.gun = Math.min(P.gun, gunCap(d.level));
@@ -486,7 +496,6 @@
       while (waveI < waves.length && waves[waveI].t <= lvT) waveI++;
       if (d.boss) { waveI = waves.length; bossIn(); boss.hp = d.boss; boss.low = d.low; }
     } else { P.hits = 0; P.hull = Math.max(P.hull, d.t > 0 ? 1 : HULL); P.sh = 100; }
-    was = 'play';
     return true;
   }
   const paused = ArcadePaused.keeper('corporun', {
@@ -497,19 +506,20 @@
   });
   function stopCount() { if (counting) counting.cancel(); counting = null; }
   function pause() {
-    if (mode === 'dying' || !['play', 'clear'].includes(mode)) return;
-    if (UI.open) { paused.keep(); return; }   // (the card after a boss: nothing moves, so it only has to be kept)
-    stopCount(); calm(); was = mode; mode = 'paused'; UI.quiet = true; paintPause(); UI.menu(); paused.keep();
+    // The last few seconds after a boss: the level is over, so it's the card that comes up (or the ending).
+    if (mode === 'clear') { if (!UI.open) { stopCount(); calm(); UI.clear(); } return; }
+    if (mode !== 'play') return;
+    stopCount(); calm(); mode = 'paused'; UI.quiet = true; paintPause(); UI.menu(); paused.keep();
   }
   function resume() {
     if (at() !== 'paused' && at() !== 'held') return;
     if (!paused.pickUp()) return;
-    Blip.unlock(); Snd.start(); holding = false; mode = was; UI.close(); UI.quiet = false; app.classList.remove('home'); size(); hudT = {}; paintPause();
+    Blip.unlock(); Snd.start(); holding = false; mode = 'play'; UI.close(); UI.quiet = false; app.classList.remove('home'); size(); hudT = {}; paintPause();
     counting = ArcadePaused.count(stage, () => { counting = null; });
   }
   // The title, with the paused game behind it.
   function hold() {
-    if (mode === 'clear' || mode === 'paused' && was === 'clear') load(freeze());
+    if (mode === 'clear') load(freeze(), true);
     holding = true; UI.bg = 0; UI.title();
   }
   const paintPause = () => { const b = $('pauseBtn'), waits = mode === 'paused' || holding; b.textContent = waits ? '▶' : '⏸'; b.hidden = !waits && !['play', 'clear'].includes(mode); };
@@ -521,7 +531,7 @@
   app.querySelectorAll('.arm').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (moving()) Special[b.dataset.s](); }));
   function hud() {
     const on = !!P && mode !== 'title'; setT('vis', on, v => { $('crHud').style.visibility = $('crKeys').style.visibility = v ? '' : 'hidden'; }); if (!on) return;
-    setT('s', run.score, v => { $('crScore').textContent = money(v); }); setT('m', run.mult, v => { $('crMult').firstChild.data = 'x' + v; }); setT('mt', Math.round(clamp(run.chainT / 4.2, 0, 1) * 30), v => { $('crMult').querySelector('i').style.transform = `scaleX(${run.mult > 1 ? v / 30 : 0})`; });
+    setT('s', run.score, v => { $('crScore').textContent = v >= 1e6 && app.clientWidth <= 900 && touch() ? `₵ ${(Math.floor(v / 1e4) / 100).toFixed(2)}M` : money(v); }); setT('m', run.mult, v => { $('crMult').firstChild.data = 'x' + v; }); setT('mt', Math.round(clamp(run.chainT / 4.2, 0, 1) * 30), v => { $('crMult').querySelector('i').style.transform = `scaleX(${run.mult > 1 ? v / 30 : 0})`; });
     setT('sh', Math.ceil(P.sh), v => { $('crPct').textContent = v + '%'; $('crShield').querySelector('.bar i').style.transform = `scaleX(${v / 100})`; $('crShield').classList.toggle('low', v < 35); }); setT('h', P.hull, v => [...$('crPips').children].forEach((b, i) => { b.className = i < v ? '' : 'off'; }));
     setT('l', level, v => { $('crNum').textContent = 'L' + String(v).padStart(2, '0'); $('crName').textContent = LEVELS[v - 1].name; }); setT('p', boss || mode === 'clear' ? 60 : Math.round(clamp(lvT / (waveEnd + 4), 0, 1) * 60), v => { $('crProg').querySelector('i').style.transform = `scaleX(${v / 60})`; });
     for (const [k, , , n] of arms) { const v = P[k], w = Math.floor(v + .001), part = v >= n ? 1 : k === 'emp' ? P.empT / 10.5 : v - w; setT(k, w + ':' + Math.round(part * 24), () => app.querySelectorAll('.arm.' + k).forEach(b => { b.classList.toggle('on', w > 0); b.querySelector('.fill').style.transform = `scaleX(${part})`; [...b.querySelector('.cells').children].forEach((c, i) => { c.className = i < w ? 'f' : ''; }); })); }
@@ -552,8 +562,10 @@
   for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, e => { if (e.pointerId === dragId) dragId = null; });
   app.addEventListener('contextmenu', e => e.preventDefault());
   window.addEventListener('blur', calm);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { calm(); pause(); } });
-  window.addEventListener('pagehide', () => pause());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { calm(); leave(); } });
+  window.addEventListener('pagehide', () => leave());
+  // (Someone who leaves in the middle of a crash gets the end card, and the score, right away.)
+  function leave() { if (mode === 'dying') finish(false); else pause(); }
 
   // The top bar's menu, the leaderboard or a question is over the game.
   const showing = el => !!el && el.getClientRects().length > 0;
@@ -562,16 +574,22 @@
 
   // ---------- size and the main loop ----------
   const city = $('crCity'), game = $('crGame'); let dpr = 1, cq = 1; cx = game.getContext('2d');
+  // The weapons' charge on a computer and a TV: beside the field when there's room, and otherwise in a row under it, so they
+  // never cover the ship.
+  function placeKeys() { const h = app.clientHeight - 45, w = app.clientWidth; app.classList.toggle('under', TV || (w - Math.min(1080, w / (h / H)) * h / H) / 2 < 272); }
   function size() {
+    placeKeys();
     stageW = Math.max(200, stage.clientWidth); stageH = Math.max(160, stage.clientHeight); const oldW = W; S = stageH / H; W = clamp(stageW / S, 440, 1080); if (stageW / S < 440) S = stageW / 440; OX = (stageW - W * S) / 2; dpr = Math.min(2, window.devicePixelRatio || 1);
     game.width = Math.round(stageW * dpr); game.height = Math.round(stageH * dpr); const cd = Math.min(1.5, dpr) * cq; city.width = Math.round(stageW * cd); city.height = Math.round(stageH * cd);
     if (P && oldW !== W) { const k = W / oldW; P.x *= k; for (const l of [foes, es, drops, shots]) for (const o of l) { o.x *= k; if (o.sx) o.sx *= k; if (o.x0) o.x0 *= k; if (o.hx) o.hx *= k; } }
     City.resize(stageW / S / 2 + 60);
   }
-  let prev = 0, avg = 16, since = 0;
+  let prev = 0, avg = 16, since = 0, seen = false;
   function frame(t) {
     requestAnimationFrame(frame); const ms = Math.min(100, t - prev || 16); prev = t; if (document.hidden) return;
     if (at() === 'playing' && !UI.open && covered() || at() === 'counting' && covered()) pause();
+    // The end card was put away with its ✕: the title is what's under it. (A TV says how to bring the card back instead.)
+    if (mode === 'over') { if (ArcadeEnd.isOpen) seen = true; else if (seen && !TV) { holding = false; UI.title(); } } else seen = false;
     if (moving()) {
       let dt = ms / 1000; while (dt > 0) { const q = Math.min(dt, 1 / 60); step(q); dt -= q; }
       if (TV && mode === 'play') fullOnes();
@@ -583,31 +601,37 @@
   // A TV remote has one button to spare, and that's the EMP. The other two go off by themselves once they're full.
   function fullOnes() { const busy = boss ? boss.t > boss.enter && !boss.dying : foes.length > 4; if (!busy) return; if (P.lance >= 2) Special.lance(); if (P.salvo >= 2) Special.salvo(); }
 
+  const touchMode = () => { if (!touch() && !TV) { app.classList.add('touch'); size(); } };
+  if (window.matchMedia('(pointer:coarse)').matches) touchMode();
+  window.addEventListener('touchstart', touchMode, { passive: true, once: true });
+
   // ---------- how to play ----------
+  const pick3 = (onTouch, keys, pad) => (TV ? pad : touch() ? onTouch : keys);
   const help = Tutorial.create('corporun', [
     {
       emoji: '🛩️', title: 'Fly',
       html: `<table>
-          <tr><td>📱 Touch screen</td><td>Use the joystick, or drag anywhere on the game.</td></tr>
-          <tr><td>⌨️ Keyboard</td><td>Use the arrow keys or <b>W</b> <b>A</b> <b>S</b> <b>D</b>, or drag with the mouse. <b>P</b> pauses.</td></tr>
+          ${pick3('<tr><td>📱 Touch screen</td><td>Use the joystick, or drag anywhere on the game.</td></tr>',
+            '<tr><td>⌨️ Keyboard</td><td>Use the arrow keys or <b>W</b> <b>A</b> <b>S</b> <b>D</b>, or drag with the mouse. <b>P</b> pauses.</td></tr>',
+            '<tr><td>📺 Remote</td><td>Use the arrows.</td></tr>')}
           <tr><td>🎮 Controller</td><td>Use the D-pad or the left stick. <b>Start</b> pauses.</td></tr>
         </table>
         <p>Your guns fire on their own. Each level ends with a boss, and beating it unlocks the next level.</p>`
     },
     {
       emoji: '🛡️', title: 'Stay alive',
-      html: `<p>Hits drain your <b>shield</b> first. Stay out of trouble for about 3 seconds and it fills back up. With no shield, three hits and you crash.</p>
+      html: `<p>Hits drain your <b>shield</b> first. Stay out of trouble for about 3 seconds and it fills back up. Once your shield is gone, each hit damages your hull, and the third one destroys your ship.</p>
         <p>After a crash you can try the same level again, with the creds you had when it started.</p>
         <p><b>Creds</b> are your score, and they fly to you when you get close. Keep destroying enemies to earn up to 5 times as many.</p>`
     },
     {
       emoji: '⚡', title: 'Special weapons',
       html: `<table>
-          <tr><td>Rail Lance<br><b>Q</b></td><td>A huge beam burns through everything above you. It charges as you destroy enemies.</td></tr>
-          <tr><td>Seeker Salvo<br><b>E</b></td><td>Ten missiles chase enemies. It charges the same way.</td></tr>
-          <tr><td>EMP Pulse<br><b>Space</b></td><td>It turns enemy shots into creds and stuns everyone. It recharges by itself.</td></tr>
+          <tr><td>Rail Lance${pick3('', '<br><b>Q</b>', '')}</td><td>A huge beam burns through everything above you. It charges as you destroy enemies.</td></tr>
+          <tr><td>Seeker Salvo${pick3('', '<br><b>E</b>', '')}</td><td>Ten missiles chase enemies. It charges the same way.</td></tr>
+          <tr><td>EMP Pulse${pick3('', '<br><b>Space</b>', '<br><b>OK</b>')}</td><td>It turns enemy shots into creds and stuns every enemy. It recharges by itself.</td></tr>
         </table>
-        <p>On a touch screen, each one has its own button. On a controller, <b>X</b> is the Rail Lance, <b>R1</b> is the Seeker Salvo and <b>A</b> is the EMP Pulse.</p>`
+        <p>${pick3('Each one has its own button. ', '', 'With the remote, the Rail Lance and the Seeker Salvo go off by themselves once they\'re full. ')}On a controller, <b>X</b> is the Rail Lance, <b>R1</b> is the Seeker Salvo and <b>A</b> is the EMP Pulse.</p>`
     }
   ]);
   // How to play or the Points chart over a game that was moving: it counts 3, 2, 1 once that closes.
@@ -644,7 +668,7 @@
     back: () => {
       if (UI.open === 'levels' || mode === 'over') { holding = false; UI.title(); return; }
       if (mode === 'dying') { finish(false); return; }
-      pause(); hold();
+      pause(); if (mode !== 'over') hold();   // (after the last boss, the ending comes first)
     }
   });
 
@@ -652,9 +676,6 @@
   const refresh = () => ArcadeSettings.load(LEVEL).then(() => { if (at() === 'ready' && UI.open === 'title') UI.title(); });
   ArcadeProfile.onChange(refresh);
 
-  const touchMode = () => { if (!touch() && !TV) { app.classList.add('touch'); size(); } };
-  if (window.matchMedia('(pointer:coarse)').matches) touchMode();
-  window.addEventListener('touchstart', touchMode, { passive: true, once: true });
   City.init(city); buildArt(); smokeArt(); size(); new ResizeObserver(size).observe(stage); UI.title();
   if (document.fonts) document.fonts.load('900 20px Orbitron').catch(() => { /* the plain letters are fine */ });
   requestAnimationFrame(frame);

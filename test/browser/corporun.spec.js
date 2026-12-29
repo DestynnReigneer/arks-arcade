@@ -64,10 +64,11 @@ test('a level, its boss, the next level, a crash and another try are one run and
   await page.getByRole('button', { name: 'Try level 2 again' }).click();
   await expect.poll(() => at(page)).toBe('playing');
   await page.evaluate(() => CorpoTest.crash());
-  await expect(page.locator('.ew-card')).toContainText("This run's best", { timeout: 15000 });
+  await expect(page.locator('.ew-card')).toContainText('Your best score this run', { timeout: 15000 });
   expect((await board(page)).filter(r => r.initials === name || r.profileName === name).map(r => r.score)).toEqual([safe + 9000]);
-  // Back to the title: level 2 is open, level 3 isn't.
-  await page.locator('.ew-setup').click();
+  // Its ✕ goes to the title too, and the results stay in the menu.
+  await page.locator('.ew-card').getByRole('button', { name: /Close/ }).first().click();
+  // The title: level 2 is open, level 3 isn't.
   await expect(page.locator('#crUi [data-a="play"]')).toHaveText('PLAY LEVEL 2');
   await click(page, 'levels');
   await expect(page.locator('#crUi .lv:not(:disabled)')).toHaveCount(2);
@@ -121,6 +122,76 @@ test('Back on the card after a boss keeps the next level', async ({ page }) => {
   await expect.poll(() => at(page), { timeout: 6000 }).toBe('playing');
   expect(await page.evaluate(() => [CorpoTest.level(), CorpoTest.run().bosses])).toEqual([2, 1]);
   expect(await page.evaluate(() => CorpoTest.run().save)).toBe(safe);
+});
+
+// The few seconds between a boss's end and the card, where nobody has chosen anything yet. (Time is moved by hand.)
+const boom = page => page.evaluate(() => {
+  CorpoTest.ship().safe = 9999; CorpoTest.toBoss(1);
+  for (let n = 0; CorpoTest.mode() === 'play' && n < 4000; n++) { const b = CorpoTest.boss(); if (b) CorpoTest.ship().x = b.x; CorpoTest.run1(1 / 60); }
+  return CorpoTest.mode();
+});
+const rowsOf = async (page, name) => (await board(page)).filter(r => r.initials === name || r.profileName === name).map(r => r.score);
+
+test('right after a boss, Pause brings up the card, so the level can\'t be started over with its creds', async ({ page }) => {
+  await open(page);
+  await play(page);
+  expect(await boom(page)).toBe('clear');
+  await page.keyboard.press('p');
+  await expect(page.locator('#crUi h2')).toHaveText('LEVEL 1 CLEAR');
+  await expect(page.locator('#crUi [data-a="restart"]')).toHaveCount(0);
+});
+
+test('right after a boss, Back keeps the next level, and the run stays one row even when the save is slow', async ({ page }) => {
+  const { name } = await open(page);
+  await page.route('**/api/scores/corporun', async r => { if (r.request().method() === 'POST') await new Promise(go => setTimeout(go, 1500)); await r.continue(); });
+  await play(page);
+  await boom(page);
+  await page.goBack();
+  await expect(page.locator('#crUi')).toContainText('Paused on level 2 with');
+  // The kept copy learns which row is its own once the save has landed, so a reload goes on raising it.
+  await expect.poll(() => page.evaluate(() => !!CorpoTest.freeze().run.saved), { timeout: 15000 }).toBe(true);
+  await openPage(page, '/corporun.html');
+  await click(page, 'continue');
+  await expect.poll(() => at(page), { timeout: 8000 }).toBe('playing');
+  await boom(page);
+  await page.keyboard.press('p');
+  const total = await page.evaluate(() => CorpoTest.run().save);
+  await expect.poll(() => rowsOf(page, name), { timeout: 20000 }).toEqual([total]);
+});
+
+test('right after the last boss, a page that closes has the win saved, and one that stays shows the ending', async ({ page }) => {
+  const { name } = await open(page);
+  await page.evaluate(() => CorpoTest.newGame(20));
+  await expect.poll(() => at(page)).toBe('playing');
+  await boom(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect(page.locator('.ew-card')).toContainText('You beat the Director\'s Sovereign', { timeout: 15000 });
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('paused.corporun.')).length)).toBe(0);
+  const total = await page.evaluate(() => CorpoTest.run().score);
+  await expect.poll(() => rowsOf(page, name), { timeout: 15000 }).toEqual([total]);
+});
+
+test('nothing covers the ship, and the row above the game holds a score in the millions', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'laptop', 'The sizes are set here.');
+  for (const [width, height, hasTouch] of [[1280, 800, false], [1024, 768, false], [1366, 768, false], [320, 568, true], [390, 844, true], [844, 390, true]]) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch, isMobile: hasTouch });
+    const page = await context.newPage();
+    await open(page);
+    await play(page);
+    await page.evaluate(() => { CorpoTest.run().score = 3987654; });
+    await page.waitForTimeout(400);
+    const bad = await page.evaluate(() => {
+      const box = s => document.querySelector(s).getBoundingClientRect(), out = [], stage = box('#crStage'), keys = box('#crKeys');
+      const wide = Math.min(1080, Math.max(440, stage.width / (stage.height / 900))) * stage.height / 900, right = stage.left + (stage.width + wide) / 2;
+      if (keys.width && keys.left < right - 1 && keys.top < stage.bottom - 1) out.push('the weapons cover the field');
+      const shield = box('#crShield');
+      for (const pip of document.querySelectorAll('#crPips b')) if (pip.getBoundingClientRect().right > shield.right - 2) out.push('a hull mark is cut off');
+      if (box('#crPause').right > innerWidth) out.push('Pause is off the screen');
+      return out;
+    });
+    expect(bad, `${width}x${height}`).toEqual([]);
+    await context.close();
+  }
 });
 
 test('what can\'t be a game is refused', async ({ page }) => {

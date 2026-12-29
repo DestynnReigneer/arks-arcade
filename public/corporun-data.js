@@ -39,7 +39,7 @@
     { name: 'Data Vaults', tag: 'CORPO SPIRE', kind: 'yard', ground: 4, road: .56, tall: 480, rain: 1, pal: ['#19d5ff', '#7a5cff', '#ff3f98', '#070d20'], foes: ['kite', 'cruiser', 'spindle', 'splitter'] },
     { name: 'Glass Causeway', tag: 'CORPO SPIRE', kind: 'canal', ground: 2, road: .60, tall: 480, rain: 0, pal: ['#ff3fae', '#5ff2ff', '#ffe08a', '#0d0c22'], foes: ['cruiser', 'spindle', 'kite', 'mine'] },
     { name: 'Spire Gantries', tag: 'CORPO SPIRE', kind: 'spire', ground: 5, road: .52, tall: 520, rain: 0, pal: ['#ffcf5c', '#a34dff', '#ffffff', '#140d20'], foes: ['spindle', 'splitter', 'cruiser', 'kite', 'gnat'] },
-    { name: 'Apex Crown', tag: 'APEX CROWN', kind: 'spire', ground: 5, road: .60, tall: 520, rain: 1, pal: ['#ff1f5e', '#ffcf5c', '#23e0d6', '#160812'], foes: ['cruiser', 'spindle', 'kite', 'splitter', 'mine', 'gnat'] }
+    { name: 'Apex Crown', tag: 'CORPO SPIRE', kind: 'spire', ground: 5, road: .60, tall: 520, rain: 1, pal: ['#ff1f5e', '#ffcf5c', '#23e0d6', '#160812'], foes: ['cruiser', 'spindle', 'kite', 'splitter', 'mine', 'gnat'] }
   ];
 
   // Boss health: levels 1-10 carry 30% extra, 11-15 carry 40% extra, 16-20 are set directly.
@@ -58,20 +58,20 @@
   const BOSS = [null,
     { name: 'Scrap-Bot Courier', line: 'Your package has arrived.', move: 'sway', guns: [0], atk: ['fan', 'gnats', 'bombs'] },
     { name: 'Wok-Burner Heavy', line: 'Extra spicy. No refunds.', move: 'sway', guns: [-84, 84], atk: ['ring', 'shotgun', 'spiral'] },
-    { name: 'Gantry Crusher', line: 'Mind your head.', move: 'slam', guns: [-100, 100], atk: ['fan', 'wall', 'stream'] },
+    { name: 'Gantry Crusher', line: 'Watch your head.', move: 'slam', guns: [-100, 100], atk: ['fan', 'wall', 'stream'] },
     { name: 'Sluice Viper', line: 'Something is moving in the water.', move: 'snake', body: 9, guns: [0], atk: ['curtain', 'fan', 'ring'] },
     { name: 'Pawn-Broker Rig', line: 'Everything has a price.', move: 'strafe', guns: [-74, 74], atk: ['bombs', 'gears', 'shotgun'] },
     { name: 'Dockloader Mech', line: 'It lifts forty tons. You weigh two.', move: 'slam', guns: [-104, 104], atk: ['mines', 'stream', 'wall'] },
     { name: 'Rivet Swarm Core', line: 'The trash learned to fight back.', move: 'orbit', orbit: 6, guns: [0], atk: ['gnats', 'ring', 'petals'] },
     { name: 'Express Splitter', line: 'This train makes no stops.', move: 'train', body: 5, guns: [0], atk: ['columns', 'fan', 'stream'] },
-    { name: 'Boiler Sovereign', line: 'The pressure is way past red.', move: 'sway', guns: [-72, 72], atk: ['spiral', 'bombs', 'rain'] },
+    { name: 'Boiler Sovereign', line: 'The gauge is way past the red.', move: 'sway', guns: [-72, 72], atk: ['spiral', 'bombs', 'rain'] },
     { name: "Broker's Jackal", line: 'It already sold your parts.', move: 'strafe', guns: [-25, 25], atk: ['shotgun', 'missiles', 'cross'] },
-    { name: 'Tunnel Bore Drone', line: 'It digs. You are in the way.', move: 'slam', guns: [0], atk: ['bounce', 'columns', 'gears'] },
+    { name: 'Tunnel Bore Drone', line: 'It digs, and you\'re in the way.', move: 'slam', guns: [0], atk: ['bounce', 'columns', 'gears'] },
     { name: 'Smelter Bastion', line: 'Everything melts here.', move: 'sway', guns: [-94, 94], atk: ['sweep', 'bombs', 'petals'] },
-    { name: 'Signal Leech', line: 'It has been listening to you.', move: 'orbit', orbit: 5, guns: [0], atk: ['curtain', 'twinBeam', 'missiles'] },
+    { name: 'Signal Leech', line: 'It\'s been listening to you.', move: 'orbit', orbit: 5, guns: [0], atk: ['curtain', 'twinBeam', 'missiles'] },
     { name: 'Magnet Wrecker', line: 'Your ship is mostly metal. So sorry.', move: 'strafe', pull: 1, guns: [-65, 65], atk: ['gears', 'mines', 'wall'] },
     { name: 'Tollgate Enforcer', line: 'Exact change only.', move: 'sway', guns: [-122, 122], atk: ['columns', 'wall', 'stream'] },
-    { name: 'Cryo Turbine', line: 'Cold air, sharp blades.', move: 'orbit', orbit: 0, guns: [0], spin: 1.4, atk: ['spiral', 'petals', 'cross'] },
+    { name: 'Cryo Turbine', line: 'Time to chill. Watch the blades.', move: 'orbit', orbit: 0, guns: [0], spin: 1.4, atk: ['spiral', 'petals', 'cross'] },
     { name: 'Cipher Sentinel', line: 'Access denied.', move: 'sway', orbit: 8, guns: [0], atk: ['bits', 'sweep', 'ring'] },
     { name: 'Mirror Interceptor', line: 'It flies like you do.', move: 'mirror', twin: 1, guns: [-70, 70], atk: ['stream', 'bounce', 'fan'] },
     { name: 'Megacorp Warden', line: 'Security has been called.', move: 'slam', guns: [-111, 111], atk: ['missiles', 'twinBeam', 'shotgun', 'spiral'] },

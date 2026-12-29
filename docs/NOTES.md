@@ -21,6 +21,9 @@ Twenty levels over a 3D city, each with a boss of its own. The rules are in the 
 - **The highest level** is `corporun-level` in `arcade/my-settings.js`, which never goes down (`ONLY_UP`).
 - **A paused game** (`freeze` and `load`) has no enemies or shots in it. With the page still open, Continue carries on exactly where it was.
   On the card after a boss, what's kept is the start of the next level.
+- **The seconds after a boss dies** (`mode` is `clear`, no card yet): pausing, Back or a hidden page brings up the card right away, and
+  after the last boss the ending. So nothing can start that level over with its creds, and one run stays one row. A copy that was kept
+  while a score was on its way is kept again once the row is known (`saveRun`).
 - **`GameShell`'s end card** takes `saveWith`, `again`, `againLabel`, `setup` and `setupLabel` for one ending now.
 - **On a slow device** the city is drawn with fewer pixels (`cq`), and the game itself stays sharp.
 - Tests: `test/browser/corporun.spec.js`, the TV in `tv-games.spec.js`, `points.test.js`, `boards.test.js` and `my-settings.test.js`.

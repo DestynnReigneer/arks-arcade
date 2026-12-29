@@ -28,7 +28,7 @@ html:not(.tv) .fb-corner { display: none; }
 .cr-app #crShield.low { color: var(--red); border-color: var(--red); }
 .cr-app #crShield.low .bar i { background: var(--red); }
 .cr-app #crPct { min-width: 40px; text-align: right; font-size: 12px; }
-.cr-app #crPips { display: flex; gap: 3px; }
+.cr-app #crPips { display: flex; gap: 3px; flex: none; }
 .cr-app #crPips b { width: 8px; height: 15px; background: var(--teal); transform: skewX(-16deg); }
 .cr-app #crPips b.off { background: #2b2140; }
 .cr-app #crLevel { color: var(--teal); gap: 9px; }
@@ -100,6 +100,10 @@ html:not(.tv) .fb-corner { display: none; }
 .cr-app.touch #crDeck { display: grid; }
 .cr-app.touch #crKeys { display: none; }
 .cr-app.home #crDeck, .cr-app.home #crHud { display: none; }
+/* With no room beside the field, the weapons are in a row under it (placeKeys in corporun.js). */
+.cr-app.under #crKeys { position: static; grid-area: deck; width: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 7px 12px; background: #0b0616; border-top: 2px solid var(--teal); }
+.cr-app.under #crKeys .arm { height: 38px; font-size: 13px; }
+.cr-app.home #crKeys { display: none; }
 @keyframes cr-in { from { transform: translateY(14px); opacity: 0; } }
 @keyframes cr-cut { 0%, 90%, 100% { transform: none; opacity: .9; } 92% { transform: translate(12px, -22px); } 95% { transform: translate(-16px, 16px); } }
 @media (prefers-reduced-motion: reduce) { .cr-app .logo:after, .cr-app .card { animation: none; } }
@@ -112,7 +116,7 @@ html:not(.tv) .fb-corner { display: none; }
   .cr-app #crScore { font-size: 14px; }
 }
 @media (max-width: 350px) {
-  .cr-app #crShield em { display: none; }
+  .cr-app #crShield em, .cr-app #crPct { display: none; }
   .cr-app .arm { padding: 0 11px; }
   .cr-app .arm.emp { font-size: 15px; }
   .cr-app .cells b { width: 10px; }
@@ -135,6 +139,14 @@ html:not(.tv) .fb-corner { display: none; }
   .cr-app .btn.go { min-height: 46px; }
   .cr-app .scroll { max-height: calc(var(--cr-h) - 150px); }
   .cr-app .stats div { padding: 3px 0; }
+}
+@media (max-height: 380px) {
+  .cr-app h2 { font-size: 20px; }
+  .cr-app .cr-ui { padding-top: 6px; padding-bottom: 6px; }
+  .cr-app .card { gap: 6px; padding: 8px 18px; }
+  .cr-app .sub { font-size: 15px; line-height: 1.2; }
+  .cr-app .stats div { padding: 1px 0; }
+  .cr-app .btn, .cr-app .btn.go { min-height: 40px; }
 }
 /* The title on a short, wide screen: its name on one line, and the buttons two by two. */
 @media (max-height: 560px) and (orientation: landscape) {
@@ -179,9 +191,8 @@ html.tv .cr-app #crShield { flex-basis: 380px; }
 html.tv .cr-app #crShield .bar { height: 15px; }
 html.tv .cr-app #crLevel span { font-size: 26px; }
 html.tv .cr-app #crPause, html.tv .cr-app #crDeck { display: none; }
-html.tv .cr-app #crKeys { width: 390px; right: 20px; bottom: 20px; }
-html.tv .cr-app #crKeys .arm { height: 56px; font-size: 21px; padding: 0 22px; }
-html.tv .cr-app #crKeys .emp { height: 64px; }
+html.tv .cr-app #crKeys { gap: 12px; padding: 10px 14px; }
+html.tv .cr-app #crKeys .arm { height: 56px; font-size: 20px; padding: 0 18px; }
 html.tv .cr-app #crKeys kbd { font-size: 22px; }
 html.tv .cr-app .card { width: min(100%, 760px); gap: 18px; padding: 34px; }
 html.tv .cr-app .card.wide { width: 100%; }
@@ -191,11 +202,14 @@ html.tv .cr-app h2 { font-size: 42px; }
 html.tv .cr-app .sub { font-size: 28px; }
 html.tv .cr-app .btn { min-height: 76px; font-size: 25px; }
 html.tv .cr-app .btn.go { min-height: 88px; font-size: 32px; }
+/* The remote's highlight is a ring around the button, so no cut corners here, and the main button is only bright while
+   it has the highlight. */
+html.tv .cr-app .btn { clip-path: none; }
+html.tv .cr-app .btn.go:not(:focus) { background: #10303a; color: var(--teal); }
+html.tv .cr-app .lv[aria-disabled=true] { filter: saturate(.25); color: #a79bc0; }
 html.tv .cr-app .stats dd { font-size: 28px; }
 html.tv .cr-app .row { grid-template-columns: 1fr 1fr; }
 html.tv .cr-app .levels { grid-template-columns: 1fr 1fr; }
 html.tv .cr-app .scroll { max-height: calc(100cqh - 340px); }
 html.tv .cr-app .lv { font-size: 24px; min-height: 104px; }
 html.tv .cr-app .lv small { font-size: 24px; }
-/* (The remote's highlight goes around a button, where these cut corners would hide it, so the whole button lights up.) */
-html.tv .cr-app .btn:focus { background: var(--gold); color: #08131a; outline: none; }

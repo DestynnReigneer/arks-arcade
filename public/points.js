@@ -372,14 +372,15 @@
           ['Laser spindle', fmt(P.foes.spindle)],
           ['Cruiser', fmt(P.foes.cruiser)],
           ['Hauler (always drops a power-up)', fmt(P.foes.hauler)],
+          ['Missile', fmt(P.foes.missile)],
           { group: 'Things to pick up' },
           ['Creds: small, medium and large', Object.values(P.creds).map(fmt).join(' / ')],
           ['A power-up', fmt(P.pickup)],
           { group: 'Bosses' },
           [`Level 1 to level ${last}`, `${fmt(P.boss(1))} to ${fmt(P.boss(last))}`],
-          ['Beating a level with no hits', plus(P.clean)]
+          ['Beating a level without getting hit', plus(P.clean)]
         ],
-        tip: `Keep destroying enemies to multiply all of it by up to ${P.maxMult}, except the bonus for no hits.`
+        tip: `Keep destroying enemies and everything here pays up to ${P.maxMult} times as much. Only the bonus for not getting hit stays the same.`
       };
     },
 

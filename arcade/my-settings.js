@@ -57,7 +57,11 @@ function get(profileId, name) {
 // device that was offline doesn't take the place of a newer one.
 function set(profileId, name, value, at = Date.now()) {
   if (ONLY_UP.has(name) && get(profileId, name) >= value) return get(profileId, name);
-  if (ONLY_UP.has(name)) at = Date.now();
+  // (Never before what's saved, or a clock that was ahead once would keep every later level out.)
+  if (ONLY_UP.has(name)) {
+    const row = db.db.prepare('SELECT updated_at FROM profile_settings WHERE profile_id = ? AND name = ?').get(String(profileId), name);
+    at = Math.max(Date.now(), row ? row.updated_at : 0);
+  }
   db.db.prepare(`
     INSERT INTO profile_settings (profile_id, name, value, updated_at) VALUES (?, ?, ?, ?)
     ON CONFLICT (profile_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
