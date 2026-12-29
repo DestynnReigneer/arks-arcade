@@ -841,7 +841,9 @@ test.describe('on a TV', () => {
     await go(page, 'ArrowDown', '#chin');
     await page.waitForTimeout(3000);
     await go(page, 'ArrowRight', '.egg-bottle');
-    const inside = await page.locator('.egg-bottle').evaluate(b => { const r = b.getBoundingClientRect(); return r.right < innerWidth * 0.95 && r.bottom <= document.getElementById('tvBar').getBoundingClientRect().top; });
+    // (Inside the edge some TVs cut off, with nothing on top of it: tvSeen in tv.js. How far down the page stops depends on
+    // how many games there are.)
+    const inside = await page.locator('.egg-bottle').evaluate(b => { const r = b.getBoundingClientRect(); return r.right < innerWidth * 0.95 && r.bottom < innerHeight * 0.95 && tvSeen(b); });
     expect(inside).toBe(true);
     await page.keyboard.press('Enter');
     await expect(page.locator('.egg-hint')).toBeVisible();
