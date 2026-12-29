@@ -42,6 +42,7 @@ const GAMES = {
   bricks: { label: 'Brick Breaker', page: 'bricks.html' },
   dino: { label: 'Dino Dash', page: 'dino.html' },
   towers: { label: 'Tower Defense', page: 'towers.html' },
+  corporun: { label: 'Corpo Run', page: 'corporun.html' },
   bigswing: { label: 'Big Swing', page: 'bigswing.html' },
   launcher: { label: 'ARKS Launcher', page: 'launcher.html' },
   train: { label: 'ARKS Train Station', page: 'train.html' },

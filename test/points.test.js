@@ -50,6 +50,7 @@ async function run({ base } = {}) {
   const DD = require(path.join(ROOT, 'daredevil/engine.js'));
   const rambler = require(path.join(ROOT, 'rambler/scoring.js'));
   const SH = require(path.join(ROOT, 'public/sharks-engine.js'));
+  const CR = require(path.join(ROOT, 'public/corporun-data.js'));
 
   // What the server's /config routes send, made from the same modules the routes use.
   const configs = {
@@ -71,7 +72,7 @@ async function run({ base } = {}) {
   const wordlessServer = literal(read('db.js'), SCORE_RE);
 
   const env = {
-    SnakeEngine: SN, BlocksEngine: BD, BricksEngine: BR, TowersEngine: TD, ChessEngine: CH, SharksEngine: SH, TriviaRules: TR,
+    SnakeEngine: SN, BlocksEngine: BD, BricksEngine: BR, TowersEngine: TD, ChessEngine: CH, SharksEngine: SH, TriviaRules: TR, CorpoData: CR,
     WordlessScoring: wordlessPage, pointsFor: pagePointsFor, fetchJson
   };
   const cabs = {
@@ -90,7 +91,7 @@ async function run({ base } = {}) {
     // takes the rest of the width (Space Sharks' Old Ironjaw rows).
     ok(`${game}: every row fills every column`, !!chart && chart.rows.every(r => !Array.isArray(r) || (r.length >= 1 && r.length <= cols && r.every(c => typeof c === 'string' && c.length && !/undefined|NaN/.test(c)))));
   }
-  ok('there are 17 charts', Object.keys(P.CHARTS).length === 17, Object.keys(P.CHARTS).join(' '));
+  ok('there are 18 charts', Object.keys(P.CHARTS).length === 18, Object.keys(P.CHARTS).join(' '));
   for (const game of ['racer', 'sudoku', 'clueless', 'partdeux', 'tumbler', 'dino']) ok(`${game} has no chart (no points to chart)`, !Object.hasOwn(P.CHARTS, game));
 
   console.log('\n-- the words follow the house rules --');
@@ -206,6 +207,16 @@ async function run({ base } = {}) {
   ok('launcher: gates from 5 to 50', cell(charts.launcher, '🚦 The last gate your ball passes') === '5 to 50');
   ok('big swing: a home run is four bases', cell(charts.bigswing, '💥 Home run') === 'Every player crosses home plate and scores!' && cell(charts.bigswing, 'Double') === 'You and every runner move 2 bases');
   ok('big swing: the triple row says a triple with the bases loaded scores 3', cell(charts.bigswing, 'Triple') === "You and every runner move 3 bases. Bases loaded? That's 3 runs!");
+
+  // Corpo Run: every enemy that pays is on the chart, and the page pays from the same numbers.
+  {
+    const c = charts.corporun, page = read('public/corporun.js');
+    ok('corpo run: a drone, a hauler and a boss', cell(c, 'Drone') === '100' && cell(c, 'Hauler (always drops a power-up)') === '1,500' && cell(c, 'Level 1 to level 20') === '6,500 to 35,000');
+    ok('corpo run: the page pays what the chart says', ['gain(PAY.foes[f.type])', 'gain(PAY.creds[d.v])', 'gain(PAY.pickup)', 'gain(PAY.boss(level))', 'run.score += PAY.clean'].every(x => page.includes(x)));
+    ok('corpo run: twenty levels, each with a boss of its own', CR.LEVELS.length === 20 && new Set(CR.BOSS.slice(1).map(b => b.name)).size === 20 && new Set(CR.LEVELS.map(l => l.name)).size === 20);
+    ok('corpo run: every enemy a level sends is one that pays', CR.LEVELS.every(l => l.foes.every(f => CR.PAY.foes[f] > 0)));
+    ok('corpo run: bosses only get tougher', CR.LEVELS.every((l, i) => i === 0 || CR.bossHP(i + 1) > CR.bossHP(i)));
+  }
 
   // Space Sharks: the engine's own numbers.
   {

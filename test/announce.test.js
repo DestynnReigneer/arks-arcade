@@ -25,7 +25,7 @@ async function run({ base, offBase, fake, fetch: bare, admin }) {
   const off = await go(api, { at: offBase });
   ok('without ARKS ID there is nothing to announce with', off.status === 200 && show(off.data) === '{"on":false}', show(off));
   let r = await go(api);
-  ok('with it, every game is there under its name', r.data.on && r.data.ready && r.data.games.some(g => g.id === 'crisscross' && g.name === 'Words with Family') && r.data.games.length === 23, show(r.data));
+  ok('with it, every game is there under its name', r.data.on && r.data.ready && r.data.games.some(g => g.id === 'crisscross' && g.name === 'Words with Family') && r.data.games.length === 24, show(r.data));
   ok('looking at it sends nothing', fake.news.length === 0 && fake.bell.every(i => i.kind !== 'news'));
   ok('what is missing is said', (await send({ game: 'nope' })).status === 400 && (await send({ where: 'here' })).status === 400 && (await send({ what: 'x' })).status === 400 &&
     (await send({ what: 'update', text: ' \n ' })).data.error === 'Write what\'s new first.' && (await send({ what: 'update', text: 'x'.repeat(201) })).status === 400 && fake.news.length === 0);

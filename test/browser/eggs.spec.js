@@ -802,7 +802,16 @@ test.describe('on a TV', () => {
       const all = [...document.querySelectorAll('.games > .game')], low = Math.max(...all.map(g => g.getBoundingClientRect().top));
       return all.map((g, i) => [g, i]).filter(([g]) => g.getBoundingClientRect().top > low - 5).map(([, i]) => i);
     });
-    expect(last.length).toBeGreaterThan(1);
+    // (A game alone in the last row is as wide as the row, so Down from every game above it lands on it.)
+    if (last.length === 1) {
+      const above = await page.evaluate(() => { const all = [...document.querySelectorAll('.games > .game')], tops = [...new Set(all.map(g => Math.round(g.getBoundingClientRect().top)))].sort((a, b) => a - b); return all.map((g, i) => [g, i]).filter(([g]) => Math.round(g.getBoundingClientRect().top) === tops[tops.length - 2]).map(([, i]) => i); });
+      expect(above.length).toBeGreaterThan(1);
+      for (const i of above) {
+        await page.locator('.games > .game').nth(i).focus();
+        await page.keyboard.press('ArrowDown');
+        expect(await page.locator('.games > .game').nth(last[0]).evaluate(g => g === document.activeElement), `down from game ${i}`).toBe(true);
+      }
+    }
     for (const i of last) {
       await page.locator('.games > .game').nth(i).focus();
       await page.keyboard.press('ArrowDown');
@@ -832,7 +841,9 @@ test.describe('on a TV', () => {
     await go(page, 'ArrowDown', '#chin');
     await page.waitForTimeout(3000);
     await go(page, 'ArrowRight', '.egg-bottle');
-    const inside = await page.locator('.egg-bottle').evaluate(b => { const r = b.getBoundingClientRect(); return r.right < innerWidth * 0.95 && r.bottom <= document.getElementById('tvBar').getBoundingClientRect().top; });
+    // (Inside the edge some TVs cut off, with nothing on top of it: tvSeen in tv.js. How far down the page stops depends on
+    // how many games there are.)
+    const inside = await page.locator('.egg-bottle').evaluate(b => { const r = b.getBoundingClientRect(); return r.right < innerWidth * 0.95 && r.bottom < innerHeight * 0.95 && tvSeen(b); });
     expect(inside).toBe(true);
     await page.keyboard.press('Enter');
     await expect(page.locator('.egg-hint')).toBeVisible();

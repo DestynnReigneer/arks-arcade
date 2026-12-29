@@ -64,6 +64,21 @@ async function run({ base, root }) {
   for (const name of ['nothing', '__proto__', 'constructor']) if ((await api(`/api/my-settings/${name}`, 'PUT', { value: true }, as.Ana.h)).status !== 404) unknown = false;
   ok('and only for a setting that exists', unknown);
 
+  // Corpo Run's highest level only goes up, however late or old a device's answer is.
+  {
+    const LV = '/api/my-settings/corporun-level';
+    const put = (value, more = {}) => api(LV, 'PUT', { value, ...more }, as.Ana.h), now = async () => (await api(LV, 'GET', undefined, as.Ana.h)).data.value;
+    await put(4); await put(7);
+    ok('a level reached is saved', await now() === 7);
+    ok('…and a lower one never takes its place', (await put(3)).data.value === 7 && await now() === 7);
+    ok('…but a higher one counts, even when it was reached before the last one was sent', (await put(9, { ago: 3600000 })).data.value === 9 && await now() === 9);
+    const { DatabaseSync } = require('node:sqlite'), db = new DatabaseSync(require('node:path').join(root, 'data', 'test.db'), { timeout: 5000 });
+    db.prepare('UPDATE profile_settings SET updated_at = ? WHERE profile_id = ? AND name = ?').run(Date.now() + 30 * 864e5, String(as.Ana.id), 'corporun-level');
+    db.close();
+    ok('…and a clock that was ahead once keeps no level out', (await put(10)).data.value === 10 && await now() === 10);
+    ok('only a level the game has can be saved', (await put(21)).status === 400 && (await put(0)).status === 400 && (await put('5')).status === 400 && await now() === 10);
+  }
+
   // Space Sharks' safe time and game speed: one of their own choices, kept per person like Auto shoot.
   const SAFE = '/api/my-settings/sharks-safe-time', SPEED = '/api/my-settings/sharks-speed';
   const readIt = async (p, who) => (await api(p, 'GET', undefined, as[who].h)).data.value;

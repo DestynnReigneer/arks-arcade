@@ -49,6 +49,7 @@ const GAMES = [
   { name: 'Block Drop', path: '/blocks.html', start: [], board: '#canvas', need: ['#canvas'], touch: ['#pad'] },
   { name: 'Brick Breaker', path: '/bricks.html', start: [], board: '#canvas', need: ['#canvas'] },
   { name: 'Space Sharks', path: '/sharks.html', start: [], board: '#canvas', need: ['#canvas'] },
+  { name: 'Corpo Run', path: '/corporun.html', start: ['[data-a="play"]'], board: '#crStage', need: ['#crStage', '#crScore', '#crShield', '#crPause'], touch: ['#crArms', '#crJoy'], slow: true },
   { name: 'Tower Defense', path: '/towers.html', start: ['#playBtn', '#waveBtn'], board: '#canvas', cell: { cols: 'map', min: 22 }, need: ['#stage', '#waveBtn', '#buildRow'],
     setup: ['#modeSeg', '#campaignList', '#playBtn'] },
   { name: 'Words with Family', path: '/crisscross.html', start: ['#newBotBtn', { fill: '#localPlayers input', text: 'Tester' }, '#localGo'], board: '#board', need: ['#board', '#rack', '#playBtn'] },
@@ -1854,7 +1855,7 @@ test("Words with Family's more-below arrow is above Chrome's tab row", async ({ 
 // table with column names keeps them in view after scrolling to the bottom, nothing covers the card (the
 // bug-report button waits while it's open), and a double tap on Points leaves it open.
 const POINT_GAMES = ['wordless', 'rambler', 'crisscross', 'scuffle', 'spinsolve', 'trivia', 'snake', 'blocks', 'bricks',
-  'towers', 'chess', 'daredevil', 'bucketdrop', 'train', 'launcher', 'bigswing', 'sharks'];
+  'towers', 'chess', 'daredevil', 'bucketdrop', 'train', 'launcher', 'bigswing', 'sharks', 'corporun'];
 for (const [label, viewport] of [['small phone', { width: 360, height: 640 }], ['phone with the browser bars showing', { width: 412, height: 640 }],
   ['small phone turned sideways', { width: 740, height: 360 }], ['phone turned sideways', { width: 844, height: 390 }]]) {
   test(`every Points chart fits a ${label} (${viewport.width}×${viewport.height})`, async ({ browser }, info) => {

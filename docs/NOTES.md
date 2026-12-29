@@ -1,11 +1,35 @@
 # Status and to-dos
 
-Last updated 2026-12-26. Update this file whenever a piece of work lands or
+Last updated 2026-12-28. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## Corpo Run, a new game (2026-12-28)
+
+Twenty levels over a 3D city, each with a boss of its own. The rules are in the README.
+
+- **Files:** `public/corporun.js` (the game and its page), `corporun-data.js` (levels, bosses, points; the tests and the Points chart read it),
+  `corporun-city.js` (WebGL 2), `corporun-art.js`, `corporun-sound.js`, and `corporun.css`, where everything is under `.cr-app`.
+- **The page is the whole screen under the top bar.** The field is 900 units tall and 440 to 1080 wide, whatever the screen. Turned
+  sideways, a phone has the weapons and the row with the creds on the left and the joystick on the right.
+- **The score** is sent by the page, up to 30,000,000. A robot pilot that wins every level in one run ends at about 4.4 million.
+  A run is one row, raised with its key (`runBoards` in `arcade/scores.js`, `saveRun` in `corporun.js`): after each boss, and on the
+  end card. On a TV it's only saved on the end card, once someone says who played.
+- **The highest level** is `corporun-level` in `arcade/my-settings.js`, which never goes down (`ONLY_UP`).
+- **A paused game** (`freeze` and `load`) has no enemies or shots in it. With the page still open, Continue carries on exactly where it was.
+  On the card after a boss, what's kept is the start of the next level.
+- **The seconds after a boss dies** (`mode` is `clear`, no card yet): pausing, Back or a hidden page brings up the card right away, and
+  after the last boss the ending. So nothing can start that level over with its creds, and one run stays one row. A copy that was kept
+  while a score was on its way is kept again once the row is known (`saveRun`).
+- **`GameShell`'s end card** takes `saveWith`, `again`, `againLabel`, `setup` and `setupLabel` for one ending now.
+- **The home page on a TV:** a game alone in the last row takes the whole row (`loneCard` in `hub.js`), so Down from the games above
+  reaches it. With 24 games there is one.
+- **On a slow device** the city is drawn with fewer pixels (`cq`), and the game itself stays sharp.
+- Tests: `test/browser/corporun.spec.js`, the TV in `tv-games.spec.js`, `points.test.js`, `boards.test.js` and `my-settings.test.js`.
+- **Not checked:** a real phone, a Shield, and how the music sounds.
 
 ## Nightly backups (2026-12-28)
 

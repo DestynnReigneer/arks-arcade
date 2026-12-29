@@ -23,6 +23,9 @@ const GAMES = {
   snake: { label: 'Snake', boards: { classic: 'Classic', wrap: 'Wrap-around' }, max: 200000 },
   bricks: { label: 'Brick Breaker', boards: { classic: 'Classic' }, max: 9999999 },
   sharks: { label: 'Space Sharks', boards: { classic: 'Classic' }, max: 99999999 },
+  // Corpo Run is played in the browser and sends its score, like the games around it. A run goes from the level it
+  // started at to level 20 and is one row, raised as it goes (runBoards, below).
+  corporun: { label: 'Corpo Run', boards: { creds: 'Creds' }, max: 30000000, runBoards: ['creds'] },
   blocks: { label: 'Block Drop', boards: { marathon: 'Marathon', rush: '2-Minute Rush' }, max: 99999999 },
   // The 3D cabinet games send their own score (the deliberate exception to "the server decides"); the max is the
   // highest score a real game could reach, so anything above it is refused.
