@@ -53,7 +53,7 @@ test('every page a TV opens stands still until somebody plays', async ({ page })
   const said = {};
   for (const path of ['/', '/trophies.html', '/daredevil.html', '/partdeux.html', '/scuffle.html', '/rambler.html', '/trivia.html', '/wordless.html',
     '/sudoku.html', '/clueless.html', '/crisscross.html', '/spinsolve.html', '/sharks.html', '/snake.html', '/dino.html', '/blocks.html', '/bricks.html', '/towers.html',
-    '/chess.html', '/tumbler.html', '/racer.html', '/bucketdrop.html', '/bigswing.html', '/launcher.html', '/train.html']) {
+    '/chess.html', '/tumbler.html', '/racer.html', '/bucketdrop.html', '/bigswing.html', '/launcher.html', '/train.html', '/corporun.html']) {
     await openPage(page, path);
     said[path] = await answer(page);
   }

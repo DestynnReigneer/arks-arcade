@@ -301,7 +301,7 @@ test('Wordless on a TV: with the results closed, New Game starts one and OK anyw
 
 // "Press OK to see your results" is in the top bar, so it's never on a board, a button or the TV's name, in any game.
 const PLAY = {
-  bigswing: ['.cab-go'], blocks: [], bricks: [], bucketdrop: ['.cab-go'], chess: ['#goBtn'], clueless: ['#coverBtn'], crisscross: ['#newTvBtn', '#localGo'],
+  bigswing: ['.cab-go'], blocks: [], bricks: [], bucketdrop: ['.cab-go'], chess: ['#goBtn'], clueless: ['#coverBtn'], corporun: ['[data-a="play"]'], crisscross: ['#newTvBtn', '#localGo'],
   daredevil: ['[data-mode="tvremote"]', '#goBtn'], dino: [], launcher: ['.cab-go'], partdeux: [], racer: ['.cab-go'], rambler: [], scuffle: [], sharks: [], snake: [],
   spinsolve: ['#goBtn'], sudoku: ['#coverBtn'], towers: ['#playBtn'], train: ['.cab-go'], trivia: ['[data-mode="tvremote"]', '#goBtn', '#startBtn'], tumbler: [], wordless: ['.difficulty-choice:nth-child(2)']
 };

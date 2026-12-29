@@ -80,6 +80,7 @@ function games() {
     fromScores('dino', { emoji: '🦖', group: 'classic' }),
     fromScores('bricks', { emoji: '🧱', group: 'classic' }),
     fromScores('sharks', { emoji: '🦈', group: 'classic' }),
+    fromScores('corporun', { emoji: '🌃', group: 'classic' }),
     fromScores('towers', { emoji: '🏰', group: 'classic' }),
 
     fromScores('chess', { emoji: '♞', group: 'party' }),

@@ -14,18 +14,21 @@ const db = require('../db');
 const profiles = () => require('./profiles');
 
 // Every setting there is, with the choices it has. (Space Sharks: Auto shoot, the safe time after a hit in seconds,
-// and the game speed. egg-...: which of the home page's easter eggs they've found, so a hint is never for one of
+// and the game speed. Corpo Run: the highest level they've reached. egg-...: which of the home page's easter eggs they've found, so a hint is never for one of
 // those.)
 const CHOICES = {
   'sharks-auto-shoot': [true, false],
   'sharks-safe-time': [1, 2, 3],
   'sharks-speed': ['normal', 'fast', 'fastest'],
+  'corporun-level': Array.from({ length: 20 }, (_, i) => i + 1),
   'egg-ship': [true, false],
   'egg-light': [true, false],
   'egg-tower': [true, false],
   'egg-crab': [true, false],
   'egg-wave': [true, false]
 };
+// Progress, which only ever goes up: a device that was offline can't take a level away again.
+const ONLY_UP = new Set(['corporun-level']);
 const NAMES = Object.keys(CHOICES);
 const allowed = (name, value) => Object.hasOwn(CHOICES, name) && CHOICES[name].includes(value);
 
@@ -53,6 +56,8 @@ function get(profileId, name) {
 // Saves a choice made at `at` and answers what's saved after: the newest choice stays, so one that arrives late from a
 // device that was offline doesn't take the place of a newer one.
 function set(profileId, name, value, at = Date.now()) {
+  if (ONLY_UP.has(name) && get(profileId, name) >= value) return get(profileId, name);
+  if (ONLY_UP.has(name)) at = Date.now();
   db.db.prepare(`
     INSERT INTO profile_settings (profile_id, name, value, updated_at) VALUES (?, ?, ?, ?)
     ON CONFLICT (profile_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at

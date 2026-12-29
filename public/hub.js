@@ -28,7 +28,8 @@
     train: { label: 'ARKS Train Station', href: 'train.html' },
     launcher: { label: 'ARKS Launcher', href: 'launcher.html' },
     bucketdrop: { label: 'Bucket Drop', href: 'bucketdrop.html' },
-    bigswing: { label: 'Big Swing', href: 'bigswing.html' }
+    bigswing: { label: 'Big Swing', href: 'bigswing.html' },
+    corporun: { label: 'Corpo Run', href: 'corporun.html' }
   };
 
   // ---- who's playing ---------------------------------------------------------
@@ -85,7 +86,7 @@
   // The games whoever is playing on this device left unfinished, on any
   // device. The server works out who's asking from the profile token, so
   // this only ever lists your own.
-  const CONTINUE_EMOJI = { wordless: '🔤', 'chess-here': '♞', rambler: '🔠', scuffle: '🔀', trivia: '🧠', partdeux: '🚨', daredevil: '😈', dino: '🦖', towers: '🏰', bigswing: '⚾', launcher: '🚀', train: '🚂', crisscross: '🔡', sudoku: '🧩', clueless: '📰', chess: '♞', spinsolve: '🎡', sharks: '🦈', snake: '🐍', blocks: '🟪', bricks: '🧱' };
+  const CONTINUE_EMOJI = { wordless: '🔤', 'chess-here': '♞', rambler: '🔠', scuffle: '🔀', trivia: '🧠', partdeux: '🚨', daredevil: '😈', dino: '🦖', towers: '🏰', bigswing: '⚾', launcher: '🚀', train: '🚂', crisscross: '🔡', sudoku: '🧩', clueless: '📰', chess: '♞', spinsolve: '🎡', sharks: '🦈', corporun: '🌃', snake: '🐍', blocks: '🟪', bricks: '🧱' };
   // The first few rows, and a button for the rest: a long list would push the games themselves off the screen.
   const FIRST_ROWS = 5;
   let showAll = false;

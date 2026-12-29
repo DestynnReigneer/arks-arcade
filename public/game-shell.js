@@ -36,8 +36,10 @@ const GameShell = (() => {
 
     // ---- the end of a run ---------------------------------------------------------------------
     // extra: one more button (Tower Defense's Next level). saving: a save the game already
-    // started itself (Tower Defense's Campaign board), shown instead of saving again.
-    function showOver({ score, board = boardIds[0], detail = '', cardDetail, title, lost, delay = 0, extra, saving }) {
+    // started itself (Tower Defense's Campaign board), shown instead of saving again. saveWith: the game's own way to save
+    // (Corpo Run raises one row as a run goes on). again, againLabel, setup, setupLabel: the two buttons, when they
+    // change from one ending to the next.
+    function showOver({ score, board = boardIds[0], detail = '', cardDetail, title, lost, delay = 0, extra, saving, saveWith, again, againLabel: label, setup, setupLabel }) {
       // Only in the browser tests (navigator.webdriver): a run that ends with this score instead.
       if (navigator.webdriver && window.ShellTest && Number.isFinite(window.ShellTest.score)) score = window.ShellTest.score;
       score = Math.max(0, Math.round(score));
@@ -45,6 +47,7 @@ const GameShell = (() => {
       if (isBest) { try { localStorage.setItem(bestKey(board), String(score)); } catch { /* private mode */ } }
       const where = /^campaign/.test(board) && boards[board] ? `on the ${boards[board]} leaderboard` : boardIds.length > 1 ? `on ${boards[board]}` : 'on the leaderboard';
       const save = saving ? () => saving.then(r => ({ rank: r.rank, id: r.id, where }))
+        : score > 0 && saveWith ? async who => { const r = await saveWith(who); return { rank: r.rank, id: r.id, where }; }
         : score > 0 ? async who => {
           const r = await ArcadeKit.saveScore(game, { ...who, score, board, detail: detail || '' });
           return { rank: r.rank, id: r.id, where };
@@ -54,8 +57,8 @@ const GameShell = (() => {
         score: fmt(score), detail: cardDetail !== undefined ? cardDetail : detail, delay, save,
         noSave: 'Score... and well, get on the board.',
         scores: ArcadeEnd.sharedBoard(game, Object.fromEntries(shown(board).map(id => [id, boards[id]])), board, format),
-        again: () => onAgain(), againLabel,
-        setup: onSetup ? () => onSetup() : null,
+        again: again || (() => onAgain()), againLabel: label || againLabel,
+        setup: setup || (onSetup ? () => onSetup() : null), setupLabel,
         extra
       });
       document.body.dataset.state = 'over';

@@ -357,6 +357,32 @@
       };
     },
 
+    corporun(env) {
+      const d = env.CorpoData;
+      if (!d || !d.PAY) return null;
+      const P = d.PAY, last = d.LEVELS.length;
+      return {
+        title: 'Corpo Run creds',
+        rows: [
+          { group: 'Enemies' },
+          ['Drone', fmt(P.foes.gnat)],
+          ['Kite', fmt(P.foes.kite)],
+          ['Mine', fmt(P.foes.mine)],
+          ['Splitter (breaks into 3 drones)', fmt(P.foes.splitter)],
+          ['Laser spindle', fmt(P.foes.spindle)],
+          ['Cruiser', fmt(P.foes.cruiser)],
+          ['Hauler (always drops a power-up)', fmt(P.foes.hauler)],
+          { group: 'Things to pick up' },
+          ['Creds: small, medium and large', Object.values(P.creds).map(fmt).join(' / ')],
+          ['A power-up', fmt(P.pickup)],
+          { group: 'Bosses' },
+          [`Level 1 to level ${last}`, `${fmt(P.boss(1))} to ${fmt(P.boss(last))}`],
+          ['Beating a level with no hits', plus(P.clean)]
+        ],
+        tip: `Keep destroying enemies to multiply all of it by up to ${P.maxMult}, except the bonus for no hits.`
+      };
+    },
+
     bigswing(env) {
       const s = env.cab && env.cab.scoring;
       if (!s || !s.bases) return null;
@@ -388,7 +414,7 @@
     const page = () => (location.pathname.split('/').pop() || '').replace(/\.html$/i, '');
     const has = () => Object.hasOwn(CHARTS, page());
     // What the page has, read by name: engines are top-level consts in their own scripts, not on window.
-    /* global SnakeEngine, BlocksEngine, BricksEngine, TowersEngine, ChessEngine, SharksEngine, TriviaRules, pointsFor, Tutorial */
+    /* global SnakeEngine, BlocksEngine, BricksEngine, TowersEngine, ChessEngine, SharksEngine, TriviaRules, pointsFor, Tutorial, CorpoData */
     const env = () => ({
       WordlessScoring: window.WordlessScoring,
       pointsFor: typeof pointsFor === 'function' ? pointsFor : null,
@@ -399,6 +425,7 @@
       TowersEngine: typeof TowersEngine !== 'undefined' ? TowersEngine : null,
       ChessEngine: typeof ChessEngine !== 'undefined' ? ChessEngine : null,
       SharksEngine: typeof SharksEngine !== 'undefined' ? SharksEngine : null,
+      CorpoData: window.CorpoData || null,
       cab: window.CAB && window.CAB.games && window.CAB.games[0],
       fetchJson: url => fetch(url, { headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : null))
     });

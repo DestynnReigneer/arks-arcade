@@ -165,6 +165,18 @@ Every 15 sharks taken out, a capsule drops; fly into it to catch a spread shot (
 
 A game that stops partway is kept: Back, a reload, closing the page or pausing freezes it where it was, and it waits on the game's start screen (and, for someone signed in, in the Continue row on the home page and on their other devices) with Continue and New game. Picking it up counts 3, 2, 1 before anything moves, and a kept game is handed out once: whoever picks it up first has it, and a second tab or another device is told it was picked up somewhere else. (Wordless and Chess on one device are kept after every guess and move, so a game left open on one device can be picked up on another: whoever opens it last has it.) Starting a new game asks first, because it erases the paused one. A guest's paused game stays on the device it was played on, for 30 days. On a phone turned sideways the game pauses and asks for the phone to be upright. `public/paused.js` and `arcade/paused.js` (`/api/paused/:game`) do the keeping. Snake, Block Drop, Brick Breaker, Dino Dash and Tower Defense keep a game the same way (only Space Sharks asks for the phone to be upright; a Tower Defense level waits on its own map, and New game there goes back to the setup). Three of the 3D cabinet games keep one too, through the frame they share (`public/cab-frame.js`): Big Swing, ARKS Launcher and ARKS Train Station, as the game stood between balls (a ball on its way when the game is kept counts as missed, and if that was the last ball the game ends there). Tumbler Rumble, Bucket Drop and ARKS Racer can't be paused and kept: Back in the middle of a game asks first, and leaving gives the game up.
 
+### Corpo Run (`/corporun.html`)
+
+A shooter over a neon city, with 20 levels and a boss at the end of each one. Your racer shoots by itself. On a touch screen you steer with a joystick or by dragging, and on a computer with the arrow keys, WASD or the mouse. The city is real 3D (WebGL 2), so the buildings lean and slide past as you fly over them. On a device without WebGL 2 the game plays over a flat backdrop.
+
+Hits drain a shield that fills back up after about 3 seconds without one. With no shield, three hits and you crash. Destroyed enemies charge two special weapons: the Rail Lance, a beam that burns through everything above you, and the Seeker Salvo, ten missiles that chase enemies. The EMP Pulse recharges by itself, turns enemy shots into creds and stuns everyone. Creds are the score, and a row of enemies destroyed multiplies them by up to 5.
+
+Beating a boss unlocks the next level. The highest level someone has reached is kept with their profile, so it's the same on all of their devices, and a guest's stays on the device. After a crash you can try the level again with the creds you had when it started. A run is one row on the leaderboard, raised as it goes on. The pause card has two switches: Screen shake, and Half damage for an easier game (the leaderboard says when a run used it).
+
+A game that stops partway is kept like the others (see Space Sharks). What's kept is the level, how far into it you were, the ship and the boss's health, and not the enemies and shots on the screen, so a game opened again after a reload starts from a clear sky.
+
+The ships, the city, the music and the sounds are all made in code. The levels, bosses and points are in `public/corporun-data.js`.
+
 ### Brick Breaker (`/bricks.html`)
 
 Paddle-and-ball brick smashing: eight hand-made levels (looping faster), bricks that take one to three hits plus unbreakable gold, and power-ups (wide paddle, three balls, slow ball, fireball, extra life). A finger or mouse moves the paddle. The ball moves in small steps so it can't tunnel through bricks; the tests let an autopilot clear every level. Rules and physics in `public/bricks-engine.js`.
@@ -497,7 +509,7 @@ After a solo game with a leaderboard, the TV asks **Who played?** and the score 
 
 #### The cabinet games and the classics on a TV
 
-Tumbler Rumble, Snake, Dino Dash, Block Drop, Brick Breaker, Space Sharks, Tower Defense, Sudoku and Chess are played right on the TV, with the remote or a game controller. The game fills the right side of the screen, as big as it fits, and everything else (the score, the options, a big Play button, and the game-over panel) sits in a column on the left. In the menus the remote's arrows move the highlight and OK presses; once a game is going, the arrows and OK belong to the game until it's over. When a run ends, the TV asks **Who played?** with the family's pictures and Guest: the arrows move between them, and OK saves the score under that person.
+Tumbler Rumble, Snake, Dino Dash, Block Drop, Brick Breaker, Space Sharks, Corpo Run, Tower Defense, Sudoku and Chess are played right on the TV, with the remote or a game controller. The game fills the right side of the screen, as big as it fits, and everything else (the score, the options, a big Play button, and the game-over panel) sits in a column on the left. In the menus the remote's arrows move the highlight and OK presses; once a game is going, the arrows and OK belong to the game until it's over. When a run ends, the TV asks **Who played?** with the family's pictures and Guest: the arrows move between them, and OK saves the score under that person.
 
 | Game | With the remote | Extra on a game controller |
 |---|---|---|
@@ -507,6 +519,7 @@ Tumbler Rumble, Snake, Dino Dash, Block Drop, Brick Breaker, Space Sharks, Tower
 | Block Drop | Left and right move, up turns, down speeds the piece up (hold it to drop), OK drops it the rest of the way. | A or the right trigger drops, X or R1 turns, L1 turns back, Y or the left trigger holds the piece, Start pauses. |
 | Brick Breaker | The arrows move the paddle, OK launches the ball. | A, X, R1 or the right trigger launches; Start pauses. |
 | Space Sharks | The arrows move the ship, and it shoots by itself. | The D-pad or left stick moves, and Start pauses. |
+| Corpo Run | The arrows fly the ship, and it shoots by itself. OK sets off the EMP Pulse. The Rail Lance and the Seeker Salvo go off by themselves once they're full. | X is the Rail Lance, R1 is the Seeker Salvo, A is the EMP Pulse, and Start pauses. |
 | Tower Defense | The arrows move a cursor around the map, OK picks the square (to build, or to upgrade or sell a tower), and the highlight goes to the towers to choose from. | X calls the next wave, Y upgrades, L1 and R1 change the speed, Start pauses. |
 | Sudoku | The arrows move around the board, and OK opens the numbers for that square, with Erase, Notes, Undo, Hint and Check. | X erases, Y turns notes on and off, Start pauses. |
 | Chess | Against the computer, or two players sharing the remote: the arrows move square by square, OK picks a piece and then where it goes. The games on two devices stay on those devices. | |
@@ -697,6 +710,7 @@ public/spinsolve.*        Spin & Solve (the game and puzzles live in spinsolve/)
 public/chess.*            Chess (chess-engine.js, chess-worker.js)
 public/dino.*             Dino Dash
 public/snake*, bricks*, sharks*, blocks*, towers*   Snake, Brick Breaker, Space Sharks, Block Drop, Tower Defense (each with an -engine.js for its rules)
+public/corporun.*         Corpo Run (levels and points in corporun-data.js, the city, the ships and the music in -city.js, -art.js and -sound.js)
 public/sudoku.*           Sudoku
 public/scuffle.*          Shuffle Scuffle
 public/crisscross.*       Words with Family (and words-with-family-logo.svg)

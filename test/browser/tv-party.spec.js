@@ -122,7 +122,7 @@ test('on every TV menu, the last thing the highlight reaches is in sight, with n
   const pages = ['/', '/daredevil.html', '/partdeux.html', '/scuffle.html', '/rambler.html', '/trivia.html', '/wordless.html',
     '/clueless.html', '/crisscross.html', '/spinsolve.html', '/sharks.html', '/snake.html', '/dino.html', '/blocks.html',
     '/bricks.html', '/towers.html', '/sudoku.html', '/chess.html', '/tumbler.html', '/racer.html', '/bucketdrop.html',
-    '/bigswing.html', '/launcher.html', '/train.html'];
+    '/bigswing.html', '/launcher.html', '/train.html', '/corporun.html'];
   const hidden = [];
   for (const path of pages) {
     await page.goto(path);

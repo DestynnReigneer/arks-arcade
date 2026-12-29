@@ -1,0 +1,201 @@
+/* Corpo Run. The game takes the whole screen under the top bar: a row with the creds, the shield and the level, the game,
+   and on a touch screen the special weapons and the joystick. Everything is under .cr-app, so the shared parts
+   (the top bar, How to play, the end window) keep their own looks. The height is what can really be seen (--app-h,
+   waffle.js), so a browser's row of tabs never covers the joystick. */
+.cr-app { --cr-top: 68px; --cr-h: calc(var(--app-h, 100dvh) - var(--cr-top)); }
+@media (max-width: 640px) { .cr-app { --cr-top: 58px; } }
+.cr-app {
+  position: fixed; left: 0; right: 0; top: var(--cr-top); height: var(--cr-h); z-index: 1; overflow: hidden;
+  display: grid; grid-template: "hud" auto "stage" minmax(0, 1fr) "deck" auto / minmax(0, 1fr);
+  background: #0b0616; color: #fff; font: 600 17px/1.3 "Rajdhani", "Bahnschrift", sans-serif; text-align: left;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.cr-app *, .cr-app *::before, .cr-app *::after { box-sizing: border-box; }
+html:not(.tv) body { overflow: hidden; overscroll-behavior: none; }
+/* The game has its own title, and Report a problem waits in the top bar's menu. */
+html:not(.tv) body > header.top { position: absolute; width: 1px; height: 1px; padding: 0 !important; overflow: hidden; clip-path: inset(50%); }
+html:not(.tv) .fb-corner { display: none; }
+.cr-app { --bg: #0b0616; --line: #4a2a7c; --pink: #ff2f8e; --teal: #12f0dc; --gold: #ffc93c; --vio: #9a5cff; --red: #ff2447; --dim: #b8a9d6; --fd: "Orbitron","Oxanium",sans-serif; --fb: "Rajdhani","Bahnschrift",sans-serif; color-scheme: dark; }
+.cr-app #crHud { grid-area: hud; display: flex; align-items: center; gap: 8px; padding: 6px max(8px,env(safe-area-inset-right,0px)) 6px max(8px,env(safe-area-inset-left,0px)); background: #0b0616; border-bottom: 1px solid var(--line); font-family: var(--fd); font-weight: 800; font-size: 13px; white-space: nowrap; z-index: 2; }
+.cr-app .tag { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 9px; background: #180d2c; border: 1px solid var(--line); clip-path: polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%); }
+.cr-app #crScore { color: var(--gold); font-variant-numeric: tabular-nums; font-size: 15px; }
+.cr-app #crMult { color: var(--gold); position: relative; }
+.cr-app #crMult i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--gold); transform-origin: 0 0; }
+.cr-app #crShield { flex: 0 1 230px; min-width: 0; color: var(--teal); }
+.cr-app #crShield em { font-style: normal; }
+.cr-app #crShield .bar { flex: 1; min-width: 26px; height: 9px; background: #06202a; overflow: hidden; }
+.cr-app #crShield .bar i { display: block; height: 100%; background: var(--teal); transform-origin: 0 0; }
+.cr-app #crShield.low { color: var(--red); border-color: var(--red); }
+.cr-app #crShield.low .bar i { background: var(--red); }
+.cr-app #crPct { min-width: 40px; text-align: right; font-size: 12px; }
+.cr-app #crPips { display: flex; gap: 3px; }
+.cr-app #crPips b { width: 8px; height: 15px; background: var(--teal); transform: skewX(-16deg); }
+.cr-app #crPips b.off { background: #2b2140; }
+.cr-app #crLevel { color: var(--teal); gap: 9px; }
+.cr-app #crLevel span { font: 700 14px var(--fb); color: #fff; }
+.cr-app #crProg { width: 70px; height: 5px; background: #2b2140; }
+.cr-app #crProg i { display: block; height: 100%; background: linear-gradient(90deg,var(--teal),var(--pink)); transform-origin: 0 0; }
+.cr-app button { width: auto; margin: 0; border-radius: 0; font: 800 14px var(--fd); color: #fff; background: #1c1036; border: 1px solid var(--line); cursor: pointer; touch-action: manipulation; letter-spacing: normal; text-transform: none; box-shadow: none; }
+.cr-app button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.cr-app #crPause { margin-left: auto; height: 36px; min-width: 44px; padding: 0 12px; color: var(--teal); border-color: var(--teal); position: relative; }
+.cr-app #crPause:after { content: ""; position: absolute; inset: -5px; }
+.cr-app #crStage { grid-area: stage; position: relative; overflow: hidden; touch-action: none; background: #0b0616; min-height: 0; min-width: 0; }
+.cr-app #crStage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cr-app #crDeck { grid-area: deck; display: none; grid-template-columns: minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px)); border-top: 2px solid var(--teal); background: linear-gradient(#170c2b,#0b0616); touch-action: none; }
+.cr-app #crArms { display: grid; gap: 8px; }
+.cr-app .arm { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 44px; padding: 0 16px; border-radius: 99px; overflow: hidden; font-size: 13px; letter-spacing: .04em; touch-action: none; color: #fff; background: #160c29; --c: var(--teal); border: 2px solid color-mix(in srgb,var(--c) 45%,#1c1036); opacity: .72; }
+.cr-app .arm>* { position: relative; pointer-events: none; text-align: left; }
+.cr-app #crKeys .arm { white-space: nowrap; }
+.cr-app .arm .fill { position: absolute; inset: 0; background: var(--c); opacity: .3; transform-origin: 0 0; transform: scaleX(0); }
+.cr-app .arm.on { opacity: 1; border-color: var(--c); box-shadow: 0 0 18px color-mix(in srgb,var(--c) 55%,transparent),inset 0 0 14px color-mix(in srgb,var(--c) 30%,transparent); }
+.cr-app .arm:active { transform: scale(.97); }
+.cr-app .arm.salvo { --c: var(--pink); }
+.cr-app .arm.emp { --c: var(--vio); height: 68px; font-size: 18px; }
+.cr-app .cells { display: flex; gap: 4px; }
+.cr-app .cells b { width: 14px; height: 12px; border: 1.5px solid var(--c); transform: skewX(-14deg); }
+.cr-app .cells b.f { background: var(--c); box-shadow: 0 0 8px var(--c); }
+.cr-app #crJoy { position: relative; width: min(44vw,176px); aspect-ratio: 1; margin-right: min(4vw,26px); border-radius: 50%; touch-action: none; background: radial-gradient(circle,#2a1650 0,#150a28 62%,#0d0619 100%); border: 2px solid var(--vio); box-shadow: 0 0 22px rgba(154,92,255,.35),inset 0 0 26px rgba(18,240,220,.12); }
+.cr-app #crJoy:before { content: ""; position: absolute; inset: 17%; border-radius: 50%; border: 1px dashed rgba(18,240,220,.35); }
+.cr-app #crKnob { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23%; border-radius: 50%; background: radial-gradient(circle at 35% 30%,#8dfff5,#12c9ba 45%,#07535a); box-shadow: 0 0 22px rgba(18,240,220,.6); pointer-events: none; }
+.cr-app #crKeys { position: absolute; right: 14px; bottom: 14px; width: 244px; display: grid; gap: 7px; z-index: 2; }
+.cr-app #crKeys .arm { height: 38px; background: rgba(18,10,34,.82); }
+.cr-app #crKeys .emp { height: 44px; font-size: 14px; }
+.cr-app #crKeys kbd { font: 700 13px var(--fb); color: var(--dim); margin-right: 7px; }
+.cr-app .cr-ui { position: absolute; inset: 0; z-index: 5; display: grid; place-items: safe center; overflow: auto; padding: 14px max(14px,env(safe-area-inset-right,0px)) max(14px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px)); background: radial-gradient(ellipse at 50% 45%,rgba(11,6,22,.35),rgba(11,6,22,.82)); scrollbar-width: none; }
+.cr-app .cr-ui[hidden] { display: none; }
+.cr-app .cr-ui::-webkit-scrollbar, .cr-app .scroll::-webkit-scrollbar { display: none; }
+.cr-app .cr-ui.solid { background: rgba(11,6,22,.8); backdrop-filter: blur(5px); }
+.cr-app .card { width: min(100%,460px); max-width: none; margin: 0; border-radius: 0; display: grid; gap: 12px; padding: 22px; background: rgba(18,10,34,.93); border: 1px solid var(--c,var(--teal)); box-shadow: 0 0 44px color-mix(in srgb,var(--c,var(--teal)) 28%,transparent); clip-path: polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px)); animation: cr-in .22s ease-out; }
+.cr-app .card.gold { --c: var(--gold); }
+.cr-app .card.wide { width: min(100%,760px); }
+.cr-app .card.title { width: min(100%,560px); background: none; border: 0; box-shadow: none; clip-path: none; text-align: center; gap: 12px; padding: 8px; }
+.cr-app .logo { margin: 0; font: 900 clamp(46px,14.5vw,96px)/.86 var(--fd); letter-spacing: -.02em; color: #fff; position: relative; transform: skewX(-8deg); text-shadow: 4px 3px 0 var(--pink),-3px -2px 0 var(--teal),0 0 46px rgba(255,47,142,.75); }
+.cr-app .logo span { display: block; }
+.cr-app .logo span+span { color: var(--gold); margin-left: .5em; }
+.cr-app .logo:after { content: ""; position: absolute; left: -4%; right: -4%; top: 47%; height: 4px; background: linear-gradient(90deg,transparent,var(--teal) 20%,#fff 50%,var(--pink) 80%,transparent); animation: cr-cut 4.5s infinite; }
+.cr-app .title p { text-wrap: balance; margin: 0 auto; max-width: 34ch; font-size: 19px; line-height: 1.3; color: #fff; text-shadow: 0 1px 8px #000,0 0 3px #000; }
+.cr-app .title p.held { color: var(--gold); max-width: 40ch; }
+.cr-app h2 { margin: 0; font: 900 25px/1.1 var(--fd); letter-spacing: normal; color: var(--c,var(--teal)); text-wrap: balance; }
+.cr-app .sub { margin: 0; color: var(--dim); font-size: 17px; }
+.cr-app .row { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
+.cr-app .btn { min-height: 48px; padding: 8px 14px; clip-path: polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%); }
+.cr-app .btn:hover { background: #2b1853; }
+.cr-app .btn.go { min-height: 58px; font-size: 19px; color: #08131a; background: var(--teal); border: 0; }
+.cr-app .btn.go:hover { background: #8ffbf1; }
+.cr-app .btn:focus-visible, .cr-app .lv:focus-visible { outline-offset: -5px; }
+.cr-app .btn.go:focus-visible { outline-color: #08131a; }
+.cr-app .btn[aria-pressed=true] { color: var(--teal); border-color: var(--teal); }
+.cr-app .stats { display: grid; gap: 0; margin: 0; }
+.cr-app .stats div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #2c1b4c; }
+.cr-app .stats dt { color: var(--dim); }
+.cr-app .stats dd { margin: 0; font: 800 16px var(--fd); font-variant-numeric: tabular-nums; }
+.cr-app .stats dd.gold { color: var(--gold); }
+.cr-app .scroll { max-height: min(calc(var(--cr-h) - 210px),560px); min-height: 120px; overflow: auto; scrollbar-width: none; margin: 0 -6px; padding: 6px; -webkit-mask: linear-gradient(transparent,#000 10px,#000 calc(100% - 26px),transparent); mask: linear-gradient(transparent,#000 10px,#000 calc(100% - 26px),transparent); }
+.cr-app .levels { display: grid; grid-template-columns: repeat(auto-fill,minmax(200px,1fr)); gap: 9px; padding-bottom: 26px; }
+.cr-app .lv { display: grid; gap: 3px; text-align: left; padding: 11px 13px; min-height: 78px; border-left: 5px solid var(--n); background: linear-gradient(100deg,color-mix(in srgb,var(--n) 24%,#150b28),#150b28 70%); }
+.cr-app .lv small { font: 600 15px var(--fb); color: var(--dim); }
+.cr-app .lv:disabled { cursor: default; filter: saturate(.25); color: #a79bc0; opacity: 1; }
+.cr-app .lv:not(:disabled):hover { border-color: var(--n); }
+.cr-app .paused-count { border-color: var(--teal); width: 64px; height: 64px; font: 800 30px var(--fd); top: 16px; }
+.cr-app.touch #crDeck { display: grid; }
+.cr-app.touch #crKeys { display: none; }
+.cr-app.home #crDeck, .cr-app.home #crHud { display: none; }
+@keyframes cr-in { from { transform: translateY(14px); opacity: 0; } }
+@keyframes cr-cut { 0%, 90%, 100% { transform: none; opacity: .9; } 92% { transform: translate(12px, -22px); } 95% { transform: translate(-16px, 16px); } }
+@media (prefers-reduced-motion: reduce) { .cr-app .logo:after, .cr-app .card { animation: none; } }
+
+@media (max-width: 760px) { .cr-app #crLevel span, .cr-app #crProg, .cr-app #crPause span { display: none; } }
+@media (max-width: 430px) {
+  .cr-app #crHud { gap: 5px; }
+  .cr-app .tag { padding: 0 7px; }
+  .cr-app #crLevel { display: none; }
+  .cr-app #crScore { font-size: 14px; }
+}
+@media (max-width: 350px) {
+  .cr-app #crShield em { display: none; }
+  .cr-app .arm { padding: 0 11px; }
+  .cr-app .arm.emp { font-size: 15px; }
+  .cr-app .cells b { width: 10px; }
+  .cr-app .title .row .btn { font-size: 12px; padding: 8px 6px; }
+}
+/* A short phone held upright: smaller controls, so the game keeps most of the screen. */
+@media (max-height: 720px) and (orientation: portrait) {
+  .cr-app #crJoy { width: min(40vw, 146px); }
+  .cr-app #crArms { gap: 6px; }
+  .cr-app #crArms .arm { height: 40px; }
+  .cr-app #crArms .arm.emp { height: 54px; }
+}
+/* A short screen of any kind: the title and the cards get smaller. */
+@media (max-height: 560px) {
+  .cr-app .logo { font-size: clamp(38px, 13vh, 60px); }
+  .cr-app .card { gap: 8px; padding: 12px 18px; }
+  .cr-app .card.title { padding: 0; }
+  .cr-app .title p { font-size: 16px; }
+  .cr-app .btn { min-height: 44px; }
+  .cr-app .btn.go { min-height: 46px; }
+  .cr-app .scroll { max-height: calc(var(--cr-h) - 150px); }
+  .cr-app .stats div { padding: 3px 0; }
+}
+/* The title on a short, wide screen: its name on one line, and the buttons two by two. */
+@media (max-height: 560px) and (orientation: landscape) {
+  html:not(.tv) .cr-app .card.title { grid-template-columns: 1fr 1fr; }
+  html:not(.tv) .cr-app .title .logo { grid-column: 1 / -1; white-space: nowrap; }
+  html:not(.tv) .cr-app .title .logo span { display: inline; }
+  html:not(.tv) .cr-app .title .logo span + span { margin-left: .25em; }
+  html:not(.tv) .cr-app .title p { grid-column: 1 / -1; max-width: none; }
+  html:not(.tv) .cr-app .title .row { display: contents; }
+}
+/* A phone turned sideways: the weapons and the row above the game on the left, the joystick on the right. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .cr-app.touch { grid-template: "hud stage joy" auto "arms stage joy" minmax(0, 1fr) / 184px minmax(0, 1fr) clamp(140px, 24vw, 200px); }
+  .cr-app.touch.home { grid-template: "stage" minmax(0, 1fr) / minmax(0, 1fr); }
+  .cr-app.touch #crDeck { display: contents; }
+  .cr-app.touch.home #crDeck { display: none; }
+  .cr-app.touch.home #crArms, .cr-app.touch.home #crJoy { display: none; }
+  .cr-app.touch #crHud { flex-wrap: wrap; gap: 5px; padding: 6px 8px 6px max(8px, env(safe-area-inset-left, 0px)); border: 0; border-right: 2px solid var(--teal); }
+  .cr-app.touch #crHud .tag { height: 28px; padding: 0 7px; }
+  .cr-app.touch #crScore { flex: 1; font-size: 14px; }
+  .cr-app.touch #crShield { flex: 1 0 100%; order: 2; }
+  .cr-app.touch #crLevel { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; }
+  .cr-app.touch #crLevel span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  .cr-app.touch #crShield em, .cr-app.touch #crProg, .cr-app.touch #crPause span { display: none; }
+  .cr-app.touch #crLevel { display: flex; order: 3; }
+  .cr-app.touch #crLevel span { display: block; }
+  .cr-app.touch #crPause { order: 4; height: 30px; }
+  .cr-app.touch #crArms { grid-area: arms; align-content: end; gap: 6px; padding: 4px 8px 8px max(8px, env(safe-area-inset-left, 0px)); border-right: 2px solid var(--teal); background: #0b0616; }
+  .cr-app.touch #crArms .arm { height: 40px; padding: 0 10px; font-size: 12px; }
+  .cr-app.touch #crArms .arm.emp { height: 50px; font-size: 14px; }
+  .cr-app.touch #crJoy { grid-area: joy; align-self: end; justify-self: center; width: min(88%, 168px); margin: 0 env(safe-area-inset-right, 0px) 12px 0; }
+}
+
+/* On a TV: the game fills the right side of the screen (tv-play.css), with everything big enough to read from the couch. */
+html.tv .cr-app { --cr-h: 100cqh; position: absolute; inset: 0; top: 0; height: 100%; font-size: 28px; }
+html.tv .cr-app #crHud { font-size: 24px; gap: 12px; padding: 8px 12px; }
+html.tv .cr-app .tag { height: 50px; padding: 0 14px; font-size: 24px; }
+html.tv .cr-app #crScore { font-size: 28px; }
+html.tv .cr-app #crPct { font-size: 22px; min-width: 74px; }
+html.tv .cr-app #crPips b { width: 13px; height: 24px; }
+html.tv .cr-app #crShield { flex-basis: 380px; }
+html.tv .cr-app #crShield .bar { height: 15px; }
+html.tv .cr-app #crLevel span { font-size: 26px; }
+html.tv .cr-app #crPause, html.tv .cr-app #crDeck { display: none; }
+html.tv .cr-app #crKeys { width: 390px; right: 20px; bottom: 20px; }
+html.tv .cr-app #crKeys .arm { height: 56px; font-size: 21px; padding: 0 22px; }
+html.tv .cr-app #crKeys .emp { height: 64px; }
+html.tv .cr-app #crKeys kbd { font-size: 22px; }
+html.tv .cr-app .card { width: min(100%, 760px); gap: 18px; padding: 34px; }
+html.tv .cr-app .card.wide { width: 100%; }
+html.tv .cr-app .title p { font-size: 30px; }
+html.tv .cr-app .logo { font-size: 130px; }
+html.tv .cr-app h2 { font-size: 42px; }
+html.tv .cr-app .sub { font-size: 28px; }
+html.tv .cr-app .btn { min-height: 76px; font-size: 25px; }
+html.tv .cr-app .btn.go { min-height: 88px; font-size: 32px; }
+html.tv .cr-app .stats dd { font-size: 28px; }
+html.tv .cr-app .row { grid-template-columns: 1fr 1fr; }
+html.tv .cr-app .levels { grid-template-columns: 1fr 1fr; }
+html.tv .cr-app .scroll { max-height: calc(100cqh - 340px); }
+html.tv .cr-app .lv { font-size: 24px; min-height: 104px; }
+html.tv .cr-app .lv small { font-size: 24px; }
+/* (The remote's highlight goes around a button, where these cut corners would hide it, so the whole button lights up.) */
+html.tv .cr-app .btn:focus { background: var(--gold); color: #08131a; outline: none; }

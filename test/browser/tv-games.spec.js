@@ -129,7 +129,7 @@ const press = async (page, selector) => { await arrowTo(page, selector); await p
 
 // "Who played?" on the end window (end-window.js): the first person has the
 // highlight, right moves along the row, and OK saves under the one picked.
-async function pickWho(page, name) {
+async function pickWho(page, name, again = '▶ Play again') {
   const card = page.locator('.ew-card');
   await expect(card.getByText('Who played?')).toBeVisible({ timeout: 10000 });
   await expect(card.locator('.ew-person').first()).toBeFocused({ timeout: 5000 });
@@ -144,7 +144,7 @@ async function pickWho(page, name) {
   await page.keyboard.press('Enter');
   await expect(card.locator('.ew-saved')).toContainText(`Saved as ${name}`, { timeout: 10000 });
   // Saved: Play again has the highlight.
-  await expect(card.getByRole('button', { name: '▶ Play again' })).toBeFocused();
+  await expect(card.getByRole('button', { name: again })).toBeFocused();
 }
 
 // A pretend game controller, the way the page sees one through the Gamepad
@@ -470,6 +470,54 @@ test('Brick Breaker with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#stageMsg')).toBeHidden();
   await stick(page, 1, 0);
   expect(await keysSeen(page)).toEqual(expect.arrayContaining(['p', 'ArrowRight', 'up:ArrowRight']));
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('Corpo Run with the remote and a controller', async ({ page }) => {
+  const problems = await openTv(page, '/corporun.html');
+  await expectTvLayout(page);
+  const shot = n => (process.env.CORPO_SHOTS ? page.screenshot({ path: `${process.env.CORPO_SHOTS}/tv-${n}.png` }) : null);
+  // Play has the highlight, the arrows go through the buttons, and OK on Play starts the game.
+  const go = page.locator('#crUi [data-a="play"]');
+  await expect(go).toBeFocused();
+  await shot('1title');
+  await arrowTo(page, '#crUi [data-a="levels"]');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#crUi .lv').first()).toBeVisible();
+  await shot('7levels');
+  await arrowTo(page, '#crUi [data-a="title"]');
+  await page.keyboard.press('Enter');
+  await arrowTo(page, '#crUi [data-a="play"]');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => CorpoTest.state())).toBe('playing');
+  await page.evaluate(() => { CorpoTest.ship().safe = 9999; });
+  await expect.poll(() => page.evaluate(() => CorpoTest.time())).toBeGreaterThan(1.2);
+  const x = await page.evaluate(() => CorpoTest.ship().x);
+  await page.keyboard.down('ArrowLeft');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('ArrowLeft');
+  expect(await page.evaluate(() => CorpoTest.ship().x)).toBeLessThan(x);
+  // OK is the EMP. A full Rail Lance goes off by itself once there's something to hit.
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => Math.floor(CorpoTest.ship().emp))).toBe(1);
+  await page.evaluate(() => { CorpoTest.toBoss(); CorpoTest.boss().t = CorpoTest.boss().enter; CorpoTest.ship().lance = 2; });
+  await expect.poll(() => page.evaluate(() => CorpoTest.ship().lance)).toBeLessThan(2);
+  await shot('4boss');
+  // Start pauses, and Resume counts 3, 2, 1.
+  await plugInPad(page);
+  await padPress(page, 9);
+  await expect(page.locator('#crUi [data-a="resume"]')).toBeFocused();
+  await shot('3pause');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.paused-count')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => CorpoTest.state()), { timeout: 6000 }).toBe('playing');
+  // A crash: who played, then the score is theirs.
+  await page.evaluate(() => { CorpoTest.run().score = 12345; CorpoTest.crash(); });
+  await expect(page.locator('.ew-card')).toBeVisible({ timeout: 15000 });
+  await pickWho(page, 'Kim', '▶ Try level 1 again');
+  await shot('6over');
+  const rows = await (await page.request.get('/api/scores/corporun')).json();
+  expect(rows.some(r => r.score === 12345 && r.profileName === 'Kim'), JSON.stringify(rows)).toBe(true);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 

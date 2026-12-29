@@ -30,11 +30,21 @@ async function run({ base, root }) {
   console.log('\n-- boards: every game with a board is there --');
   const list = await admin('');
   const ids = list.status === 200 ? list.data.games.map(g => g.id) : [];
-  const want = ['sudoku', 'clueless', 'tumbler', 'scuffle', 'wordless', 'spinsolve', 'chess', 'dino', 'trivia', 'snake', 'bricks', 'sharks', 'blocks', 'towers'];
+  const want = ['sudoku', 'clueless', 'tumbler', 'scuffle', 'wordless', 'spinsolve', 'chess', 'dino', 'trivia', 'snake', 'bricks', 'sharks', 'corporun', 'blocks', 'towers'];
   const shark = (score, board = 'classic') => call('/api/scores/sharks', 'POST', { initials: 'SHK', score, board });
   ok('Space Sharks takes a score up to 99,999,999 on its one leaderboard', (await shark(99999999)).status === 201);
   ok('…and refuses more than that, and nothing at all', (await shark(100000000)).status === 400 && (await shark(0)).status === 400);
   ok('…and a leaderboard name it doesn\'t have lands on Classic, like every game', (await shark(500, 'wrap')).data.board === 'classic');
+  // Corpo Run: one run is one row, raised as it goes, by the page that saved it.
+  {
+    const post = body => call('/api/scores/corporun', 'POST', { initials: 'CRP', board: 'creds', ...body });
+    const one = (await post({ score: 40000, detail: 'Level 1, 1 boss beaten' })).data;
+    const more = await post({ score: 90000, detail: 'Level 2, 2 bosses beaten', run: { id: one.id, key: one.runKey } });
+    const rows = (await call('/api/scores/corporun')).data.filter(r => r.initials === 'CRP');
+    ok('Corpo Run: a run that goes on raises its own row', more.status === 201 && more.data.id === one.id && rows.length === 1 && rows[0].score === 90000 && rows[0].detail === 'Level 2, 2 bosses beaten', JSON.stringify(rows));
+    ok('…only with its key, and never down', (await post({ score: 95000, run: { id: one.id, key: 'x' } })).status === 404 && (await post({ score: 80000, run: { id: one.id, key: one.runKey } })).status === 400);
+    ok('…and a score no run could reach is refused', (await post({ score: 30000001 })).status === 400);
+  }
   ok('Sudoku, Clueless, Tumbler Rumble, Shuffle Scuffle, Wordless and the older games are listed',
     want.every(id => ids.includes(id)), ids.join());
   const sudoku = list.data.games.find(g => g.id === 'sudoku');
