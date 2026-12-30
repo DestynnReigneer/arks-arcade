@@ -154,6 +154,8 @@ async function run({ base, root }) {
     chk.data.penaltyMs === 10000 && chk.data.checks === 1 && !('letters' in chk.data));
   const chkAll = await api(`/run/${a.data.runId}/check`, 'POST', { scope: 'puzzle', grid: blank });
   ok('checking the whole puzzle costs 20 seconds', chkAll.data.penaltyMs === 30000 && chkAll.data.wrong.length === 0);
+  const chkNone = await api(`/run/${a.data.runId}/check`, 'POST', { scope: 'square', index: firstWhite, grid: blank });
+  ok('checking an empty square is free, and doesn\'t count as help', chkNone.status === 200 && chkNone.data.cost === 0 && chkNone.data.penaltyMs === 30000 && chkNone.data.checks === 2);
   ok('a check on a black square or with a made-up scope is refused',
     (await api(`/run/${a.data.runId}/check`, 'POST', { scope: 'square', index: ans.indexOf('#'), grid: blank })).status === 400 &&
     (await api(`/run/${a.data.runId}/check`, 'POST', { scope: 'everything', index: firstWhite, grid: blank })).status === 400);

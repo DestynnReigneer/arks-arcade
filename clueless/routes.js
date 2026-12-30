@@ -262,6 +262,8 @@ function check(id, body, now = Date.now()) {
   const cells = target(p, body);
   const g = readGrid(p, body.grid);
   const wrong = cells.filter(i => g[i] && g[i] !== p.letters[i]);
+  // An empty square has nothing to check, so it's free and doesn't count as help.
+  if (scope === 'square' && !g[cells[0]]) return { wrong, checked: cells, cost: 0, ...view(run, now) };
   const cost = scope === 'puzzle' ? PENALTY.checkPuzzle : scope === 'word' ? PENALTY.checkWord : PENALTY.checkSquare;
   db.db.prepare('UPDATE clueless_runs SET checks = checks + 1, penalty_ms = penalty_ms + ? WHERE id = ?').run(cost, run.id);
   return { wrong, checked: cells, cost, ...view(getRun(run.id), now) };
