@@ -72,6 +72,12 @@ test('Clueless Crosswords: steady squares, crossed-off clues and New board', asy
   const sizes = () => page.locator('#grid .cl-cell').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return `${r.width.toFixed(1)}x${r.height.toFixed(1)}`; }).join());
   const before = await sizes();
 
+  // Checking a square with no letter in it is free, and says so.
+  await page.locator('#checkBtn').click();
+  await page.locator('[data-check="square"]').click();
+  await expect(page.getByText('There\'s no letter in that square yet, so nothing was added.')).toBeVisible();
+  await expect(page.locator('#penalty')).toHaveText('0:00');
+
   // Across is one color and down another.
   const across = await page.locator('.cl-cell.sel').evaluate(e => getComputedStyle(e).backgroundColor);
   await page.locator('#dirBtn').click();

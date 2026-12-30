@@ -503,10 +503,11 @@
         if (wrong.has(i)) marks[i] = 'wrong';
         else if (letters[i]) marks[i] = 'right';
       }
+      const empty = scope === 'square' && !r.cost;      // no letter there, so there was nothing to check
       const what = scope === 'puzzle' ? 'the puzzle' : scope === 'word' ? 'this word' : 'this square';
-      toast(r.wrong.length
+      toast(empty ? 'There\'s no letter in that square yet, so nothing was added.' : r.wrong.length
         ? `${scope === 'square' ? 'That letter is wrong' : `${r.wrong.length} letter${r.wrong.length === 1 ? ' is' : 's are'} wrong in ${what}`}, marked in red with a slash. That added ${secs(r.cost)}.`
-        : `${scope !== 'square' ? `Everything you've filled in so far in ${what} is right` : letters[sel] ? 'That letter is right' : 'There\'s no letter in that square yet'}. That added ${secs(r.cost)}.`, 3500);
+        : `${scope !== 'square' ? `Everything you've filled in so far in ${what} is right` : 'That letter is right'}. That added ${secs(r.cost)}.`, 3500);
       if (r.wrong.length) Blip.tone(180, 0.12, { type: 'square', volume: 0.04 });
     } catch (e) { toast(e.message); }
     busy = false;
