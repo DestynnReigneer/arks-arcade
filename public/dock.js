@@ -27,7 +27,9 @@
 
   function frame() {
     queued = false;
-    if (head) head.classList.toggle('docked', root.scrollY > 24);
+    // Shrinking makes the page shorter, and the browser moves the page up to match. So the header only
+    // grows back near the top: with one line for both, it jumped between its two sizes without end.
+    if (head) head.classList.toggle('docked', root.scrollY > (head.classList.contains('docked') ? 4 : 24));
     var line = head ? head.getBoundingClientRect().bottom : 0;
     catches.forEach(function (c) {
       // 0 while the section is clear of the header, 1 once it has slid under it
