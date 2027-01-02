@@ -361,6 +361,7 @@ test('Dare Devil: phones draw while the TV shows the card, then the remote plays
     await expect(page.locator('#deckBtn')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('#dareCard')).toBeVisible();
+    await page.waitForTimeout(1100);   // (Did it! counts once the card could be read)
     await press(page, '#doneBtn');
     await expect(page.locator('#deckLeft')).toContainText(`${14 - turn} of 15`);
   }

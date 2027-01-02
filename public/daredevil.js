@@ -221,6 +221,7 @@
   // One move at a time: a second tap before the arcade has answered the first isn't sent. It used to
   // go out as a second move, which the arcade turned down ("Draw a card first.") in a message.
   let sending = false;
+  let cardAt = 0;   // when the card came up
   async function send(action) {
     if (sending) return;
     sending = true;
@@ -368,6 +369,7 @@
     $('deckLeft').textContent = `${g.left} of ${g.total} cards left`;
 
     const card = g.card;
+    if (card && $('dareCard').classList.contains('hidden')) cardAt = performance.now();
     $('dareCard').classList.toggle('hidden', !card);
     if (card) {
       $('dareCard').classList.toggle('bomb', card.type === 'bomb');
@@ -560,7 +562,9 @@
   }
   $('goBtn').onclick = go;
   $('deckBtn').onclick = () => { Blip.tone([300, 900], 0.15, { type: 'triangle' }); send('draw'); };
-  $('doneBtn').onclick = () => { Blip.tune([[660, 0.08], [990, 0.14]], { type: 'triangle' }); send('done'); };
+  // (On a TV the same OK that drew the card is on Did it! next: a second quick press doesn't count before anyone could read it.)
+  const tooSoon = () => TV && performance.now() - cardAt < 1000;
+  $('doneBtn').onclick = () => { if (tooSoon()) return; Blip.tune([[660, 0.08], [990, 0.14]], { type: 'triangle' }); send('done'); };
   $('chickenBtn').onclick = () => { Blip.tune([[500, 0.08], [380, 0.08], [300, 0.14]], { type: 'square', volume: 0.06 }); send('chicken'); };
   $('startBtn').onclick = async () => { if (window.ArcadeStats) ArcadeStats.play(); try { await api(`/rooms/${S.table.code}/start`, { method: 'POST', body: roomCreds() }); } catch (e) { $('lobbyMsg').textContent = e.message; } };
   $('lobbyDrinking').onchange = () => api(`/rooms/${S.table.code}/settings`, { method: 'POST', body: { ...roomCreds(), drinking: $('lobbyDrinking').checked } }).catch(e => toast(e.message));

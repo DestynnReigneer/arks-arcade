@@ -41,9 +41,10 @@ Built against contract v26 of the sign-in service. Nothing changes in `.env` or 
 - **The bar along the bottom** (`#tvBar`) is in the middle on the home page. In a game it's short and in the bottom right corner
   (`.in-game`), or at the bottom of the left column where the game is on the right. Chess has it on the right until its game starts.
 - **Where the highlight goes when its button disappears** (`settle` in `tv.js`): to the page's `data-tv-start`. When that one is in
-  the page but can't be pressed yet (a dare that's still turning over), the highlight waits 1.2 seconds for it, and after that
+  the page but can't be pressed yet (a dare that's still turning over), the highlight waits for it (1.2 seconds, or 8 when it's there but turned off, like Spin while the wheel turns), and after that
   still moves there within 8 seconds if nobody has moved it. So mark the next button, not only the first one.
-- **Back on the code for the adult games** is Cancel (`ArcadeBack.withStep`).
+- **Back on the code for the adult games** is Cancel (`ArcadeBack.withStep`; the home page doesn't load `topbar.js`, so `withBack` in
+  `tv.js` does the same there).
 - Tests: `test/tv-family.test.js` (every way into an adult game, one by one), `test/tv-arksid.test.js` (with the trip off) and
   `test/browser/tv-family.spec.js`.
 - **Not checked:** a real TV, and the real sign-in service.

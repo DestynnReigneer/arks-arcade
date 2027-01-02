@@ -267,14 +267,38 @@ test('Back to the family games works with the results put away', async ({ page }
   await expect(page.locator('.ew-card')).toBeHidden();
   await press(page, '#tvFamily');
   await expect(page.locator('#tvBar')).not.toHaveClass(/adult/);
+  await expect(page.locator('.tv-toast').last()).toHaveText('This TV is back to the family games.');
   await expect(page.locator('.ew-card')).toBeHidden();
   // From the home page it says so too, and the highlight stays in the bar.
   await page.goto('/');
+  // Back closes the code there too, and the next Back leaves as usual.
+  await press(page, '#tvAdults');
+  await expect(page.locator('.tv-unlock .tv-code')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.tv-unlock')).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.locator('#tvAdults')).toBeFocused();
+  // Also before the code is there.
+  await page.route('**/api/tv/unlock', async r => { await new Promise(go => setTimeout(go, 1500)); await r.continue(); });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tv-unlock .tv-status')).toHaveText('Getting a code…');
+  await expect(page.locator('.tv-unlock .tv-btn')).toBeFocused();
+  await page.goBack();
+  await expect(page.locator('.tv-unlock')).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await page.waitForTimeout(1800);
+  await expect(page.locator('.tv-unlock')).toHaveCount(0);
+  await page.unroute('**/api/tv/unlock');
   await press(page, '#tvAdults');
   await adultSaysYes(page);
+  await page.waitForTimeout(700);
   await press(page, '#tvFamily');
-  await expect(page.locator('.tv-toast').last()).toHaveText('This TV is back to the family games.');
   await expect(page.locator('#tvAdults')).toBeFocused();
+  // A second quick press doesn't ask for a code.
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tv-toast').last()).toHaveText('This TV is back to the family games.');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.tv-unlock')).toHaveCount(0);
 });
 
 test('after every dare the highlight is on Did it!, with the whole card on the screen', async ({ page }) => {
@@ -289,8 +313,32 @@ test('after every dare the highlight is on Did it!, with the whole card on the s
     await expect(page.locator('#doneBtn')).toBeFocused();
     const top = await page.locator('#dareCard').evaluate(c => c.getBoundingClientRect().top - document.querySelector('.ah').getBoundingClientRect().bottom);
     expect(top, `card ${i + 1}`).toBeGreaterThanOrEqual(0);
+    // A second quick OK doesn't count as done before anyone could read it, and one a moment later does.
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#dareCard')).toBeVisible();
+    await page.waitForTimeout(1100);
     await page.keyboard.press('Enter');
   }
+});
+
+test('while the wheel spins, the page stays put and the highlight waits for the next button', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await pairTv(page, '/spinsolve.html', 'loft', 'Loft TV');
+  await press(page, '#goBtn');
+  await expect(page.locator('#game')).toBeVisible();
+  await expect(page.locator('#spinBtn')).toBeFocused({ timeout: 15000 });
+  // (The page scrolls the game into place first.)
+  let y = -1;
+  await expect.poll(async () => { const was = y; y = await page.evaluate(() => scrollY); return y === was; }, { intervals: [300] }).toBe(true);
+  await page.evaluate(() => {
+    window.seenAt = { y: scrollY, moved: 0, quit: 0 };
+    setInterval(() => { if (Math.abs(scrollY - seenAt.y) > 2) seenAt.moved++; if (document.activeElement.id === 'quitBtn') seenAt.quit++; }, 50);
+  });
+  await page.keyboard.press('Enter');
+  // The letters come up, or the wheel stopped on something that ends the turn and Spin is back.
+  await page.waitForTimeout(1500);
+  await expect.poll(() => page.evaluate(() => !document.getElementById('spinBtn').disabled || !!document.activeElement.closest('[role="dialog"], .overlay')), { timeout: 20000 }).toBe(true);
+  expect(await page.evaluate(() => [seenAt.moved, seenAt.quit])).toEqual([0, 0]);
 });
 
 test('Sudoku keeps the highlight on its card until the puzzle starts', async ({ page }) => {

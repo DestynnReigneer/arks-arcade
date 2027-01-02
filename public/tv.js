@@ -171,8 +171,9 @@ const ArcadeTV = (() => {
       }
       ev.preventDefault();
       move(dir);
-    } else if (ev.key === 'Enter' && !ev.repeat) {
-      if (activate(t)) ev.preventDefault();
+    } else if (ev.key === 'Enter') {
+      // (OK held down presses once: the highlight may be on the next button by the time it repeats.)
+      if (ev.repeat ? !textual(t) : activate(t)) ev.preventDefault();
     }
   }, true);
 
@@ -203,12 +204,14 @@ const ArcadeTV = (() => {
   // When the screen changes under the highlight (a dialog opens, a button
   // goes away), it stays where it was if that spot is still there, or moves
   // to the new screen's starting point by itself.
-  // The page's own starting point can be a moment away: a card that's still turning over, a button that waits for an
-  // animation. The highlight waits for that a little, and when it had to go somewhere else meanwhile, it still goes
-  // there once it's ready, unless somebody has moved it. (It used to land on "Leave game" after every card.)
-  const WAIT_MS = 1200, LATE_MS = 8000;
+  // The page's own starting point can be a moment away: a card that's still turning over, or a button that's off while
+  // the wheel spins. The highlight waits for that (an arrow ends the wait), and when it had to go somewhere else
+  // meanwhile, it still goes there once it's ready, unless somebody has moved it or just pressed something. (It used to
+  // land on "Leave game" after every card.)
+  const WAIT_MS = 1200, WAIT_OFF_MS = 8000, LATE_MS = 8000;
   let lostAt = 0, stray = null;
-  const coming = root => [...root.querySelectorAll('[data-tv-start]')].some(e => !e.closest('[inert], [hidden], .hidden'));
+  // How long to wait for it: 0 when the page has none on the screen.
+  const waitFor = root => Math.max(0, ...[...root.querySelectorAll('[data-tv-start]')].filter(e => !e.closest('[inert], [hidden], .hidden')).map(e => (e.disabled ? WAIT_OFF_MS : WAIT_MS)));
   function settle() {
     if (!navOn() || document.hidden) return;
     const root = scope();
@@ -216,15 +219,16 @@ const ArcadeTV = (() => {
     if (stray && (cur !== stray.e || performance.now() - stray.at > LATE_MS)) stray = null;
     if (stray && root.contains(cur)) {
       const marked = [...root.querySelectorAll('[data-tv-start]')].find(usable);
-      if (marked) { const y = stray.y; stray = null; window.scrollTo(0, y); focusOn(marked); return; }
+      if (marked && Date.now() - pressedAt > 400) { const y = stray.y; stray = null; window.scrollTo(0, y); focusOn(marked); return; }
     }
     if (!cur || cur === document.body || !root.contains(cur) || !usable(cur)) {
       const back = atPlace(lastAt);
       const held = back && root.contains(back) && usable(back);
       const s = held ? back : startOf(root);
-      if (s && !held && !s.matches('[data-tv-start]') && coming(root)) {
+      const wait = s && !held && !s.matches('[data-tv-start]') ? waitFor(root) : 0;
+      if (wait) {
         if (!lostAt) lostAt = performance.now();
-        if (performance.now() - lostAt < WAIT_MS) return;
+        if (performance.now() - lostAt < wait) return;
         stray = { e: s, at: performance.now(), y: window.scrollY };
       }
       if (s) s.focus({ preventScroll: true });
@@ -409,6 +413,21 @@ const ArcadeTV = (() => {
     again();
   }
 
+  // The remote's Back is Cancel on the card with the code. Games have that from topbar.js. The home page doesn't load it, so
+  // the card gets a step of its own there for Back to use up, and it goes again when the card closes any other way.
+  function withBack(show, cancel) {
+    if (window.ArcadeBack) return window.ArcadeBack.withStep(show);
+    const STEP = 'tvAsk', on = () => !!(history.state && history.state[STEP]);
+    try { history.pushState({ ...history.state, [STEP]: 1 }, ''); } catch { return show(); }
+    const back = () => { if (!on()) cancel(); };
+    window.addEventListener('popstate', back);
+    return show().then(async ok => {
+      window.removeEventListener('popstate', back);
+      if (on()) await new Promise(done => { window.addEventListener('popstate', done, { once: true }); setTimeout(done, 500); history.back(); });
+      return ok;
+    });
+  }
+
   // The adult games on a kids' TV: a code for an adult's device. Resolves true once they're open.
   let unlocking = null;
   function unlock() {
@@ -419,6 +438,7 @@ const ArcadeTV = (() => {
     }
     if (unlocking) return unlocking;
     const from = lastAt;   // the highlight goes back to what asked for this
+    let cancelIt = () => {};
     const show = () => new Promise(resolve => {
       const o = overlay('tv-unlock');
       let timer = null, done = false;
@@ -431,6 +451,14 @@ const ArcadeTV = (() => {
         if (ok) toast('The adult games are open.');
         resolve(ok);
       };
+      cancelIt = () => finish(false);
+      const cancelButton = () => { const b = el('button', 'tv-btn', 'Cancel'); b.dataset.tvStart = ''; b.onclick = cancelIt; return b; };
+      // Cancel is there from the first moment, also while the code is still on its way.
+      const first = el('div', 'tv-card'), only = el('div', 'tv-btns');
+      only.append(cancelButton());
+      first.append(el('h2', null, '🔞 Open the adult games'), el('p', 'tv-status', 'Getting a code…'), only);
+      o.append(first);
+      only.firstChild.focus({ preventScroll: true });
       const start = async () => {
         clearTimeout(timer);
         let u;
@@ -449,10 +477,9 @@ const ArcadeTV = (() => {
           who: 'an adult\'s device', code: u.userCode, qr: u.qr, enterUrl: u.enterUrl
         });
         ui.status.textContent = 'Waiting for an adult\'s device…';
-        const cancel = el('button', 'tv-btn', 'Cancel');
-        cancel.dataset.tvStart = '';
-        cancel.onclick = () => finish(false);
+        const cancel = cancelButton();
         ui.btns.appendChild(cancel);
+        cancel.focus({ preventScroll: true });   // (the one before it just went, and OK has to work the whole time)
         const endsAt = Date.now() + u.expiresIn * 1000;
         const poll = async () => {
           if (done) return;
@@ -465,8 +492,7 @@ const ArcadeTV = (() => {
       };
       start();
     });
-    // The remote's Back is Cancel (topbar.js).
-    unlocking = (window.ArcadeBack ? window.ArcadeBack.withStep(show) : show()).finally(() => { unlocking = null; });
+    unlocking = withBack(show, () => cancelIt()).finally(() => { unlocking = null; });
     return unlocking;
   }
 
@@ -509,9 +535,11 @@ const ArcadeTV = (() => {
 
   // Back to the family games: at once on this TV, and ARKS ID is told.
   function backToFamily() {
+    const pressed = performance.now();
     if (state.adultMode) closed = state.adultMode.since;
     take({ adultMode: null }, 'hand');
-    if (atHome) toast('This TV is back to the family games.');
+    // (The page says so itself when it had something adult to leave.)
+    setTimeout(() => { if (toastAt < pressed) toast('This TV is back to the family games.'); }, 50);
     post('/api/tv/lock').catch(() => { /* it's the family games here either way */ });
   }
 
@@ -536,7 +564,7 @@ const ArcadeTV = (() => {
   }, 20000);
 
   // ---- the bar at the bottom: this TV, and the adult games on a kids' one -------------------
-  let bar = null;
+  let bar = null, swappedAt = 0;
   const atHome = /\/(index\.html)?$/.test(location.pathname);
   const timeOf = ms => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function renderBar() {
@@ -551,10 +579,17 @@ const ArcadeTV = (() => {
     }
     bar.hidden = false;
     const held = bar.contains(document.activeElement) ? document.activeElement.id : '';
+    const before = (bar.querySelector('button') || {}).id;
     bar.replaceChildren();
     const open = state.tvFor !== 'adults' && isOpen(state.adultMode);
     bar.classList.toggle('adult', open);
-    const button = (id, text, run) => { const b = el('button', 'tv-btn small', text); b.id = id; b.onclick = run; bar.appendChild(b); return b; };
+    const button = (id, text, run) => { const b = el('button', 'tv-btn small', text); b.id = id;
+      // (One button takes the other's place when the adult games open or close, and a second quick press was meant for the first.)
+      if (before && before !== id) swappedAt = Date.now();
+      b.onclick = () => { if (Date.now() - swappedAt > 600) run(); };
+      bar.appendChild(b);
+      return b;
+    };
     if (open) {
       const m = state.adultMode;
       // (In a game it's short, so it covers as little of the page as it can.)
@@ -572,8 +607,11 @@ const ArcadeTV = (() => {
     if (same) same.focus({ preventScroll: true });
   }
 
+  let toastAt = 0;
   function toast(text, ms = 3500) {
+    toastAt = performance.now();
     whenBody(() => {
+      for (const old of document.querySelectorAll('.tv-toast')) old.remove();   // (they'd sit on top of each other)
       const t = el('div', 'tv-toast', text);
       document.body.appendChild(t);
       setTimeout(() => t.remove(), ms);
