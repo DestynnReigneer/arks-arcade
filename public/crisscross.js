@@ -67,7 +67,7 @@
     }
   }
 
-  // On a TV, the unfiltered list follows adults' night, with the TV's adult pass.
+  // On a TV, the unfiltered list needs the TV's adult pass, and a kids' TV needs an adult to open it first.
   function unlocked() { return TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk; }
   async function unlockOnTv() {
     S.pin = await ArcadeTV.adultPass();
@@ -475,7 +475,7 @@
     show('game');
     if (!S.key) ArcadeBell.showing([`ww-${g.id}`], `/crisscross.html?game=${g.id}`);
     adultMode(g.dictionary === 'adult');
-    // A move on the TV counts as a game being played (adults' night keeps going).
+    // A move on the TV counts as a game being played (a kids' TV keeps its adult games open).
     if (TV && (changedGame || S.movesSeen !== g.moves.length)) ArcadeTV.played();
     S.movesSeen = g.moves.length;
     syncRack(g);
@@ -1192,13 +1192,15 @@
     try { await (asked.get('join') ? showInvite(asked.get('join')) : openGame(asked.get('game'))); } finally { opening = false; }
   }).catch(e => toast(e.message, 5000));
   if (TV) {
-    // Adults' night ended (Back to family, or it ran out): family words at once.
+    // The adult games closed on this TV (Back to the family games, or nobody played for 4 hours): family words at once.
     document.addEventListener('arcadetv:mode', e => {
       if (e.detail.adult) return;
       S.pin = '';
       S.localDict = 'kids';
-      if (S.view && S.view.dictionary === 'adult') { home(); toast('Back to family mode.'); }
-      else if (!$('newLocal').classList.contains('hidden')) paintLocalDict();
+      // (A game with turns is kept. It's in the list on this page, and opens again with the adult games.)
+      const playing = !!S.view && S.view.dictionary === 'adult';
+      if (ArcadeTV.stopAdult(playing, () => { if (playing) home(); }) || playing) return;
+      if (!$('newLocal').classList.contains('hidden')) paintLocalDict();
     });
   }
 })();

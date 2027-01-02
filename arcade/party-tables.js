@@ -613,6 +613,11 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
     const now = Date.now();
     for (const t of [...tables.values()]) if (now - t.lastActivity > (t.kind === 'room' ? away.ttl(t, TTL_MS) : TTL_MS)) close(t);
   }
+  // The rooms as arcade/tv-family.js reads them, for the day the adult games on a TV close.
+  const tvRooms = () => [...tables.values()].filter(t => t.kind === 'room').map(t => ({
+    adult: isAdult(t.level), over: !!t.game && !playing(t), screen: t.screen, players: t.players.values(), clients: t.clients,
+    out: p => giveUp(t, p), close: () => close(t), save: () => touch(t)
+  }));
   const sweeper = setInterval(sweep, 10 * 60 * 1000);
   if (typeof sweeper.unref === 'function') sweeper.unref();
 
@@ -623,7 +628,7 @@ function makeTables({ game = 'party', title = 'the game', engine, act, levels, m
   return {
     MAX_PLAYERS: maxPlayers, isAdult, levelOf,
     createLocal, local, localSnapshot, actLocal, rematchLocal,
-    createRoom, joinRoom, seatFor, going, hasLeft, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, settings, startRoom, actRoom, leaveRoom, roomSnapshot, room, authenticate, subscribe,
+    createRoom, joinRoom, seatFor, going, hasLeft, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, settings, startRoom, actRoom, leaveRoom, roomSnapshot, room, authenticate, subscribe, tvRooms,
     _tables: tables
   };
 }

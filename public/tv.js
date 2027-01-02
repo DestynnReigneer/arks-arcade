@@ -11,16 +11,20 @@
 //     arrows, and Enter (OK) presses the highlighted one, on pages that ask
 //     for it with <html data-tv-nav>;
 //   - with ARKS ID on, sets the TV up the first time ("Set up this TV": a
-//     pairing code and a QR code for an adult's phone), shows a small sign
-//     on every screen while adults' night is on, and keeps Back to family
-//     within reach.
+//     pairing code and a QR code for an admin's phone). The admin says whether
+//     it's for adults or for kids. An adults' TV has every game. A kids' TV has
+//     the family games, and choosing an adult one shows a code for an adult's
+//     device. While the adult games are open there, a small line along the
+//     bottom says until when, with a button back to the family games.
 //
-// Pages use window.ArcadeTV: on, adult(), unlock(), backToFamily(), played(),
-// onPad(fn) for a controller's X, Y and shoulder buttons, and the
-// 'arcadetv:mode' event on document when adults' night starts or ends.
-// Also adultPass() (adults' night, then the pass that goes where the adult
-// PIN would) and confirm(text) (a yes-or-no card the remote can answer,
-// because the TV app can't show the browser's own confirm box).
+// Pages use window.ArcadeTV: on, adult() (can this TV play adult games now?),
+// adultPass() (opens the adult games first when they're closed, then the pass
+// that goes wherever an adult check is made), unlock(), backToFamily(),
+// played(), onPad(fn) for a controller's X, Y and shoulder buttons, and
+// confirm(text) (a yes-or-no card the remote can answer, because the TV app
+// can't show the browser's own confirm box). The 'arcadetv:mode' event on
+// document says when adult games open or close; a page answers a close with
+// stopAdult(wasPlaying, leave), which looks after what the people on it see.
 
 // Brings what the highlight is on into view, centered, only when some of it can't be seen. Seen means its middle
 // and the middle of each edge are on the screen and nothing is on top of them: not the top bar, which stays at the
@@ -53,10 +57,10 @@ const ArcadeTV = (() => {
   const want = Core.wantsTv(navigator.userAgent, location.search, remembered);
   try { if (want.remember) sessionStorage.setItem('arcade.tv', want.remember); } catch { /* no storage */ }
   const inApp = Core.isTvAgent(navigator.userAgent);
-  const api = { on: want.on, inApp, state: { on: false, signedIn: false, tv: null, adultMode: null } };
+  const api = { on: want.on, inApp, state: { on: false, signedIn: false, tv: null, tvFor: null, adultMode: null } };
   if (!want.on) {
     return Object.assign(api, {
-      adult: () => false, unlock: async () => false, adultPass: async () => '', backToFamily() {}, played() {}, onPad() {},
+      adult: () => false, unlock: async () => false, adultPass: async () => '', backToFamily() {}, played() {}, onPad() {}, stopAdult(playing, leave) { leave(); },
       confirm: async text => window.confirm(text), ready: Promise.resolve(api.state)
     });
   }
@@ -239,7 +243,7 @@ const ArcadeTV = (() => {
   }
   window.addEventListener('gamepadconnected', () => { if (!padLoop) padLoop = requestAnimationFrame(readPads); });
 
-  // ---- signing the TV in, and adults' night (with ARKS ID) -------------------------------
+  // ---- signing the TV in, and the adult games on a kids' TV (with ARKS ID) ----------------
 
   const state = api.state;
   const getJson = (url, opts) => fetch(url, { cache: 'no-store', ...opts }).then(async r => {
@@ -248,15 +252,60 @@ const ArcadeTV = (() => {
     return data;
   });
   const post = url => getJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  // A TV plays adult games like anyone else (the maintainer, 2026-11-15): there's no
-  // adults' night to turn on, so once the TV is set up, adult levels are open.
-  const adultOn = () => !!(state.on && state.tv);
+  // An adults' TV plays them all. A kids' TV does while an adult has them open. (The arcade's server decides;
+  // this is only what the page shows.)
+  let skew = 0;        // the arcade's clock minus this TV's, which can be set wrong
+  let closed = 0;      // the time that was ended with the button here, so a late answer doesn't bring it back
+  const isOpen = m => !!(m && m.since !== closed && m.until > Date.now() + skew);
+  const adultOn = () => !!(state.on && state.tv && (state.tvFor === 'adults' || isOpen(state.adultMode)));
+  let wasOn = null;    // (null: the arcade hasn't said yet, and its first answer isn't news to the page)
+  let why = '';        // what closed them: 'hand' (the button here), 'time', or '' (someone's device, or ARKS ID)
 
-  function setMode(adultMode) {
-    const was = adultOn();
-    state.adultMode = adultMode || null;
+  // s: what the arcade just said about this TV, or a part of it.
+  function take(s, reason = '') {
+    if (s.now) skew = s.now - Date.now();
+    for (const k of ['on', 'signedIn', 'tv', 'tvFor', 'adultMode']) if (k in s) state[k] = s[k] || (k === 'on' || k === 'signedIn' ? false : null);
+    const on = adultOn();
     renderBar();
-    if (was !== adultOn()) document.dispatchEvent(new CustomEvent('arcadetv:mode', { detail: { adult: adultOn() } }));
+    atTheEnd();
+    if (on === wasOn) return;
+    const first = wasOn === null;
+    wasOn = on;
+    if (first) return;
+    why = on ? '' : reason;
+    document.dispatchEvent(new CustomEvent('arcadetv:mode', { detail: { adult: on } }));
+  }
+
+  // The adult games closed. playing: is this page in the middle of one? leave(): goes back to the page's menu, on
+  // the family games. Results that are up, or a second away (finished), stay until they're closed, so nobody loses a
+  // score they just made. -> true when they stayed.
+  function stopAdult(playing, leave, finished = false) {
+    const end = window.ArcadeEnd;
+    if (playing && (finished || (end && (end.has || end.pending)))) {
+      if (end) end.noAgain();
+      toast('The adult games just closed, but your results are still here.', 6000);
+      return true;
+    }
+    leave();
+    if (why === 'hand') toast('This TV is back to the family games.');
+    else if (playing) closedCard();
+    return false;
+  }
+  function closedCard() {
+    const o = overlay('tv-closed');
+    const card = el('div', 'tv-card');
+    card.append(el('h2', null, 'The adult games are closed'),
+      el('p', 'tv-line', `${why === 'time' ? 'Nobody has played for 4 hours, so this' : 'This'} TV is back to the family games.`));
+    const ok = el('button', 'tv-btn', 'OK');
+    ok.dataset.tvStart = '';
+    ok.onclick = () => o.remove();
+    const more = el('button', 'tv-btn', 'Open the adult games');
+    more.onclick = () => { o.remove(); unlock(); };
+    const btns = el('div', 'tv-btns');
+    btns.append(ok, more);
+    card.appendChild(btns);
+    o.appendChild(card);
+    ok.focus({ preventScroll: true });
   }
 
   // A full-screen card on top of everything.
@@ -268,18 +317,24 @@ const ArcadeTV = (() => {
     return o;
   }
   const hostOf = url => { try { return new URL(url).host; } catch { return url; } };
-  // The big code, the QR code, and how to type it in instead.
-  function codeCard(o, { title, line, code, qr, enterUrl }) {
+  // The big code, the QR code, and how to type it in instead. steps: short ones, in order. who: whose device scans it.
+  function codeCard(o, { title, line, steps, code, qr, enterUrl, who }) {
     o.replaceChildren();
     const card = el('div', 'tv-card');
-    card.append(el('h2', null, title), el('p', 'tv-line', line));
+    card.append(el('h2', null, title));
+    if (line) card.append(el('p', 'tv-line', line));
+    if (steps) {
+      const list = el('ol', 'tv-steps');
+      for (const s of steps) list.append(el('li', null, s));
+      card.append(list);
+    }
     const row = el('div', 'tv-code-row');
     const img = el('img', 'tv-qr');
     img.src = qr;
-    img.alt = 'QR code to scan with a phone';
+    img.alt = `QR code to scan with ${who}`;
     const side = el('div', 'tv-code-side');
     side.append(el('div', 'tv-code', Core.splitCode(code)),
-      el('p', 'tv-type', `No camera handy? On the phone, go to ${hostOf(enterUrl)}/tv and type ${Core.splitCode(code)}.`));
+      el('p', 'tv-type', `No camera handy? Go to ${hostOf(enterUrl)}/tv on that device and type ${Core.splitCode(code)}.`));
     row.append(img, side);
     const status = el('p', 'tv-status');
     const btns = el('div', 'tv-btns');
@@ -288,7 +343,7 @@ const ArcadeTV = (() => {
     return { status, btns };
   }
 
-  // "Set up this TV": shown until an adult approves it on their phone.
+  // "Set up this TV": shown until an admin approves it on their phone.
   async function pairing() {
     const o = overlay('tv-pair');
     let timer = null;
@@ -308,10 +363,14 @@ const ArcadeTV = (() => {
       }
       const ui = codeCard(o, {
         title: 'Set up this TV',
-        line: 'Scan this with an adult\'s phone. Their phone asks them to name this TV and approve it there.',
-        code: started.userCode, qr: started.qr, enterUrl: started.enterUrl
+        steps: [
+          'An admin scans this code with their phone.',
+          'On the phone, they name the TV and choose if it\'s for adults or for kids.',
+          'Once they approve it, the arcade opens here in a few seconds.'
+        ],
+        who: 'an admin\'s phone', code: started.userCode, qr: started.qr, enterUrl: started.enterUrl
       });
-      ui.status.textContent = 'Waiting for an adult\'s phone…';
+      ui.status.textContent = 'Waiting for an admin\'s phone…';
       const fresh = el('button', 'tv-btn', 'Get a new code');
       fresh.onclick = again;
       ui.btns.appendChild(fresh);
@@ -320,7 +379,8 @@ const ArcadeTV = (() => {
         try { r = await getJson('/api/tv/pair'); } catch { r = { status: 'pending' }; }
         if (r.status === 'approved') {
           ui.status.textContent = `All set. This TV is now ${r.tv && r.tv.name ? r.tv.name : 'signed in'}.`;
-          setTimeout(() => location.reload(), 900);
+          // Back to this same page, by way of ARKS ID, so one setup of this TV is enough (arcade/tv.js).
+          setTimeout(trip, 900);
           return;
         }
         if (r.status === 'expired') { again(); return; }
@@ -331,15 +391,16 @@ const ArcadeTV = (() => {
     again();
   }
 
-  // Adults' night: a code for an adult's phone. Resolves true once it's on.
+  // The adult games on a kids' TV: a code for an adult's device. Resolves true once they're open.
   let unlocking = null;
   function unlock() {
     if (adultOn()) return Promise.resolve(true);
     if (!state.on || !state.tv) {
-      toast(state.on ? 'Set up this TV first.' : 'Adults\' night needs the arcade to sign in through ARKS ID.');
+      toast(state.on ? 'Set up this TV first.' : 'Adult games aren\'t available on this arcade.');
       return Promise.resolve(false);
     }
     if (unlocking) return unlocking;
+    const from = lastAt;   // the highlight goes back to what asked for this
     unlocking = new Promise(resolve => {
       const o = overlay('tv-unlock');
       let timer = null, done = false;
@@ -347,22 +408,30 @@ const ArcadeTV = (() => {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        lastAt = from;
         o.remove();
         unlocking = null;
-        if (ok) toast('Adults\' night is on.');
+        if (ok) toast('The adult games are open.');
         resolve(ok);
       };
       const start = async () => {
         clearTimeout(timer);
         let u;
         try { u = await post('/api/tv/unlock'); } catch (e) { toast(e.message); finish(false); return; }
-        if (u.adultMode) { setMode(u.adultMode); finish(true); return; }
+        if (done) return;
+        // Open already, or this TV is for adults by now.
+        if (u.adultMode || u.notNeeded) { take(u); if (adultOn()) { finish(true); return; } }
+        if (!u.qr) { finish(false); return; }
         const ui = codeCard(o, {
-          title: '🔞 Adults\' night',
-          line: 'Scan this with an adult\'s phone and approve it there to turn on adult levels on this TV. They turn off after 30 minutes without a game, or at 04:00.',
-          code: u.userCode, qr: u.qr, enterUrl: u.enterUrl
+          title: '🔞 Open the adult games',
+          steps: [
+            'An adult scans this code with their own device.',
+            'They check that both show the same code, then open the adult games there.'
+          ],
+          line: 'The adult games stay open until nobody has played for 4 hours.',
+          who: 'an adult\'s device', code: u.userCode, qr: u.qr, enterUrl: u.enterUrl
         });
-        ui.status.textContent = 'Waiting for an adult\'s phone…';
+        ui.status.textContent = 'Waiting for an adult\'s device…';
         const cancel = el('button', 'tv-btn', 'Cancel');
         cancel.dataset.tvStart = '';
         cancel.onclick = () => finish(false);
@@ -371,7 +440,7 @@ const ArcadeTV = (() => {
         const poll = async () => {
           if (done) return;
           if (Date.now() > endsAt) { start(); return; }
-          try { const s = await getJson('/api/tv/state?waiting=1'); Object.assign(state, s, { adultMode: state.adultMode }); setMode(s.adultMode); } catch { /* try again */ }
+          try { take(await getJson('/api/tv/state?waiting=1')); } catch { /* try again */ }
           if (adultOn()) { finish(true); return; }
           timer = setTimeout(poll, 2000);
         };
@@ -382,13 +451,18 @@ const ArcadeTV = (() => {
     return unlocking;
   }
 
-  // The pass that goes wherever an adult check is made: adults' night first (a
-  // QR code for an adult's phone), then the arcade hands one out. '' if not.
+  // The pass that goes wherever an adult check is made. On a kids' TV an adult opens the adult games first (the
+  // code above); then the arcade hands one out. '' if not.
   async function adultPass() {
+    await api.ready;
+    if (state.tv && !adultOn() && !(await unlock())) return '';
     try {
-      const data = await post('/api/arksid/adult-pass');
-      return data.pass || '';
-    } catch (e) { toast(e.message); return ''; }
+      return (await post('/api/arksid/adult-pass')).pass || '';
+    } catch (e) {
+      toast(e.message);
+      if (state.tv) check();   // (it was switched to kids a moment ago, say)
+      return '';
+    }
   }
 
   // A yes-or-no question the remote can answer. Resolves true for yes.
@@ -414,23 +488,36 @@ const ArcadeTV = (() => {
     });
   }
 
-  // Back to family: at once on this TV, and ARKS ID is told.
+  // Back to the family games: at once on this TV, and ARKS ID is told.
   function backToFamily() {
-    setMode(null);
-    post('/api/tv/lock').catch(() => { /* it's family here either way */ });
+    if (state.adultMode) closed = state.adultMode.since;
+    take({ adultMode: null }, 'hand');
+    post('/api/tv/lock').catch(() => { /* it's the family games here either way */ });
   }
 
-  // A game is being played (a question, a move). The server passes it on at
-  // most once a minute; this keeps it from even asking more often.
+  // A game is being played (a question, a move), so the adult games on a kids' TV stay open 4 hours from now. The
+  // server passes it on at most once a minute; this keeps it from even asking more often.
   let playedAt = 0;
   function played() {
-    if (!state.tv || Date.now() - playedAt < 50000) return;
+    if (!state.tv || state.tvFor === 'adults' || Date.now() - playedAt < 50000) return;
     playedAt = Date.now();
-    post('/api/tv/activity').then(r => setMode(r.adultMode)).catch(() => { /* next time */ });
+    post('/api/tv/activity').then(r => take({ tvFor: r.tvFor, adultMode: r.adultMode })).catch(() => { /* next time */ });
   }
+  // The games call played() themselves. This is for a long stretch of one that doesn't: a game is going (tv-idle.js
+  // knows), and somebody pressed something, or took their turn on another device.
+  let pressedAt = 0, seenAt = 0, lastTurn = null;
+  for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => { pressedAt = Date.now(); }, true);
+  setInterval(() => {
+    const now = window.arksTvIdle ? window.arksTvIdle() : null;
+    const waits = /^wait:/.test(now || '');
+    if ((now === 'busy' || waits) && !document.querySelector('.tv-overlay') && (pressedAt > seenAt || (waits && lastTurn && now !== lastTurn))) played();
+    seenAt = Date.now();
+    lastTurn = waits ? now : null;
+  }, 20000);
 
-  // ---- the bar at the bottom: this TV, and adults' night -----------------------------------
+  // ---- the bar at the bottom: this TV, and the adult games on a kids' one -------------------
   let bar = null;
+  const atHome = /\/(index\.html)?$/.test(location.pathname);
   const timeOf = ms => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function renderBar() {
     if (!document.body) return;
@@ -442,56 +529,77 @@ const ArcadeTV = (() => {
       document.body.appendChild(bar);
     }
     bar.hidden = false;
+    const held = bar.contains(document.activeElement) ? document.activeElement.id : '';
     bar.replaceChildren();
-    const adult = false;
-    bar.classList.toggle('adult', adult);
-    if (adult) {
+    const open = state.tvFor !== 'adults' && isOpen(state.adultMode);
+    bar.classList.toggle('adult', open);
+    const button = (id, text, run) => { const b = el('button', 'tv-btn small', text); b.id = id; b.onclick = run; bar.appendChild(b); return b; };
+    if (open) {
       const m = state.adultMode;
-      bar.append(el('span', 'tv-sign', `🔞 Adults' night until ${timeOf(m.until)}${m.by && m.by.name ? ` · unlocked by ${m.by.name}` : ''}`));
-      const back = el('button', 'tv-btn small', '👪 Back to family');
-      back.id = 'tvFamily';
-      back.onclick = backToFamily;
-      bar.appendChild(back);
+      bar.append(el('span', 'tv-sign', m.by && m.by.name ? `🔞 ${m.by.name} opened the adult games. They're open until ${timeOf(m.until)}.` : `🔞 The adult games are open until ${timeOf(m.until)}.`));
+      button('tvFamily', 'Back to the family games', backToFamily);
     } else {
       bar.append(el('span', 'tv-name', `📺 ${state.tv.name}`));
+      // On a kids' TV's home page. (In a game, choosing the adult level asks for the same thing.)
+      if (state.tvFor !== 'adults' && atHome) button('tvAdults', '🔞 Open the adult games', () => unlock());
     }
+    // Drawn again under the highlight (a game moved the time on): it stays on the same button.
+    if (held && bar.querySelector(`#${held}`)) bar.querySelector(`#${held}`).focus({ preventScroll: true });
   }
 
-  function toast(text) {
+  function toast(text, ms = 3500) {
     whenBody(() => {
       const t = el('div', 'tv-toast', text);
       document.body.appendChild(t);
-      setTimeout(() => t.remove(), 3500);
+      setTimeout(() => t.remove(), ms);
     });
   }
 
-  // Check in with the arcade's server: right away, then once a minute (more
-  // often while an unlock code is showing, above). Adult levels show only
-  // while the latest check says adults' night is on.
+  // Check in with the arcade's server: right away, then once a minute (more often while a code is showing, above).
+  // When the arcade doesn't answer, nothing changes here: it's the one that says no to an adult game.
   async function check() {
     try {
       const s = await getJson('/api/tv/state');
-      state.on = !!s.on; state.signedIn = !!s.signedIn; state.tv = s.tv || null;
-      setMode(s.adultMode);
+      take(s);
       return s;
-    } catch {
-      setMode(null);
-      return null;
-    }
+    } catch { return null; }
   }
+  // The moment the 4 hours run out, without waiting for the next check.
+  let endTimer = null;
+  function atTheEnd() {
+    clearTimeout(endTimer);
+    if (!isOpen(state.adultMode)) return;
+    endTimer = setTimeout(() => {
+      if (isOpen(state.adultMode)) { atTheEnd(); return; }
+      take({ adultMode: null }, 'time');
+      check();
+    }, Math.min(state.adultMode.until - Date.now() - skew + 50, 2 ** 31 - 1));
+  }
+  // The arcade said no while this page thought the adult games were open (an adult closed them from their device):
+  // ask right away instead of at the next minute, so the page can say what happened.
+  const fetched = window.fetch.bind(window);
+  let askedAt = 0;
+  window.fetch = async (...args) => {
+    const res = await fetched(...args);
+    if (res.status === 403 && state.tvFor && wasOn && Date.now() - askedAt > 3000) { askedAt = Date.now(); check(); }
+    return res;
+  };
+  // Through ARKS ID and back to this page, so one setup of this TV is enough. The arcade's server sends the TV
+  // there itself, and straight back when there's nothing to do.
+  const trip = () => location.replace(`/auth/tv/open?return=${encodeURIComponent(location.pathname + location.search)}`);
   api.ready = check().then(s => {
     whenBody(() => {
       renderBar();
       if (s && s.on && !s.signedIn) pairing();
+      // For a TV that was set up before: only from the home page, where no game is going.
+      else if (s && s.tv && s.trip && atHome) trip();
     });
     return state;
   });
   setInterval(() => { if (!document.hidden && state.on) check(); }, 60000);
-  // A time in adults' night that has passed counts as over, without waiting for the next check.
-  setInterval(() => { if (state.adultMode && !adultOn()) setMode(null); }, 5000);
 
   return Object.assign(api, {
-    adult: adultOn, unlock, adultPass, confirm: confirmOnTv, backToFamily, played,
+    adult: adultOn, unlock, adultPass, confirm: confirmOnTv, backToFamily, played, stopAdult,
     onPad: fn => padListeners.push(fn), toast, focusStart: () => focusOn(startOf(scope()))
   });
 })();

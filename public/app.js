@@ -1,6 +1,6 @@
 // Wordless. On a TV (tv.js), it's played with the remote: the arrows move
 // along the keyboard on the screen and OK types the letter (or presses
-// Enter or ⌫ on it). Adult themes need an adults' night, never a PIN on the TV.
+// Enter or ⌫ on it). On a kids' TV an adult opens the adult themes from their own device.
 (function() {
   const TV = !!(window.ArcadeTV && ArcadeTV.on);
   const MAX_GUESSES = 6;
@@ -227,7 +227,7 @@
       showMessage('Adult themes are off.');
       return;
     }
-    // On a TV: an adults' night, then the TV's adult pass goes where the PIN would.
+    // On a TV: the TV's adult pass goes where the PIN would. A kids' TV shows a code for an adult's device first.
     if (TV) {
       const pass = await ArcadeTV.adultPass();
       if (!pass) return;
@@ -413,9 +413,11 @@
   }
 
   function newGame() {
+    // The adult games closed on this TV while the last word's results were up.
+    if (TV && currentTheme && currentTheme.adult && !adult.on) setTheme('classic');
     sendWin();   // (a word solved a moment ago, whose card hasn't come up yet)
     if (window.ArcadeStats) ArcadeStats.play();
-    // A word on the TV counts as a game being played (adults' night keeps going).
+    // A word on the TV counts as a game being played (a kids' TV keeps its adult games open).
     if (TV) ArcadeTV.played();
     answer = pickAnswer();
     wordLen = answer.length;
@@ -1116,13 +1118,17 @@
       ArcadeProfile.arksId().ready.then(openKept, () => {});
     } else openKept();
     if (TV) {
-      // Adults' night ended (Back to family, or it ran out): family themes at once.
+      // The adult games closed on this TV (Back to the family games, or nobody played for 4 hours): family themes at once.
       document.addEventListener('arcadetv:mode', async e => {
         if (e.detail.adult || !adult.on) return;
+        const playing = !!currentTheme && currentTheme.adult && !!answer;
+        // (A word that was just solved takes a second to turn over, and then has a score to save.)
+        const stayed = ArcadeTV.stopAdult(playing, () => {}, revealing && over());
         setAdult(false);
         await refreshThemes();
+        // While the results are up, the next word is what goes back to the family themes (newGame).
+        if (stayed) return;
         if (currentTheme && currentTheme.adult) { setTheme('classic'); newGame(); } else themeSelect.value = currentTheme.id;
-        showMessage('Back to family mode.');
       });
     }
   })();

@@ -259,7 +259,7 @@ async function signedIn(req) {
 // What kind of host this is: 'kid' (a kid's or a teen's device, who can't remove
 // anyone), 'adult' (signed in as an adult or the admin) or 'guest' (everyone else).
 async function hostKind(req) {
-  if (await adultJoin.kid(req)) return 'kid';
+  if (await adultJoin.kidPerson(req)) return 'kid';
   return (await adultJoin.adult(req, profileOf(req))) ? 'adult' : 'guest';
 }
 

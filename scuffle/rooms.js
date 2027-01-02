@@ -522,6 +522,11 @@ function close(r) {
 require('../arcade/removals').waiting('scuffle', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => [...r.players, ...(r.screen ? [r.screen] : [])].map(p => (
   { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => (p === r.screen ? leave(r.code, p.id, p.token) : giveUp(r, p)) }))));
 
+// The rooms as arcade/tv-family.js reads them, for the day the adult games on a TV close.
+const tvRooms = () => [...rooms.values()].map(r => ({
+  adult: r.settings.dictionary === 'adult', over: r.phase === 'over', screen: r.screen, players: r.players, clients: r.clients,
+  out: p => giveUp(r, p), close: () => close(r), save: () => touch(r)
+}));
 function sweep() {
   const now = Date.now();
   for (const r of [...rooms.values()]) if (now - r.lastActivity > away.ttl(r, TTL_MS)) close(r);
@@ -535,5 +540,5 @@ if (cameBack) console.log(`Shuffle Scuffle picked ${cameBack} room${cameBack ===
 
 module.exports = {
   MAX_PLAYERS, create, join, seatFor, going, hasLeft, quit, mine, say, mute, remove, updateSettings, start, word, done, next, leave, snapshot, room, authenticate,
-  subscribe, cleanSettings, lobbies, _rooms: rooms
+  subscribe, cleanSettings, lobbies, tvRooms, _rooms: rooms
 };

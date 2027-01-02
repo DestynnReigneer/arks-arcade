@@ -1,11 +1,46 @@
 # Status and to-dos
 
-Last updated 2026-12-28. Update this file whenever a piece of work lands or
+Last updated 2027-01-02. Update this file whenever a piece of work lands or
 a plan changes, so the next session can pick up from here. When the
 maintainer says "I'm back", start from "Last session" below, then show the
 to-do list as checkboxes (the rule is in the maintainer's global CLAUDE.md
 and `arks-internal/conventions/sessions.md`): do the checked items in the
 order they were clicked, and keep the rest pinned here.
+
+## A TV for adults or for kids (2027-01-02)
+
+Built against contract v26 of the sign-in service. Nothing changes in `.env` or the compose file.
+
+- **Who a TV is for** is `tvFor` on its account, kept as `tv_for` in `arcade_id_accounts`. Anything but `adults` counts as kids, and
+  so does a service from before v26. So update the sign-in service first, or every TV is a kids' TV for a while.
+- **An adults' TV** has every game with nothing to scan. **A kids' TV** has the family games until an adult scans the code on it
+  (`unlock` in `public/tv.js`). They close 4 hours after the last game, with Back to the family games, or from someone's device.
+- **The server decides,** every time: `familyTv` and `kid` in `arcade/adult-join.js`, and `passOk` in `arcade/arksid.js`, which
+  looks at the TV as it is now, so a pass from before stops working. A TV is asked about once a minute.
+- **A game that was going** when the adult games closed is stopped by `guard` in `arcade/tv-family.js`, which the routes of every game
+  with an adult part use. What ends or saves a game still works. Ten seconds later the adult lobbies the TV was showing
+  are closed, in case its page didn't leave by itself. A lobby on its results stays.
+- **A TV that joined someone else's lobby as a player** (`leaveSeats` there) is taken out at once if it's an adult one, its results too,
+  and its live updates end. In a family lobby its seat counts as a kid's device from then on. The same happens when the TV's
+  sign-in ends. After a restart, the first answer that the adult games aren't open counts as them closing.
+- **A new game with an adult part** needs the adult pass where it starts, `guard` on the routes that go on with a game, and
+  `tvRooms` if it has lobbies. On the page, `ArcadeTV.adultPass()`, and `ArcadeTV.stopAdult(playing, leave)` in its
+  `arcadetv:mode` listener. Add it to `DOORS` in `test/tv-family.test.js`.
+- **Games are reported** by `ArcadeTV.played()`. `tv.js` also does it by itself while a game is going (`arksTvIdle`) and somebody
+  presses something or takes a turn on another device, so a long game can't run out in the middle.
+- **When the sign-in service doesn't answer,** a kids' TV goes back to the family games after one more try a second later. An adults'
+  TV carries on. The next check, at least ten seconds later, puts `tvFor` and `adultMode` right again. `adultMode` can also end before its
+  time (the adult who opened the games isn't one anymore), so only the latest answer counts.
+- **The TV app before its TV is set up** has the family games only.
+- **The trip through the sign-in service** (`/auth/tv/open` in `arcade/tv.js`) makes one setup of a TV enough: the service then
+  knows it's this TV's browser. `TRIP` in `arcade/tv.js` turns it on or off.
+  - The server sends the TV's browser there itself. The page never sees the address and nothing logs it.
+  - It goes after a TV is set up, and from the home page for one that was set up before, so never in the middle of a game.
+  - It only counts as done when the callback brought a code for the same TV. Otherwise the TV carries on and tries again after
+    an hour (`arcade_tvtrip`, a cookie with a fingerprint of the sign-in). A TV that's set up again goes again.
+- Tests: `test/tv-family.test.js` (every way into an adult game, one by one), `test/tv-arksid.test.js` (with the trip off) and
+  `test/browser/tv-family.spec.js`.
+- **Not checked:** a real TV, and the real sign-in service.
 
 ## Corpo Run, a new game (2026-12-28)
 

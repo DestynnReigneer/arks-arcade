@@ -29,6 +29,8 @@
 // And when someone is away from a game that's going (arcade/away.js):
 //
 //   ArcadeLive.older(shown, got)   an answer that came after newer news: every game that shows both checks this first.
+//   ArcadeLive.movedLine(event)   why a seat is gone, for the `moved` event: the host turned the lobby adult, or the
+//                    adult games closed on the TV it was on.
 //   ArcadeLive.saved()   says where the game they just left with Back can be found.
 //   ArcadeLive.hostNews(code, { name, you, lost })   says who the host is now, when that changed.
 //   ArcadeLive.away()    the small Away beside a player's name.
@@ -118,6 +120,13 @@ window.ArcadeLive = (() => {
     return tag;
   }
 
+  // Why this seat is gone: the host turned the lobby adult, or the adult games closed on the TV it's on.
+  function movedLine(e) {
+    let why = '';
+    try { why = JSON.parse(e.data).why; } catch { /* the usual one */ }
+    return why === 'tv' ? 'The adult games on this TV just closed, so it left that game.' : 'The host switched the game mode to adult, you have been removed.';
+  }
+
   async function elsewhere(game, code, enter, headers) {
     closeCards();
     // The room's name in the address would take the game back by itself on the next reload. The page
@@ -135,5 +144,5 @@ window.ArcadeLive = (() => {
   // Is this picture of a game older than the one on the page? (arcade/news-order.js has why, and how they're numbered.)
   const older = (shown, got) => !!(shown && shown.made && got && got.made) && got.made.run === shown.made.run && got.made.n < shown.made.n;
 
-  return { retry, older, mySeat, wasMoved, elsewhere, closeCards, saved, hostNews, away, skipped, waitFor };
+  return { movedLine, retry, older, mySeat, wasMoved, elsewhere, closeCards, saved, hostNews, away, skipped, waitFor };
 })();

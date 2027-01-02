@@ -34,6 +34,7 @@
 //   });
 //   ArcadeEnd.clear()     // a new game started, or back to setup: forget the results
 //   ArcadeEnd.setAgain(fn)   // Play again changed hands: this player can now (fn), or can't anymore (null)
+//   ArcadeEnd.noAgain()      // these results stay, and Play again doesn't come back on them
 //   ArcadeEnd.close()     // put the card away (the results stay in ☰)
 //
 // rows: [{ id, name, avatar, score (text), detail }]; ArcadeEnd.boardRows(list, fmt)
@@ -195,10 +196,17 @@ window.ArcadeEnd = (() => {
   }
 
   function setAgain(fn) {
+    if ((coming || cfg || {}).noAgain) fn = null;
     if (coming) coming.again = fn;
     if (!cfg || !!cfg.again === !!fn) return;
     cfg.again = fn;
     if (view === 'main') render();
+  }
+
+  // Nobody here can start this one again, whatever the game says later (the adult games closed on a TV, tv.js).
+  function noAgain() {
+    for (const c of [coming, cfg]) if (c) c.noAgain = true;
+    setAgain(null);
   }
 
   // A new game, or back to setup: the results go, and so does anything still on its way.
@@ -565,7 +573,7 @@ window.ArcadeEnd = (() => {
   window.addEventListener('scroll', () => { if (view) place(); }, { passive: true });
 
   return {
-    show, clear, close, closeTop, setAgain,
+    show, clear, close, closeTop, setAgain, noAgain,
     reopen: () => open('main'),
     boardRows, sharedBoard, boardWho, NO_NAME,
     get isOpen() { return !!view; },

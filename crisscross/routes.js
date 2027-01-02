@@ -58,11 +58,14 @@ router.post('/unlock', adultPin.tryLimiter(), (req, res) => res.json(adultPin.ch
 router.get('/lobbies', readLimit, wrap(req => ({ lobbies: games.lobbies(who(req).profile) })));
 
 // Your games, and how many are waiting on you.
-router.get('/mine', readLimit, wrap(req => games.mine(needProfile(req).profile)));
-router.get('/turns', readLimit, wrap(req => {
-  const { profile } = who(req);
-  return { yourTurn: profile ? games.turnCount(profile.id) : 0 };
-}));
+const family = async req => ({ family: await require('../arcade/adult-join').familyTv(req) });
+router.get('/mine', readLimit, async (req, res, next) => { try { res.json(games.mine(needProfile(req).profile, await family(req))); } catch (e) { next(e); } });
+router.get('/turns', readLimit, async (req, res, next) => {
+  try {
+    const { profile } = who(req);
+    res.json({ yourTurn: profile ? games.turnCount(profile.id, await family(req)) : 0 });
+  } catch (e) { next(e); }
+});
 
 router.post('/games', newLimit, async (req, res, next) => {
   try {

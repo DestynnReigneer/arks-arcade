@@ -1,8 +1,9 @@
 'use strict';
 
-// A pretend ARKS ID for the tests: just enough of its contract (v14) for the
+// A pretend ARKS ID for the tests: just enough of its contract (v26) for the
 // arcade's sign-in, "whose device is this?", sessions, the clip inbox, the
-// feedback inbox, TVs (the pairing code sign-in and adults' night), and
+// feedback inbox, TVs (the pairing code sign-in, who each one is for, adult
+// games on a kids' TV, and the trip that makes one setup enough), and
 // the photos and team pictures people pick (served from /avatars/).
 // Whoever is in `next` signs in on the next /signin; `deviceOwner` is who owns
 // the next device that asks /device (null for a visitor's phone).
@@ -12,21 +13,29 @@ const crypto = require('node:crypto');
 
 // port: a fixed port (the browser tests use one, so they can reach /test/...).
 function startFakeArksId({ secret, arcadeBase, port = 0 }) {
+  const FOUR_HOURS = 4 * 60 * 60 * 1000;
   const users = {
     sam: { id: 'u_sam0000001', name: 'Sam', role: 'admin', boardName: 'Sam' },
     alex: { id: 'u_alex000001', name: 'Alex', role: 'adult', boardName: 'Alex', avatar: { icon: 'cat', color: 'teal', image: null, art: null } },
     milo: { id: 'u_milo000001', name: 'Milo', role: 'kid', boardName: 'MIL', avatar: { icon: 'rocket', color: 's1', image: null, art: 'toon:2', still: true } },
     // A photo; its address is filled in once the fake knows where it lives.
     kim: { id: 'u_kim0000001', name: 'Kim', role: 'adult', boardName: 'Kim', avatar: { icon: 'star', color: 'pink', image: null, art: null } },
-    // A TV's own account (v14): always the kid role.
-    tv: { id: 'u_tv00000001', name: 'Living room TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'turquoise', image: null, art: null } },
+    // A TV's own account (v14): always the kid role, and for adults or for kids (v26).
+    tv: { id: 'u_tv00000001', name: 'Living room TV', role: 'kid', kind: 'tv', tvFor: 'adults', boardName: '', avatar: { icon: 'controller', color: 'turquoise', image: null, art: null } },
     // More TVs, so browser tests in different files can each set one up
     // at the same time (setting a TV up again signs its old sign-in out).
-    den: { id: 'u_tv00000002', name: 'Den TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'pink', image: null, art: null } },
-    kitchen: { id: 'u_tv00000003', name: 'Kitchen TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'gold', image: null, art: null } },
-    playroom: { id: 'u_tv00000004', name: 'Playroom TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'teal', image: null, art: null } },
-    attic: { id: 'u_tv00000005', name: 'Attic TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'violet', image: null, art: null } },
-    garage: { id: 'u_tv00000006', name: 'Garage TV', role: 'kid', kind: 'tv', boardName: '', avatar: { icon: 'controller', color: 'violet', image: null, art: null } }
+    den: { id: 'u_tv00000002', name: 'Den TV', role: 'kid', kind: 'tv', tvFor: 'adults', boardName: '', avatar: { icon: 'controller', color: 'pink', image: null, art: null } },
+    kitchen: { id: 'u_tv00000003', name: 'Kitchen TV', role: 'kid', kind: 'tv', tvFor: 'adults', boardName: '', avatar: { icon: 'controller', color: 'gold', image: null, art: null } },
+    playroom: { id: 'u_tv00000004', name: 'Playroom TV', role: 'kid', kind: 'tv', tvFor: 'adults', boardName: '', avatar: { icon: 'controller', color: 'teal', image: null, art: null } },
+    attic: { id: 'u_tv00000005', name: 'Attic TV', role: 'kid', kind: 'tv', tvFor: 'adults', boardName: '', avatar: { icon: 'controller', color: 'violet', image: null, art: null } },
+    porch: { id: 'u_tv00000011', name: 'Porch TV', role: 'kid', kind: 'tv', tvFor: 'adults', boardName: '', avatar: { icon: 'controller', color: 'teal', image: null, art: null } },
+    studio: { id: 'u_tv00000012', name: 'Studio TV', role: 'kid', kind: 'tv', tvFor: 'adults', boardName: '', avatar: { icon: 'controller', color: 'gold', image: null, art: null } },
+    garage: { id: 'u_tv00000006', name: 'Garage TV', role: 'kid', kind: 'tv', tvFor: 'adults', boardName: '', avatar: { icon: 'controller', color: 'violet', image: null, art: null } },
+    // TVs for kids.
+    nursery: { id: 'u_tv00000007', name: 'Nursery TV', role: 'kid', kind: 'tv', tvFor: 'kids', boardName: '', avatar: { icon: 'controller', color: 'gold', image: null, art: null } },
+    bunk: { id: 'u_tv00000008', name: 'Bunk room TV', role: 'kid', kind: 'tv', tvFor: 'kids', boardName: '', avatar: { icon: 'controller', color: 'teal', image: null, art: null } },
+    shed: { id: 'u_tv00000010', name: 'Shed TV', role: 'kid', kind: 'tv', tvFor: 'kids', boardName: '', avatar: { icon: 'controller', color: 'violet', image: null, art: null } },
+    loft: { id: 'u_tv00000009', name: 'Loft TV', role: 'kid', kind: 'tv', tvFor: 'kids', boardName: '', avatar: { icon: 'controller', color: 'pink', image: null, art: null } }
   };
   // The pictures, as ARKS ID serves them: real 1-pixel pictures, so a browser can draw them.
   const WEBP = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=', 'base64');
@@ -49,8 +58,12 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     // banner showing.
     features: null, set: {}, banner: null, discordAddresses: [],
     // TVs (v14): pairings waiting for an adult's phone (pollToken -> pairing),
-    // adults' night per TV session, unlock codes showing, and every TV call.
-    pairs: new Map(), pairInterval: 2, adult: new Map(), unlocks: new Map(), tvCalls: [],
+    // adult games opened per TV session, the codes for them, and every TV call.
+    // v25 acts like a service from before v26: no tvFor, and no trip.
+    pairs: new Map(), pairInterval: 2, adult: new Map(), unlocks: new Map(), tvCalls: [], v25: false,
+    // The trip (v26): tickets by session, every address handed out, and tripFails answers the TV's browser with
+    // signin_needed, tripDown makes asking for an address an error.
+    tickets: new Map(), openUrls: [], tripFails: false, tripDown: false, tripAs: null, tripSession: null, tripBroken: false,
     // Notifications (v15): each person's phones (user id -> subscriptions), every
     // send asked for, and pushDown to act like the push service can't be reached.
     pushSubs: {}, pushes: [], pushDown: false, pushKey: null,
@@ -67,7 +80,7 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     // Which questions about the switches get an error instead: a function of the session asked about ('' for nobody).
     switchesFail: null,
     ring(key, item) { const row = { id: ++bellId, user: users[key].id, app: 'arcade', appName: 'ARKS Arcade', kind: 'turn', title: 'Chess', body: '', url: '/chess.html', tag: null, action: '', at: Date.now(), seen: false, ...item }; fake.bell.push(row); return row; },
-    // An adult approves the code on their phone: the TV signs in as `tv`
+    // An admin approves the code on their phone: the TV signs in as `tv`
     // (or as another TV account, by its key in users).
     approvePair(userCode, as = 'tv') {
       const p = [...fake.pairs.values()].find(x => x.userCode === userCode && x.status === 'pending');
@@ -78,12 +91,12 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       codes.set(p.code, as);
       return true;
     },
-    // An adult (by: a key in users) unlocks adults' night from their phone.
+    // An adult (by: a key in users) opens the adult games on a kids' TV from their phone.
     approveUnlock(userCode, by = 'alex') {
       const sessionId = fake.unlocks.get(userCode);
       if (!sessionId || !['admin', 'adult'].includes(users[by].role)) return false;
       fake.unlocks.delete(userCode);
-      fake.adult.set(sessionId, { until: Date.now() + 30 * 60 * 1000, by: { id: users[by].id, name: users[by].name }, since: Date.now() });
+      fake.adult.set(sessionId, { until: Date.now() + FOUR_HOURS, by: { id: users[by].id, name: users[by].name }, since: Date.now() });
       return true;
     },
     latest: { pair: null, unlock: null },
@@ -94,7 +107,11 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
   // The real ARKS ID gives one browser the same session each time it signs in
   // (until that session ends), so the pretend one does too: a cookie on its own
   // /signin says which browser this is.
+  const sameSession = new Map();   // a trip's code -> the session it's for
   const browserOfCode = new Map(), sessionOfBrowser = new Map();
+  // What a TV's session check adds: a person's answer has none of it.
+  const userOf = key => { const u = { ...users[key], device: 'personal' }; if (fake.v25) delete u.tvFor; return u; };
+  const isAdultsTv = key => users[key].tvFor === 'adults' && !fake.v25;
   const tvAdult = sessionId => { const a = fake.adult.get(sessionId); return a && a.until > Date.now() ? a : null; };
   const code = () => crypto.randomBytes(24).toString('base64url');
   const json = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -141,6 +158,21 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       if (fresh) res.setHeader('Set-Cookie', `fake_browser=${browser}; Path=/; HttpOnly`);
       return back(res, to.href);
     }
+    // The TV's trip (v26): the ticket works once, and the code is for the session the app holds already.
+    if (req.method === 'GET' && u.pathname === '/signin/tv') {
+      const held = fake.tickets.get(q.get('ticket'));
+      fake.tickets.delete(q.get('ticket'));
+      const to = new URL('/auth/callback', arcadeBase);
+      if (held && !fake.tripFails) {
+        const c = code();
+        codes.set(c, fake.tripAs || fake.sessions.get(held).key);
+        if (!fake.tripAs) sameSession.set(c, held);
+        to.searchParams.set('code', c);
+      } else to.searchParams.set('error', 'signin_needed');
+      to.searchParams.set('return', q.get('return') || '/');
+      if (q.get('state')) to.searchParams.set('state', q.get('state'));
+      return back(res, to.href);
+    }
     // Its own sign-out page, where the arcade sends a browser after signing it out:
     // that browser's sign-ins end here too, so signing in again starts a new one.
     if (req.method === 'GET' && u.pathname === '/signout') {
@@ -178,6 +210,14 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
     if (req.method === 'GET' && u.pathname === '/test/tv') return json(res, 200, fake.latest);
     if (req.method === 'POST' && u.pathname === '/test/tv/approve') return json(res, 200, { ok: await readBody(req).then(b => fake.approvePair(b.userCode, b.as || 'tv')) });
     if (req.method === 'POST' && u.pathname === '/test/tv/unlock') { const b = await readBody(req); return json(res, 200, { ok: fake.approveUnlock(b.userCode, b.by || 'alex') }); }
+    // An admin changes who a TV is for, or ends the adult games on it ({ as, tvFor, end, until }); what happened with the trip.
+    if (req.method === 'POST' && u.pathname === '/test/tv/set') {
+      const b = await readBody(req);
+      if (b.tvFor) { users[b.as].tvFor = b.tvFor; }
+      for (const [id, s] of fake.sessions) if (s.key === b.as && s.valid) { if (b.end || b.tvFor) fake.adult.delete(id); if (b.until && fake.adult.has(id)) fake.adult.get(id).until = b.until; }
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && u.pathname === '/test/tv/calls') return json(res, 200, fake.tvCalls);
     if (!u.pathname.startsWith('/api/')) return json(res, 404, { error: 'Not found.' });
     if (req.headers.authorization !== `Bearer ${secret}`) return json(res, 401, { error: 'no' });
     if (req.method === 'POST' && u.pathname === '/api/prefill') {
@@ -194,14 +234,17 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       // The same browser signing the same person in again gets the session it already has.
       const browser = browserOfCode.get(b.code);
       browserOfCode.delete(b.code);
+      const held = sameSession.get(b.code);
+      sameSession.delete(b.code);
+      if (held) return json(res, 200, { user: fake.tripBroken ? { ...userOf(key), name: '' } : userOf(key), sessionId: fake.tripSession || held, expiresAt: Date.now() + 15 * 864e5, adultMode: isAdultsTv(key) ? null : tvAdult(held) });
       const known = browser ? sessionOfBrowser.get(`${browser} ${key}`) : null;
       const sessionId = known && (fake.sessions.get(known) || {}).valid ? known : 's_' + crypto.randomBytes(12).toString('hex');
       if (browser) sessionOfBrowser.set(`${browser} ${key}`, sessionId);
-      // Signing a TV in again ends its old sign-in (and any adults' night).
+      // Signing a TV in again ends its old sign-in (and closes any adult games).
       if (users[key].kind === 'tv') for (const [id, s] of fake.sessions) if (s.key === key) { s.valid = false; fake.adult.delete(id); }
       fake.sessions.set(sessionId, { key, valid: true });
       const tvPart = users[key].kind === 'tv' ? { adultMode: null } : {};
-      return json(res, 200, { user: { ...users[key], device: 'personal' }, sessionId, expiresAt: Date.now() + 15 * 864e5, ...tvPart });
+      return json(res, 200, { user: userOf(key), sessionId, expiresAt: Date.now() + 15 * 864e5, ...tvPart });
     }
     let m = /^\/api\/session\/(s_[0-9a-f]+)$/.exec(u.pathname);
     if (req.method === 'GET' && m) {
@@ -210,8 +253,8 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       if (fake.sessionDown) return json(res, 500, { error: 'down' });
       const s = fake.sessions.get(m[1]);
       if (!s || !s.valid) return json(res, 200, { valid: false });
-      const tvPart = users[s.key].kind === 'tv' ? { adultMode: tvAdult(m[1]) } : {};
-      return json(res, 200, { valid: true, user: { ...users[s.key], device: 'personal' }, expiresAt: Date.now() + 15 * 864e5, ...tvPart });
+      const tvPart = users[s.key].kind === 'tv' ? { adultMode: isAdultsTv(s.key) ? null : tvAdult(m[1]) } : {};
+      return json(res, 200, { valid: true, user: userOf(s.key), expiresAt: Date.now() + 15 * 864e5, ...tvPart });
     }
     // TVs (contract v14): the pairing code sign-in.
     if (req.method === 'POST' && u.pathname === '/api/tv/pair') {
@@ -232,14 +275,23 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
       if (early) { p.interval += 5; return json(res, 200, { status: 'slow_down', interval: p.interval, expiresAt: Date.now() + 600000 }); }
       return json(res, 200, { status: 'pending', interval: p.interval, expiresAt: Date.now() + 600000 });
     }
-    // Adults' night: an unlock code, games being played, and Back to family.
-    if (req.method === 'POST' && ['/api/tv/unlock', '/api/app/tv/activity', '/api/app/tv/lock'].includes(u.pathname)) {
+    // Adult games on a kids' TV: a code for them, games being played, and back to the family games. And the trip.
+    if (req.method === 'POST' && ['/api/tv/unlock', ...(fake.v25 ? [] : ['/api/app/tv/open']), '/api/app/tv/activity', '/api/app/tv/lock'].includes(u.pathname)) {
       const b = await readBody(req);
       const s = fake.sessions.get(b.session);
       if (!s || !s.valid) return json(res, 401, { error: 'That session isn\'t valid.' });
       if (users[s.key].kind !== 'tv') return json(res, 400, { error: 'That\'s a person\'s session, not a TV\'s.' });
       fake.tvCalls.push(u.pathname);
+      if (u.pathname === '/api/app/tv/open') {
+        if (fake.tripDown) return json(res, 500, { error: 'down' });
+        const ticket = crypto.randomBytes(32).toString('base64url');
+        for (const [t, sid] of fake.tickets) if (sid === b.session) fake.tickets.delete(t);
+        fake.tickets.set(ticket, b.session);
+        fake.openUrls.push(`${fake.base}/signin/tv?app=arcade&ticket=${ticket}`);
+        return json(res, 200, { openUrl: fake.openUrls.at(-1), expiresIn: 60 });
+      }
       if (u.pathname === '/api/tv/unlock') {
+        if (isAdultsTv(s.key)) return json(res, 409, { error: 'This TV is for adults, so there\'s nothing to open.', notNeeded: true, tvFor: 'adults' });
         for (const [c, sid] of fake.unlocks) if (sid === b.session) fake.unlocks.delete(c);
         const userCode = Array.from({ length: 6 }, () => 'BCDFGHJKLMNPQRSTVWXZ'[crypto.randomInt(20)]).join('');
         fake.unlocks.set(userCode, b.session);
@@ -247,8 +299,8 @@ function startFakeArksId({ secret, arcadeBase, port = 0 }) {
         return json(res, 200, { userCode, unlockUrl: `${fake.base}/tv/${userCode}`, enterUrl: `${fake.base}/tv`, expiresIn: 600, adultMode: tvAdult(b.session) });
       }
       if (u.pathname === '/api/app/tv/lock') { fake.adult.delete(b.session); return json(res, 200, { ok: true, adultMode: null }); }
-      const a = tvAdult(b.session);
-      if (a) a.until = Date.now() + 30 * 60 * 1000;
+      const a = isAdultsTv(s.key) ? null : tvAdult(b.session);
+      if (a) a.until = Date.now() + FOUR_HOURS;
       return json(res, 200, { ok: true, adultMode: a });
     }
     if (req.method === 'POST' && u.pathname === '/api/device') {

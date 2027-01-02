@@ -52,7 +52,7 @@
   const pinHeaders = () => (S.pin ? { 'X-Adult-Pin': S.pin } : {});
   // Who's making or joining a lobby, so a removal or a ban follows the right person.
   const whoHeaders = () => ({ ...pinHeaders(), ...(token() ? { 'X-Profile-Token': token() } : {}) });
-  // On a TV, the unfiltered list follows adults' night, with the TV's adult pass.
+  // On a TV, the unfiltered list needs the TV's adult pass, and a kids' TV needs an adult to open it first.
   const unlocked = () => (TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk);
   const show = id => { for (const s of ['setup', 'lobby', 'play', 'reveal']) $(s).classList.toggle('hidden', s !== id); };
   // The TV showing a room: it shows the game and doesn't play.
@@ -452,11 +452,11 @@
       if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.');
     });
     // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
-    S.es.addEventListener('moved', () => {
+    S.es.addEventListener('moved', e => {
       leaveRoom();
       show('setup');
       paintSetup();
-      toast('The host switched the game mode to adult, you have been removed.', 8000);
+      toast(ArcadeLive.movedLine(e), 8000);
     });
     // The same person opened the game on another device (or in another tab), so this one is out of it.
     const moved = () => { ArcadeEnd.clear(); leaveRoom(); Blip.musicPlaying(false); show('setup'); paintSetup(); ArcadeLive.elsewhere('scuffle', code, enterRoom); };
@@ -501,7 +501,7 @@
   }
 
   function applySnap(snap) {
-    // A new round on the TV counts as a game being played (adults' night keeps going).
+    // A new round on the TV counts as a game being played (a kids' TV keeps its adult games open).
     if (TV && snap.phase === 'playing' && (!S.snap || S.snap.index !== snap.index || S.snap.phase !== 'playing')) ArcadeTV.played();
     S.snap = snap;
     S.skew = snap.serverNow - Date.now();
@@ -1113,14 +1113,13 @@
 
   // ---- start ---------------------------------------------------------------------------------
   if (TV) {
-    // Adults' night ended (Back to family, or it ran out): family words at once.
+    // The adult games closed on this TV (Back to the family games, or nobody played for 4 hours): family words at once.
     document.addEventListener('arcadetv:mode', e => {
       if (e.detail.adult) return;
       S.pin = '';
-      if (S.room && S.snap && S.snap.settings.dictionary === 'adult') { backToMenu(); toast('Back to family mode.'); }
-      if (S.solo && S.solo.dictionary === 'adult') { backToMenu(); toast('Back to family mode.'); }
+      const playing = !!(S.room && S.snap && S.snap.settings.dictionary === 'adult') || !!(S.solo && S.solo.dictionary === 'adult');
       S.dict = 'kids';
-      paintSetup();
+      ArcadeTV.stopAdult(playing, () => { if (playing) backToMenu(); else paintSetup(); });
     });
   }
   paintSetup();

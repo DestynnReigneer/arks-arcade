@@ -83,9 +83,10 @@ const profileRow = id => db.db.prepare("SELECT id, name, avatar FROM arcade_prof
 const GROWN_UP = ['admin', 'adult'];
 function grownUp(profileId) {
   try {
-    const r = db.db.prepare(`SELECT a.role FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
+    const r = db.db.prepare(`SELECT a.role, a.kind FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
       WHERE p.id = ? AND p.status = 'approved'`).get(String(profileId || ''));
-    return !!r && GROWN_UP.includes(r.role);
+    // (A TV has the kid role. Whether it may is settled by its adult pass, which the caller checked first.)
+    return !!r && (r.kind === 'tv' || GROWN_UP.includes(r.role));
   } catch { return false; }   // no accounts table: ARKS ID has never been on
 }
 
@@ -410,9 +411,10 @@ function open(id, who) {
 
 // The games a profile is in, newest first, for the game list and the "your
 // turn" counts on the home page.
-function mine(profile) {
+// family: leave out the unfiltered ones (a kids' TV while its adult games are closed).
+function mine(profile, { family = false } = {}) {
   const rows = db.db.prepare(`SELECT g.* FROM crisscross_games g JOIN crisscross_seats s ON s.game_id = g.id
-    WHERE s.profile_id = ? AND s.hidden = 0 ORDER BY (g.status = 'over'), g.updated_at DESC LIMIT 60`).all(profile.id);
+    WHERE s.profile_id = ? AND s.hidden = 0 ORDER BY (g.status = 'over'), g.updated_at DESC LIMIT 60`).all(profile.id).filter(row => !family || row.dictionary !== 'adult');
   const games = rows.map(row => {
     const state = JSON.parse(row.state);
     const v = view(row, state, { profile });
@@ -428,8 +430,8 @@ function mine(profile) {
 }
 
 // Just the count, cheap enough for the home page.
-function turnCount(profileId) {
-  return db.db.prepare("SELECT COUNT(*) AS n FROM crisscross_games WHERE turn_profile = ? AND status = 'playing'").get(String(profileId)).n;
+function turnCount(profileId, { family = false } = {}) {
+  return db.db.prepare(`SELECT COUNT(*) AS n FROM crisscross_games WHERE turn_profile = ? AND status = 'playing'${family ? " AND dictionary != 'adult'" : ''}`).get(String(profileId)).n;
 }
 
 module.exports = {

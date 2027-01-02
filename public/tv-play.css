@@ -33,7 +33,7 @@ html.tv.tv-play .tv-stage {
   container-type: size;
 }
 
-/* The bar along the bottom (this TV, adults' night) moves under the left
+/* The bar along the bottom (this TV, and the adult games on a kids' one) moves under the left
    column, out of the game's way. */
 html.tv.tv-play #tvBar {
   left: 48px;

@@ -8,7 +8,7 @@
 // On a TV (tv.js), the TV hosts a room as its screen: it shows the board big,
 // the clock and how many words everyone has found, and everyone traces words
 // on their own phone. Tracing needs a finger, so the TV doesn't play itself.
-// The unfiltered dictionary needs an adults' night, never a PIN on the TV.
+// On a kids' TV an adult opens the unfiltered dictionary from their own device.
 
 const API = '/api/rambler';
 const $ = id => document.getElementById(id);
@@ -1341,9 +1341,9 @@ function openStream() {
     if (window.ArcadeRemoval) ArcadeRemoval.out(); else say($('setupMsg'), 'The host removed you from the lobby.', 'err');
   });
   // The host switched to the unfiltered word list, and this device isn't signed in as an adult.
-  S.stream.addEventListener('moved', () => {
+  S.stream.addEventListener('moved', e => {
     backToSetup();
-    say($('setupMsg'), 'The host switched the game mode to adult, you have been removed.', 'err');
+    say($('setupMsg'), ArcadeLive.movedLine(e), 'err');
   });
   // The room is gone (or this seat is): back to the setup screen. Anything else is the arcade being
   // away for a moment, and the live updates start again, by the browser or by live.js.
@@ -1382,7 +1382,7 @@ function applyRoomState(snap) {
   const previous = S.room;
   S.room = snap;
   document.body.classList.toggle('tv-screen', !!snap.isScreen);
-  // A new round on the TV counts as a game being played (adults' night keeps going).
+  // A new round on the TV counts as a game being played (a kids' TV keeps its adult games open).
   if (TV && snap.state === 'playing' && (!previous || previous.state !== 'playing')) ArcadeTV.played();
   S.clockSkew = snap.serverNow - Date.now();
   S.size = snap.settings.size;
@@ -1998,7 +1998,7 @@ function forgetAdult() {
 }
 
 async function pickProfile(value) {
-  // On a TV: an adults' night, then the TV's adult pass goes where the PIN would.
+  // On a TV: the TV's adult pass goes where the PIN would. A kids' TV shows a code for an adult's device first.
   if (TV) {
     if (value === 'adult' && !(ArcadeTV.adult() && S.adultPin)) {
       S.adultPin = await ArcadeTV.adultPass();
@@ -2394,16 +2394,19 @@ function bind() {
   // No touch on a TV: the remote's first press wakes the sound instead.
   document.addEventListener('keydown', () => Sound.arm(), { once: true });
   if (TV) {
-    // Adults' night ended (Back to family, or it ran out): family words at once.
+    // The adult games closed on this TV (Back to the family games, or nobody played for 4 hours): family words at once.
     document.addEventListener('arcadetv:mode', e => {
       if (e.detail.adult) return;
       S.adultPin = '';
-      if (S.room && S.room.settings.profile === 'adult') {
-        if (S.creds) api(`/rooms/${S.creds.code}/leave`, { method: 'POST', body: S.creds }).catch(() => {});
-        backToSetup();
-      }
+      const playing = !!S.room && S.room.settings.profile === 'adult';
       S.profile = 'kids';
-      renderSetup();
+      ArcadeTV.stopAdult(playing, () => {
+        if (playing) {
+          if (S.creds) api(`/rooms/${S.creds.code}/leave`, { method: 'POST', body: S.creds }).catch(() => {});
+          backToSetup();
+        }
+        renderSetup();
+      });
     });
   }
 

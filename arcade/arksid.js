@@ -22,9 +22,10 @@
 //     whichever app the person opens next.
 //   - Feedback goes to ARKS ID's one inbox instead of the Comm Center's, and
 //     "My feedback" comes from there (see comm.js).
-//   - A TV signs in with a pairing code an adult approves on their phone
-//     (contract v14, arcade/tv.js). Its account has the kid role, and it counts
-//     as an adult only while its adults' night is on.
+//   - A TV signs in with a pairing code an admin approves on their phone
+//     (contract v26, arcade/tv.js). Its account has the kid role, and it's for
+//     adults or for kids (tvFor). An adults' TV counts as an adult. A kids' TV
+//     does only while an adult has opened the adult games on it.
 //   - A photo or team picture someone picked on ARKS ID shows here too. The
 //     arcade's server fetches it from ARKS ID and serves it from the arcade
 //     itself (/api/arksid/photo/<profile>), so the browser only ever talks to
@@ -42,6 +43,9 @@ const STATE_COOKIE = 'arcade_state';
 const DEVICE_COOKIE = 'arcade_dev';
 const COOKIE_MS = 15 * 24 * 60 * 60 * 1000;   // the longest a sign-in lasts; ARKS ID decides sooner
 const CHECK_MS = 3 * 60 * 1000;               // re-check with ARKS ID this often
+const TV_CHECK_MS = 60 * 1000;                // a TV is asked about more often, so a change to it arrives within a minute
+const TV_MISSED_MS = 10 * 1000;               // and after no answer about a TV, not again for this long
+const TV_AGAIN_MS = 1000;                     // with adult games open, one missed answer is asked for again after this
 const DEVICE_MS = 24 * 60 * 60 * 1000;        // how long "whose device is this?" is remembered
 const PASS_MS = 12 * 60 * 60 * 1000;          // how long an adult pass works
 // How old a sign-in's last check may be before using its pass asks ARKS ID again (the tests use a short one).
@@ -147,7 +151,8 @@ function createClient(s = settings(), fetchImpl = fetch) {
       const res = await call('/api/app' + path, init);
       return { status: res.status, data: await res.json().catch(() => ({})) };
     },
-    // TVs (its contract v14): the pairing code sign-in and adults' night.
+    // TVs (its contract v14, and v26): the pairing code sign-in, adult games on a
+    // kids' TV, and the trip that makes one setup of a TV enough.
     // The pollToken only ever lives on this server.
     async tvPair() {
       const res = await post('/api/tv/pair', {});
@@ -159,7 +164,7 @@ function createClient(s = settings(), fetchImpl = fetch) {
       if (!res.ok) throw new Error(`ARKS ID answered ${res.status}`);
       return res.json();
     },
-    // /api/tv/unlock, /api/app/tv/activity and /api/app/tv/lock, all with the
+    // /api/tv/unlock and /api/app/tv/activity, /lock and /open, all with the
     // TV's session -> { status, data }. Throws when ARKS ID can't be reached.
     async tvCall(path, session) {
       const res = await post(path, { session });
@@ -186,7 +191,10 @@ function cleanUser(u) {
   if (!name || !ROLES.includes(u.role)) return null;
   const board = String(u.boardName || '').trim();
   return {
-    id: u.id, name, role: u.role, kind: u.kind === 'tv' ? 'tv' : 'person', initials: /^[A-Z]{1,3}$/.test(board) && board !== name.toUpperCase() ? board : null,
+    id: u.id, name, role: u.role, kind: u.kind === 'tv' ? 'tv' : 'person',
+    // Who a TV is for (contract v26). Anything but "adults" is kids, and so is a service from before v26.
+    tvFor: u.kind === 'tv' ? (u.tvFor === 'adults' ? 'adults' : 'kids') : null,
+    initials: /^[A-Z]{1,3}$/.test(board) && board !== name.toUpperCase() ? board : null,
     // The avatar comes from the account too (contract v7): the character they
     // picked there, or their icon in their color. null: leave the profile's own.
     avatar: u.avatar && typeof u.avatar === 'object' ? Avatars.fromAccount(u.avatar) : null,
@@ -242,6 +250,8 @@ db.db.exec(`
   if (!acols.includes('image')) db.db.exec('ALTER TABLE arcade_id_accounts ADD COLUMN image TEXT');
   // 'tv' for a TV's own account (contract v14), 'person' for everyone else.
   if (!acols.includes('kind')) db.db.exec("ALTER TABLE arcade_id_accounts ADD COLUMN kind TEXT NOT NULL DEFAULT 'person'");
+  // Contract v26: who a TV is for, 'adults' or 'kids'. Empty counts as kids.
+  if (!acols.includes('tv_for')) db.db.exec('ALTER TABLE arcade_id_accounts ADD COLUMN tv_for TEXT');
   // Contract v20: the account's Movement switch, so the pages keep avatars still for someone who asked.
   if (!acols.includes('still')) db.db.exec('ALTER TABLE arcade_id_accounts ADD COLUMN still INTEGER NOT NULL DEFAULT 0');
 }
@@ -262,9 +272,9 @@ function createArksId({ client, now = Date.now, profiles }) {
     const t = now();
     // A picture the arcade would never fetch (another site, an odd path) counts as none.
     const image = user.avatar && user.image && client && photoPath(user.image, client.url) ? user.image : null;
-    db.db.prepare(`INSERT INTO arcade_id_accounts (user_id, name, role, seen_at, image, kind, still) VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, role = excluded.role, seen_at = excluded.seen_at, image = excluded.image, kind = excluded.kind, still = excluded.still`)
-      .run(user.id, user.name, user.role, t, image, user.kind || 'person', user.still ? 1 : 0);
+    db.db.prepare(`INSERT INTO arcade_id_accounts (user_id, name, role, seen_at, image, kind, still, tv_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, role = excluded.role, seen_at = excluded.seen_at, image = excluded.image, kind = excluded.kind, still = excluded.still, tv_for = excluded.tv_for`)
+      .run(user.id, user.name, user.role, t, image, user.kind || 'person', user.still ? 1 : 0, user.tvFor || null);
     let p = db.db.prepare('SELECT * FROM arcade_profiles WHERE arksid_user = ?').get(user.id);
     if (!p) {
       // First sign-in: the approved profile with the same name that isn't
@@ -288,11 +298,56 @@ function createArksId({ client, now = Date.now, profiles }) {
     return p;
   }
 
-  // ---- Adults' night on a TV (contract v14) ----
-  // A TV's account always has the kid role. While ARKS ID says its session
-  // has adultMode set, the TV counts as an adult for adult levels. It's
-  // kept in memory only, from the latest session check, so restarting the
-  // arcade or losing touch with ARKS ID means family mode, the safe direction.
+  // ---- Adult games on a TV (contract v26) ----
+  // A TV's account always has the kid role. A TV for adults counts as an adult
+  // for adult levels. A TV for kids does while ARKS ID says its session has
+  // adultMode set: an adult opened the adult games from their own device, and
+  // they close 4 hours after the last game. That's kept in memory only, from
+  // the latest session check, so losing touch with ARKS ID means the family
+  // games, the safe direction. After a restart the first check asks at once.
+  const tvClosed = new Map();   // TV account id -> the `since` of the time someone on the TV closed: it's over here, whatever arrives late
+  const tvAsked = new Set();    // TVs asked about since the arcade started
+  const tvMissed = new Map();   // TV account id -> when ARKS ID last didn't answer about it
+  const tvOpened = new Set();   // TVs whose adult games were open the last time anyone looked
+  const tvKnown = new Set();    // TVs ARKS ID has said something about since the arcade started
+  const onFamily = [];          // told (profile id, isClosed) when they close
+  const rowOf = userId => db.db.prepare('SELECT user_id, kind, tv_for FROM arcade_id_accounts WHERE user_id = ?').get(userId);
+  // Can this TV play adult games right now?
+  const tvOpen = row => !!row && row.kind === 'tv' && (row.tv_for === 'adults' || !!adultModeOf(row.user_id));
+  const tvSignedIn = userId => !!db.db.prepare('SELECT 1 FROM arcade_signins WHERE user_id = ? AND expires_at > ?').get(userId, now());
+  // over: its sign-in just ended, so nothing adult is open on it, whoever it was for.
+  function look(userId, over = false) {
+    const open = !over && tvOpen(rowOf(userId));
+    if (open) tvOpened.add(userId); else if (tvOpened.delete(userId)) tellClosed(userId);
+    return open;
+  }
+  function tellClosed(userId) {
+    const p = db.db.prepare('SELECT id FROM arcade_profiles WHERE arksid_user = ?').get(userId);
+    if (p) for (const fn of onFamily) fn(p.id, () => !tvSignedIn(userId) || !tvOpen(rowOf(userId)));
+  }
+  // (The 4 hours can run out with nobody asking.)
+  const looker = setInterval(() => { for (const id of [...tvOpened]) look(id); }, 15 * 1000);
+  if (typeof looker.unref === 'function') looker.unref();
+  // What ARKS ID just said about a TV. (Who it's for came in with remember().)
+  function heard(user, adultMode) {
+    if (user.kind !== 'tv') return;
+    tvAsked.add(user.id);
+    tvMissed.delete(user.id);
+    // The lobbies come back after a restart, and what was open on a TV doesn't. So a first answer that says the adult
+    // games aren't open counts as them closing.
+    const first = !tvKnown.has(user.id);
+    tvKnown.add(user.id);
+    noteAdultMode(user.id, adultMode);
+    if (first && !tvOpen(rowOf(user.id))) tellClosed(user.id);
+  }
+  // Its sign-in ended.
+  function tvOver(userId) {
+    tvAdult.delete(userId);
+    const first = !tvKnown.has(userId);
+    tvKnown.add(userId);
+    look(userId, true);
+    if (first) tellClosed(userId);
+  }
   const tvAdult = new Map();   // TV account id -> { until, since, by }
   function cleanAdultMode(m) {
     if (!m || typeof m !== 'object' || !(Number(m.until) > now())) return null;
@@ -300,8 +355,10 @@ function createArksId({ client, now = Date.now, profiles }) {
     return { until: Number(m.until), since: Number(m.since) || now(), by: by ? { name: by } : null };
   }
   function noteAdultMode(userId, m) {
-    const clean = cleanAdultMode(m);
+    let clean = cleanAdultMode(m);
+    if (clean && tvClosed.get(userId) === clean.since) clean = null;
     if (clean) tvAdult.set(userId, clean); else tvAdult.delete(userId);
+    look(userId);
     return clean;
   }
   function adultModeOf(userId) {
@@ -311,19 +368,34 @@ function createArksId({ client, now = Date.now, profiles }) {
     return null;
   }
 
+  // Back to the family games, on the TV itself. It counts here at once, and an answer that was already on its way
+  // (or ARKS ID not hearing about it) doesn't open them again. An adult opening them again does.
+  function closeAdult(userId) {
+    const m = adultModeOf(userId);
+    if (m) tvClosed.set(userId, m.since);
+    noteAdultMode(userId, null);
+  }
+
+  // ARKS ID says who a TV is for outside a session check (asking for a code on an adults' TV).
+  function noteTvFor(userId, tvFor) {
+    db.db.prepare("UPDATE arcade_id_accounts SET tv_for = ? WHERE user_id = ? AND kind = 'tv'").run(tvFor === 'adults' ? 'adults' : 'kids', userId);
+    return look(userId);
+  }
+
   function start(traded) {
     const user = cleanUser(traded && traded.user);
     if (!user || typeof traded.sessionId !== 'string' || !/^s_[A-Za-z0-9]{1,64}$/.test(traded.sessionId)) return null;
+    // Set up again somewhere else: the sign-in it had is over, and so is what was open with it.
+    if (user.kind === 'tv' && db.db.prepare('SELECT 1 FROM arcade_signins WHERE user_id = ? AND session_id != ?').get(user.id, traded.sessionId)) tvOver(user.id);
     remember(user);
-    // A TV starts in family mode unless ARKS ID says otherwise.
-    if (user.kind === 'tv') noteAdultMode(user.id, traded.adultMode);
+    heard(user, traded.adultMode);
     const token = crypto.randomBytes(32).toString('base64url');
     db.db.prepare('DELETE FROM arcade_signins WHERE expires_at < ?').run(now() - DEVICE_MS);
-    // A TV is one device, so signing it in again leaves no earlier record of it behind.
-    if (user.kind === 'tv') db.db.prepare('DELETE FROM arcade_signins WHERE user_id = ?').run(user.id);
     // A second record of the same sign-in (the page signed in again by itself) keeps
     // its key, so passes made a moment ago still work. After a sign-out here, a new one.
     const prev = db.db.prepare('SELECT key FROM arcade_signins WHERE session_id = ? AND key IS NOT NULL LIMIT 1').get(traded.sessionId);
+    // A TV is one device, so signing it in again leaves no earlier record of it behind.
+    if (user.kind === 'tv') db.db.prepare('DELETE FROM arcade_signins WHERE user_id = ?').run(user.id);
     const key = prev ? prev.key : crypto.randomBytes(12).toString('hex');
     db.db.prepare('INSERT INTO arcade_signins (token_hash, session_id, user_id, expires_at, checked_at, used_at, key) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(hash(token), traded.sessionId, user.id, Number(traded.expiresAt) || now() + CHECK_MS, now(), now(), key);
@@ -345,27 +417,34 @@ function createArksId({ client, now = Date.now, profiles }) {
     if (!quiet) db.db.prepare('UPDATE arcade_signins SET used_at = ? WHERE token_hash = ?').run(now(), row.token_hash);
     // fresh: the person just changed something on their ARKS ID account page,
     // so ask now instead of waiting for the next check (at most every 5 seconds).
-    const due = now() - row.checked_at > Math.min(within, CHECK_MS) || (fresh && now() - row.checked_at > 5000);
+    const known = rowOf(row.user_id), isTv = !!known && known.kind === 'tv';
+    const age = now() - row.checked_at;
+    const due = isTv ? (age > Math.min(within, TV_CHECK_MS) || !tvAsked.has(row.user_id)) && now() - (tvMissed.get(row.user_id) || 0) > TV_MISSED_MS
+      : age > Math.min(within, CHECK_MS) || (fresh && age > 5000);
     if (client && (due || now() >= row.expires_at)) {
       let s = null;
-      try { s = await client.session(row.session_id, !quiet); } catch { /* unreachable */ }
+      const ask = async () => { try { s = await client.session(row.session_id, !quiet); } catch { /* unreachable */ } };
+      await ask();
+      // One lost answer shouldn't end a game people are in the middle of.
+      if (!s && isTv && tvAdult.has(row.user_id)) { await new Promise(r => setTimeout(r, TV_AGAIN_MS)); await ask(); }
       const user = s && s.valid ? cleanUser(s.user) : null;
-      if (s && (!s.valid || !user || user.id !== row.user_id)) { tvAdult.delete(row.user_id); end(token); endSession(row.session_id); return null; }
-      // Losing touch with ARKS ID puts a TV back in family mode.
-      if (!s) tvAdult.delete(row.user_id);
+      if (s && (!s.valid || !user || user.id !== row.user_id)) { endSession(row.session_id); end(token); return null; }
+      // Losing touch with ARKS ID puts a kids' TV back on the family games.
+      if (!s && isTv) { tvAdult.delete(row.user_id); tvAsked.add(row.user_id); tvMissed.set(row.user_id, now()); }
       if (user) {
         remember(user);
-        if (user.kind === 'tv') noteAdultMode(user.id, s.adultMode);
+        heard(user, s.adultMode);
         row.expires_at = Number(s.expiresAt) || row.expires_at;
         db.db.prepare('UPDATE arcade_signins SET expires_at = ?, checked_at = ? WHERE token_hash = ?').run(row.expires_at, now(), row.token_hash);
       }
     }
-    if (now() >= row.expires_at) { end(token); return null; }
+    if (now() >= row.expires_at) { end(token); if (isTv) tvOver(row.user_id); return null; }
     const account = db.db.prepare('SELECT * FROM arcade_id_accounts WHERE user_id = ?').get(row.user_id);
     const profile = db.db.prepare("SELECT * FROM arcade_profiles WHERE arksid_user = ? AND status = 'approved'").get(row.user_id);
     if (!account || !profile) { end(token); return null; }
     const tv = account.kind === 'tv';
-    return { account, profile, sessionId: row.session_id, key: row.key, tv, adultMode: tv ? adultModeOf(account.user_id) : null };
+    return { account, profile, sessionId: row.session_id, key: row.key, tv,
+      ...(tv ? { tvFor: account.tv_for === 'adults' ? 'adults' : 'kids', adultMode: adultModeOf(account.user_id), adultOpen: look(account.user_id) } : { adultMode: null }) };
   }
   // Who's signed in as far as the arcade already knows, without asking and without counting as use, so a page
   // left open that asks something every minute (the bell) doesn't keep anyone signed in.
@@ -387,7 +466,9 @@ function createArksId({ client, now = Date.now, profiles }) {
   const onEnd = [];   // told when a sign-in ends, to forget what was kept for it
   function endSession(sessionId) {
     if (!sessionId) return;
+    const tvs = db.db.prepare("SELECT DISTINCT s.user_id FROM arcade_signins s JOIN arcade_id_accounts a ON a.user_id = s.user_id WHERE s.session_id = ? AND a.kind = 'tv'").all(sessionId);
     db.db.prepare('DELETE FROM arcade_signins WHERE session_id = ?').run(sessionId);
+    for (const tv of tvs) tvOver(tv.user_id);
     for (const fn of onEnd) fn(sessionId);
   }
 
@@ -415,16 +496,16 @@ function createArksId({ client, now = Date.now, profiles }) {
   // too. If ARKS ID can't be reached, it isn't asked again for half a minute.
   const checking = new Set();
   let askAgainAt = 0;
-  function checkSoon(sessionId, checkedAt) {
-    if (!client || now() - checkedAt <= PASS_CHECK_MS || now() < askAgainAt || checking.has(sessionId)) return;
+  function checkSoon(sessionId, checkedAt, wait = PASS_CHECK_MS) {
+    if (!client || now() - checkedAt <= wait || now() < askAgainAt || checking.has(sessionId)) return;
     checking.add(sessionId);
     client.session(sessionId, false).then(s => {
       const held = db.db.prepare('SELECT user_id FROM arcade_signins WHERE session_id = ? LIMIT 1').get(sessionId);
       if (!s || !held) return;
       const user = s.valid ? cleanUser(s.user) : null;
-      if (!user || user.id !== held.user_id) { tvAdult.delete(held.user_id); endSession(sessionId); return; }
+      if (!user || user.id !== held.user_id) { endSession(sessionId); return; }
       remember(user);
-      if (user.kind === 'tv') noteAdultMode(user.id, s.adultMode);
+      heard(user, s.adultMode);
       db.db.prepare('UPDATE arcade_signins SET expires_at = COALESCE(?, expires_at), checked_at = ? WHERE session_id = ?')
         .run(Number(s.expiresAt) || null, now(), sessionId);
     }).catch(() => { askAgainAt = now() + 30 * 1000; /* ARKS ID is away: the sign-in keeps working until it would have ended anyway */ })
@@ -483,15 +564,16 @@ function createArksId({ client, now = Date.now, profiles }) {
     if (g) return Number(g[2]) >= now() && sameSig(g[3], sign(g[1]));
     const m = /^(ap\.([0-9a-f]{16})\.(\d{10,16})\.([0-9a-f]{24}))\.([A-Za-z0-9_-]{43})$/.exec(String(pass || ''));
     if (!m || Number(m[3]) < now() || !sameSig(m[5], sign(m[1]))) return false;
-    const row = db.db.prepare(`SELECT a.role, a.kind, a.user_id FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
+    const row = db.db.prepare(`SELECT a.role, a.kind, a.user_id, a.tv_for FROM arcade_profiles p JOIN arcade_id_accounts a ON a.user_id = p.arksid_user
       WHERE p.id = ? AND p.status = 'approved'`).get(m[2]);
     if (!row) return false;
     const signins = db.db.prepare('SELECT session_id, checked_at, key FROM arcade_signins WHERE user_id = ? AND expires_at > ?').all(row.user_id, now())
       .filter(s => s.key === m[4]);
     if (!signins.length) return false;
-    checkSoon(signins[0].session_id, Math.max(...signins.map(s => s.checked_at)));
-    // A TV plays adult games like anyone else (the maintainer, 2026-11-15).
-    if (row.kind === 'tv') return true;
+    checkSoon(signins[0].session_id, Math.max(...signins.map(s => s.checked_at)), row.kind === 'tv' ? Math.min(PASS_CHECK_MS, TV_CHECK_MS) : PASS_CHECK_MS);
+    // A TV for adults, or a kids' TV while an adult has the adult games open: a pass handed
+    // out earlier stops working the moment that's over.
+    if (row.kind === 'tv') return tvOpen(row);
     return GROWN_UP.includes(row.role);
   }
 
@@ -524,9 +606,18 @@ function createArksId({ client, now = Date.now, profiles }) {
     const s = String(v || '/');
     return /^\/(?![/\\])[A-Za-z0-9._~\-/?=&%#]{0,300}$/.test(s) ? s : '/';
   };
-  function arksIdUrl(req, res, page, ret, extra = '') {
-    const state = crypto.randomBytes(24).toString('base64url');
+  function newState(req, res, start = '') {
+    const state = start + crypto.randomBytes(24).toString('base64url');
     res.cookie(STATE_COOKIE, state, cookieOpts(req, { maxAge: 10 * 60 * 1000, path: '/auth' }));
+    return state;
+  }
+  // A TV's trip through ARKS ID (contract v26, arcade/tv.js), which makes one setup of it enough. It comes
+  // back through the callback like any sign-in, with TV_TRIP in front of its state.
+  const TV_TRIP = 'tvtrip_';
+  const tripUrl = (req, res, openUrl, ret) => `${openUrl}&return=${encodeURIComponent(cleanReturn(ret))}&state=${newState(req, res, TV_TRIP)}`;
+  let onTrip = null;   // told (req, res, sessionId) when a trip worked
+  function arksIdUrl(req, res, page, ret, extra = '') {
+    const state = newState(req, res);
     return `${client.url}/${page}?app=arcade&return=${encodeURIComponent(cleanReturn(ret))}&state=${state}${extra}`;
   }
   // silent=1 (contract v8): someone already signed in to ARKS ID comes back
@@ -574,18 +665,26 @@ function createArksId({ client, now = Date.now, profiles }) {
       }
       // A silent try for someone who isn't signed in to ARKS ID: back where they were.
       if (client && state && req.query.state === state && req.query.error === 'signin_needed') return res.redirect(303, back);
-      if (!ok) return res.redirect(303, '/?signin=failed');
+      // A TV is signed in here already, so a trip that didn't work out changes nothing: it carries on.
+      // (Known by the state that came back too, when this browser's cookie is gone. That only decides where it lands.)
+      const trip = !!state && state.startsWith(TV_TRIP), landed = trip || String(req.query.state || '').startsWith(TV_TRIP);
+      if (!ok) return res.redirect(303, landed ? back : '/?signin=failed');
       let traded = null;
-      try { traded = await client.token(code); } catch { return res.redirect(303, '/?signin=unreachable'); }
+      try { traded = await client.token(code); } catch { return res.redirect(303, trip ? back : '/?signin=unreachable'); }
+      if (trip) {
+        const here = glance(req);
+        if (!here || !here.tv || !traded || !traded.user || traded.user.id !== here.userId || traded.sessionId !== here.sessionId) return res.redirect(303, back);
+      }
       const started = traded && start(traded);
-      if (!started) return res.redirect(303, '/?signin=failed');
+      if (trip && started && onTrip) onTrip(req, res, traded.sessionId);
+      if (!started) return res.redirect(303, trip ? back : '/?signin=failed');
       // This browser's new sign-in takes the place of the one its cookie pointed to. If
       // that was a different sign-in at ARKS ID, nothing of the old one is kept here.
       const before = readCookie(req, COOKIE);
       if (before && before.length <= 100) {
         const old = db.db.prepare('SELECT session_id FROM arcade_signins WHERE token_hash = ?').get(hash(before));
-        end(before);
         if (old && old.session_id !== traded.sessionId) endSession(old.session_id);
+        end(before);
       }
       res.cookie(COOKIE, started.token, cookieOpts(req, { maxAge: COOKIE_MS }));
       res.redirect(303, back);
@@ -602,8 +701,8 @@ function createArksId({ client, now = Date.now, profiles }) {
       if (client && row) {
         try { await client.appCall('POST', '/push/unsubscribe', { session: row.session_id }); } catch { /* ARKS ID away: the page also unsubscribes the browser itself (public/profile.js) */ }
       }
-      end(token);
       if (row) endSession(row.session_id);
+      end(token);
       // The admin page's cookie goes with the sign-in.
       require('./admin-session').end(req, res);
       res.clearCookie(COOKIE, { path: '/' }).set('Cache-Control', 'no-store')
@@ -628,8 +727,8 @@ function createArksId({ client, now = Date.now, profiles }) {
         renewCookie(req, res, { always: true });
         const p = profiles.pub(me.profile);
         Object.assign(out, { profile: p, token: profiles.tokenFor(me.profile, me.key), role: me.account.role, adult: GROWN_UP.includes(me.account.role), still: !!me.account.still });
-        // A TV (contract v14) counts as an adult only during adults' night.
-        if (me.tv) Object.assign(out, { tv: true, adult: !!me.adultMode, adultMode: me.adultMode });
+        // A TV (contract v26) counts as an adult when it's for adults, or while an adult has the adult games open.
+        if (me.tv) Object.assign(out, { tv: true, adult: me.adultOpen, tvFor: me.tvFor, adultMode: me.adultMode });
       }
       res.json(out);
     });
@@ -673,11 +772,14 @@ function createArksId({ client, now = Date.now, profiles }) {
     });
 
     // The adult pass, which goes where the PIN used to. Everyone gets one but a
-    // kid's or a teen's device (the maintainer, 2026-11-15): adults, TVs, and guests.
+    // kid's or a teen's device (the maintainer, 2026-11-15), and a kids' TV until an adult
+    // opens the adult games on it: adults, adults' TVs and guests.
     router.post('/api/arksid/adult-pass', async (req, res) => {
       res.set('Cache-Control', 'no-store');
-      const KID = { error: 'Adult games aren\'t available on a kid\'s account.' };
+      const { KID_LINE, tvLine, familyTv } = require('./adult-join');
+      const KID = { error: KID_LINE };
       const me = client ? await current(req) : null;
+      if (client && await familyTv(req)) return res.status(403).json({ error: await tvLine(req) });
       if (me) {
         if (!me.tv && !GROWN_UP.includes(me.account.role)) return res.status(403).json(KID);
         return res.json({ pass: passFor(me.profile, me.key) });
@@ -689,7 +791,7 @@ function createArksId({ client, now = Date.now, profiles }) {
     return router;
   }
 
-  return { routes, current, glance, whenEnded: fn => { onEnd.push(fn); }, recheck: sessionId => checkSoon(sessionId, 0), remember, start, end, passOk, passFor, adultSignin, deviceFrom, client, noteAdultMode, adultModeOf, signinCookie };
+  return { routes, current, glance, whenEnded: fn => { onEnd.push(fn); }, whenFamily: fn => { onFamily.push(fn); }, whenTrip: fn => { onTrip = fn; }, recheck: sessionId => checkSoon(sessionId, 0), remember, start, end, passOk, passFor, adultSignin, deviceFrom, client, noteAdultMode, closeAdult, noteTvFor, tripUrl, cleanReturn, signinCookie };
 }
 
 module.exports = { settings, problem, createClient, createArksId, cleanUser, photoPath, photoAvatar, isPhotoAvatar, COOKIE, DEVICE_COOKIE, GROWN_UP };

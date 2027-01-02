@@ -640,6 +640,11 @@ function close(r) {
 // List Hosted Games and the home page's list of lobbies: every room, for everyone.
 // A lobby, or a game everyone answers together that's still going, with a free seat.
 // profile: who's asking, so the room they're already in can be marked as theirs.
+// The rooms as arcade/tv-family.js reads them, for the day the adult games on a TV close.
+const tvRooms = () => [...rooms.values()].map(r => ({
+  adult: bank.LEVELS[r.settings.level].adult, over: r.phase === 'over', screen: r.screen, players: r.players, clients: r.clients,
+  out: p => giveUp(r, p), close: () => close(r), save: () => touch(r)
+}));
 function lobbies(profile) {
   const out = [];
   for (const r of rooms.values()) {
@@ -682,4 +687,4 @@ require('../arcade/removals').register('trivia', { title: 'Know-It-All', find, r
 require('../arcade/removals').waiting('trivia', () => [...rooms.values()].filter(r => r.phase === 'lobby' || r.phase === 'over').flatMap(r => [...r.players, ...(r.screen ? [r.screen] : [])].filter(p => p.token).map(p => (
   { code: r.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: r.clients, leave: () => (p === r.screen ? leave(r.code, p.id, p.token) : giveUp(r, p)) }))));
 
-module.exports = { create, join, seatFor, going, hasLeft, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };
+module.exports = { create, join, seatFor, going, hasLeft, quit, mine, lobbyReady, say, mute, remove, lobbies, addSeat, removeSeat, start, ready, answer, next, leave, snapshot, room, authenticate, subscribe, cleanSettings, tvRooms, MAX_PLAYERS, MAX_TURN_QUESTIONS, _rooms: rooms };

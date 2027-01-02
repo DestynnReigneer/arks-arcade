@@ -6,7 +6,7 @@
 // On a TV (tv.js), the cards show big on the TV in one of three ways: the TV
 // hosts a room as its screen and everyone draws on their own phone, one
 // phone passed around draws for everyone, or the remote plays for everyone
-// right on the TV. Adult decks need an adults' night, never a PIN on the TV.
+// right on the TV. On a kids' TV an adult opens the adult decks from their own device.
 
 (() => {
   const { $, toast } = ArcadeKit;
@@ -22,7 +22,7 @@
   };
   const pinHeaders = () => (S.pin ? { 'X-Adult-Pin': S.pin } : {});
   const levelInfo = id => (S.config ? S.config.levels.find(l => l.id === id) : null) || { id: 'kids', label: 'Family', adult: false };
-  // On a TV, adult decks follow adults' night, with the TV's adult pass.
+  // On a TV, adult decks need the TV's adult pass, and a kids' TV needs an adult to open them first.
   const unlocked = () => (TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk);
   const G = () => S.snap && S.snap.game;
   // On a phone the setup is two steps (setup-steps.js): Game mode with the names, then How wild? and How long?
@@ -180,7 +180,7 @@
     // The card saying who removed them and why comes from removal.js.
     S.es.addEventListener('removed', () => { closeRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.'); });
     // The host switched the lobby to an adult level, and this device isn't signed in as an adult.
-    S.es.addEventListener('moved', () => { closeRoom(); show('setup'); toast('The host switched the game mode to adult, you have been removed.', 8000); });
+    S.es.addEventListener('moved', e => { closeRoom(); show('setup'); toast(ArcadeLive.movedLine(e), 8000); });
     // The same person opened the game on another device (or in another tab), so this one is out of it.
     const moved = () => { closeRoom(); $('calloutView').classList.add('hidden'); ArcadeEnd.clear(); show('setup'); ArcadeLive.elsewhere('daredevil', code, enterRoom); };
     S.es.addEventListener('taken', moved);
@@ -264,7 +264,7 @@
     document.documentElement.classList.toggle('adult-mode', levelInfo(snap.level).adult);
     document.body.classList.toggle('tv-screen', !!snap.isScreen);
     if (snap.kind === 'room' && !snap.game) { renderLobby(snap); return lobby().render(snap); }
-    // A card drawn on the TV counts as a game being played (adults' night keeps going).
+    // A card drawn on the TV counts as a game being played (a kids' TV keeps its adult games open).
     if (TV && snap.game && `${snap.game.turn}|${snap.game.left}|${snap.game.phase}` !== before) ArcadeTV.played();
     if (snap.game && snap.game.phase !== 'over' && S.overShown) { S.overShown = false; S.seenCallout = 0; ArcadeEnd.clear(); }
     show('game');
@@ -574,15 +574,15 @@
   $('seatAdd').onclick = addSeat;
   $('seatName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addSeat(); } };
   if (TV) {
-    // Adults' night ended (Back to family, or it ran out): family mode at
+    // The adult games closed on this TV (Back to the family games, or nobody played for 4 hours): family mode at
     // once. An adult game on the TV ends and the setup comes back.
     document.addEventListener('arcadetv:mode', e => {
       if (!S.config) return;
       if (!e.detail.adult) {
         S.pin = '';
-        if (S.snap && levelInfo(S.snap.level).adult) { leave(); toast('Back to family mode.'); }
+        const playing = !!S.snap && levelInfo(S.snap.level).adult;
         if (levelInfo(S.level).adult) S.level = 'kids';
-        paintLevel(S.level);
+        if (!ArcadeTV.stopAdult(playing, () => { if (playing) leave(); })) paintLevel(S.level);
       }
       renderLevels($('levelList'), S.level, pickLevel);
     });

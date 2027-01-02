@@ -25,8 +25,9 @@ test.beforeEach(({}, info) => {
 
 const fake = (p, body) => fetch(FAKE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
 
-// One TV per worker, set up the way an adult does it: the TV shows a code
-// and the pretend adult's phone approves it. Every test then opens its
+// One TV per worker, set up the way an admin does it: the TV shows a code
+// and the pretend admin's phone approves it, for kids, so it reports the games
+// that are played (an adults' TV has nothing to report). Every test then opens its
 // game on that TV (its sign-in is kept and reused), so the tests don't each
 // ask for a new code (the arcade allows 30 new codes in 10 minutes).
 let signedInTv = null;
@@ -34,8 +35,8 @@ async function pairTv(page) {
   const code = page.locator('.tv-pair .tv-code');
   await expect(code).toBeVisible();
   const userCode = (await code.textContent()).replace(/\s/g, '');
-  expect((await fake('/test/tv/approve', { userCode, as: 'playroom' })).ok).toBe(true);
-  await expect(page.locator('#tvBar')).toContainText('Playroom TV', { timeout: 20000 });
+  expect((await fake('/test/tv/approve', { userCode, as: 'shed' })).ok).toBe(true);
+  await expect(page.locator('#tvBar')).toContainText('Shed TV', { timeout: 20000 });
   await expect(page.locator('.tv-pair')).toHaveCount(0);
 }
 // Kim signs in once on a phone of her own, so the arcade has her profile for "Who played?". This comes
@@ -77,7 +78,7 @@ async function openTv(page, path) {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
   }
-  await expect(page.locator('#tvBar')).toContainText('Playroom TV', { timeout: 10000 });
+  await expect(page.locator('#tvBar')).toContainText('Shed TV', { timeout: 10000 });
   await expect(page.locator('html')).toHaveClass(/tv-play/);
   await page.waitForLoadState('networkidle');
   if (await page.locator('.tut-overlay:not([hidden])').isVisible().catch(() => false)) await press(page, '.tut-x');
@@ -819,7 +820,7 @@ test('the Points chart fits the TV: the remote bar waits, and nothing covers the
   await page.goto('/crisscross.html');
   await page.waitForLoadState('networkidle');
   const bar = page.locator('#tvBar');
-  await expect(bar).toContainText('Playroom TV', { timeout: 10000 });
+  await expect(bar).toContainText('Shed TV', { timeout: 10000 });
   if (await page.locator('.tut-overlay:not([hidden])').isVisible().catch(() => false)) await press(page, '.tut-x');
   const hadBar = await bar.isVisible();
   expect(hadBar).toBe(true);

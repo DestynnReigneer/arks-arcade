@@ -8,8 +8,8 @@
 // On a TV (tv.js), the TV hosts a room and shows it big, in one of three
 // ways: everyone answers on their own phone, one phone is passed around, or
 // the TV remote plays for everyone in turn. The server keeps every score.
-// The TV always starts in family mode; adult levels need an adults' night,
-// unlocked from an adult's phone, and never a PIN on the TV.
+// The TV always starts on the family level. On a kids' TV an adult opens the
+// adult levels from their own device.
 
 (() => {
   const { $, toast, api } = ArcadeKit;
@@ -27,7 +27,7 @@
   const pinHeaders = () => (S.pin ? { 'X-Adult-Pin': S.pin } : {});
   const levelInfo = id => (S.config ? S.config.levels.find(l => l.id === id) : null) || { id: 'kids', label: 'Family', adult: false, genres: [] };
   const isAdult = () => levelInfo(S.level).adult;
-  // On a TV, adult levels follow adults' night, with the TV's adult pass.
+  // On a TV, adult levels need the TV's adult pass, and a kids' TV needs an adult to open them first.
   const unlocked = () => (TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk);
   const show = id => { for (const s of ['setup', 'lobby', 'play']) $(s).classList.toggle('hidden', s !== id); };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -98,17 +98,11 @@
     await loadConfig();
   }
 
-  // On a TV: an adults' night (a QR code for an adult's phone, tv.js), then
-  // the TV's adult pass from the arcade, used wherever the PIN would go.
+  // On a TV: its adult pass, used wherever the PIN would go. A kids' TV shows a
+  // code for an adult's device first (tv.js).
   async function unlockOnTv() {
-    if (!ArcadeTV.adult() && !(await ArcadeTV.unlock())) return false;
-    try {
-      const res = await fetch('/api/arksid/adult-pass', { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.pass) throw new Error(data.error || 'That didn\'t work. Try again in a moment.');
-      S.pin = data.pass;
-      return true;
-    } catch (e) { toast(e.message); return false; }
+    S.pin = await ArcadeTV.adultPass();
+    return !!S.pin;
   }
 
   function unlockAdult() {
@@ -386,6 +380,7 @@
     S.es.addEventListener('state', e => { S.skippedLink = ''; applySnap(JSON.parse(e.data)); });
     // The card saying who removed them and why comes from removal.js.
     S.es.addEventListener('removed', () => { leaveRoom(); show('setup'); if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast('The host removed you from the lobby.'); });
+    S.es.addEventListener('moved', e => { stopTimer(); ArcadeEnd.clear(); leaveRoom(); show('setup'); toast(ArcadeLive.movedLine(e), 8000); });
     // The same person opened the game on another device (or in another tab), so this one is out of it.
     const moved = () => { stopTimer(); ArcadeEnd.clear(); $('calloutView').classList.add('hidden'); leaveRoom(); show('setup'); ArcadeLive.elsewhere('trivia', code, enterRoom, deviceHeaders()); };
     S.es.addEventListener('taken', moved);
@@ -472,7 +467,7 @@
       renderQuestion(q, q.index, q.total, null);
       $('turnBanner').classList.toggle('hidden', !turn);
       $('qText').dataset.key = key;
-      // A question on the TV counts as a game being played (adults' night keeps going).
+      // A question on the TV counts as a game being played (a kids' TV keeps its adult games open).
       if (TV) ArcadeTV.played();
     }
     $('nextBtn').classList.toggle('hidden', !snap.host);
@@ -841,19 +836,21 @@
       const b = $('answers').children[PAD[button]];
       if (b && !b.disabled && !$('play').classList.contains('hidden')) b.click();
     });
-    // Adults' night ended (Back to family, or it ran out): family mode at
+    // The adult games closed on this TV (Back to the family games, or nobody played for 4 hours): family mode at
     // once. An adult game on the TV stops and the setup comes back.
     document.addEventListener('arcadetv:mode', e => {
       if (e.detail.adult) { renderLevels(); return; }
       S.pin = '';
-      if (S.room && S.snap && levelInfo(S.snap.settings.level).adult) {
-        roomPost('leave'); leaveRoom(); stopTimer();
-        ArcadeEnd.clear();
-        show('setup');
-        toast('Back to family mode.');
-      }
+      const playing = !!(S.room && S.snap && levelInfo(S.snap.settings.level).adult);
       if (isAdult()) S.level = 'kids';
-      loadConfig();
+      ArcadeTV.stopAdult(playing, () => {
+        if (playing) {
+          roomPost('leave'); leaveRoom(); stopTimer();
+          ArcadeEnd.clear();
+          show('setup');
+        }
+        loadConfig();
+      });
     });
   }
   $('scoresBtn').onclick = () => openScores();
@@ -911,7 +908,9 @@
   // A device that joined through the link and reloads still has ?join=CODE in its address. It's
   // already in that game, so it goes straight back to its seat with no join card over it.
   const joinParam = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 4);
-  if (joinParam && !(saved && saved.code === joinParam)) openFromLink(joinParam);
+  // (A TV shows its own lobbies and doesn't play in someone else's.)
+  if (joinParam && TV) { if (!saved) $('setupMsg').textContent = 'Join that lobby on your own device. On this TV you can start a new game.'; }
+  else if (joinParam && !(saved && saved.code === joinParam)) openFromLink(joinParam);
   // If that seat turns out to be gone (the lobby closed, or the host removed this player), the link is opened then.
   else if (joinParam) S.skippedLink = joinParam;
   if (saved) { S.room = saved; connect(); }

@@ -8,7 +8,7 @@
 (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
   // On a TV (the ARKS TV app, or ?tv=1), every page gets the TV's sign-in and
-  // its adults' night sign (tv.js). Know-It-All and the home page load it
+  // the line that says adult games are open (tv.js). Know-It-All and the home page load it
   // themselves; the other games get it here.
   const tvWanted = () => {
     if (/(^|\s)ARKS-TV\//.test(navigator.userAgent)) return true;
