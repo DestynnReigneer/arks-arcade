@@ -34,7 +34,7 @@ Built against contract v26 of the sign-in service. Nothing changes in `.env` or 
 - **The TV app before its TV is set up** has the family games only.
 - **The trip through the sign-in service** (`/auth/tv/open` in `arcade/tv.js`) makes one setup of a TV enough: the service then
   knows it's this TV's browser. `TRIP` in `arcade/tv.js` turns it on or off.
-  - The server sends the TV's browser there itself. The page never sees the address and nothing logs it.
+  - The server sends the TV's browser there itself. The page never sees the address, and the arcade doesn't log it.
   - It goes after a TV is set up, and from the home page for one that was set up before, so never in the middle of a game.
   - It only counts as done when the callback brought a code for the same TV. Otherwise the TV carries on and tries again after
     an hour (`arcade_tvtrip`, a cookie with a fingerprint of the sign-in). A TV that's set up again goes again.

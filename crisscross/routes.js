@@ -57,8 +57,8 @@ router.post('/unlock', adultPin.tryLimiter(), (req, res) => res.json(adultPin.ch
 // List Hosted Games: every lobby that's waiting for players, for anyone who asks.
 router.get('/lobbies', readLimit, wrap(req => ({ lobbies: games.lobbies(who(req).profile) })));
 
-// Your games, and how many are waiting on you.
-const family = async req => ({ family: await require('../arcade/adult-join').familyTv(req) });
+// Your games, and how many are waiting on you. Open pages ask both by themselves, so asking doesn't count as using the arcade.
+const family = async req => ({ family: await require('../arcade/adult-join').familyTv(req, { quiet: true }) });
 router.get('/mine', readLimit, async (req, res, next) => { try { res.json(games.mine(needProfile(req).profile, await family(req))); } catch (e) { next(e); } });
 router.get('/turns', readLimit, async (req, res, next) => {
   try {

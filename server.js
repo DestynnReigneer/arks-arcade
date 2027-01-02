@@ -131,7 +131,7 @@ if (arks) {
   // Signed in with an ARKS ID admin account = straight into the admin page (arcade/admin-session.js).
   adminSession.useArksId(async req => { const me = await arks.current(req); return !!(me && !me.tv && me.account && me.account.role === 'admin'); });
   // A kid's or a teen's device can't join an adult game (arcade/adult-join.js).
-  require('./arcade/adult-join').use(req => arks.current(req), req => arks.deviceFrom(req));
+  require('./arcade/adult-join').use((req, how) => arks.current(req, how), req => arks.deviceFrom(req), req => arks.glance(req));
   app.use(arks.routes());
   // The arcade on a TV (contract v26): setting a TV up with a pairing code,
   // for adults or for kids, and adult games on a kids' one (arcade/tv.js).

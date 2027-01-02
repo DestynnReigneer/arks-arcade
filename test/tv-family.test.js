@@ -510,6 +510,38 @@ async function run({ base, fake, restart }) {
     off.close();
   }
 
+  console.log('\n-- asking whether it\'s a kids\' TV leaves everyone else alone --');
+  {
+    const db = new (require('node:sqlite').DatabaseSync)(require('path').join(__dirname, '..', 'data', 'test-tv.db'));
+    const age = () => db.prepare('UPDATE arcade_signins SET checked_at = checked_at - 600000').run();
+    const used = () => JSON.stringify(db.prepare('SELECT token_hash, used_at FROM arcade_signins ORDER BY token_hash').all());
+    const person = browser();
+    fake.next = 'alex';
+    const from = new URL((await fetch((await person.call('/auth/signin?return=%2F')).location, { redirect: 'manual' })).headers.get('location'));
+    await person.call(from.pathname + from.search);
+    const me = (await person.call('/api/arksid/me')).data;
+    const asPerson = { 'X-Profile-Token': me.token };
+    const lobby = (await person.post('/api/partdeux/rooms', { name: 'Alex', level: 'spicy' }, H(await passOf(person)))).data;
+    ok('someone signed in has an adult lobby going', me.signedIn === true && !!lobby.code, [me, lobby]);
+    const pages = async (t, h) => [(await t.call('/api/crisscross/turns', { headers: h })).status, (await t.call('/api/crisscross/mine', { headers: h })).status];
+    const kidsPages = { 'X-Profile-Token': await tokenOf(kids) };
+    for (const [whose, t, h] of [['a person\'s', person, asPerson], ['a kids\' TV\'s', kids, kidsPages]]) {
+      age();
+      const touches = fake.sessionTouches, before = used(), got = await pages(t, h);
+      ok(`${whose} open page asking for their games doesn't count as using the arcade`, got.join() === '200,200' && fake.sessionTouches === touches && used() === before, [got, fake.sessionTouches - touches]);
+    }
+    const timed = async go => { const t0 = Date.now(), status = (await go()).status; return { status, ms: Date.now() - t0 }; };
+    const view = t => () => t.call(`/api/partdeux/rooms/${lobby.code}?playerId=${lobby.playerId}&token=${lobby.token}`);
+    age();
+    fake.sessionHangs = true;
+    const quick = [await timed(view(person)), await timed(view(person)), await timed(() => person.call('/api/crisscross/turns', { headers: asPerson }))];
+    const tvThen = (await view(kids)()).status;
+    fake.sessionHangs = false;
+    ok('when ARKS ID never answers, a person\'s adult lobby doesn\'t wait for it', quick.every(q => q.status === 200 && q.ms < 1000), quick);
+    ok('…and a kids\' TV is still refused', tvThen === 403, tvThen);
+    db.close();
+  }
+
   console.log('\n-- a service from before v26 --');
   {
     fake.v25 = true;

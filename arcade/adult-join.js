@@ -9,11 +9,14 @@
 // so this is mostly the signed-in case). The TV app before its TV is set up has
 // the family games only, too.
 //
-//   use(whoIs, deviceOf)        whoIs(req) -> { account, tv, adultOpen } or null; deviceOf(req) -> { known, ownerRole } or null
+//   use(whoIs, deviceOf, glance) whoIs(req, { quiet }) -> { account, tv, adultOpen } or null; deviceOf(req) -> { known, ownerRole } or null;
+//                               glance(req) -> { tv } or null, from what the arcade already knows
 //   await kid(req)               false, or who can't play: 'kid' (a kid's or a teen's device) 'tv' (a TV with the family games only)
 //                               or 'new-tv' (the TV app, before its TV is set up)
 //   await kidPerson(req)         the same without the TVs: a TV that hosts a lobby isn't a kid's device (arcade/removals.js)
-//   await familyTv(req)          is it a TV with the family games only?
+//   await familyTv(req, { quiet }) is it a TV with the family games only? Asked on nearly every request of an adult game, so anyone
+//                               who isn't a TV is answered without asking the sign-in service. quiet: a page left open is
+//                               asking, so it doesn't count as anyone using the arcade
 //   await tvLine(req)            what such a TV is told
 //   refuse(isKid, adult)         throws a 403 when adult is true and kid() said the device can't
 //   await refuseKids(req, adult) kid() and refuse() together
@@ -28,9 +31,11 @@ const NEW_TV_LINE = 'Set up this TV first. Then you can choose the adult games o
 const TV_APP = /(^|\s)ARKS-TV\//;
 let whoIs = null;
 let deviceOf = null;
-function use(fn, dev) {
+let glance = null;
+function use(fn, dev, look) {
   whoIs = typeof fn === 'function' ? fn : null;
   deviceOf = typeof dev === 'function' ? dev : null;
+  glance = typeof look === 'function' ? look : null;
 }
 
 async function kid(req) {
@@ -40,9 +45,13 @@ async function kid(req) {
   return isKidPerson(req, who) ? 'kid' : false;
 }
 const kidPerson = async req => isKidPerson(req, await me(req));
-const familyTv = async req => !!isFamilyTv(req, await me(req));
+const familyTv = async (req, { quiet = false } = {}) => !isPerson(req) && !!isFamilyTv(req, await me(req, { quiet }));
 const tvLine = async req => (isFamilyTv(req, await me(req)) === 'new-tv' ? NEW_TV_LINE : TV_LINE);
 
+// Signed in here as a person, as far as the arcade already knows. (A TV never turns into a person.)
+function isPerson(req) {
+  try { const here = glance && glance(req); return !!here && !here.tv; } catch { return false; }
+}
 function isFamilyTv(req, who) {
   if (!whoIs) return false;
   if (who) return who.tv && !who.adultOpen ? 'tv' : false;
@@ -67,9 +76,9 @@ async function adult(req, profile = null) {
 }
 
 // Who is signed in on this device through the sign-in service: { account, profile, tv } or null.
-async function me(req) {
+async function me(req, { quiet = false } = {}) {
   if (!whoIs) return null;
-  try { return (await whoIs(req)) || null; } catch { return null; }
+  try { return (await whoIs(req, { quiet })) || null; } catch { return null; }
 }
 
 function refuse(isKid, adult) {
