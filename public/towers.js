@@ -708,7 +708,7 @@
     p.className = 'hint';
     p.textContent = !g.towers.length
       ? `Once you build, wave 1 comes in ${E.FIRST_BREAK} seconds, and after each wave you get a short break to build more.`
-      : `${TvPlay.on ? 'Press OK on a tower' : 'Tap a tower'} to upgrade or sell it. Towers on higher ground, reach monsters further away.`;
+      : `${TvPlay.on ? 'Press OK on a tower' : 'Tap a tower'} to upgrade or sell it. Towers on higher ground reach monsters further away.`;
     box.appendChild(p);
   }
 

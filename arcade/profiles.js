@@ -185,7 +185,7 @@ module.exports = function profileRoutes({ requireAdmin }) {
       // which isn't one of the avatars you can pick here.
       if (avatar !== now.avatar && !Avatars.valid(avatar)) throw fail('Pick one of the avatars.');
       if (arksMode && avatar !== now.avatar) throw fail('Change your avatar on your ARKS ID account page.', 403);
-      if (arksMode && (body.boardShow !== undefined || body.initials !== undefined)) throw fail('Change how you show on the leaderboards on your ARKS ID account page.', 403);
+      if (arksMode && (body.boardShow !== undefined || body.initials !== undefined)) throw fail('The leaderboards show your ARKS ID name. You can change it on your ARKS ID account page.', 403);
       const show = body.boardShow === undefined ? now.board_show : body.boardShow === 'initials' ? 'initials' : 'name';
       let initials = body.initials === undefined ? now.initials : String(body.initials || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (initials && !INITIALS_RE.test(initials)) throw fail('Initials are 1 to 3 letters or numbers.');

@@ -157,9 +157,8 @@ set, ARKS ID takes over everything about a person:
   in, their account is linked to the arcade profile with the same name, so
   their scores come along; with no match, a new profile is made. You can move a
   wrong link in **Admin → Arcade → Profiles**.
-- Names, avatars and how you show up on the leaderboards are set in ARKS ID.
-  ARKS ID keeps a
-  copy of the arcade's avatar collection, so someone can pick a Shiba or a toon
+- Names and avatars are set in ARKS ID, and the leaderboards show that name.
+  ARKS ID keeps a copy of the arcade's avatar collection, so someone can pick a Shiba or a toon
   there, and it shows here. Someone using one of ARKS ID's plain icons gets that
   icon here in their color.
 - **Photos and team pictures** picked in ARKS ID show here too, in Who's
