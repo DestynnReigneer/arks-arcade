@@ -183,6 +183,13 @@ async function stick(page, x, y) {
   await page.evaluate(() => { window.testPad.axes[0] = 0; window.testPad.axes[1] = 0; });
   await frames(page);
 }
+// Holds an arrow down until what it moves has moved. A game only moves when it draws a frame, and a frame counts for a
+// twentieth of a second at most, so on a slow machine a fixed wait can end before anything happened.
+const SLOW = { timeout: 30000 };
+async function holdUntil(page, key, what, moved) {
+  await page.keyboard.down(key);
+  try { await expect.poll(what, SLOW)[moved[0]](moved[1]); } finally { await page.keyboard.up(key); }
+}
 const keysSeen = page => page.evaluate(() => window.testKeys.slice());
 const activity = page => page.waitForRequest(r => r.url().endsWith('/api/tv/activity') && r.method() === 'POST', { timeout: 10000 });
 
@@ -314,7 +321,7 @@ test('Bucket Drop on the TV: Back in the middle of a game asks first', async ({ 
   await page.keyboard.press('Enter');
   await expect(card).toHaveCount(0);
   expect(await page.evaluate(() => CabTest.state().counting)).toBe(true);
-  await expect.poll(async () => (await facts()).clock, { timeout: 8000 }).toBeLessThan(was.clock);
+  await expect.poll(async () => (await facts()).clock, SLOW).toBeLessThan(was.clock);
   expect((await facts()).score).toBeGreaterThanOrEqual(was.score);
   // Back again, then over to Leave: the game is given up and its Start is back.
   await remoteBack();
@@ -355,7 +362,7 @@ test('ARKS Racer on the TV: Back in the middle of a race asks first', async ({ p
   await page.keyboard.press('Enter');
   await expect(card).toHaveCount(0);
   expect(await page.evaluate(() => CabTest.state().counting)).toBe(true);
-  await expect.poll(async () => (await facts()).raced, { timeout: 8000 }).toBeGreaterThan(was.raced);
+  await expect.poll(async () => (await facts()).raced, SLOW).toBeGreaterThan(was.raced);
   // Back again, then over to Leave: the race is given up and the setup is back.
   await remoteBack();
   await expect(card).toBeVisible();
@@ -459,9 +466,8 @@ test('Brick Breaker with the remote and a controller', async ({ page }) => {
   // OK launches the ball, and the arrows move the paddle.
   await page.keyboard.press('Enter');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
-  await page.keyboard.down('ArrowLeft');
-  await page.waitForTimeout(200);
-  await page.keyboard.up('ArrowLeft');
+  const paddleX = () => page.evaluate(() => BricksTest.game().paddle.x);
+  await holdUntil(page, 'ArrowLeft', paddleX, ['toBeLessThan', await paddleX()]);
   // The controller's Start pauses, and OK carries on.
   await plugInPad(page);
   await padPress(page, 9);
@@ -491,17 +497,14 @@ test('Corpo Run with the remote and a controller', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => CorpoTest.state())).toBe('playing');
   await page.evaluate(() => { CorpoTest.ship().safe = 9999; });
-  await expect.poll(() => page.evaluate(() => CorpoTest.time())).toBeGreaterThan(1.2);
-  const x = await page.evaluate(() => CorpoTest.ship().x);
-  await page.keyboard.down('ArrowLeft');
-  await page.waitForTimeout(400);
-  await page.keyboard.up('ArrowLeft');
-  expect(await page.evaluate(() => CorpoTest.ship().x)).toBeLessThan(x);
+  await expect.poll(() => page.evaluate(() => CorpoTest.time()), SLOW).toBeGreaterThan(1.2);
+  const shipX = () => page.evaluate(() => CorpoTest.ship().x);
+  await holdUntil(page, 'ArrowLeft', shipX, ['toBeLessThan', await shipX()]);
   // OK is the EMP. A full Rail Lance goes off by itself once there's something to hit.
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => Math.floor(CorpoTest.ship().emp))).toBe(1);
   await page.evaluate(() => { CorpoTest.toBoss(); CorpoTest.boss().t = CorpoTest.boss().enter; CorpoTest.ship().lance = 2; });
-  await expect.poll(() => page.evaluate(() => CorpoTest.ship().lance)).toBeLessThan(2);
+  await expect.poll(() => page.evaluate(() => CorpoTest.ship().lance), SLOW).toBeLessThan(2);
   await shot('4boss');
   // Start pauses, and Resume counts 3, 2, 1.
   await plugInPad(page);
@@ -510,7 +513,7 @@ test('Corpo Run with the remote and a controller', async ({ page }) => {
   await shot('3pause');
   await page.keyboard.press('Enter');
   await expect(page.locator('.paused-count')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => CorpoTest.state()), { timeout: 6000 }).toBe('playing');
+  await expect.poll(() => page.evaluate(() => CorpoTest.state()), SLOW).toBe('playing');
   // A crash: who played, then the score is theirs.
   await page.evaluate(() => { CorpoTest.run().score = 12345; CorpoTest.crash(); });
   await expect(page.locator('.ew-card')).toBeVisible({ timeout: 15000 });
@@ -547,12 +550,9 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   await expect(page.locator('#options')).toBeHidden();
   // (Back to the usual, for whoever uses this TV next in the tests.)
   await page.evaluate(() => { ArcadeSettings.set('sharks-safe-time', 3); ArcadeSettings.set('sharks-speed', 'normal'); });
-  const before = await page.evaluate(() => SharksTest.game().player.x);
-  await page.keyboard.down('ArrowLeft');
-  await page.waitForTimeout(400);
-  await page.keyboard.up('ArrowLeft');
-  expect(await page.evaluate(() => SharksTest.game().player.x)).toBeLessThan(before);
-  await expect.poll(() => page.evaluate(() => SharksTest.game().shots), { timeout: 15000 }).toBeGreaterThan(0);
+  const shipX = () => page.evaluate(() => SharksTest.game().player.x);
+  await holdUntil(page, 'ArrowLeft', shipX, ['toBeLessThan', await shipX()]);
+  await expect.poll(() => page.evaluate(() => SharksTest.game().shots), SLOW).toBeGreaterThan(0);
   // (So the Auto shoot switch isn't on a TV, and the two settings aren't in its header either.)
   for (const id of ['#autoBtn', '#safeBtn', '#speedBtn']) await expect(page.locator(id)).toBeHidden();
   // OK while playing changes nothing (the ship already shoots by itself, and there's no bomb anymore).
@@ -560,11 +560,9 @@ test('Space Sharks with the remote and a controller', async ({ page }) => {
   expect(await page.evaluate(() => SharksTest.state())).toBe('playing');
   // In the wreck the arrows steer and nothing shoots, though the ship shoots by itself everywhere else.
   await page.evaluate(() => { const g = SharksTest.game(); SharksTest.engine.loadStage(g, 5); g.phaseT = 0.05; });
-  await expect.poll(() => page.evaluate(() => SharksTest.game().phase)).toBe('bonus');
+  await expect.poll(() => page.evaluate(() => SharksTest.game().phase), SLOW).toBe('bonus');
   const inWreck = await page.evaluate(() => ({ x: SharksTest.game().player.x, shots: SharksTest.game().shots }));
-  await page.keyboard.down('ArrowRight');
-  await expect.poll(() => page.evaluate(() => SharksTest.game().player.x)).toBeGreaterThan(inWreck.x + 40);
-  await page.keyboard.up('ArrowRight');
+  await holdUntil(page, 'ArrowRight', shipX, ['toBeGreaterThan', inWreck.x + 40]);
   expect(await page.evaluate(() => SharksTest.game().shots)).toBe(inWreck.shots);
   // The controller's Start pauses, and OK carries on.
   await plugInPad(page);
@@ -873,7 +871,7 @@ test('Space Sharks on the TV: its Points chart fits, and a game under it counts 
   await page.keyboard.press('Enter');
   await expect(page.locator('.pc-layer')).toHaveCount(0);
   expect(await page.evaluate(() => SharksTest.state())).toBe('counting');
-  await expect.poll(() => page.evaluate(() => SharksTest.state()), { timeout: 6000 }).toBe('playing');
+  await expect.poll(() => page.evaluate(() => SharksTest.state()), SLOW).toBe('playing');
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
