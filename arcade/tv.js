@@ -88,7 +88,8 @@ function createTv({ arks, now = Date.now, trip = process.env.NODE_ENV === 'test'
   // What the page needs to know about the TV it's on.
   const stateOf = me => ({ tvFor: me && me.tv ? me.tvFor : null, adultMode: me && me.tv ? me.adultMode : null, now: now() });
 
-  const pairLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many new codes from this TV. Wait a few minutes.' } });
+  // (The browser tests set up dozens of TVs from one address.)
+  const pairLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 600 : 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many new codes from this TV. Wait a few minutes.' } });
 
   // The TV signed in on this device, or null (a person, or nobody).
   async function tvOf(req, opts) {
