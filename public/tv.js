@@ -219,7 +219,7 @@ const ArcadeTV = (() => {
     if (stray && (cur !== stray.e || performance.now() - stray.at > LATE_MS)) stray = null;
     if (stray && root.contains(cur)) {
       const marked = [...root.querySelectorAll('[data-tv-start]')].find(usable);
-      if (marked && Date.now() - pressedAt > 400) { const y = stray.y; stray = null; window.scrollTo(0, y); focusOn(marked); return; }
+      if (marked && performance.now() - pressedAt > 400) { const y = stray.y; stray = null; window.scrollTo(0, y); focusOn(marked); return; }
     }
     if (!cur || cur === document.body || !root.contains(cur) || !usable(cur)) {
       const back = atPlace(lastAt);
@@ -415,9 +415,10 @@ const ArcadeTV = (() => {
 
   // The remote's Back is Cancel on the card with the code. Games have that from topbar.js. The home page doesn't load it, so
   // the card gets a step of its own there for Back to use up, and it goes again when the card closes any other way.
+  const STEP = 'tvAsk', on = () => !!(history.state && history.state[STEP]);
+  if (on()) history.back();   // (left behind by a reload with the card up)
   function withBack(show, cancel) {
     if (window.ArcadeBack) return window.ArcadeBack.withStep(show);
-    const STEP = 'tvAsk', on = () => !!(history.state && history.state[STEP]);
     try { history.pushState({ ...history.state, [STEP]: 1 }, ''); } catch { return show(); }
     const back = () => { if (!on()) cancel(); };
     window.addEventListener('popstate', back);
@@ -554,17 +555,17 @@ const ArcadeTV = (() => {
   // The games call played() themselves. This is for a long stretch of one that doesn't: a game is going (tv-idle.js
   // knows), and somebody pressed something, or took their turn on another device.
   let pressedAt = 0, seenAt = 0, lastTurn = null;
-  for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => { pressedAt = Date.now(); }, true);
+  for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => { pressedAt = performance.now(); }, true);
   setInterval(() => {
     const now = window.arksTvIdle ? window.arksTvIdle() : null;
     const waits = /^wait:/.test(now || '');
     if ((now === 'busy' || waits) && !document.querySelector('.tv-overlay') && (pressedAt > seenAt || (waits && lastTurn && now !== lastTurn))) played();
-    seenAt = Date.now();
+    seenAt = performance.now();
     lastTurn = waits ? now : null;
   }, 20000);
 
   // ---- the bar at the bottom: this TV, and the adult games on a kids' one -------------------
-  let bar = null, swappedAt = 0;
+  let bar = null, swappedAt = -1000;
   const atHome = /\/(index\.html)?$/.test(location.pathname);
   const timeOf = ms => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function renderBar() {
@@ -585,8 +586,8 @@ const ArcadeTV = (() => {
     bar.classList.toggle('adult', open);
     const button = (id, text, run) => { const b = el('button', 'tv-btn small', text); b.id = id;
       // (One button takes the other's place when the adult games open or close, and a second quick press was meant for the first.)
-      if (before && before !== id) swappedAt = Date.now();
-      b.onclick = () => { if (Date.now() - swappedAt > 600) run(); };
+      if (before && before !== id) swappedAt = performance.now();
+      b.onclick = () => { if (performance.now() - swappedAt > 600) run(); };
       bar.appendChild(b);
       return b;
     };

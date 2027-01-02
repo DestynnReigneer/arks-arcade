@@ -557,6 +557,9 @@
     $('spinBtn').disabled = !owed && !(can && consonantsLeft());
     $('vowelBtn').disabled = !can || p.round < VOWEL_COST || !vowelsLeft();
     $('solveBtn').disabled = !can;
+    // Where a TV's highlight goes next: Spin, or what's left to do when there are only vowels to find.
+    const next = !can || !$('spinBtn').disabled ? 'spinBtn' : $('vowelBtn').disabled ? 'solveBtn' : 'vowelBtn';
+    for (const id of ['spinBtn', 'vowelBtn', 'solveBtn']) $(id).toggleAttribute('data-tv-start', id === next);
     $('usedLetters').textContent = S.used.size ? 'Called: ' + [...S.used].sort().join(' ') : '';
   }
 

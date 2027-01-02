@@ -278,6 +278,13 @@ test('Back to the family games works with the results put away', async ({ page }
   await expect(page.locator('.tv-unlock')).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe('/');
   await expect(page.locator('#tvAdults')).toBeFocused();
+  // A reload with the code up leaves nothing behind for Back to use up first.
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tv-unlock .tv-code')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#tvAdults')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!(history.state && history.state.tvAsk))).toBe(false);
+  await arrowTo(page, '#tvAdults');
   // Also before the code is there.
   await page.route('**/api/tv/unlock', async r => { await new Promise(go => setTimeout(go, 1500)); await r.continue(); });
   await page.keyboard.press('Enter');
@@ -339,6 +346,18 @@ test('while the wheel spins, the page stays put and the highlight waits for the 
   await page.waitForTimeout(1500);
   await expect.poll(() => page.evaluate(() => !document.getElementById('spinBtn').disabled || !!document.activeElement.closest('[role="dialog"], .overlay')), { timeout: 20000 }).toBe(true);
   expect(await page.evaluate(() => [seenAt.moved, seenAt.quit])).toEqual([0, 0]);
+});
+
+test('with only vowels left to find, the highlight goes to what can be pressed', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await pairTv(page, '/spinsolve.html', 'loft', 'Loft TV');
+  await page.route('**/api/spinsolve/run/**', async r => { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()).replace(/"consonantsLeft":true/g, '"consonantsLeft":false') }); });
+  await press(page, '#goBtn');
+  await expect(page.locator('#game')).toBeVisible();
+  // (Nobody has the money for a vowel yet.)
+  await expect(page.locator('#solveBtn')).toBeEnabled({ timeout: 15000 });
+  await expect(page.locator('#spinBtn')).toBeDisabled();
+  await expect(page.locator('#solveBtn')).toBeFocused({ timeout: 2000 });
 });
 
 test('Sudoku keeps the highlight on its card until the puzzle starts', async ({ page }) => {
