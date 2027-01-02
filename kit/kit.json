@@ -1,5 +1,5 @@
 {
-  "kit": "797e4a4d8d49 (2026-12-29)",
+  "kit": "e8dc94238f6a (2027-01-02)",
   "files": {
     "kit/version.js": "e56d4939ea224ba25bf93bc6de6f4ba544b4c5431249ce2e543c3ce909214ad4",
     "kit/backup.js": "4d393cd4e33bab0ad84ed7127b341e87ead1cd1007b290491b8297fb8d70032f",
@@ -11,7 +11,7 @@
     "kit/switches.js": "623c0c04b38c7b692b5d1d2622f1657af5231b71758c028f8129ec284aa43ecb",
     "kit/bell-server.js": "385d1e1944aa519cc23a7ff7c3792be1aefd14e466a191b1f53b348c41b1cec1",
     "public/dock.js": "0835b81687d3ff88cd1447808bc20b7f06766a9f0f756a1d0454a62723978dd2",
-    "public/snapframe.js": "f164ad5403d484a2b39e0f64fa78c06bbc02e3df581dc3ae63d040b3dbc100e9",
+    "public/snapframe.js": "b42b391bad3d59227150ef2c63e49e2dd0d03581e6a6577f80ee1de5178d8faf",
     "public/avatars.js": "e125900a5d7d8ad6d2c417c518a5c0e1651447b3870dc66c4f983a7589f33fcb",
     "public/banner.js": "4c07cd3775ed93e609d724b495c1052a2090beb123be285202fdc4b69b20614a",
     "public/banner.css": "e52eb331dae9332c2866b8c7807685c399dcec9551d93b2f4b8e5b9e5960dd51",

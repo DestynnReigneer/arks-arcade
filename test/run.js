@@ -16,6 +16,26 @@ const fs = require('node:fs');
 // copies of the repo can run their tests at the same time without one suite
 // quietly talking to the other's server (and sharing its rate limits).
 let PORT = Number(process.env.TEST_PORT) || 0;
+
+// Two runs in the same copy would share the test databases and fail for no real reason, so the second one says so and
+// stops. A run that was cut off leaves its file behind, which counts for nothing once that program is gone.
+const RUNNING = path.join(__dirname, '..', 'data', 'test-running.lock');
+function onlyRun() {
+  let other = 0;
+  try { other = Number(fs.readFileSync(RUNNING, 'utf8')); } catch { /* nobody's running */ }
+  let alive = false;
+  if (other) { try { process.kill(other, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; } }
+  if (alive) {
+    console.error(`The tests are already running in this folder (program ${other}). Wait until they're done, then try again.\nIf no tests are running, delete data/test-running.lock.`);
+    process.exit(1);
+  }
+  fs.mkdirSync(path.dirname(RUNNING), { recursive: true });
+  // wx: if another run wrote its own a moment ago, this one stops too.
+  try { fs.unlinkSync(RUNNING); } catch { /* there was none */ }
+  try { fs.writeFileSync(RUNNING, String(process.pid), { flag: 'wx' }); } catch { console.error('Another test run just started in this folder.'); process.exit(1); }
+  process.on('exit', () => { try { fs.unlinkSync(RUNNING); } catch { /* already gone */ } });
+}
+onlyRun();
 let BASE = '';
 
 function freePort() {

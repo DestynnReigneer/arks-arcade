@@ -12,7 +12,7 @@
 const db = require('../db');
 
 // The first version (2026-11-10) keyed rows by (game_id, profile_id) with no id of
-// their own. The admin's Boards tab takes rows off by id, so a table made that
+// their own. The admin's Leaderboards tab takes rows off by id, so a table made that
 // way is copied once into this shape. It all happens in one transaction, and a
 // leftover crisscross_results_v1 (from a copy that stopped partway) is copied
 // again, so nothing gets stranded. The old table's index moves with it on the

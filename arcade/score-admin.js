@@ -1,6 +1,6 @@
 'use strict';
 
-// Taking a single score off a board, from the admin page's Boards tab, and
+// Taking a single score off a board, from the admin page's Leaderboards tab, and
 // putting it back.
 //
 // A removed score is moved out of its game's table into `removed_scores`,

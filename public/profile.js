@@ -443,7 +443,7 @@ const ArcadeProfile = (() => {
       n.textContent = cur.name;
       tile.appendChild(n);
       c.querySelector('.apf-grid').appendChild(tile);
-      c.querySelector('[data-who]').textContent = `You're signed in with ARKS ID as ${cur.name}. You can change your name, your avatar and how you show on the leaderboards on your ARKS ID account page.`;
+      c.querySelector('[data-who]').textContent = `You're signed in with ARKS ID as ${cur.name}. You can change your name and your avatar on your ARKS ID account page.`;
       c.querySelector('[data-account]').href = me.accountUrl;
       c.querySelector('[data-account]').onclick = e => { e.preventDefault(); openAccount(); };
       c.querySelector('[data-out]').onclick = signOut;

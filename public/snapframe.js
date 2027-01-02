@@ -26,6 +26,28 @@
   function css(el, s) { for (var k in s) el.style[k] = s[k]; return el; }
   function make(tag, s, text) { var e = document.createElement(tag); if (s) css(e, s); if (text) e.textContent = text; return e; }
 
+  // The picture is made from a copy of the page, and a box you slid down starts at its top again in a copy. So while the
+  // picture is taken, each slid box goes to its top with its contents moved up by the same amount: it looks the same,
+  // and so does the copy. Gives back what puts it all right again.
+  function holdSlides(ui) {
+    var held = [];
+    function letGo() {
+      held.splice(0).forEach(function (h) {
+        h[3].forEach(function (k) { k[0].style.translate = k[1]; });
+        h[0].scrollLeft = h[1]; h[0].scrollTop = h[2];
+      });
+    }
+    try { document.body.querySelectorAll('*').forEach(function (box) {
+      var x = box.scrollLeft, y = box.scrollTop;
+      if ((!x && !y) || ui.contains(box) || /^(TEXTAREA|INPUT|SELECT)$/.test(box.tagName)) return;
+      var kids = Array.from(box.children).map(function (k) { return [k, k.style.translate]; });
+      held.push([box, x, y, kids]);
+      kids.forEach(function (k) { k[0].style.translate = -x + 'px ' + -y + 'px'; });
+      box.scrollLeft = 0; box.scrollTop = 0;
+    }); } catch (e) { letGo(); throw e; }
+    return letGo;
+  }
+
   function start(o) {
     var vv = root.visualViewport;
     var ui = make('div', { position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh', zIndex: '2147483600', pointerEvents: 'none' });
@@ -78,6 +100,9 @@
       // Zoomed in, the picture is drawn finer, so it stays sharp.
       var ratio = Math.min(4, (root.devicePixelRatio || 1) * (v.scale || 1), (o.maxWidth || 1600) / w);
       ui.style.visibility = 'hidden';
+      // Once: with the picture, with what went wrong, or after 20 seconds without either, so the page is never left out of place.
+      var letGo = function () {}, over = false, late = setTimeout(function () { finish(o.failed, new Error('The picture took too long.')); }, o.wait || 20000);
+      function finish(tell, what) { if (over) return; over = true; clearTimeout(late); letGo(); end(); tell(what); }
       o.library().then(function (lib) {
         var opts = {
           width: w, height: h, pixelRatio: ratio,
@@ -94,8 +119,10 @@
           }
         };
         for (var k in o.options || {}) opts[k] = o.options[k];
+        if (over) return null;
+        letGo = holdSlides(ui);
         return lib.toCanvas(document.body, opts);
-      }).then(function (canvas) { end(); o.done(canvas); }, function (err) { end(); o.failed(err); });
+      }).then(function (canvas) { finish(o.done, canvas); }, function (err) { finish(o.failed, err); });
     });
     capture.focus();
   }
