@@ -72,9 +72,8 @@ test('the TV sets itself up and the home screen works with only the remote', asy
   await pairTv(page, '/');
   await expect(page.locator('html')).toHaveClass(/\btv\b/);
   // The highlight starts on Know-It-All, shown big, and is easy to see.
-  await expect(page.locator('a.game.trivia')).toBeFocused({ timeout: 5000 });
-  const ring = await page.evaluate(() => parseFloat(getComputedStyle(document.activeElement).outlineWidth));
-  expect(ring).toBeGreaterThanOrEqual(3);
+  // (The page loads once more right after the setup, so where the highlight is and how thick it is are asked together.)
+  await expect.poll(() => page.evaluate(() => { const a = document.activeElement; return a && a.matches('a.game.trivia') ? parseFloat(getComputedStyle(a).outlineWidth) : 0; }).catch(() => 0), { timeout: 10000 }).toBeGreaterThanOrEqual(3);
   await expect(page.locator('.game.trivia .tv-badge')).toBeVisible();
   // No hover-only corners, and no admin link on the TV.
   await expect(page.locator('.fb-bug')).toBeHidden();

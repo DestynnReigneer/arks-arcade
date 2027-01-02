@@ -38,6 +38,12 @@ Built against contract v26 of the sign-in service. Nothing changes in `.env` or 
   - It goes after a TV is set up, and from the home page for one that was set up before, so never in the middle of a game.
   - It only counts as done when the callback brought a code for the same TV. Otherwise the TV carries on and tries again after
     an hour (`arcade_tvtrip`, a cookie with a fingerprint of the sign-in). A TV that's set up again goes again.
+- **The bar along the bottom** (`#tvBar`) is in the middle on the home page. In a game it's short and in the bottom right corner
+  (`.in-game`), or at the bottom of the left column where the game is on the right. Chess has it on the right until its game starts.
+- **Where the highlight goes when its button disappears** (`settle` in `tv.js`): to the page's `data-tv-start`. When that one is in
+  the page but can't be pressed yet (a dare that's still turning over), the highlight waits 1.2 seconds for it, and after that
+  still moves there within 8 seconds if nobody has moved it. So mark the next button, not only the first one.
+- **Back on the code for the adult games** is Cancel (`ArcadeBack.withStep`).
 - Tests: `test/tv-family.test.js` (every way into an adult game, one by one), `test/tv-arksid.test.js` (with the trip off) and
   `test/browser/tv-family.spec.js`.
 - **Not checked:** a real TV, and the real sign-in service.
@@ -929,10 +935,10 @@ person's account remembers.
   every TV page; `tvSeen` decides): what it lands on is centered only when some of it can't be seen, meaning its
   middle or the middle of an edge is off the screen or has something on top of it (the top bar, the TV's name tag
   along the bottom, or the edge of a list that scrolls on its own). Anything sideways behind the bar along the bottom
-  (`#tvBar`, 30px up) has to end above its top. Centering it anyway moved Space Sharks' page 166px, and the top bar
+  (`#tvBar`) has to end above its top. Centering it anyway moved Space Sharks' page 166px, and the top bar
   then covered the title, buttons and scores for the whole game. Allowing only for the top bar left Dare Devil's last
   button under the name tag. Tests: `tv-party.spec.js` walks every TV page down to its last control and checks
-  nothing covers it, Dare Devil's and Chess's last buttons end above `#tvBar`, and `tv-games.spec.js` checks Up to
+  nothing covers it, Dare Devil's and Chess's last buttons are clear of `#tvBar`, and `tv-games.spec.js` checks Up to
   Space Sharks' settings and Down to Play leaves the page unscrolled, and again after Back.
 - **Words:** the maintainer approved all of them on 2026-12-22 ("Auto shoot" with On or Off, the two settings and
   their choices). How to play doesn't mention them (the maintainer's answer: the menu is enough).

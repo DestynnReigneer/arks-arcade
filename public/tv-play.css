@@ -37,10 +37,12 @@ html.tv.tv-play .tv-stage {
    column, out of the game's way. */
 html.tv.tv-play #tvBar {
   left: 48px;
-  transform: none;
+  right: auto;
   max-width: 470px;
   white-space: normal;
 }
+/* Chess has no board yet while the game is set up, and its Start button is at the bottom of the column. */
+html.tv.tv-play body:has(#setup:not(.hidden)):has(#boardWrap) #tvBar { left: auto; right: 48px; }
 
 /* The Play button and the line saying what the remote and the controller do. */
 html.tv.tv-play .tv-go { display: block; width: 100%; margin: 4px 0 10px; font-size: 20px; padding: 14px; }

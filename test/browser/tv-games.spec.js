@@ -745,12 +745,13 @@ test('Back on the remote closes the question about a paused game, and the game i
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
-test('Chess\'s Start button ends above the TV\'s bar along the bottom once the highlight reaches it', async ({ page }) => {
+test('Chess\'s Start button is clear of the TV\'s bar along the bottom once the highlight reaches it', async ({ page }) => {
   const problems = await openTv(page, '/chess.html');
   await arrowTo(page, '#goBtn');
   await page.waitForTimeout(400);
-  const ends = await page.evaluate(() => ({ bottom: document.getElementById('goBtn').getBoundingClientRect().bottom, bar: document.getElementById('tvBar').getBoundingClientRect().top }));
-  expect(ends.bottom).toBeLessThanOrEqual(ends.bar);
+  const at = await page.evaluate(() => { const box = id => { const r = document.getElementById(id).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }; return { start: box('goBtn'), bar: box('tvBar'), h: innerHeight }; });
+  expect(at.start.bottom).toBeLessThanOrEqual(at.h);
+  expect(at.start.bottom <= at.bar.top || at.start.right <= at.bar.left || at.start.left >= at.bar.right, JSON.stringify(at)).toBe(true);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 

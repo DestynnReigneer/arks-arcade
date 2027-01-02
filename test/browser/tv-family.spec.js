@@ -100,6 +100,13 @@ async function closeFromPhone(page, as) {
     return page.evaluate(async () => { await fetch('/api/tv/state?waiting=1'); await fetch('/api/themes?adult=1'); await new Promise(r => setTimeout(r, 200)); return ArcadeTV.adult(); });
   }, { timeout: 20000, intervals: [10] }).toBe(false);
 }
+// Is the line along the bottom over the words on this button, as the page first shows it?
+const wordsCovered = (page, sel) => page.evaluate(s => {
+  window.scrollTo(0, 0);
+  const range = document.createRange(); range.selectNodeContents(document.querySelector(s));
+  const a = range.getBoundingClientRect(), b = document.getElementById('tvBar').getBoundingClientRect();
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}, sel);
 const SPICY = '#levelList .level:nth-child(3)', FAMILY = '#levelList .level:nth-child(1)';
 
 for (const [size, big, bigName, kids, kidsName] of [
@@ -131,7 +138,13 @@ for (const [size, big, bigName, kids, kidsName] of [
       await page.goto('/daredevil.html');
       await expect(page.locator(SPICY)).toContainText('Adults only');
       await press(page, SPICY);
-      // Cancel changes nothing.
+      // Back is Cancel, and stays on the page. Cancel changes nothing.
+      await expect(page.locator('.tv-unlock .tv-btn')).toBeFocused();
+      await page.goBack();
+      await expect(page.locator('.tv-unlock')).toHaveCount(0);
+      expect(page.url()).toContain('/daredevil.html');
+      await expect(page.locator(FAMILY)).toHaveAttribute('aria-pressed', 'true');
+      await press(page, SPICY);
       await expect(page.locator('.tv-unlock')).toBeVisible();
       await expect(page.locator('.tv-unlock .tv-btn')).toBeFocused();
       await page.keyboard.press('Enter');
@@ -143,7 +156,9 @@ for (const [size, big, bigName, kids, kidsName] of [
       await expect(page.locator(SPICY)).toHaveAttribute('aria-pressed', 'true');
       // The highlight is back on what was chosen, not at the top of the page.
       await expect(page.locator(SPICY)).toBeFocused();
-      await expect(page.locator('#tvBar .tv-sign')).toHaveText(/^🔞 Kim opened the adult games\. They're open until \d\d:\d\d\.$/);
+      // In a game the line is short and in the corner, and the button under it keeps its words.
+      await expect(page.locator('#tvBar .tv-sign')).toHaveText(/^🔞 Adult games until \d\d:\d\d\.$/);
+      expect(await wordsCovered(page, '#goBtn')).toBe(false);
       const until = await page.evaluate(() => window.ArcadeTV.state.adultMode.until - Date.now());
       expect(until).toBeGreaterThan(3.9 * 3600e3);
       // Back to the family games, from the bar at the bottom.
@@ -228,6 +243,90 @@ test('the adult games close on the results of a game, and the score is still sav
   await press(page, '#newGameBtn');
   await expect.poll(isAdult).toBe(false);
   expect(wrong, wrong.join('\n')).toEqual([]);
+});
+
+test('Back to the family games works with the results put away', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  let word = '';
+  page.on('request', r => { const u = new URL(r.url()); if (u.pathname === '/api/wordless/hints') word = u.searchParams.get('word'); });
+  await pairTv(page, '/', 'loft', 'Loft TV');
+  await press(page, '#tvAdults');
+  await adultSaysYes(page);
+  // The other button took its place on the home page, with the highlight.
+  await expect(page.locator('#tvBar .tv-sign')).toHaveText(/^🔞 Kim opened the adult games\. They're open until \d\d:\d\d\.$/);
+  await page.goto('/wordless.html');
+  await expect(page.locator('.difficulty-choice').first()).toBeVisible({ timeout: 15000 });
+  await press(page, '.difficulty-choice:nth-child(1)');
+  await expect.poll(() => word.length).toBeGreaterThan(0);
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#row-0 .tile')).toHaveCount(word.length);
+  for (const c of word) await press(page, `#key-${c}`);
+  await press(page, '#key-enter');
+  await expect(page.locator('.ew-card')).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ew-card')).toBeHidden();
+  await press(page, '#tvFamily');
+  await expect(page.locator('#tvBar')).not.toHaveClass(/adult/);
+  await expect(page.locator('.ew-card')).toBeHidden();
+  // From the home page it says so too, and the highlight stays in the bar.
+  await page.goto('/');
+  await press(page, '#tvAdults');
+  await adultSaysYes(page);
+  await press(page, '#tvFamily');
+  await expect(page.locator('.tv-toast').last()).toHaveText('This TV is back to the family games.');
+  await expect(page.locator('#tvAdults')).toBeFocused();
+});
+
+test('after every dare the highlight is on Did it!, with the whole card on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await pairTv(page, '/daredevil.html', 'loft', 'Loft TV');
+  await press(page, '[data-mode="tvremote"]');
+  await press(page, '#goBtn');
+  for (let i = 0; i < 4; i++) {
+    await expect(page.locator('#deckBtn')).toBeFocused({ timeout: 10000 });
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#dareCard')).toBeVisible();
+    await expect(page.locator('#doneBtn')).toBeFocused();
+    const top = await page.locator('#dareCard').evaluate(c => c.getBoundingClientRect().top - document.querySelector('.ah').getBoundingClientRect().bottom);
+    expect(top, `card ${i + 1}`).toBeGreaterThanOrEqual(0);
+    await page.keyboard.press('Enter');
+  }
+});
+
+test('Sudoku keeps the highlight on its card until the puzzle starts', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await pairTv(page, '/sudoku.html', 'loft', 'Loft TV');
+  await expect(page.locator('#coverBtn')).toBeFocused();
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft']) {
+    await page.keyboard.press(key);
+    expect(await page.evaluate(() => !!document.activeElement.closest('#board')), key).toBe(false);
+  }
+  await press(page, '#coverBtn');
+  await expect(page.locator('#cover')).toBeHidden();
+});
+
+test('the line along the bottom leaves the board and the Start buttons clear', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await pairTv(page, '/', 'loft', 'Loft TV');
+  await press(page, '#tvAdults');
+  await adultSaysYes(page);
+  for (const game of ['chess', 'daredevil', 'rambler', 'partdeux', 'scuffle', 'spinsolve', 'trivia']) {
+    await page.goto(`/${game}.html`);
+    await expect(page.locator('#tvFamily')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    for (const sel of await page.evaluate(() => [...document.querySelectorAll('button.primary.big')].filter(b => b.id && b.checkVisibility() && !b.closest('#tvBar')).map(b => `#${b.id}`))) {
+      expect(await wordsCovered(page, sel), `${game} ${sel}`).toBe(false);
+    }
+  }
+  await page.goto('/crisscross.html');
+  await press(page, '#newTvBtn');
+  await press(page, '#localGo');
+  await expect(page.locator('#board')).toBeVisible();
+  const over = await page.evaluate(() => {
+    const a = document.getElementById('board').getBoundingClientRect(), b = document.getElementById('tvBar').getBoundingClientRect();
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  });
+  expect(over, 'Words with Family\'s board').toBe(false);
 });
 
 test('a TV doesn\'t join someone else\'s Know-It-All lobby, and says where to', async ({ page }) => {

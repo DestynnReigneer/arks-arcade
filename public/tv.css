@@ -84,6 +84,10 @@ html.tv .tv-badge {
 }
 #tvBar:has(button) { background: rgba(10, 4, 22, 0.97); }
 #tvBar[hidden] { display: none; }
+/* In a game it sits lower, in the corner, out of the way of what's in the middle of the page (boards, Start buttons). */
+#tvBar.in-game { left: auto; right: 48px; bottom: 16px; transform: none; gap: 12px; padding: 4px 5px 4px 14px; font-size: 14px; }
+#tvBar.in-game:not(:has(button)) { padding: 7px 14px; }
+#tvBar.in-game .tv-btn.small { padding: 6px 14px; font-size: 14px; }
 #tvBar.adult { border: 2px solid var(--tv-hot); box-shadow: 0 0 22px rgba(255, 46, 196, 0.45); }
 #tvBar .tv-sign { color: #ffd1f2; }
 

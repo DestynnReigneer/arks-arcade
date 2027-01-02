@@ -497,8 +497,8 @@ window.ArcadeEnd = (() => {
       // (On a TV the highlight is always on some button, and the line along the bottom promises OK brings the
       // results back, so there it does wherever the highlight is.)
       if (onPage && !tv()) return;
-      // (A page's own button for another game does what it says.)
-      if (onPage && onPage.matches('[data-new-game]')) return;
+      // (A page's own button for another game does what it says, and so does the one in the TV's bar along the bottom.)
+      if (onPage && (onPage.matches('[data-new-game]') || onPage.closest('#tvBar'))) return;
       const reopen = e.key === 'Enter' || (e.key === ' ' && !tv());
       const steer = !tv() && (DIRS[e.key] || e.key === 'w' || e.key === 'W');
       if (!reopen && !steer) return;

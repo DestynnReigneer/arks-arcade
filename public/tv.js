@@ -203,16 +203,34 @@ const ArcadeTV = (() => {
   // When the screen changes under the highlight (a dialog opens, a button
   // goes away), it stays where it was if that spot is still there, or moves
   // to the new screen's starting point by itself.
+  // The page's own starting point can be a moment away: a card that's still turning over, a button that waits for an
+  // animation. The highlight waits for that a little, and when it had to go somewhere else meanwhile, it still goes
+  // there once it's ready, unless somebody has moved it. (It used to land on "Leave game" after every card.)
+  const WAIT_MS = 1200, LATE_MS = 8000;
+  let lostAt = 0, stray = null;
+  const coming = root => [...root.querySelectorAll('[data-tv-start]')].some(e => !e.closest('[inert], [hidden], .hidden'));
   function settle() {
     if (!navOn() || document.hidden) return;
     const root = scope();
     const cur = document.activeElement;
+    if (stray && (cur !== stray.e || performance.now() - stray.at > LATE_MS)) stray = null;
+    if (stray && root.contains(cur)) {
+      const marked = [...root.querySelectorAll('[data-tv-start]')].find(usable);
+      if (marked) { const y = stray.y; stray = null; window.scrollTo(0, y); focusOn(marked); return; }
+    }
     if (!cur || cur === document.body || !root.contains(cur) || !usable(cur)) {
       const back = atPlace(lastAt);
-      const s = back && root.contains(back) && usable(back) ? back : startOf(root);
+      const held = back && root.contains(back) && usable(back);
+      const s = held ? back : startOf(root);
+      if (s && !held && !s.matches('[data-tv-start]') && coming(root)) {
+        if (!lostAt) lostAt = performance.now();
+        if (performance.now() - lostAt < WAIT_MS) return;
+        stray = { e: s, at: performance.now(), y: window.scrollY };
+      }
       if (s) s.focus({ preventScroll: true });
       if (s) tvRevealAt(s);
     }
+    lostAt = 0;
   }
   setInterval(settle, 250);
   document.addEventListener('focusout', e => { if (!e.relatedTarget) requestAnimationFrame(settle); });
@@ -401,7 +419,7 @@ const ArcadeTV = (() => {
     }
     if (unlocking) return unlocking;
     const from = lastAt;   // the highlight goes back to what asked for this
-    unlocking = new Promise(resolve => {
+    const show = () => new Promise(resolve => {
       const o = overlay('tv-unlock');
       let timer = null, done = false;
       const finish = ok => {
@@ -410,7 +428,6 @@ const ArcadeTV = (() => {
         clearTimeout(timer);
         lastAt = from;
         o.remove();
-        unlocking = null;
         if (ok) toast('The adult games are open.');
         resolve(ok);
       };
@@ -448,6 +465,8 @@ const ArcadeTV = (() => {
       };
       start();
     });
+    // The remote's Back is Cancel (topbar.js).
+    unlocking = (window.ArcadeBack ? window.ArcadeBack.withStep(show) : show()).finally(() => { unlocking = null; });
     return unlocking;
   }
 
@@ -492,6 +511,7 @@ const ArcadeTV = (() => {
   function backToFamily() {
     if (state.adultMode) closed = state.adultMode.since;
     take({ adultMode: null }, 'hand');
+    if (atHome) toast('This TV is back to the family games.');
     post('/api/tv/lock').catch(() => { /* it's the family games here either way */ });
   }
 
@@ -525,6 +545,7 @@ const ArcadeTV = (() => {
     if (!bar) {
       bar = el('div');
       bar.id = 'tvBar';
+      bar.classList.toggle('in-game', !atHome);
       bar.setAttribute('role', 'status');
       document.body.appendChild(bar);
     }
@@ -536,7 +557,9 @@ const ArcadeTV = (() => {
     const button = (id, text, run) => { const b = el('button', 'tv-btn small', text); b.id = id; b.onclick = run; bar.appendChild(b); return b; };
     if (open) {
       const m = state.adultMode;
-      bar.append(el('span', 'tv-sign', m.by && m.by.name ? `🔞 ${m.by.name} opened the adult games. They're open until ${timeOf(m.until)}.` : `🔞 The adult games are open until ${timeOf(m.until)}.`));
+      // (In a game it's short, so it covers as little of the page as it can.)
+      bar.append(el('span', 'tv-sign', !atHome ? `🔞 Adult games until ${timeOf(m.until)}.`
+        : m.by && m.by.name ? `🔞 ${m.by.name} opened the adult games. They're open until ${timeOf(m.until)}.` : `🔞 The adult games are open until ${timeOf(m.until)}.`));
       button('tvFamily', 'Back to the family games', backToFamily);
     } else {
       bar.append(el('span', 'tv-name', `📺 ${state.tv.name}`));
@@ -544,7 +567,9 @@ const ArcadeTV = (() => {
       if (state.tvFor !== 'adults' && atHome) button('tvAdults', '🔞 Open the adult games', () => unlock());
     }
     // Drawn again under the highlight (a game moved the time on): it stays on the same button.
-    if (held && bar.querySelector(`#${held}`)) bar.querySelector(`#${held}`).focus({ preventScroll: true });
+    // (On the home page the other button takes its place when the adult games open or close.)
+    const same = held && (bar.querySelector(`#${held}`) || bar.querySelector('button'));
+    if (same) same.focus({ preventScroll: true });
   }
 
   function toast(text, ms = 3500) {
