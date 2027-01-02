@@ -639,7 +639,7 @@ A profile is how the arcade knows who's playing, so scores, Rambler stats and pl
 
 ## Admin panel
 
-Visit `/admin.html`. With ARKS ID sign-in on, an admin signed in there goes straight in. Otherwise it asks for `ADMIN_PIN` on a PIN pad, or `ADMIN_PASSWORD` ("Use the password instead"). Anyone else gets a "not the admin" card. The menu on the left (a strip you swipe on a phone) has every section: the arcade (Comm Center, profiles, games, boards, stats) and each game's content.
+Visit `/admin.html`. With ARKS ID sign-in on, an admin signed in there goes straight in. Otherwise it asks for `ADMIN_PIN` on a PIN pad, or `ADMIN_PASSWORD` ("Use the password instead"). Anyone else gets a "not the admin" card. The menu on the left (a strip you swipe on a phone) has every section: the arcade (Comm Center, profiles, games, leaderboards, stats) and each game's content.
 
 **Stats:**
 - What gets played, how often and for how long (only on-screen, recently-touched time counts), who plays what, and a day-by-hour chart of when

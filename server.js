@@ -255,7 +255,7 @@ app.use('/api/my-settings', require('./arcade/my-settings').router);
 // The trophy page: every leaderboard, with the asker's own place on each.
 app.use('/api/trophies', require('./arcade/trophies').router);
 // Taking a single score off any game's board, and putting it back (the admin
-// page's Boards tab). "Removed by" is the ARKS ID name when the admin is
+// page's Leaderboards tab). "Removed by" is the ARKS ID name when the admin is
 // signed in there too, otherwise where the request came from.
 app.use('/api/admin/scores', requireAdmin, require('./arcade/score-admin').routes({
   whoOf: async req => {

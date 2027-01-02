@@ -26,11 +26,13 @@ function onlyRun() {
   let alive = false;
   if (other) { try { process.kill(other, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; } }
   if (alive) {
-    console.error(`The tests are already running in this folder (program ${other}). Wait until they're done, then try again.`);
+    console.error(`The tests are already running in this folder (program ${other}). Wait until they're done, then try again.\nIf no tests are running, delete data/test-running.lock.`);
     process.exit(1);
   }
   fs.mkdirSync(path.dirname(RUNNING), { recursive: true });
-  fs.writeFileSync(RUNNING, String(process.pid));
+  // wx: if another run wrote its own a moment ago, this one stops too.
+  try { fs.unlinkSync(RUNNING); } catch { /* there was none */ }
+  try { fs.writeFileSync(RUNNING, String(process.pid), { flag: 'wx' }); } catch { console.error('Another test run just started in this folder.'); process.exit(1); }
   process.on('exit', () => { try { fs.unlinkSync(RUNNING); } catch { /* already gone */ } });
 }
 onlyRun();

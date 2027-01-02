@@ -119,7 +119,7 @@ function syncRambler(r) {
 }
 
 // With ARKS ID sign-in on (arcade/arksid.js), profiles come from ARKS ID
-// accounts: nobody asks for one here, and names and the boards choice are
+// accounts: nobody asks for one here, and names are
 // changed in ARKS ID. Avatars are still the arcade's own.
 let arksMode = false;
 const OFF = 'Profiles come from ARKS ID on this arcade. Sign in with your ARKS ID instead.';
