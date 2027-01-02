@@ -8,7 +8,7 @@
 (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
   // On a TV (the ARKS TV app, or ?tv=1), every page gets the TV's sign-in and
-  // its adults' night sign (tv.js). Know-It-All and the home page load it
+  // the line that says adult games are open (tv.js). Know-It-All and the home page load it
   // themselves; the other games get it here.
   const tvWanted = () => {
     if (/(^|\s)ARKS-TV\//.test(navigator.userAgent)) return true;
@@ -319,6 +319,7 @@ window.ArcadeBack = (() => {
   // browser's history to use up: in a game that's ours, and anywhere else (a game's menu, Wordless) the question adds one,
   // which goes again before the answer counts, so whatever the game does next starts from the page's own step.
   // (paused.js has a card of its own, and uses this too: show() puts the card up and answers a promise.)
+  // (So does the TV's card with a code for the adult games: tv.js.)
   const asked = [];   // the questions that are up, the newest last
   async function withStep(show) {
     const q = { card: null, step: false };
@@ -330,7 +331,7 @@ window.ArcadeBack = (() => {
       try { history.pushState({ ...plain(history.state), [ASK]: 1 }, ''); q.step = true; } catch { /* Back just leaves */ }
     };
     const answer = show();
-    const all = document.querySelectorAll('.ab-confirm, .tv-confirm');
+    const all = document.querySelectorAll('.ab-confirm, .tv-confirm, .tv-unlock');
     q.card = all[all.length - 1];
     add();
     const again = setInterval(add, 100);

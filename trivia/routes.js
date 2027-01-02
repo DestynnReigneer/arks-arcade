@@ -12,6 +12,8 @@ const bank = require('./bank');
 const store = require('./store');
 const rooms = require('./rooms');
 const seats = require('../arcade/seats');
+const adultJoin = require('../arcade/adult-join');
+const tvFamily = require('../arcade/tv-family');
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -89,20 +91,24 @@ module.exports = function triviaRoutes({ requireAdmin, notify, whoIs = null }) {
   // List Hosted Games: the rooms this person can see and join.
   router.get('/lobbies', listLimiter, (req, res) => res.json({ lobbies: rooms.lobbies(profileOf(req)) }));
 
+  // A kids' TV can't go on with an adult game once the adult games on it closed (arcade/tv-family.js).
+  router.use('/rooms/:code', tvFamily.guard({ adult: req => bank.LEVELS[rooms.room(req.params.code).settings.level].adult, over: req => rooms.room(req.params.code).phase === 'over', keeps: ['/leave'] }));
+  tvFamily.rooms(rooms.tvRooms);
+
   router.post('/rooms', createLimiter, async (req, res, next) => {
     try {
       const body = req.body || {};
       const settings = rooms.cleanSettings(body.settings || {});
       requireLevel(settings.level, req);
       // screen: this device (a TV) shows the game and doesn't play.
-      const kid = await require('../arcade/adult-join').kid(req);
+      const kid = await adultJoin.kidPerson(req);
       const profile = await require('../arcade/removals').enter(req, res);
       res.status(201).json(rooms.create({ name: body.name, settings, screen: body.screen === true,
         profile, device: req.get('X-Trivia-Device'), kid, dev: req.arcadeDev }));
     } catch (e) { next(e); }
   });
   // Guests don't need an ARKS ID adult pass to join an adult game. With ARKS ID on,
-  // a device signed in as a kid or a teen (or a TV) is turned away from one: joining
+  // a device signed in as a kid or a teen (or a kids' TV) is turned away from one: joining
   // a game on the TV plays as the device's own owner, it never unlocks anything.
   router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
     try {

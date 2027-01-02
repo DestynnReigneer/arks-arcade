@@ -1,10 +1,10 @@
 'use strict';
 
-// The arcade on a TV with ARKS ID (contract v14), against the pretend ARKS ID
-// (fake-arksid.js): setting the TV up with a pairing code, family mode by
-// default, adults' night unlocked from an adult's phone, Back to family,
-// games reported while they're played, and adult games still turning a
-// kid's phone away.
+// The arcade on a kids' TV with ARKS ID (contract v26), against the pretend ARKS
+// ID (fake-arksid.js): setting the TV up with a pairing code, the family games by
+// default, the adult games opened from an adult's phone, back to the family
+// games, games reported while they're played, and adult games still turning a
+// kid's phone away. Every game and every rule about it: tv-family.test.js.
 
 async function run({ base, fake }) {
   let pass = 0, fail = 0;
@@ -49,11 +49,12 @@ async function run({ base, fake }) {
   for (let i = 0; i < 3; i++) await tv.call('/api/tv/pair');
   ok('the page asking often doesn\'t make the arcade ask ARKS ID sooner than it may', fake.tvCalls.filter(c => c === 'poll').length === polls);
   ok('another device can\'t pick up this TV\'s pairing', (await browser().call('/api/tv/pair')).data.status === 'expired');
-  ok('an adult approves it on their phone', fake.approvePair(started.data.userCode));
+  ok('an admin approves it on their phone, for kids', fake.approvePair(started.data.userCode, 'nursery'));
   for (let i = 0; i < 12 && poll.status === 'pending'; i++) { await sleep(500); poll = (await tv.call('/api/tv/pair')).data; }
-  ok('the TV is signed in as its own account', poll.status === 'approved' && poll.tv.name === 'Living room TV', JSON.stringify(poll));
+  ok('the TV is signed in as its own account', poll.status === 'approved' && poll.tv.name === 'Nursery TV', JSON.stringify(poll));
   st = (await tv.call('/api/tv/state')).data;
-  ok('…in family mode', st.signedIn && st.tv.name === 'Living room TV' && st.adultMode === null);
+  ok('…with the family games', st.signedIn && st.tv.name === 'Nursery TV' && st.tvFor === 'kids' && st.adultMode === null);
+  ok('the trip through ARKS ID is off', st.trip === false);
   let me = (await tv.call('/api/arksid/me')).data;
   ok('the arcade sees a TV with the kid role, not an adult', me.signedIn && me.tv === true && me.role === 'kid' && me.adult === false);
   ok('the pairing can\'t be picked up twice', (await tv.call('/api/tv/pair')).data.status === 'expired');
@@ -66,21 +67,20 @@ async function run({ base, fake }) {
     return (await b.call('/api/tv/pair')).data.status;
   })()) === 'expired');
 
-  console.log('\n-- family mode, and adults\' night --');
+  console.log('\n-- the family games, and opening the adult ones --');
   const tvPass = await tv.post('/api/arksid/adult-pass');
-  ok('the TV gets an adult pass with nothing to unlock', tvPass.status === 200 && tvPass.data.pass.startsWith('ap.'), JSON.stringify(tvPass.data));
-  ok('…which opens the adult questions', (await tv.call('/api/trivia/questions?level=spicy&count=5', { headers: { 'X-Adult-Pin': tvPass.data.pass } })).status === 200);
-  ok('activity outside adults\' night is fine too', (await tv.post('/api/tv/activity')).status === 200);
+  ok('a kids\' TV gets no adult pass until an adult opens the adult games', tvPass.status === 403 && /an adult has to open/.test(tvPass.data.error), JSON.stringify(tvPass.data));
+  ok('a game can be reported while they\'re closed too', (await tv.post('/api/tv/activity')).status === 200);
   const unlock = await tv.post('/api/tv/unlock');
-  ok('Adults\' night shows a code and QR code for an adult\'s phone', unlock.status === 200 && /^[A-Z]{6}$/.test(unlock.data.userCode) &&
+  ok('the TV shows a code and QR code for an adult\'s phone', unlock.status === 200 && /^[A-Z]{6}$/.test(unlock.data.userCode) &&
     unlock.data.unlockUrl === `${fake.base}/tv/${unlock.data.userCode}` && unlock.data.qr.startsWith('data:image/svg') && unlock.data.adultMode === null);
-  ok('a kid\'s phone can\'t unlock it', !fake.approveUnlock(unlock.data.userCode, 'milo'));
+  ok('a kid\'s phone can\'t open them', !fake.approveUnlock(unlock.data.userCode, 'milo'));
   st = (await tv.call('/api/tv/state?waiting=1')).data;
   ok('…and the TV stays family', st.adultMode === null);
   ok('an adult\'s phone can', fake.approveUnlock(unlock.data.userCode, 'kim'));
   await sleep(1600);
   st = (await tv.call('/api/tv/state?waiting=1')).data;
-  ok('the TV sees adults\' night within a couple of seconds, and who unlocked it', !!st.adultMode && st.adultMode.by.name === 'Kim' && st.adultMode.until > Date.now(), JSON.stringify(st));
+  ok('the TV sees it within a couple of seconds, and who opened them', !!st.adultMode && st.adultMode.by.name === 'Kim' && st.adultMode.until > Date.now(), JSON.stringify(st));
   me = (await tv.call('/api/arksid/me')).data;
   ok('the TV now counts as an adult for adult levels', me.adult === true && !!me.adultMode);
   const adultPass = (await tv.post('/api/arksid/adult-pass')).data.pass;
@@ -104,50 +104,50 @@ async function run({ base, fake }) {
   const guest = await browser().post(`/api/trivia/rooms/${adultRoom.data.code}/join`, { name: 'Guest' });
   ok('a guest gets in with nothing to type', guest.status === 200);
 
-  console.log('\n-- games keep adults\' night going --');
+  console.log('\n-- games keep the adult games open --');
   const before = fake.tvCalls.filter(c => c === '/api/app/tv/activity').length;
   const a1 = (await tv.post('/api/tv/activity')).data;
   const a2 = (await tv.post('/api/tv/activity')).data;
   const sent = fake.tvCalls.filter(c => c === '/api/app/tv/activity').length - before;
   ok('a game being played is reported to ARKS ID, at most once a minute', a1.adultMode && sent <= 1 && a2.sent === false, JSON.stringify({ a1, a2, sent }));
 
-  console.log('\n-- Back to family --');
+  console.log('\n-- back to the family games --');
   const lock = await tv.post('/api/tv/lock');
-  ok('Back to family ends it at once', lock.status === 200 && lock.data.adultMode === null && fake.tvCalls.includes('/api/app/tv/lock'));
-  ok('the TV still plays adult games: they never needed adults\' night', (await tv.call('/api/trivia/questions?level=spicy&count=5', { headers: { 'X-Adult-Pin': adultPass } })).status === 200 &&
-    (await tv.post('/api/arksid/adult-pass')).status === 200);
+  ok('the button ends it at once', lock.status === 200 && lock.data.adultMode === null && fake.tvCalls.includes('/api/app/tv/lock'));
+  ok('the pass from before doesn\'t open anything now, and there\'s no new one', (await tv.call('/api/trivia/questions?level=spicy&count=5', { headers: { 'X-Adult-Pin': adultPass } })).status === 403 &&
+    (await tv.post('/api/arksid/adult-pass')).status === 403);
   st = (await tv.call('/api/tv/state?waiting=1')).data;
-  ok('ARKS ID agrees: family mode', st.adultMode === null);
+  ok('ARKS ID agrees: the family games', st.adultMode === null);
 
   console.log('\n-- ARKS ID ends it from the adult\'s phone --');
   const again = (await tv.post('/api/tv/unlock')).data;
   fake.approveUnlock(again.userCode, 'sam');
   await sleep(1600);
-  ok('unlocked again', !!(await tv.call('/api/tv/state?waiting=1')).data.adultMode);
+  ok('opened again', !!(await tv.call('/api/tv/state?waiting=1')).data.adultMode);
   for (const id of fake.adult.keys()) fake.adult.delete(id);
   await sleep(1600);
-  ok('ended from a phone: the TV goes back to family on its next check', (await tv.call('/api/tv/state?waiting=1')).data.adultMode === null);
+  ok('ended from a phone: the TV goes back to the family games on its next check', (await tv.call('/api/tv/state?waiting=1')).data.adultMode === null);
 
   console.log('\n-- a TV that is paired again --');
   {
-    // Adults' night, and a pass from it.
+    // The adult games open, and a pass from then.
     const night = (await tv.post('/api/tv/unlock')).data;
     fake.approveUnlock(night.userCode, 'kim');
     await sleep(1600);
     await tv.call('/api/tv/state?waiting=1');
     const earlier = (await tv.post('/api/arksid/adult-pass')).data.pass;
     const opens = key => tv.call('/api/trivia/questions?level=spicy&count=5', { headers: { 'X-Adult-Pin': key } }).then(r => r.status === 200);
-    ok('a pass from adults\' night works', typeof earlier === 'string' && await opens(earlier));
-    // The TV is paired again without signing out first, then adults' night comes back on.
+    ok('a pass from while they\'re open works', typeof earlier === 'string' && await opens(earlier));
+    // The TV is paired again without signing out first, then an adult opens them again.
     const pairing = (await tv.post('/api/tv/pair')).data;
-    fake.approvePair(pairing.userCode);
+    fake.approvePair(pairing.userCode, 'nursery');
     let state = { status: 'pending' };
     for (let i = 0; i < 12 && state.status === 'pending'; i++) { await sleep(500); state = (await tv.call('/api/tv/pair')).data; }
     ok('the TV is paired again', state.status === 'approved', JSON.stringify(state));
     const nightAgain = (await tv.post('/api/tv/unlock')).data;
     fake.approveUnlock(nightAgain.userCode, 'kim');
     await sleep(1600);
-    ok('adults\' night is back on', !!(await tv.call('/api/tv/state?waiting=1')).data.adultMode);
+    ok('the adult games are open again', !!(await tv.call('/api/tv/state?waiting=1')).data.adultMode);
     ok('the pass from before the new pairing stays refused', !(await opens(earlier)));
     const newer = (await tv.post('/api/arksid/adult-pass')).data.pass;
     ok('…and a new one works', typeof newer === 'string' && await opens(newer));
@@ -192,9 +192,9 @@ async function run({ base, fake }) {
   }
 
   console.log('\n-- only TVs --');
-  ok('a person\'s phone can\'t ask for adults\' night', (await kidPhone.post('/api/tv/unlock')).status === 403);
-  ok('Back to family from a person\'s phone does nothing', (await kidPhone.post('/api/tv/lock')).data.adultMode === null);
-  ok('a person\'s sign-in has no adults\' night in it', (await kidPhone.call('/api/arksid/me')).data.tv === undefined);
+  ok('a person\'s phone can\'t ask for the adult games', (await kidPhone.post('/api/tv/unlock')).status === 403);
+  ok('the button from a person\'s phone does nothing', (await kidPhone.post('/api/tv/lock')).data.adultMode === null);
+  ok('a person\'s sign-in has none of it', (await kidPhone.call('/api/arksid/me')).data.tv === undefined);
   fake.next = 'milo';
 
   return { pass, fail };

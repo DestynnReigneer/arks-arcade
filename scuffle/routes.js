@@ -6,6 +6,7 @@ const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const adultPin = require('../arcade/adult-pin');
 const adultJoin = require('../arcade/adult-join');
+const tvFamily = require('../arcade/tv-family');
 const { today } = require('../rambler/progress');
 const game = require('./game');
 const solo = require('./solo');
@@ -47,6 +48,12 @@ router.get('/config', (req, res) => res.json({
 }));
 router.post('/unlock', adultPin.tryLimiter(), (req, res) => res.json(adultPin.check(req, res)));
 
+// A kids' TV can't go on with the unfiltered words once the adult games on it closed. A game that's over can
+// still be saved (arcade/tv-family.js).
+router.use('/solo/:id', tvFamily.guard({ adult: req => solo.view(req.params.id).dictionary === 'adult', over: req => solo.view(req.params.id).phase === 'over', keeps: ['/stop', '/save'] }));
+router.use('/rooms/:code', tvFamily.guard({ adult: req => rooms.room(req.params.code).settings.dictionary === 'adult', over: req => rooms.room(req.params.code).phase === 'over', keeps: ['/leave'] }));
+tvFamily.rooms(rooms.tvRooms);
+
 // ---- on your own ------------------------------------------------------------------
 router.post('/solo', startLimit, (req, res, next) => {
   try {
@@ -77,13 +84,13 @@ router.post('/rooms', roomLimit, async (req, res, next) => {
     const settings = rooms.cleanSettings(body(req).settings || {});
     assertDictionary(settings.dictionary, req);
     // Someone waiting on the admin's answer to a ban, or banned, can't make or join a lobby (arcade/removals.js).
-    const kid = await adultJoin.kid(req);
+    const kid = await adultJoin.kidPerson(req);
     const profile = await require('../arcade/removals').enter(req, res);
     // screen: a TV hosts the room and shows it; it doesn't play.
     res.status(201).json(rooms.create({ name: body(req).name, settings, screen: body(req).screen === true, profile, kid, dev: req.arcadeDev }));
   } catch (e) { next(e); }
 });
-// A phone signed in to ARKS ID as a kid, a teen or a TV can't join a room on the unfiltered list.
+// A phone signed in to ARKS ID as a kid or a teen, or a TV with the family games only, can't join a room on the unfiltered list.
 router.post('/rooms/:code/join', roomLimit, async (req, res, next) => {
   try {
     // Who this device is gets looked up once, and then nothing waits, so the room can't

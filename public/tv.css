@@ -75,18 +75,23 @@ html.tv .tv-badge {
   background: #2de2e6; color: #06171a;
 }
 
-/* ---- the bar along the bottom: this TV, and adults' night --------------------------------- */
+/* ---- the bar along the bottom: this TV, and the adult games on a kids' one ------------------ */
 #tvBar {
   position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 2147483200;
   display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 18px; border-radius: 999px;
   background: rgba(10, 4, 22, 0.88); border: 1px solid rgba(245, 234, 255, 0.18); color: #f5eaff;
   font: 700 15px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; white-space: nowrap;
 }
+#tvBar:has(button) { background: rgba(10, 4, 22, 0.97); }
 #tvBar[hidden] { display: none; }
+/* In a game it sits lower, in the corner, out of the way of what's in the middle of the page (boards, Start buttons). */
+#tvBar.in-game { left: auto; right: 48px; bottom: 16px; transform: none; gap: 12px; padding: 4px 5px 4px 14px; font-size: 14px; }
+#tvBar.in-game:not(:has(button)) { padding: 7px 14px; }
+#tvBar.in-game .tv-btn.small { padding: 6px 14px; font-size: 14px; }
 #tvBar.adult { border: 2px solid var(--tv-hot); box-shadow: 0 0 22px rgba(255, 46, 196, 0.45); }
 #tvBar .tv-sign { color: #ffd1f2; }
 
-/* ---- the full-screen cards: setting the TV up, and adults' night -------------------------- */
+/* ---- the full-screen cards: setting the TV up, and the adult games on a kids' one ----------- */
 .tv-overlay {
   position: fixed; inset: 0; z-index: 2147483300; display: flex; align-items: center; justify-content: center;
   padding: 40px 64px; background: rgba(10, 4, 22, 0.94); overflow-y: auto;
@@ -96,15 +101,17 @@ html.tv .tv-badge {
   width: 100%; max-width: 900px; padding: 30px 36px; border-radius: 22px; text-align: center;
   background: #22103f; border: 2px solid #8a3ffc; box-shadow: 0 0 40px rgba(138, 63, 252, 0.35);
 }
-.tv-unlock .tv-card { border-color: var(--tv-hot, #ff2ec4); box-shadow: 0 0 40px rgba(255, 46, 196, 0.35); }
+.tv-unlock .tv-card, .tv-closed .tv-card { border-color: var(--tv-hot, #ff2ec4); box-shadow: 0 0 40px rgba(255, 46, 196, 0.35); }
 .tv-card h2 { margin: 0 0 8px; font-size: 34px; letter-spacing: 1px; }
-.tv-line { margin: 0 auto 18px; max-width: 680px; font-size: 18px; line-height: 1.5; color: #c9a8dd; }
+.tv-line { margin: 0 auto 18px; max-width: 680px; text-wrap: balance; font-size: 18px; line-height: 1.5; color: #c9a8dd; }
+.tv-steps { display: inline-block; margin: 0 auto 16px; padding-left: 1.4em; text-align: left; font-size: 20px; line-height: 1.5; color: #f5eaff; }
+.tv-steps li { padding-left: 4px; margin: 2px 0; }
 .tv-code-row { display: flex; align-items: center; justify-content: center; gap: 36px; flex-wrap: wrap; }
 .tv-qr { width: 260px; height: 260px; background: #fff; padding: 10px; border-radius: 16px; }
 .tv-code-side { max-width: 380px; text-align: left; }
 .tv-code { font: 900 64px/1 'Orbitron', ui-monospace, Consolas, monospace; letter-spacing: 8px; color: #00ffc2; white-space: nowrap; }
 .tv-type { font-size: 16px; line-height: 1.5; color: #c9a8dd; }
-.tv-status { margin: 18px 0 6px; font-size: 17px; color: #ffc72c; min-height: 22px; }
+.tv-status { margin: 18px 0 14px; font-size: 17px; color: #ffc72c; min-height: 22px; }
 .tv-btns { display: flex; gap: 12px; justify-content: center; }
 .tv-btn {
   padding: 12px 22px; border-radius: 12px; border: 2px solid rgba(245, 234, 255, 0.25); background: #2c1350; color: #f5eaff;
@@ -115,6 +122,13 @@ html.tv .tv-badge {
 .tv-toast {
   position: fixed; left: 50%; top: 40px; transform: translateX(-50%); z-index: 2147483400; padding: 14px 24px; border-radius: 14px;
   background: #2c1350; border: 2px solid #00ffc2; color: #f5eaff; font: 800 20px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* A browser that really has only 960 by 540 to draw on (the TV app has 1920 by 1080): the same cards at half the size,
+   so the whole card and its buttons are on the screen. */
+@media (max-height: 640px) {
+  .tv-overlay { padding: 20px 32px; }
+  .tv-card { zoom: 0.5; }
 }
 
 /* ---- Know-It-All on the TV -------------------------------------------------------------------- */

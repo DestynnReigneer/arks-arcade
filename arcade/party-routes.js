@@ -9,6 +9,7 @@ const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const adultPin = require('./adult-pin');
 const adultJoin = require('./adult-join');
+const tvFamily = require('./tv-family');
 const removals = require('./removals');
 const seats = require('./seats');
 
@@ -34,6 +35,13 @@ function makeRoutes({ tables, config }) {
   const chatLimiter = rateLimit({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Slow down a little, then try again.' } });
   // List Hosted Games: the rooms this person can see and join.
   router.get('/lobbies', listLimiter, (req, res) => res.json({ lobbies: tables.lobbies(profileOf(req)) }));
+  // A kids' TV can't go on with an adult game once the adult games on it closed (tv-family.js). It comes
+  // before every route of a table, the chat's included.
+  const onTable = find => ({ adult: req => tables.isAdult(find(req).level), over: req => { const g = find(req).game; return !!g && g.phase === 'over'; } });
+  router.use('/local/:id', tvFamily.guard(onTable(req => tables.local(req.params.id, token(req)))));
+  router.use('/rooms/:code', tvFamily.guard({ ...onTable(req => tables.room(req.params.code)), keeps: ['/leave'] }));
+  tvFamily.rooms(tables.tvRooms);
+
   // The lobby: Ready, the chat, and the host's Mute and Remove Player.
   router.post('/rooms/:code/lobby-ready', seatLimiter, (req, res, next) => { try { tables.lobbyReady(...creds(req), (req.body || {}).ready !== false); res.json({ ok: true }); } catch (e) { next(e); } });
   router.post('/rooms/:code/chat', chatLimiter, (req, res, next) => { try { tables.say(...creds(req), (req.body || {}).text); res.json({ ok: true }); } catch (e) { next(e); } });
@@ -59,7 +67,7 @@ function makeRoutes({ tables, config }) {
     try {
       const body = req.body || {};
       assertLevelAllowed(body.level, req);
-      const kid = await adultJoin.kid(req);
+      const kid = await adultJoin.kidPerson(req);
       const profile = await removals.enter(req, res);
       // screen: a TV hosts the room and shows the table; it doesn't play.
       const { table, player } = tables.createRoom({ name: body.name, level: body.level, drinking: body.drinking, options: body.options, screen: body.screen === true,
@@ -67,8 +75,8 @@ function makeRoutes({ tables, config }) {
       res.status(201).json({ code: table.id, playerId: player.id, token: player.token });
     } catch (e) { next(e); }
   });
-  // Guests get into an adult room; a device signed in to ARKS ID as a kid,
-  // a teen or a TV doesn't.
+  // Guests get into an adult room; a device signed in to ARKS ID as a kid or a
+  // teen doesn't, and neither does a TV with the family games only.
   router.post('/rooms/:code/join', limiter, async (req, res, next) => {
     try {
       const body = req.body || {};

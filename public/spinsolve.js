@@ -10,8 +10,8 @@
 //
 // On a TV (tv.js), the game shows big and the remote is passed around: the
 // arrows move between Spin, Buy a vowel and Solve and across the letters, OK
-// presses, and solving uses a keyboard on the screen. Adult puzzles need an
-// adults' night, never a PIN on the TV.
+// presses, and solving uses a keyboard on the screen. On a kids' TV
+// an adult opens the adult puzzles from their own device.
 
 (() => {
   const { $, toast } = ArcadeKit;
@@ -68,7 +68,7 @@
   const pinHeaders = () => (S.pin ? { 'X-Adult-Pin': S.pin } : {});
   const levelInfo = id => (S.config ? S.config.levels.find(l => l.id === id) : null) || { id: 'kids', label: 'Family', adult: false, builtin: 0 };
   const isAdult = () => levelInfo(S.level).adult;
-  // On a TV, adult puzzles follow adults' night, with the TV's adult pass.
+  // On a TV, adult puzzles need the TV's adult pass, and a kids' TV needs an adult to open them first.
   const unlocked = () => (TV ? ArcadeTV.adult() && !!S.pin : S.config && S.config.adultRequiresPin ? !!S.pin : S.adultOk);
   const solo = () => S.players.length === 1;
   const money = n => '$' + n.toLocaleString('en-US');
@@ -184,7 +184,7 @@
     await loadConfig();
   }
 
-  // An adult's ARKS ID adult pass, through the TV's adults' night.
+  // The TV's own adult pass (tv.js). On a kids' TV an adult opens the adult games first.
   async function unlockOnTv() {
     S.pin = await ArcadeTV.adultPass();
     return !!S.pin;
@@ -557,6 +557,9 @@
     $('spinBtn').disabled = !owed && !(can && consonantsLeft());
     $('vowelBtn').disabled = !can || p.round < VOWEL_COST || !vowelsLeft();
     $('solveBtn').disabled = !can;
+    // Where a TV's highlight goes next: Spin, or what's left to do when there are only vowels to find.
+    const next = !can || !$('spinBtn').disabled ? 'spinBtn' : $('vowelBtn').disabled ? 'solveBtn' : 'vowelBtn';
+    for (const id of ['spinBtn', 'vowelBtn', 'solveBtn']) $(id).toggleAttribute('data-tv-start', id === next);
     $('usedLetters').textContent = S.used.size ? 'Called: ' + [...S.used].sort().join(' ') : '';
   }
 
@@ -1393,7 +1396,8 @@
         tabs: [{ id: 'solo', label: '🧒 Family' }, { id: 'adult', label: '🔞 Adult' }], tab: board,
         load: async id => ArcadeEnd.boardRows(await api(`/api/scores/spinsolve?board=${id}&limit=20`, undefined, pinHeaders()), n => money(n))
       },
-      again: startGame,
+      // (The adult games can close on a TV while the results are on their way: then it's back to the setup.)
+      again: S.stopped ? null : startGame,
       setup: backToSetup
     });
   }
@@ -1462,6 +1466,7 @@
     for (const id of ['roundView', 'letterView', 'solveView', 'totalsView', 'detailsView']) $(id).classList.add('hidden');
     show('setup');
     steps.go(1);   // back to setup starts at the first step
+    if (S.stopped) { const reset = S.stopped; S.stopped = null; reset(); }
   }
 
   // ---- on several devices: the lobby and the game in it (spinsolve/rooms.js) -----------
@@ -1677,7 +1682,7 @@
       exitRoom();
       if (window.ArcadeRemoval) ArcadeRemoval.out(); else toast(text, 5000);
     });
-    es.addEventListener('moved', () => { if (S.es === es) { exitRoom(); toast('The host switched the game mode to adult, you have been removed.', 8000); } });
+    es.addEventListener('moved', e => { if (S.es === es) { exitRoom(); toast(ArcadeLive.movedLine(e), 8000); } });
     es.addEventListener('left', () => { if (S.es === es) exitRoom(); });
     // The same person opened the game on another device (or in another tab), so this one is out of it.
     const moved = () => { if (S.es !== es) return; exitRoom(); ArcadeLive.elsewhere('spinsolve', code, enterRoom); };
@@ -1999,7 +2004,7 @@
     buildSolveKeys();
     // Typing on a TV pops up its own keyboard over everything; the one on the screen is easier.
     $('solveInput').readOnly = true;
-    // A spin on the TV counts as a game being played (adults' night keeps going).
+    // A spin on the TV counts as a game being played (a kids' TV keeps its adult games open).
     $('spinBtn').addEventListener('click', () => ArcadeTV.played());
     // During a game the puzzle stays in sight under the top bar, whichever
     // button the highlight is on.
@@ -2011,16 +2016,15 @@
       const below = document.activeElement.getBoundingClientRect().bottom + window.scrollY - top;
       if (below < window.innerHeight - 110) window.scrollTo({ top });
     }));
-    // Adults' night ended (Back to family, or it ran out): family puzzles at once.
+    // The adult games closed on this TV (Back to the family games, or nobody played for 4 hours): family puzzles at once.
     document.addEventListener('arcadetv:mode', e => {
       if (e.detail.adult) return;
       S.pin = '';
-      if (isAdult()) {
-        if (S.puzzle) { backToSetup(); toast('Back to family mode.'); }
-        S.level = 'kids';
-        S.pack = 'all';
-      }
-      loadConfig();
+      const playing = isAdult() && !!S.puzzle;
+      // The last round is solved, and the results (and the score) are one press away.
+      const finished = playing && !!S.state && S.state.phase === 'roundover' && S.round >= S.rounds;
+      const reset = () => { if (isAdult()) { S.level = 'kids'; S.pack = 'all'; } loadConfig(); };
+      if (ArcadeTV.stopAdult(playing, () => { if (playing) backToSetup(); reset(); }, finished)) S.stopped = reset;
     });
   }
   $('scoresBtn').addEventListener('click', () => openScores());

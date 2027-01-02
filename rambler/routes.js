@@ -21,6 +21,7 @@ router.use('/admin', adminRouter);
 // The unfiltered dictionary needs an adult's ARKS ID adult pass (arcade/adult-pin.js).
 const adultPin = require('../arcade/adult-pin');
 const adultJoin = require('../arcade/adult-join');
+const tvFamily = require('../arcade/tv-family');
 const seats = require('../arcade/seats');
 const comm = require('../arcade/comm');
 
@@ -182,6 +183,15 @@ router.get('/config', (req, res) => {
 });
 
 // ---- single-device rounds (solo, the daily, Pass & Play turns) -------------
+
+// A kids' TV can't go on with the unfiltered words once the adult games on it closed. A round that's over can still
+// be scored and saved (arcade/tv-family.js).
+const onBoard = tvFamily.guard({ adult: req => boards.require((req.body || {}).boardId).profile === 'adult' });
+router.use('/check', onBoard);
+router.use('/hint', onBoard);
+router.use('/marathon/:id', tvFamily.guard({ adult: req => marathon.get(req.params.id).profile === 'adult', keeps: ['/finish'] }));
+router.use('/rooms/:code', tvFamily.guard({ adult: req => rooms.requireRoom(req.params.code).settings.profile === 'adult', over: req => rooms.requireRoom(req.params.code).state === 'results', keeps: ['/leave'] }));
+tvFamily.rooms(rooms.tvRooms);
 
 router.post('/board', boardLimiter, (req, res, next) => {
   try {
@@ -478,7 +488,7 @@ router.post('/rooms', roomLimiter, async (req, res, next) => {
     const body = req.body || {};
     const profile = profileOf(body.profile);
     assertProfileAllowed(profile, req);
-    const kid = await adultJoin.kid(req);
+    const kid = await adultJoin.kidPerson(req);
 
     const { room, player } = rooms.createRoom({
       hostName: body.name,
@@ -502,7 +512,7 @@ router.post('/rooms', roomLimiter, async (req, res, next) => {
   }
 });
 
-// A phone signed in to ARKS ID as a kid, a teen or a TV can't join an Unfiltered room.
+// A phone signed in to ARKS ID as a kid or a teen, or a TV with the family games only, can't join an Unfiltered room.
 router.post('/rooms/:code/join', joinLimiter, async (req, res, next) => {
   try {
     // Who this device is gets looked up once, and then nothing waits, so the room can't

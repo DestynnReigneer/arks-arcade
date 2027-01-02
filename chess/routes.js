@@ -42,7 +42,7 @@ const wrap = fn => (req, res, next) => { try { res.json(fn(req, res)); } catch (
 
 router.post('/rooms', createLimiter, async (req, res, next) => {
   try {
-    const kid = await require('../arcade/adult-join').kid(req);
+    const kid = await require('../arcade/adult-join').kidPerson(req);
     const profile = await removals.enter(req, res);
     res.status(201).json(rooms.create({ name: b(req).name, color: b(req).color, profile, ip: req.ip, kid, dev: req.arcadeDev }));
   } catch (e) { next(e); }
@@ -50,7 +50,7 @@ router.post('/rooms', createLimiter, async (req, res, next) => {
 
 router.post('/rooms/:code/join', createLimiter, async (req, res, next) => {
   try {
-    const kid = await require('../arcade/adult-join').kid(req);
+    const kid = await require('../arcade/adult-join').kidPerson(req);
     const profile = await removals.enter(req, res);
     res.json(rooms.join(req.params.code, b(req).name, profile, req.arcadeDev, kid));
   } catch (e) { next(e); }
@@ -63,7 +63,7 @@ router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profil
 router.post('/rooms/:code/seat', createLimiter, async (req, res, next) => {
   try {
     const profile = await seats.whose(req, res, rooms.going(req.params.code));
-    const kid = await require('../arcade/adult-join').kid(req);
+    const kid = await require('../arcade/adult-join').kidPerson(req);
     res.json(rooms.seatFor(req.params.code, profile, req.arcadeDev, kid));
   } catch (e) { next(e); }
 });

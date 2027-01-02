@@ -303,22 +303,24 @@
   function showState() {
     closePicker();
     paint();
-    if (run.finished) { $('cover').classList.add('hidden'); showOver(); return; }
+    if (run.finished) { covered(false); showOver(); return; }
     if (run.paused) {
       cover('Paused', 'The time is paused. Game board will remain hidden until you\'re back.', 'Keep going', () => setPaused(false));
     } else {
-      $('cover').classList.add('hidden');
+      covered(false);
       document.body.dataset.state = 'playing';
     }
     paintPause();
   }
 
+  // Nothing behind the card can be reached while it's up: a TV's highlight used to get lost in the squares there.
+  function covered(on) { $('board').inert = on; $('cover').classList.toggle('hidden', !on); }
   function cover(title, text, button, onTap) {
     $('coverTitle').textContent = title;
     $('coverText').textContent = text;
     $('coverBtn').textContent = button;
     $('coverBtn').onclick = onTap;
-    $('cover').classList.remove('hidden');
+    covered(true);
   }
 
   async function setPaused(on, { quiet = false } = {}) {

@@ -16,7 +16,7 @@
 //   - leaves the end of a run to the shared end window (end-window.js), which
 //     asks "Who played?" with the family's pictures, so nobody picks initials;
 //   - tells ARKS ID a game is being played (ArcadeTV.played) while it is,
-//     so adults' night doesn't end in the middle of a game.
+//     so the adult games on a kids' TV don't close in the middle of one.
 //
 // Everywhere, a game controller (the Gamepad API) is turned into the keys
 // the game already knows. In the ARKS TV app the controller's A arrives as
@@ -75,7 +75,7 @@ const TvPlay = (() => {
     // on the screen that was there a moment ago.
     new MutationObserver(tick).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'disabled'] });
     // While a game is being played, ARKS ID hears about it now and then
-    // (tv.js passes it on at most once a minute), so adults' night doesn't
+    // (tv.js passes it on at most once a minute), so the adult games on a kids' TV don't
     // run out mid-game. Menus, How to play and the scores don't count.
     setInterval(() => { if (!document.hidden && active()) played(); }, 20000);
     tick();

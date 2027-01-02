@@ -42,7 +42,8 @@ app.use('/api', removals.deviceKey);
 // before any game looks at it (arcade/token-device.js). Feedback and removals read
 // their own bodies, so their routes do the same after reading them.
 app.use('/api', require('./arcade/token-device').middleware);
-// A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15),
+// A kid's or a teen's device never plays adult games (the maintainer, 2026-11-15), and neither
+// does a kids' TV until an adult opens them on it,
 // whatever adult pass it sends: a pass anyone can get as a guest is no gate on its
 // own. So a request from such a device has its pass taken away here, before any
 // game looks at it, wherever it carries it (arcade/adult-join.js says who's a kid).
@@ -130,10 +131,10 @@ if (arks) {
   // Signed in with an ARKS ID admin account = straight into the admin page (arcade/admin-session.js).
   adminSession.useArksId(async req => { const me = await arks.current(req); return !!(me && !me.tv && me.account && me.account.role === 'admin'); });
   // A kid's or a teen's device can't join an adult game (arcade/adult-join.js).
-  require('./arcade/adult-join').use(req => arks.current(req), req => arks.deviceFrom(req));
+  require('./arcade/adult-join').use((req, how) => arks.current(req, how), req => arks.deviceFrom(req), req => arks.glance(req));
   app.use(arks.routes());
-  // The arcade on a TV (contract v14): setting a TV up with a pairing code,
-  // and adults' night (arcade/tv.js).
+  // The arcade on a TV (contract v26): setting a TV up with a pairing code,
+  // for adults or for kids, and adult games on a kids' one (arcade/tv.js).
   app.use(require('./arcade/tv').createTv({ arks }).routes());
   // Notifications on people's phones, sent by ARKS ID (contract v15,
   // arcade/push.js): Words with Family tells you when it's your turn.

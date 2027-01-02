@@ -121,7 +121,8 @@ WireGuard):
 - **📨 Lobbies** on the home page lists every game being hosted right now.
   Guests tap **Join**. Full or already-running games say so.
 - **Adult games** show on that list with 🔞. Anyone can host or join one
-  except a kid's or a teen's device, which ARKS ID knows. There's no password.
+  except a kid's or a teen's device, which ARKS ID knows. On a kids' TV, an
+  adult has to open the adult games first. There's no password.
 - Guests on your Wi-Fi need to reach the arcade's address. If you use a local
   DNS name, make sure guest devices use your DNS (or give them the IP-based
   QR code).

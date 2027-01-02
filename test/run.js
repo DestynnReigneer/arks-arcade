@@ -198,6 +198,7 @@ function resetTestDb() {
     'test-away.db', 'test-away.db-journal', 'test-away.db-wal', 'test-away.db-shm',
     'test-bans.db', 'test-bans.db-journal', 'test-bans.db-wal', 'test-bans.db-shm',
     'test-token.db', 'test-token.db-journal', 'test-token.db-wal', 'test-token.db-shm',
+    'test-tv.db', 'test-tv.db-journal', 'test-tv.db-wal', 'test-tv.db-shm',
     'test-renew.db', 'test-renew.db-journal', 'test-renew.db-wal', 'test-renew.db-shm',
     'test-hold.db', 'test-hold.db-journal', 'test-hold.db-wal', 'test-hold.db-shm',
     'test-jackpot.db', 'test-jackpot.db-journal', 'test-jackpot.db-wal', 'test-jackpot.db-shm',
@@ -253,7 +254,7 @@ function resetTestDb() {
     // feedback pictures folder is full (only read when NODE_ENV is test).
     // TEST_PASS_CHECK_MS: using an adult pass asks ARKS ID about its sign-in when nobody has
     // for this long (three minutes outside the tests).
-    server2 = await startServer(ID_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-arksid.db', FEEDBACK_PICTURES_MAX_BYTES: '1', REMOVAL_PICTURES_MAX_BYTES: String(15 * Buffer.from(require('./removals.test.js').PNG.split(',')[1], 'base64').length + 30), TEST_PASS_CHECK_MS: '1000' });
+    server2 = await startServer(ID_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-arksid.db', TEST_TV_TRIP: '0', FEEDBACK_PICTURES_MAX_BYTES: '1', REMOVAL_PICTURES_MAX_BYTES: String(15 * Buffer.from(require('./removals.test.js').PNG.split(',')[1], 'base64').length + 30), TEST_PASS_CHECK_MS: '1000' });
     await waitForHealth(ID_BASE);
     // A profile token only counts beside its own sign-in cookie, so these suites'
     // bare fetches send the cookie along the way a browser would (test/token-cookie.js).
@@ -262,7 +263,7 @@ function resetTestDb() {
     const result = await require('./arksid.test.js').run({ base: ID_BASE, root: ROOT, fake, admin: 'test-admin-token' });
     total += result.pass + result.fail;
     failed += result.fail;
-    // The arcade on a TV with ARKS ID: pairing, adults' night, Back to family.
+    // The arcade on a kids' TV with ARKS ID: pairing, the adult games opened from a phone, back to the family games.
     console.log(`\n${'='.repeat(60)}\n  tv-arksid\n${'='.repeat(60)}`);
     const tvResult = await require('./tv-arksid.test.js').run({ base: ID_BASE, root: ROOT, fake });
     total += tvResult.pass + tvResult.fail;
@@ -304,6 +305,18 @@ ${'='.repeat(60)}`);
     const announceResult = await require('./announce.test.js').run({ base: TD_BASE, offBase: BASE, fake, fetch, admin: 'test-admin-token' });
     total += announceResult.pass + announceResult.fail;
     failed += announceResult.fail;
+    // A TV for adults or for kids, on a server with the TV's trip through ARKS ID on, as it is by itself (the suites
+    // above have it off), and only a moment before a TV's adult lobbies close (arcade/tv-family.js).
+    await stopServer(server2); server2 = null;
+    fake.close(); fake = null;
+    console.log(`\n${'='.repeat(60)}\n  tv-family\n${'='.repeat(60)}`);
+    const TVF_PORT = process.env.TEST_PORT ? PORT + 6 : await freePort(), TVF_BASE = `http://localhost:${TVF_PORT}`;
+    fake = await startFakeArksId({ secret, arcadeBase: TVF_BASE });
+    const tvServer = async () => { server2 = await startServer(TVF_PORT, { ARKS_ID_URL: fake.base, ARKS_ID_SECRET: secret, RAMBLER_DB: 'test-tv.db', TEST_TV_LEAVE_MS: '2500' }); await waitForHealth(TVF_BASE); };
+    await tvServer();
+    const familyResult = await require('./tv-family.test.js').run({ base: TVF_BASE, fake, restart: async () => { await stopServer(server2); await tvServer(); } });
+    total += familyResult.pass + familyResult.fail;
+    failed += familyResult.fail;
     // Limits last as long as a server does, so the tests that use one up get a
     // server of their own, on its own database.
     console.log(`\n${'='.repeat(60)}\n  limits\n${'='.repeat(60)}`);

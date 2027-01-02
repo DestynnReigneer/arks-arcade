@@ -146,14 +146,15 @@ test('on every TV menu, the last thing the highlight reaches is in sight, with n
     if (!seen.ok) hidden.push(`${path}: "${seen.what}" is under ${seen.over}`);
   }
   expect(hidden, hidden.join('\n')).toEqual([]);
-  // Dare Devil's last button ends above the TV's bar along the bottom.
+  // Dare Devil's last button is clear of the TV's bar along the bottom: above it, or beside it.
   await page.goto('/daredevil.html');
   await page.waitForLoadState('networkidle');
   for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowDown');
   await page.waitForTimeout(400);
-  const ends = await page.evaluate(() => ({ what: document.activeElement.textContent.trim(), bottom: document.activeElement.getBoundingClientRect().bottom, bar: document.getElementById('tvBar').getBoundingClientRect().top }));
-  expect(ends.what).toContain('QR code');
-  expect(ends.bottom).toBeLessThanOrEqual(ends.bar);
+  const at = await page.evaluate(() => { const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }; const e = document.activeElement; return { what: e.textContent.trim(), button: box(e), bar: box(document.getElementById('tvBar')), h: innerHeight }; });
+  expect(at.what).toContain('QR code');
+  expect(at.button.bottom).toBeLessThanOrEqual(at.h);
+  expect(at.button.bottom <= at.bar.top || at.button.right <= at.bar.left, JSON.stringify(at)).toBe(true);
   expect(problems, problems.join('\n')).toEqual([]);
 });
 
@@ -360,6 +361,7 @@ test('Dare Devil: phones draw while the TV shows the card, then the remote plays
     await expect(page.locator('#deckBtn')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('#dareCard')).toBeVisible();
+    await page.waitForTimeout(1100);   // (Did it! counts once the card could be read)
     await press(page, '#doneBtn');
     await expect(page.locator('#deckLeft')).toContainText(`${14 - turn} of 15`);
   }

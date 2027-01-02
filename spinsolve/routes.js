@@ -168,16 +168,17 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
       res.status(201).json({ ...game.view(g), level, banter: banter.forLevel(level), wedges: game.WEDGES });
     } catch (e) { next(e); }
   });
-  // An adult game needs the adult pass on every move, so Back to family on a TV ends it at once.
-  const run = req => {
+  // An adult game needs the adult pass on every move, so it stops at once when the adult games close on a TV.
+  // finished: a game that's over can still be saved then.
+  const run = (req, finished = () => false) => {
     const g = game.get(req.params.id);
     // A game in a lobby is played through its room, which knows whose turn it is. Here it doesn't exist.
     if (g.room) throw fail('This game has ended. Start a new one.', 404);
-    if (g.adult && !unlocked(req)) throw fail('Adult games aren\'t available on this device.', 403);
+    if (g.adult && !finished(g) && !unlocked(req)) throw fail('Adult games aren\'t available on this device.', 403);
     return g;
   };
-  const act = fn => (req, res, next) => {
-    try { const g = run(req); const out = fn(g, req.body || {}, req); res.json({ ...out, state: game.view(g) }); } catch (e) { next(e); }
+  const act = (fn, finished) => (req, res, next) => {
+    try { const g = run(req, finished); const out = fn(g, req.body || {}, req); res.json({ ...out, state: game.view(g) }); } catch (e) { next(e); }
   };
   // The game as it stands, with its level and jokes: what a page needs to pick its game back up after a reload.
   router.get('/run/:id', moveLimiter, act(g => ({ level: g.level, banter: banter.forLevel(g.level) })));
@@ -185,11 +186,13 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   router.post('/run/:id/letter', moveLimiter, act((g, b) => game.call(g, b.letter, b.vowel === true)));
   router.post('/run/:id/solve', moveLimiter, act((g, b) => game.solve(g, b.guess)));
   router.post('/run/:id/timeup', moveLimiter, act(g => game.timeUp(g)));
-  router.post('/run/:id/next', moveLimiter, act(g => { game.nextRound(g); return {}; }));
+  router.post('/run/:id/next', moveLimiter, act(g => { game.nextRound(g); return {}; },
+    // (After the last round this only brings up the results.)
+    g => g.phase === 'roundover' && g.round >= g.rounds));
   // Solo games go on the board, with the total the server worked out.
   router.post('/run/:id/save', moveLimiter, (req, res, next) => {
     try {
-      const g = run(req);
+      const g = run(req, x => game.view(x).canSave);
       const v = game.view(g);
       if (!v.canSave) throw fail(v.solo ? 'This game is already saved, or it isn\'t over yet.' : 'Only solo games go on the board.', 409);
       // The score belongs to whoever started the game: their profile, or a guest's name.
@@ -217,6 +220,7 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
   const rooms = require('./rooms');
   const adultJoin = require('../arcade/adult-join');
   const removals = require('../arcade/removals');
+  const tvFamily = require('../arcade/tv-family');
   const cameBackRooms = rooms.restore();
   if (cameBackRooms) console.log(`Spin & Solve picked ${cameBackRooms} lobb${cameBackRooms === 1 ? 'y' : 'ies'} back up.`);
   const lobbyLimiter = rateLimit({
@@ -240,10 +244,13 @@ module.exports = function spinRoutes({ requireAdmin, notify }) {
     };
   }
   router.use('/rooms', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  // A kids' TV can't go on with an adult game once the adult games on it closed (arcade/tv-family.js).
+  router.use('/rooms/:code', tvFamily.guard({ adult: req => rooms.room(req.params.code).settings.adult, keeps: ['/leave'] }));
+  tvFamily.rooms(rooms.tvRooms);
   router.get('/lobbies', listLimiter, wrap(req => ({ lobbies: rooms.lobbies(profileOf(req)) })));
   // Making a lobby and joining one both ask first whether this person may (removals.enter: someone banned can't).
   router.post('/rooms', lobbyLimiter, wrap(async (req, res) => {
-    const kid = await adultJoin.kid(req);
+    const kid = await adultJoin.kidPerson(req);
     const profile = await removals.enter(req, res);
     return rooms.create({ name: b(req).name, settings: roomSettings(b(req), req), profile, ip: req.ip, kid, dev: req.arcadeDev });
   }, 201));

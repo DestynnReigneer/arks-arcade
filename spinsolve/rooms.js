@@ -575,6 +575,19 @@ function quit(code, profile) {
   return { ok: true };
 }
 
+// The rooms as arcade/tv-family.js reads them, for the day the adult games on a TV close.
+const tvRooms = () => [...rooms.values()].map(r => ({
+  adult: !!r.settings.adult, over: r.phase === 'over', screen: null, players: r.players, clients: r.clients,
+  out: p => {
+    if (r.phase !== 'lobby') return sitOut(r, p, `${p.name} left`);
+    if (p.id === r.hostId) return drop(r);
+    unseat(r, p);
+    chat.note(r.code, `${p.name} left`);
+    changed(r);
+  },
+  close: () => drop(r), save: () => changed(r)
+}));
+
 // After the results: the host takes everyone still here back to the lobby for another game.
 function again(code, playerId, token) {
   require('../arcade/removals').tidy('spinsolve', code);
@@ -691,5 +704,5 @@ function hurry(code, what) {
   return { ok: true };
 }
 
-module.exports = { hurry, isAway, going, create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, quit, again, act, doing, snapshot, room,
+module.exports = { tvRooms, hurry, isAway, going, create, join, seatFor, setSettings, ready, start, say, mute, remove, leave, quit, again, act, doing, snapshot, room,
   authenticate, subscribe, lobbies, mine, sweep, restore, MAX_PLAYERS, ROUNDS, TURN_SECS, CLOCK_GRACE_MS, _rooms: rooms };

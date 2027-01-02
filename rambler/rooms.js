@@ -740,6 +740,11 @@ function closeRoom(room) {
 require('../arcade/removals').waiting('rambler', () => [...rooms.values()].filter(room => room.state !== 'playing').flatMap(room => [...room.players.values(), ...(room.screen ? [room.screen] : [])].map(p => (
   { code: room.code, id: p.id, profileId: p.profileId || null, dev: p.dev || null, clients: room.clients, leave: () => (p === room.screen ? leaveRoom(room.code, p.id, p.token) : giveUp(room, p)) }))));
 
+// The rooms as arcade/tv-family.js reads them, for the day the adult games on a TV close.
+const tvRooms = () => [...rooms.values()].map(room => ({
+  adult: room.settings.profile === 'adult', over: room.state === 'results', screen: room.screen, players: room.players.values(), clients: room.clients,
+  out: p => giveUp(room, p), close: () => closeRoom(room), save: () => { touch(room); broadcast(room); }
+}));
 function sweep() {
   const now = Date.now();
   for (const room of [...rooms.values()]) {
@@ -760,7 +765,7 @@ module.exports = {
   MAX_PLAYERS,
   createRoom, joinRoom, seatFor, going, hasLeft, quit, mine, say, mute, removePlayer, leaveRoom, getRoom, requireRoom, authenticate,
   updateSettings, startRound, submitWords, markReady, finishRound,
-  resetToLobby, subscribe, snapshot, sweep, lobbies,
+  resetToLobby, subscribe, snapshot, sweep, lobbies, tvRooms,
   get count() { return rooms.size; },
   _rooms: rooms
 };
